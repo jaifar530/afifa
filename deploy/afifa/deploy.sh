@@ -54,6 +54,19 @@ deploy_backend() {
   $SSH "set -e; cd $APP_DIR; prev=\$(grep -E '^AFIFA_BACKEND_IMAGE=' .env | cut -d= -f2-); sed -i 's|^AFIFA_BACKEND_IMAGE=.*|AFIFA_BACKEND_IMAGE=afifa-backend:$sha|' .env; docker compose up -d afifa-backend; sleep 8; curl -fsS -m 10 http://127.0.0.1:3400/health >/dev/null && echo 'backend healthy' || { echo 'backend NOT healthy, rolling back'; sed -i \"s|^AFIFA_BACKEND_IMAGE=.*|AFIFA_BACKEND_IMAGE=\$prev|\" .env; docker compose up -d afifa-backend; exit 1; }"
 }
 
+# frontend/backend replace what users run, so they need an explicit opt-in.
+# Production currently runs a newer build than this source tree (see the
+# handover notes): publishing from here would remove features until that is settled.
+require_opt_in() {
+  if [ "${AFIFA_ALLOW_APP_DEPLOY:-}" != "yes" ]; then
+    echo "REFUSING to deploy '$what' to $host." >&2
+    echo "This replaces the running application with a build of this source tree." >&2
+    echo "If that is what you want, run it again with AFIFA_ALLOW_APP_DEPLOY=yes in front." >&2
+    exit 1
+  fi
+}
+case "$what" in frontend|backend|all) require_opt_in ;; esac
+
 case "$what" in
   config)   deploy_config ;;
   frontend) deploy_frontend ;;

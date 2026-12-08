@@ -60,10 +60,14 @@ If the domain itself changes, edit `APP_DOMAIN`, `RTC_DOMAIN` and the URL values
 ```bash
 ssh afifa /opt/afifa/scripts/status.sh
 ssh afifa 'cd /opt/afifa && docker compose logs --tail 100 afifa-backend'
-deploy/afifa/deploy.sh afifa frontend     # publish a frontend change
-deploy/afifa/deploy.sh afifa backend      # publish a backend change (takes a backup first, rolls back if unhealthy)
-deploy/afifa/deploy.sh afifa config       # after editing compose / Caddyfile / livekit.yaml / scripts
+deploy/afifa/deploy.sh afifa config       # after editing compose / Caddyfile / livekit.yaml / scripts / monitoring
+AFIFA_ALLOW_APP_DEPLOY=yes deploy/afifa/deploy.sh afifa frontend   # publish a frontend change
+AFIFA_ALLOW_APP_DEPLOY=yes deploy/afifa/deploy.sh afifa backend    # publish a backend change (backup first, rolls back if unhealthy)
 ```
+
+`frontend` and `backend` replace the running application with a build of this source tree, so
+they refuse to run without `AFIFA_ALLOW_APP_DEPLOY=yes`. Only use them once the server is meant
+to run exactly what is in this repository.
 
 ## Capacity notes
 
