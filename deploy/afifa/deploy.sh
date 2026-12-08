@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Builds on this machine and ships to a server over SSH. Works with any host
+# that was prepared with bootstrap-server.sh (Time4VPS, AWS, DigitalOcean, ...).
+#
+#   deploy/afifa/deploy.sh <ssh-host> config     # compose file, Caddyfile, livekit.yaml, scripts
+#   deploy/afifa/deploy.sh <ssh-host> frontend   # build the frontend and publish it
+#   deploy/afifa/deploy.sh <ssh-host> backend    # build the backend image and switch to it
+#   deploy/afifa/deploy.sh <ssh-host> all
+#
+# Needs Docker on this machine. Run from Git Bash on Windows.
+set -euo pipefail
+host="${1:?usage: deploy.sh <ssh-host> config|frontend|backend|all}"
+what="${2:?usage: deploy.sh <ssh-host> config|frontend|backend|all}"
+APP_DIR="${APP_DIR:-/opt/afifa}"
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$here/../.." && pwd)"
+sha="$(git -C "$root" rev-parse --short HEAD)"
+SSH="ssh -o BatchMode=yes $host"
+
+deploy_config() {
+  # --overwrite keeps the same files on disk, which the containers have mounted,
+  # so Caddy picks the change up with a reload and nobody is disconnected.
+  # A change to livekit.yaml needs: docker compose restart afifa-livekit
+  # (that drops people who are in a live session, so do it outside teaching hours).
+  echo "==> config -> $host:$APP_DIR"
+  tar -C "$here" -czf - docker-compose.yml Caddyfile livekit.yaml scripts \
+    | $SSH "tar -C $APP_DIR --overwrite -xzf - && chmod +x $APP_DIR/scripts/*.sh && cd $APP_DIR && docker compose config -q && docker compose up -d && docker exec afifa-web caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1; docker compose ps --format 'table {{.Name}}\t{{.Status}}'"
+}
+
+deploy_frontend() {
+  echo "==> building frontend ($sha)"
+  out="$(mktemp -d)"; trap 'rm -rf "$out"' RETURN
+  docker build -q -f "$root/deploy/docker/Dockerfile.frontend" --target dist --output "$out" "$root"
+  test -f "$out/index.html"
+  echo "==> publishing to $host"
+  tar -C "$out" -czf - . | $SSH "set -e; cd $APP_DIR; rm -rf frontend-dist.new; mkdir frontend-dist.new; tar -C frontend-dist.new -xzf -; rm -rf frontend-dist.prev; mv frontend-dist frontend-dist.prev; mv frontend-dist.new frontend-dist; docker compose up -d --force-recreate afifa-web >/dev/null; echo published; ls frontend-dist | head -5"
+  echo "Roll back with: ssh $host 'cd $APP_DIR && rm -rf frontend-dist && mv frontend-dist.prev frontend-dist && docker compose up -d --force-recreate afifa-web'"
+}
+
+deploy_backend() {
+  # Guard: sqlx refuses to start if the database has a migration the code does not know.
+  repo_max="$(ls "$root/backend/migrations" | grep -oE '^[0-9]+' | sort -n | tail -1 | sed 's/^0*//')"
+  db_max="$($SSH "docker exec afifa-db psql -U maqraa -d maqraa -Atc 'select coalesce(max(version),0) from _sqlx_migrations'")"
+  echo "==> migrations: source has up to $repo_max, database is at $db_max"
+  if [ "$repo_max" -lt "$db_max" ]; then
+    echo "REFUSING: this source is older than the database on $host. Deploying it would stop the backend from starting." >&2
+    exit 1
+  fi
+  echo "==> building backend ($sha)"
+  docker build -q -f "$root/deploy/docker/Dockerfile.backend" -t "afifa-backend:$sha" "$root"
+  echo "==> backup, ship, switch"
+  $SSH "$APP_DIR/scripts/backup.sh"
+  docker save "afifa-backend:$sha" | gzip -1 | $SSH "gunzip | docker load"
+  $SSH "set -e; cd $APP_DIR; prev=\$(grep -E '^AFIFA_BACKEND_IMAGE=' .env | cut -d= -f2-); sed -i 's|^AFIFA_BACKEND_IMAGE=.*|AFIFA_BACKEND_IMAGE=afifa-backend:$sha|' .env; docker compose up -d afifa-backend; sleep 8; curl -fsS -m 10 http://127.0.0.1:3400/health >/dev/null && echo 'backend healthy' || { echo 'backend NOT healthy, rolling back'; sed -i \"s|^AFIFA_BACKEND_IMAGE=.*|AFIFA_BACKEND_IMAGE=\$prev|\" .env; docker compose up -d afifa-backend; exit 1; }"
+}
+
+case "$what" in
+  config)   deploy_config ;;
+  frontend) deploy_frontend ;;
+  backend)  deploy_backend ;;
+  all)      deploy_config; deploy_backend; deploy_frontend ;;
+  *) echo "unknown target: $what" >&2; exit 1 ;;
+esac
+$SSH "$APP_DIR/scripts/status.sh"

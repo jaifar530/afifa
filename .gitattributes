@@ -1,0 +1,16 @@
+# Shell scripts and server configs must keep LF line endings, also on Windows.
+*.sh text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+Caddyfile* text eol=lf
+Dockerfile* text eol=lf
+*.alloy text eol=lf
+*.sql text eol=lf
+*.rs text eol=lf
+*.toml text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.json text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.md text eol=lf

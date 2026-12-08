@@ -1,0 +1,72 @@
+# Afifa production stack. Lives in /opt/afifa on the server.
+# Everything the app needs is in this one folder + two docker volumes,
+# so moving to another host is: bootstrap-server.sh -> restore-bundle.sh -> point DNS.
+name: afifa
+
+services:
+  afifa-db:
+    image: postgres:16-alpine
+    container_name: afifa-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: maqraa
+      POSTGRES_USER: maqraa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - afifa-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maqraa -d maqraa"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [afifa-net]
+
+  afifa-backend:
+    image: ${AFIFA_BACKEND_IMAGE:-afifa-backend:latest}
+    container_name: afifa-backend
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      afifa-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3400:3000"
+    volumes:
+      - ./data/recordings:/app/data/recordings
+    networks: [afifa-net]
+
+  # Host network: WebRTC media needs the real UDP ports, without docker NAT.
+  afifa-livekit:
+    image: livekit/livekit-server:${LIVEKIT_VERSION:-v1.13.11}
+    container_name: afifa-livekit
+    restart: unless-stopped
+    network_mode: host
+    command: --config /etc/livekit.yaml
+    environment:
+      LIVEKIT_KEYS: "${APP_LIVEKIT_API_KEY}: ${APP_LIVEKIT_API_SECRET}"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+
+  # Caddy: TLS certificates (automatic), static frontend, reverse proxy.
+  afifa-web:
+    image: caddy:2-alpine
+    container_name: afifa-web
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      RTC_DOMAIN: ${RTC_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./frontend-dist:/srv:ro
+      - afifa-caddy-data:/data
+      - afifa-caddy-config:/config
+
+volumes:
+  afifa-pgdata:
+  afifa-caddy-data:
+  afifa-caddy-config:
+
+networks:
+  afifa-net:
+    driver: bridge

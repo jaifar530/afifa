@@ -1,0 +1,21 @@
+# Afifa backend (Rust). Build context = repository root.
+#   docker build -f deploy/docker/Dockerfile.backend -t afifa-backend:latest .
+FROM rust:1-bookworm AS build
+WORKDIR /src
+COPY backend/ .
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked --bin maqraa-backend \
+ && cp target/release/maqraa-backend /maqraa-backend
+
+FROM debian:bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates tzdata \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=build /maqraa-backend /app/maqraa-backend
+COPY backend/migrations /app/migrations
+COPY backend/assets /app/assets
+RUN mkdir -p /app/data/recordings
+EXPOSE 3000
+CMD ["/app/maqraa-backend"]

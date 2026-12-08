@@ -1,0 +1,97 @@
+# Local development stack. Runs the whole app on your machine from this source tree.
+#
+#   docker compose -f docker-compose.dev.yml up -d --build
+#   open http://localhost:8080
+#   docker compose -f docker-compose.dev.yml exec backend /app/maqraa-backend create-admin \
+#       --name "Admin" --email admin@example.com --password "ChangeMe123!"
+#   docker compose -f docker-compose.dev.yml down        # stop (add -v to wipe the dev database)
+#
+# All values below are throwaway development values, not production secrets.
+name: afifa-dev
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: maqraa
+      POSTGRES_USER: maqraa
+      POSTGRES_PASSWORD: devpassword
+    volumes:
+      - dev-pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:54329:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maqraa -d maqraa"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    command: ["--dev", "--node-ip", "127.0.0.1"]
+    environment:
+      LIVEKIT_KEYS: "devkey: devsecret-devsecret-devsecret-devsecret"
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          port_range_start: 50000
+          port_range_end: 50020
+          use_external_ip: false
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881"
+      - "127.0.0.1:50000-50020:50000-50020/udp"
+
+  backend:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.backend
+    image: afifa-backend:dev
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://maqraa:devpassword@db:5432/maqraa
+      JWT_SECRET: dev-only-jwt-secret-dev-only-jwt-secret-dev-only-jwt-secret-0123456789
+      HOST: 0.0.0.0
+      PORT: "3000"
+      RECORDINGS_PATH: /app/data/recordings
+      RUST_LOG: info
+      APP_BASE_URL: http://localhost:8080
+      PUBLIC_BASE_URL: http://localhost:8080
+      APP_DISPLAY_TZ: Asia/Muscat
+      NOTIFICATIONS_ENABLED: "false"
+      EMAIL_PROVIDER: resend
+      QF_ENV: prelive
+      QF_AUDIO_CDN_BASE_URL: https://audio.qurancdn.com
+      APP_MEDIA_BACKEND: livekit
+      APP_LIVEKIT_URL: ws://localhost:7880
+      APP_LIVEKIT_HTTP_URL: http://livekit:7880
+      APP_LIVEKIT_API_KEY: devkey
+      APP_LIVEKIT_API_SECRET: devsecret-devsecret-devsecret-devsecret
+    volumes:
+      - dev-recordings:/app/data/recordings
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.frontend
+    image: afifa-web:dev
+    depends_on: [backend]
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./deploy/docker/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+
+volumes:
+  dev-pgdata:
+  dev-recordings:
+
+# Fixed private range, so this stack starts even when Docker's default
+# address pools are used up by other projects on the machine.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.213.77.0/24

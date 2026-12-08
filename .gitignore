@@ -41,3 +41,8 @@ yarn-error.log*
 # Test / coverage (if added later)
 coverage/
 .nyc_output/
+
+# Afifa deployment artefacts (never commit)
+frontend-dist/
+*.tar.gz
+*.sql.gz

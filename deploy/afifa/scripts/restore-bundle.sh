@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Restores a bundle made by make-bundle.sh onto a host prepared with bootstrap-server.sh.
+#   scripts/restore-bundle.sh /path/to/afifa-bundle-<date>.tar.gz
+# Afterwards: edit /opt/afifa/.env if the domain changes, point DNS at this host,
+# then `docker compose up -d`. Caddy gets certificates by itself.
+set -euo pipefail
+bundle="${1:?usage: restore-bundle.sh <bundle.tar.gz>}"
+APP_DIR="${APP_DIR:-/opt/afifa}"
+mkdir -p "$APP_DIR"/{backups,images}
+work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+
+echo "==> unpacking"
+tar -xzf "$bundle" -C "$work"
+mv "$work/db.sql.gz" "$work/backend-image.tar.gz" "$work/backend-image.name" "$APP_DIR/images/"
+cp -a "$work/." "$APP_DIR/"
+chmod 600 "$APP_DIR/.env"; chmod +x "$APP_DIR"/scripts/*.sh
+cd "$APP_DIR"
+
+echo "==> backend image"
+gunzip -c images/backend-image.tar.gz | docker load
+
+echo "==> database"
+docker compose up -d afifa-db
+until docker exec afifa-db pg_isready -U maqraa -d maqraa >/dev/null 2>&1; do sleep 2; done
+gunzip -c images/db.sql.gz | docker exec -i afifa-db psql -q -U maqraa -d maqraa -v ON_ERROR_STOP=1 >/dev/null
+
+echo "==> start"
+docker compose up -d
+docker compose ps
+"$APP_DIR/scripts/install-cron.sh"
+echo "Restored. Check: curl -s http://127.0.0.1:3400/health"

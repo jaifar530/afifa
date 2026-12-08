@@ -1,0 +1,12 @@
+# Local development: plain HTTP on :8080, same routing as production.
+:8080 {
+	@backend path /api/* /s/* /health
+	handle @backend {
+		reverse_proxy backend:3000
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

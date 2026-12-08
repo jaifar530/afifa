@@ -1,0 +1,339 @@
+// Grafana Alloy configuration for the Afifa server.
+// Installed at /etc/alloy/config.alloy
+//
+// All Grafana Cloud endpoints and credentials come from environment variables
+// set in /etc/default/alloy (systemd EnvironmentFile, mode 600):
+//   GCLOUD_HOSTED_METRICS_URL, GCLOUD_HOSTED_METRICS_ID,
+//   GCLOUD_HOSTED_LOGS_URL,    GCLOUD_HOSTED_LOGS_ID,
+//   GCLOUD_RW_API_KEY
+// Optional: ALLOY_INSTANCE (value of the `instance` label, default = hostname).
+//
+// Metric volume is kept small on purpose (Grafana Cloud free tier): every
+// metrics pipeline ends in an allowlist or a drop rule.
+
+logging {
+	level  = "info"
+	format = "logfmt"
+}
+
+// ---------------------------------------------------------------------------
+// Destinations
+// ---------------------------------------------------------------------------
+
+prometheus.remote_write "grafana_cloud" {
+	endpoint {
+		url = sys.env("GCLOUD_HOSTED_METRICS_URL")
+
+		basic_auth {
+			username = sys.env("GCLOUD_HOSTED_METRICS_ID")
+			password = sys.env("GCLOUD_RW_API_KEY")
+		}
+	}
+}
+
+loki.write "grafana_cloud" {
+	endpoint {
+		url = sys.env("GCLOUD_HOSTED_LOGS_URL")
+
+		basic_auth {
+			username = sys.env("GCLOUD_HOSTED_LOGS_ID")
+			password = sys.env("GCLOUD_RW_API_KEY")
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Host metrics (node_exporter), labelled for the Grafana Cloud
+// "Linux Server" integration: job="integrations/node_exporter", instance=<host>
+// ---------------------------------------------------------------------------
+
+prometheus.exporter.unix "node" {
+	// Only the collectors we actually use.
+	set_collectors = [
+		"conntrack",
+		"cpu",
+		"diskstats",
+		"filefd",
+		"filesystem",
+		"loadavg",
+		"meminfo",
+		"netclass",
+		"netdev",
+		"netstat",
+		"os",
+		"pressure",
+		"sockstat",
+		"softnet",
+		"stat",
+		"time",
+		"timex",
+		"uname",
+		"vmstat",
+	]
+
+	filesystem {
+		fs_types_exclude     = "^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|tmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs)$"
+		mount_points_exclude = "^/(dev|proc|run/credentials/.+|sys|var/lib/docker/.+)($|/)"
+	}
+
+	// Per-container veth pairs come and go with every container restart and
+	// would only add series churn. Bridges and the real NIC are kept.
+	netclass {
+		ignored_devices = "^(veth.*|cali.*|[a-f0-9]{15})$"
+	}
+
+	netdev {
+		device_exclude = "^(veth.*|cali.*|[a-f0-9]{15})$"
+	}
+}
+
+discovery.relabel "node" {
+	targets = prometheus.exporter.unix.node.targets
+
+	rule {
+		target_label = "instance"
+		replacement  = coalesce(sys.env("ALLOY_INSTANCE"), constants.hostname)
+	}
+
+	rule {
+		target_label = "job"
+		replacement  = "integrations/node_exporter"
+	}
+}
+
+prometheus.scrape "node" {
+	targets         = discovery.relabel.node.output
+	forward_to      = [prometheus.relabel.node.receiver]
+	scrape_interval = "60s"
+}
+
+prometheus.relabel "node" {
+	forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+
+	// Allowlist: what the Linux Server dashboards use, plus the network / UDP /
+	// softnet / conntrack / PSI metrics needed to diagnose bad live audio.
+	rule {
+		source_labels = ["__name__"]
+		action        = "keep"
+		regex         = string.join([
+			"up|scrape_duration_seconds|scrape_samples_scraped",
+			"node_uname_info|node_os_info|node_boot_time_seconds|node_time_seconds|node_time_zone_offset_seconds",
+			"node_timex_(estimated_error_seconds|maxerror_seconds|offset_seconds|sync_status)",
+			"node_cpu_seconds_total|node_load1|node_load5|node_load15",
+			"node_context_switches_total|node_intr_total|node_forks_total|node_procs_running|node_procs_blocked",
+			"node_pressure_.+",
+			"node_memory_(MemTotal|MemFree|MemAvailable|Buffers|Cached|SReclaimable|Slab|SUnreclaim|Shmem|Mapped|Active|Inactive|Active_anon|Inactive_anon|Active_file|Inactive_file|Dirty|Writeback|SwapTotal|SwapFree|SwapCached|PageTables|KernelStack|Committed_AS|CommitLimit|AnonPages|HugePages_Total|HugePages_Free|Hugepagesize|Bounce|WritebackTmp|VmallocUsed|VmallocTotal|VmallocChunk|Unevictable|Mlocked|HardwareCorrupted|NFS_Unstable|AnonHugePages|ShmemHugePages|ShmemPmdMapped|DirectMap4k|DirectMap2M|DirectMap1G)_bytes",
+			"node_vmstat_(oom_kill|pgfault|pgmajfault|pgpgin|pgpgout|pswpin|pswpout)",
+			"node_filesystem_(avail_bytes|free_bytes|size_bytes|files|files_free|readonly|device_error)",
+			"node_filefd_(allocated|maximum)",
+			"node_disk_(io_time_seconds_total|io_time_weighted_seconds_total|read_bytes_total|written_bytes_total|reads_completed_total|writes_completed_total|read_time_seconds_total|write_time_seconds_total|io_now)",
+			"node_network_(receive|transmit)_(bytes|packets|errs|drop|fifo|multicast|compressed|colls|carrier)_total",
+			"node_network_(up|carrier|info|mtu_bytes|speed_bytes|transmit_queue_length)",
+			"node_netstat_.+",
+			"node_sockstat_.+",
+			"node_softnet_(dropped|processed|times_squeezed)_total",
+			"node_nf_conntrack_(entries|entries_limit)",
+			"node_nf_conntrack_stat_(drop|early_drop|insert_failed|search_restart)",
+		], "|")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Per-container CPU / memory / network (embedded cAdvisor), Docker only.
+// job="integrations/docker" matches the Grafana Cloud "Docker" integration.
+// ---------------------------------------------------------------------------
+
+prometheus.exporter.cadvisor "docker" {
+	docker_host = "unix:///var/run/docker.sock"
+	docker_only = true
+
+	// Metric groups to collect; everything else stays off.
+	enabled_metrics = ["cpu", "memory", "network", "oom_event"]
+
+	// Do not turn every container label / env var into a metric label.
+	store_container_labels       = false
+	allowlisted_container_labels = ["com.docker.compose.project", "com.docker.compose.service"]
+
+	storage_duration = "2m"
+}
+
+discovery.relabel "cadvisor" {
+	targets = prometheus.exporter.cadvisor.docker.targets
+
+	rule {
+		target_label = "instance"
+		replacement  = coalesce(sys.env("ALLOY_INSTANCE"), constants.hostname)
+	}
+
+	rule {
+		target_label = "job"
+		replacement  = "integrations/docker"
+	}
+}
+
+prometheus.scrape "cadvisor" {
+	targets         = discovery.relabel.cadvisor.output
+	forward_to      = [prometheus.relabel.cadvisor.receiver]
+	scrape_interval = "60s"
+}
+
+prometheus.relabel "cadvisor" {
+	forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+
+	rule {
+		source_labels = ["__name__"]
+		action        = "keep"
+		regex         = string.join([
+			"up",
+			"container_last_seen|container_start_time_seconds",
+			"container_cpu_usage_seconds_total",
+			"container_cpu_cfs_periods_total|container_cpu_cfs_throttled_periods_total|container_cpu_cfs_throttled_seconds_total",
+			"container_memory_usage_bytes|container_memory_working_set_bytes|container_memory_rss|container_memory_cache|container_memory_swap",
+			"container_spec_memory_limit_bytes|container_spec_cpu_quota|container_spec_cpu_period",
+			"container_oom_events_total",
+			"container_network_(receive|transmit)_(bytes|packets|packets_dropped|errors)_total",
+		], "|")
+	}
+
+	// Keep only real Docker containers (they have a `name`); this drops the
+	// root cgroup aggregate, which duplicates the host metrics above.
+	rule {
+		source_labels = ["__name__", "name"]
+		separator     = "@"
+		action        = "drop"
+		regex         = "container_.+@"
+	}
+
+	// The cgroup path is long and redundant with `name`.
+	rule {
+		action = "labeldrop"
+		regex  = "id"
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Application metrics. These targets may be down; `up` will then be 0.
+// ---------------------------------------------------------------------------
+
+// LiveKit SFU (rooms, participants, packet loss, NACKs, jitter, ...).
+prometheus.scrape "livekit" {
+	targets = [{
+		"__address__" = "127.0.0.1:6789",
+		"instance"    = coalesce(sys.env("ALLOY_INSTANCE"), constants.hostname),
+	}]
+	job_name        = "livekit"
+	metrics_path    = "/metrics"
+	scrape_interval = "60s"
+	forward_to      = [prometheus.relabel.apps.receiver]
+}
+
+// Caddy (admin endpoint).
+prometheus.scrape "caddy" {
+	targets = [{
+		"__address__" = "127.0.0.1:2019",
+		"instance"    = coalesce(sys.env("ALLOY_INSTANCE"), constants.hostname),
+	}]
+	job_name        = "caddy"
+	metrics_path    = "/metrics"
+	scrape_interval = "60s"
+	forward_to      = [prometheus.relabel.apps.receiver]
+}
+
+prometheus.relabel "apps" {
+	forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+
+	// Drop Go runtime detail and HTTP-handler self metrics; keep goroutines,
+	// threads, memstats, process_* and everything the applications export.
+	rule {
+		source_labels = ["__name__"]
+		action        = "drop"
+		regex         = "go_(gc|sched|godebug|cpu|sync)_.+|go_memstats_(mcache|mspan|buck_hash|lookups|mallocs|frees|other_sys|gc_sys|last_gc|next_gc).*|promhttp_.+"
+	}
+
+	// Caddy: keep the request-duration histogram, drop the three other
+	// per-handler histograms (bucket series only; _sum and _count stay).
+	rule {
+		source_labels = ["__name__"]
+		action        = "drop"
+		regex         = "caddy_http_(request_size_bytes|response_size_bytes|response_duration_seconds)_bucket"
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Logs: systemd journal
+// ---------------------------------------------------------------------------
+
+loki.relabel "journal" {
+	forward_to = []
+
+	rule {
+		source_labels = ["__journal__systemd_unit"]
+		target_label  = "unit"
+	}
+
+	rule {
+		source_labels = ["__journal_priority_keyword"]
+		target_label  = "level"
+	}
+
+	rule {
+		source_labels = ["__journal__transport"]
+		target_label  = "transport"
+	}
+}
+
+loki.source.journal "system" {
+	max_age       = "12h"
+	relabel_rules = loki.relabel.journal.rules
+	forward_to    = [loki.process.journal.receiver]
+	labels        = {
+		job      = "integrations/node_exporter",
+		instance = coalesce(sys.env("ALLOY_INSTANCE"), constants.hostname),
+	}
+}
+
+loki.process "journal" {
+	forward_to = [loki.write.grafana_cloud.receiver]
+
+	// UFW logs every blocked packet to the kernel log; on a public IP that is
+	// constant noise.
+	stage.drop {
+		expression          = "\\[UFW [A-Z ]+\\]"
+		drop_counter_reason = "ufw_noise"
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Logs: Docker containers, with a `container` label
+// ---------------------------------------------------------------------------
+
+discovery.docker "containers" {
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "30s"
+}
+
+discovery.relabel "docker_logs" {
+	targets = discovery.docker.containers.targets
+
+	// "/afifa-backend" -> "afifa-backend"
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.*)"
+		target_label  = "container"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "compose_service"
+	}
+}
+
+loki.source.docker "containers" {
+	host       = "unix:///var/run/docker.sock"
+	targets    = discovery.relabel.docker_logs.output
+	forward_to = [loki.write.grafana_cloud.receiver]
+	labels     = {
+		job      = "integrations/docker",
+		instance = coalesce(sys.env("ALLOY_INSTANCE"), constants.hostname),
+	}
+}

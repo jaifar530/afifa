@@ -1,0 +1,39 @@
+# Afifa web entry point.
+# Domains come from /opt/afifa/.env (APP_DOMAIN, RTC_DOMAIN).
+# Certificates are obtained and renewed automatically once DNS points here.
+{
+	admin 127.0.0.1:2019
+	metrics
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	@backend path /api/* /s/* /health
+	handle @backend {
+		reverse_proxy 127.0.0.1:3400 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle {
+		root * /srv
+		@assets path /assets/* /fonts/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		# Everything else (index.html and SPA routes) is revalidated, so a new
+		# release is picked up on the next page load.
+		@pages not path /assets/* /fonts/*
+		header @pages Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+www.{$APP_DOMAIN} {
+	redir https://{$APP_DOMAIN}{uri} permanent
+}
+
+# LiveKit signalling (WebSocket). Media itself goes direct over UDP 50000-60000 / TCP 7881.
+{$RTC_DOMAIN} {
+	reverse_proxy 127.0.0.1:7880
+}
