@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const LANGS = ["ar", "en", "fr"] as const;
+const LANGS = ["ar", "en"] as const; // Afifa: French switched off
 
 function normalizeLang(lng: string): (typeof LANGS)[number] {
   const base = (lng.split("-")[0] ?? "ar") as (typeof LANGS)[number];

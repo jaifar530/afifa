@@ -20,7 +20,8 @@ function applyDocumentLanguage(lng: string) {
   document.documentElement.lang = lng === "ar" ? "ar-u-nu-latn" : lng;
 }
 
-const SUPPORTED = ["ar", "en", "fr"] as const;
+// Afifa: French is switched off (translations kept so it can be re-enabled).
+const SUPPORTED = ["ar", "en"] as const;
 
 function normalizeLang(lng: string): string {
   const base = lng.split("-")[0] ?? "ar";
@@ -42,7 +43,10 @@ void i18n
       escapeValue: false,
     },
     detection: {
-      order: ["localStorage", "navigator"],
+      // Afifa: Arabic is the default. The browser language is ignored on purpose;
+      // a visitor switches with the in-app switcher or with ?lang=en / ?lang=ar.
+      order: ["querystring", "localStorage"],
+      lookupQuerystring: "lang",
       lookupLocalStorage: "miqraa_lang",
       caches: ["localStorage"],
       convertDetectedLanguage: (lng) => normalizeLang(lng),
