@@ -46,3 +46,6 @@ coverage/
 frontend-dist/
 *.tar.gz
 *.sql.gz
+
+# Monitoring credentials restored from a bundle (never commit)
+alloy.env

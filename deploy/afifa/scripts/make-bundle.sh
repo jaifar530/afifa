@@ -16,10 +16,17 @@ gzip -t "$work/db.sql.gz"
 echo "==> backend image ($image)"
 docker save "$image" | gzip > "$work/backend-image.tar.gz"
 echo "$image" > "$work/backend-image.name"
+extra=""
+[ -d demo-seed ] && extra="$extra demo-seed"
+[ -d monitoring ] && extra="$extra monitoring"
+if [ -f /etc/default/alloy ] && grep -q '^GCLOUD_RW_API_KEY=' /etc/default/alloy && ! grep -q 'REPLACE_ME' /etc/default/alloy; then
+  echo "==> monitoring credentials"
+  cp /etc/default/alloy "$work/alloy.env"
+fi
 echo "==> packing"
 out="$APP_DIR/backups/afifa-bundle-$stamp.tar.gz"
 tar -czf "$out" \
-  -C "$work" db.sql.gz backend-image.tar.gz backend-image.name \
-  -C "$APP_DIR" .env docker-compose.yml Caddyfile livekit.yaml scripts frontend-dist data $( [ -d demo-seed ] && echo demo-seed )
+  -C "$work" db.sql.gz backend-image.tar.gz backend-image.name $( [ -f "$work/alloy.env" ] && echo alloy.env ) \
+  -C "$APP_DIR" .env docker-compose.yml Caddyfile livekit.yaml scripts frontend-dist data $extra
 echo "bundle ok: $out ($(du -h "$out" | cut -f1))"
 echo "It contains secrets (.env). Copy it with scp and keep it private."

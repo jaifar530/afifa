@@ -46,7 +46,8 @@ On a cloud provider, open the same ports in the security group or cloud firewall
 5. **Point DNS** for the app domain, `www` and the `rtc` domain at the new IP.
    Caddy obtains certificates by itself within a minute of DNS resolving.
 6. **Check**: `ssh <new> /opt/afifa/scripts/status.sh`
-7. Install monitoring: see `monitoring/`.
+7. **Monitoring**: `ssh <new> /opt/afifa/monitoring/install-alloy.sh`. The Grafana Cloud
+   credentials travel in the bundle, so it starts reporting straight away. Details in `monitoring/README.md`.
 
 Lower the DNS TTL a day before a planned move so the switch is quick. Users in a live
 session at the moment of the switch are disconnected; do it outside teaching hours.

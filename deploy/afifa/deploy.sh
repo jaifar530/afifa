@@ -23,8 +23,8 @@ deploy_config() {
   # A change to livekit.yaml needs: docker compose restart afifa-livekit
   # (that drops people who are in a live session, so do it outside teaching hours).
   echo "==> config -> $host:$APP_DIR"
-  tar -C "$here" -czf - docker-compose.yml Caddyfile livekit.yaml scripts \
-    | $SSH "tar -C $APP_DIR --overwrite -xzf - && chmod +x $APP_DIR/scripts/*.sh && cd $APP_DIR && docker compose config -q && docker compose up -d && docker exec afifa-web caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1; docker compose ps --format 'table {{.Name}}\t{{.Status}}'"
+  tar -C "$here" -czf - docker-compose.yml Caddyfile livekit.yaml scripts monitoring \
+    | $SSH "tar -C $APP_DIR --overwrite -xzf - && chmod +x $APP_DIR/scripts/*.sh $APP_DIR/monitoring/*.sh && if [ -d /etc/alloy ]; then install -m 644 $APP_DIR/monitoring/config.alloy /etc/alloy/config.alloy; systemctl is-active -q alloy && systemctl reload alloy; fi; cd $APP_DIR && docker compose config -q && docker compose up -d && docker exec afifa-web caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1; docker compose ps --format 'table {{.Name}}\t{{.Status}}'"
 }
 
 deploy_frontend() {

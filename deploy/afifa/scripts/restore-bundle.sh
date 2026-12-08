@@ -12,7 +12,9 @@ work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 echo "==> unpacking"
 tar -xzf "$bundle" -C "$work"
 mv "$work/db.sql.gz" "$work/backend-image.tar.gz" "$work/backend-image.name" "$APP_DIR/images/"
+[ -f "$work/alloy.env" ] && mkdir -p "$work/monitoring" && mv "$work/alloy.env" "$work/monitoring/alloy.env"
 cp -a "$work/." "$APP_DIR/"
+[ -f "$APP_DIR/monitoring/alloy.env" ] && chmod 600 "$APP_DIR/monitoring/alloy.env"
 chmod 600 "$APP_DIR/.env"; chmod +x "$APP_DIR"/scripts/*.sh
 cd "$APP_DIR"
 
@@ -28,4 +30,5 @@ echo "==> start"
 docker compose up -d
 docker compose ps
 "$APP_DIR/scripts/install-cron.sh"
-echo "Restored. Check: curl -s http://127.0.0.1:3400/health"
+echo "Restored. Check: $APP_DIR/scripts/status.sh"
+[ -x "$APP_DIR/monitoring/install-alloy.sh" ] && echo "Monitoring: run $APP_DIR/monitoring/install-alloy.sh"
