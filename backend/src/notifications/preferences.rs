@@ -184,11 +184,18 @@ where
 }
 
 // ---------------------------------------------------------------------------
-// Unsubscribe token: `<user_id>.<base64url(HMAC-SHA256(secret, "afifa-unsub:" + user_id))>`.
-// It only allows reading and changing that user's notification preferences.
+// Unsubscribe token: `v1.<user_id>.<base64url(HMAC-SHA256(k, "afifa-unsub:" + user_id))>`
+// where `k = HMAC-SHA256(JWT_SECRET, "afifa-unsub-key-v1")`. It only allows
+// reading and changing that user's notification preferences. The key is
+// derived for this purpose alone, so a token never doubles as anything signed
+// with JWT_SECRET; the version lets every link of one version be revoked at
+// once (a new version string, new key) without rotating the session secret.
 // ---------------------------------------------------------------------------
 
 const TOKEN_CONTEXT: &str = "afifa-unsub:";
+/// Version of the token format and of its derived key.
+const TOKEN_VERSION: &str = "v1";
+const KEY_LABEL: &[u8] = b"afifa-unsub-key-v1";
 
 fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
     const BLOCK: usize = 64;
@@ -209,22 +216,29 @@ fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
     outer.into()
 }
 
+/// The key unsubscribe tokens are signed with, derived from `JWT_SECRET`.
+fn token_key(secret: &str) -> [u8; 32] {
+    hmac_sha256(secret.as_bytes(), KEY_LABEL)
+}
+
 fn signature(secret: &str, user_id: Uuid) -> String {
     use base64::Engine;
-    let mac = hmac_sha256(secret.as_bytes(), format!("{TOKEN_CONTEXT}{user_id}").as_bytes());
+    let mac = hmac_sha256(&token_key(secret), format!("{TOKEN_CONTEXT}{user_id}").as_bytes());
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(mac)
 }
 
 pub fn sign_token(secret: &str, user_id: Uuid) -> String {
-    format!("{user_id}.{}", signature(secret, user_id))
+    format!("{TOKEN_VERSION}.{user_id}.{}", signature(secret, user_id))
 }
 
-/// Returns the user id when the token is valid.
+/// Returns the user id when the token is valid. Tokens without the current
+/// version prefix are refused.
 pub fn verify_token(secret: &str, token: &str) -> Option<Uuid> {
-    let (id, sig) = token.trim().split_once('.')?;
+    let rest = token.trim().strip_prefix(TOKEN_VERSION)?.strip_prefix('.')?;
+    let (id, sig) = rest.split_once('.')?;
     let user_id = Uuid::parse_str(id).ok()?;
     let expected = signature(secret, user_id);
-    // Constant-time compare.
+    // Constant-time compare (the length is not secret).
     if expected.len() != sig.len() {
         return None;
     }
@@ -360,13 +374,35 @@ mod tests {
     fn token_round_trip_and_tamper() {
         let id = Uuid::new_v4();
         let t = sign_token("secret-a", id);
+        assert!(t.starts_with(&format!("v1.{id}.")), "{t}");
         assert_eq!(verify_token("secret-a", &t), Some(id));
+        assert_eq!(verify_token("secret-a", &format!(" {t} ")), Some(id));
         assert_eq!(verify_token("secret-b", &t), None);
+        let sig = t.rsplit_once('.').unwrap().1;
         let other = Uuid::new_v4();
-        let swapped = format!("{other}.{}", t.split_once('.').unwrap().1);
-        assert_eq!(verify_token("secret-a", &swapped), None);
+        assert_eq!(verify_token("secret-a", &format!("v1.{other}.{sig}")), None);
         assert_eq!(verify_token("secret-a", "garbage"), None);
         assert_eq!(verify_token("secret-a", &format!("{t}x")), None);
+        // Another version prefix, or none, is refused.
+        assert_eq!(verify_token("secret-a", &format!("v2.{id}.{sig}")), None);
+        assert_eq!(verify_token("secret-a", &format!("{id}.{sig}")), None);
+    }
+
+    #[test]
+    fn token_is_signed_with_a_derived_key_not_the_secret_itself() {
+        use base64::Engine;
+        let id = Uuid::new_v4();
+        let secret = "secret-a";
+        let msg = format!("afifa-unsub:{id}");
+        // The format before the derived key: HMAC straight with JWT_SECRET.
+        let old_sig = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(hmac_sha256(secret.as_bytes(), msg.as_bytes()));
+        assert_eq!(verify_token(secret, &format!("{id}.{old_sig}")), None);
+        assert_eq!(verify_token(secret, &format!("v1.{id}.{old_sig}")), None);
+        // The signature uses HMAC(JWT_SECRET, "afifa-unsub-key-v1") as its key.
+        let key = hmac_sha256(secret.as_bytes(), b"afifa-unsub-key-v1");
+        let sig = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hmac_sha256(&key, msg.as_bytes()));
+        assert_eq!(sign_token(secret, id), format!("v1.{id}.{sig}"));
     }
 
     #[test]

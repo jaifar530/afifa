@@ -93,3 +93,24 @@ async fn welcome_mail_safeguards_with_database() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn unsubscribe_links_carry_a_versioned_token() {
+    let Some(pool) = test_pool().await else { return };
+    let cfg = config();
+    let app = app(state(pool.clone(), cfg.clone()));
+    let (id, _) = insert_password_user(&pool, "student", "long-enough-password").await;
+
+    let token = maqraa::notifications::preferences::sign_token(&cfg.jwt_secret, id);
+    assert!(token.starts_with("v1."), "{token}");
+    let url = maqraa::notifications::preferences::settings_url("https://afifa.test", &cfg.jwt_secret, id);
+    assert!(url.ends_with(&format!("?token={token}")), "{url}");
+    let r = call(&app, axum::http::Method::GET, &format!("/api/notification-preferences/token?token={token}"), None, &[]).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["calendar_invites"], true);
+
+    // The same signature without the version prefix (the old link format) is refused.
+    let unversioned = token.trim_start_matches("v1.");
+    let r = call(&app, axum::http::Method::GET, &format!("/api/notification-preferences/token?token={unversioned}"), None, &[]).await;
+    assert!(r.status.is_client_error(), "{} {}", r.status, r.text);
+}
