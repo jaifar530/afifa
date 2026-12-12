@@ -174,8 +174,14 @@ pub const WELCOME_VERIFY_HOURLY_CAP: i64 = 100;
 
 /// Sign-up controls shared by password registration and first-time Google
 /// sign-up: the switch and the global circuit breaker. Production answers
-/// `503 registration_closed` for both.
-pub(crate) async fn check_signup_open(state: &AppState) -> Result<(), ApiError> {
+/// `503 registration_closed` for both. The breaker counts on the caller's
+/// connection or transaction (Google sign-up holds a transaction; asking the
+/// pool for a second connection could stall a burst of sign-ups), and it fails
+/// closed: when the count cannot be read, sign-up is refused.
+pub(crate) async fn check_signup_open<'e, E>(state: &AppState, executor: E) -> Result<(), ApiError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
     if !state.config.registration_enabled {
         return Err(api_error(StatusCode::SERVICE_UNAVAILABLE, "registration_closed"));
     }
@@ -184,17 +190,19 @@ pub(crate) async fn check_signup_open(state: &AppState) -> Result<(), ApiError> 
     match sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*)::bigint FROM users WHERE created_at > NOW() - INTERVAL '10 minutes'",
     )
-    .fetch_one(&state.db)
+    .fetch_one(executor)
     .await
     {
         Ok(count) if count >= max => {
             tracing::warn!(count, max, "registration circuit breaker tripped");
-            return Err(api_error(StatusCode::SERVICE_UNAVAILABLE, "registration_closed"));
+            Err(api_error(StatusCode::SERVICE_UNAVAILABLE, "registration_closed"))
         }
-        Ok(_) => {}
-        Err(e) => tracing::error!(error = %e, "registration circuit breaker count failed"),
+        Ok(_) => Ok(()),
+        Err(e) => {
+            tracing::error!(error = %e, "registration circuit breaker count failed; sign-up refused");
+            Err(api_error(StatusCode::SERVICE_UNAVAILABLE, "registration_closed"))
+        }
     }
-    Ok(())
 }
 
 /// The per-address sign-up limit (`429 too_many_registrations`). Every call
@@ -216,7 +224,7 @@ pub(crate) async fn check_signup_gates(
     state: &AppState,
     ip: std::net::IpAddr,
 ) -> Result<(), ApiError> {
-    check_signup_open(state).await?;
+    check_signup_open(state, &state.db).await?;
     check_signup_rate(state, ip)
 }
 
@@ -267,7 +275,11 @@ async fn enqueue_welcome_verify(
     Ok(true)
 }
 
-/// `POST /api/auth/register`. Checks, in the same order as production:
+/// `POST /api/auth/register`. Refused first (`403
+/// registration_password_disabled`) unless `PASSWORD_REGISTRATION_ENABLED` is
+/// on and the requested role may sign in with a password
+/// (`PASSWORD_LOGIN_ROLES`): a password account the user could never sign in
+/// to again would be a trap. Then, in the same order as production:
 /// switch and circuit breaker (503), per-address limit (429), honeypot (201,
 /// nothing created), Turnstile (400/503), role/email/password (400
 /// `bad_request`), name (400 `invalid_name`), disposable domain (400
@@ -278,8 +290,13 @@ pub async fn register(
     Json(req): Json<RegisterRequest>,
 ) -> Result<Response, ApiError> {
     // E-mail and password sign-up is off unless PASSWORD_REGISTRATION_ENABLED
-    // is set; new accounts then come only through Google sign-in.
-    if !state.config.password_registration_enabled {
+    // is set; new accounts then come only through Google sign-in. It is also
+    // off for a role that cannot sign in with a password afterwards. A string
+    // that is no role at all goes on to the field checks (`400 bad_request`),
+    // so in parity mode (every role allowed) nothing changes.
+    let role_without_password = crate::config::USER_ROLES.contains(&req.role.as_str())
+        && !state.config.password_login_allowed(&req.role);
+    if !state.config.password_registration_enabled || role_without_password {
         return Err(api_error(StatusCode::FORBIDDEN, "registration_password_disabled"));
     }
 
@@ -680,7 +697,7 @@ pub async fn google_auth(
         }
         GoogleSignIn::SignUp => {
             // 3) Create new user — sign-up controls, then role required
-            check_signup_open(&state).await?;
+            check_signup_open(&state, &mut *tx).await?;
 
             let role = match req.role.as_deref().map(str::trim) {
                 None | Some("") => {

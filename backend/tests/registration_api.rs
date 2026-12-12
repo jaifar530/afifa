@@ -25,10 +25,10 @@ fn with(mut v: Value, key: &str, val: Value) -> Value {
     v
 }
 
-/// Same as production: a registration attempt that fails a check before the
-/// database is reached.
-async fn no_db_register(cfg: maqraa::config::AppConfig, payload: Value) -> Reply {
-    let app = app(state(unreachable_pool(), cfg));
+/// One registration attempt against the test database (the sign-up circuit
+/// breaker reads it first, like production).
+async fn db_register(pool: &sqlx::PgPool, cfg: maqraa::config::AppConfig, payload: Value) -> Reply {
+    let app = app(state(pool.clone(), cfg));
     post(&app, "/api/auth/register", payload, "203.0.113.10").await
 }
 
@@ -36,16 +36,28 @@ async fn no_db_register(cfg: maqraa::config::AppConfig, payload: Value) -> Reply
 async fn closed_registration_answers_503_registration_closed() {
     let mut cfg = config();
     cfg.registration_enabled = false;
-    let r = no_db_register(cfg, body("a@example.com")).await;
+    // The switch answers before the database is reached.
+    let app = app(state(unreachable_pool(), cfg));
+    let r = post(&app, "/api/auth/register", body("a@example.com"), "203.0.113.10").await;
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(r.json, json!({"error": "registration_closed"}));
+}
+
+#[tokio::test]
+async fn circuit_breaker_fails_closed_when_the_count_cannot_be_read() {
+    // The database is unreachable: sign-up is refused instead of skipping the breaker.
+    let app = app(state(unreachable_pool(), config()));
+    let r = post(&app, "/api/auth/register", body("z@example.com"), "203.0.113.11").await;
     assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(r.json, json!({"error": "registration_closed"}));
 }
 
 #[tokio::test]
 async fn per_ip_limit_answers_429_after_the_limit() {
+    let Some(pool) = test_pool().await else { return };
     let mut cfg = config();
     cfg.registration_max_per_ip_per_hour = 3;
-    let app = app(state(unreachable_pool(), cfg));
+    let app = app(state(pool, cfg));
     // Every attempt counts, also invalid ones (as in production).
     for _ in 0..3 {
         let r = post(&app, "/api/auth/register", json!({"name":"x","email":"","password":"","role":"student"}), "198.51.100.7").await;
@@ -61,17 +73,25 @@ async fn per_ip_limit_answers_429_after_the_limit() {
 
 #[tokio::test]
 async fn honeypot_answers_201_ok_without_creating_a_user() {
-    // The pool is unreachable: a 201 proves nothing was written.
-    let r = no_db_register(config(), with(body("c@example.com"), "website", json!("http://spam.example"))).await;
+    let Some(pool) = test_pool().await else { return };
+    let email = unique_email("honeypot");
+    let r = db_register(&pool, config(), with(body(&email), "website", json!("http://spam.example"))).await;
     assert_eq!(r.status, StatusCode::CREATED);
     assert_eq!(r.json, json!({"ok": true}));
+    let created: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE email = $1")
+        .bind(&email)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(created, 0, "the honeypot created a user");
     // Whitespace only does not trip it.
-    let r = no_db_register(config(), with(with(body("c@example.com"), "website", json!("  ")), "name", json!("x"))).await;
+    let r = db_register(&pool, config(), with(with(body(&email), "website", json!("  ")), "name", json!("x"))).await;
     assert_eq!(r.json, json!({"error": "invalid_name"}));
 }
 
 #[tokio::test]
 async fn bad_input_answers_400_bad_request() {
+    let Some(pool) = test_pool().await else { return };
     for payload in [
         with(body("d@example.com"), "role", json!("admin")),
         with(body("d@example.com"), "role", json!("")),
@@ -80,7 +100,7 @@ async fn bad_input_answers_400_bad_request() {
         with(body("d@example.com"), "gender", json!("other")),
         with(body("d@example.com"), "birth_year", json!(1800)),
     ] {
-        let r = no_db_register(config(), payload.clone()).await;
+        let r = db_register(&pool, config(), payload.clone()).await;
         assert_eq!(r.status, StatusCode::BAD_REQUEST, "{payload}");
         assert_eq!(r.json, json!({"error": "bad_request"}), "{payload}");
     }
@@ -88,6 +108,7 @@ async fn bad_input_answers_400_bad_request() {
 
 #[tokio::test]
 async fn bad_names_answer_400_invalid_name() {
+    let Some(pool) = test_pool().await else { return };
     for name in [
         "x",
         "   ",
@@ -100,7 +121,7 @@ async fn bad_names_answer_400_invalid_name() {
         "bad\u{202E}name",
         &"a".repeat(61),
     ] {
-        let r = no_db_register(config(), with(body("e@example.com"), "name", json!(name))).await;
+        let r = db_register(&pool, config(), with(body("e@example.com"), "name", json!(name))).await;
         assert_eq!(r.status, StatusCode::BAD_REQUEST, "{name}");
         assert_eq!(r.json, json!({"error": "invalid_name"}), "{name}");
     }
@@ -108,8 +129,9 @@ async fn bad_names_answer_400_invalid_name() {
 
 #[tokio::test]
 async fn disposable_domains_answer_400_email_domain_not_allowed() {
+    let Some(pool) = test_pool().await else { return };
     for email in ["x@mailinator.com", "X@YopMail.com", "x@sub.guerrillamail.com"] {
-        let r = no_db_register(config(), body(email)).await;
+        let r = db_register(&pool, config(), body(email)).await;
         assert_eq!(r.status, StatusCode::BAD_REQUEST, "{email}");
         assert_eq!(r.json, json!({"error": "email_domain_not_allowed"}), "{email}");
     }
@@ -117,21 +139,23 @@ async fn disposable_domains_answer_400_email_domain_not_allowed() {
 
 #[tokio::test]
 async fn checks_run_in_production_order() {
+    let Some(pool) = test_pool().await else { return };
     // Name is checked before the e-mail domain, role before the name.
-    let r = no_db_register(config(), with(body("x@mailinator.com"), "name", json!("x"))).await;
+    let r = db_register(&pool, config(), with(body("x@mailinator.com"), "name", json!("x"))).await;
     assert_eq!(r.error(), "invalid_name");
-    let r = no_db_register(config(), with(with(body("e@example.com"), "name", json!("x")), "role", json!("admin"))).await;
+    let r = db_register(&pool, config(), with(with(body("e@example.com"), "name", json!("x")), "role", json!("admin"))).await;
     assert_eq!(r.error(), "bad_request");
     // The honeypot answers before any field check.
-    let r = no_db_register(config(), with(with(body("e@example.com"), "name", json!("x")), "website", json!("y"))).await;
+    let r = db_register(&pool, config(), with(with(body("e@example.com"), "name", json!("x")), "website", json!("y"))).await;
     assert_eq!(r.status, StatusCode::CREATED);
 }
 
 #[tokio::test]
 async fn turnstile_missing_or_rejected_token_answers_400_captcha_failed() {
+    let Some(pool) = test_pool().await else { return };
     let mut cfg = config();
     cfg.turnstile_secret_key = Some("test-secret".into());
-    let mut st = state(unreachable_pool(), cfg);
+    let mut st = state(pool, cfg);
     st.turnstile_verify_url = json_server(json!({"success": false})).await;
     let app = app(st);
 
@@ -146,9 +170,10 @@ async fn turnstile_missing_or_rejected_token_answers_400_captcha_failed() {
 
 #[tokio::test]
 async fn turnstile_accepted_token_moves_on_to_field_checks() {
+    let Some(pool) = test_pool().await else { return };
     let mut cfg = config();
     cfg.turnstile_secret_key = Some("test-secret".into());
-    let mut st = state(unreachable_pool(), cfg);
+    let mut st = state(pool, cfg);
     st.turnstile_verify_url = json_server(json!({"success": true})).await;
     let app = app(st);
     let payload = with(with(body("g@example.com"), "turnstile_token", json!("good")), "name", json!("x"));
@@ -158,9 +183,10 @@ async fn turnstile_accepted_token_moves_on_to_field_checks() {
 
 #[tokio::test]
 async fn turnstile_unreachable_answers_503_captcha_unavailable() {
+    let Some(pool) = test_pool().await else { return };
     let mut cfg = config();
     cfg.turnstile_secret_key = Some("test-secret".into());
-    let mut st = state(unreachable_pool(), cfg);
+    let mut st = state(pool, cfg);
     st.turnstile_verify_url = "http://127.0.0.1:9/siteverify".into();
     let app = app(st);
     let r = post(&app, "/api/auth/register", with(body("h@example.com"), "turnstile_token", json!("tok")), "203.0.113.22").await;

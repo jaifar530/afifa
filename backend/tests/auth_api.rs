@@ -49,6 +49,37 @@ async fn password_register_refused_by_default() {
 }
 
 #[tokio::test]
+async fn password_register_refuses_roles_without_password_sign_in() {
+    // Password sign-up switched on, but students and teachers sign in with Google.
+    let mut cfg = default_config();
+    cfg.password_registration_enabled = true;
+    let app = app(state(unreachable_pool(), cfg.clone()));
+    for role in ["student", "teacher"] {
+        let body = json!({"name": "New User", "email": "n@example.com", "password": PW, "role": role});
+        let r = post(&app, "/api/auth/register", body, "203.0.113.61").await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{role}");
+        assert_eq!(r.json, json!({"error": "registration_password_disabled"}), "{role}");
+    }
+
+    let Some(pool) = test_pool().await else { return };
+    // Something that is no role still gets the field check, as in production.
+    let app = common::app(state(pool.clone(), cfg.clone()));
+    let body = json!({"name": "New User", "email": unique_email("r"), "password": PW, "role": ""});
+    let r = post(&app, "/api/auth/register", body, "203.0.113.62").await;
+    assert_eq!(r.json, json!({"error": "bad_request"}));
+
+    // Teachers allowed to use passwords may sign up with one; students still not.
+    cfg.password_login_roles = vec!["admin".into(), "teacher".into()];
+    let app = common::app(state(pool, cfg));
+    let body = json!({"name": "New Teacher", "email": unique_email("t"), "password": PW, "role": "teacher"});
+    let r = post(&app, "/api/auth/register", body, "203.0.113.63").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let body = json!({"name": "New Student", "email": unique_email("s"), "password": PW, "role": "student"});
+    let r = post(&app, "/api/auth/register", body, "203.0.113.63").await;
+    assert_eq!(r.json, json!({"error": "registration_password_disabled"}));
+}
+
+#[tokio::test]
 async fn public_config_reports_password_modes() {
     let app = app(state(unreachable_pool(), default_config()));
     let r = call(&app, Method::GET, "/api/config", None, &[]).await;
@@ -530,4 +561,41 @@ async fn admin_e_mail_edit_clears_verification_and_the_google_link() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["user"]["id"], student.to_string());
     assert_eq!(link_state(&pool, student).await, (new_email, Some(new_sub_value), true));
+}
+
+#[tokio::test]
+async fn google_sign_up_breaker_counts_on_the_sign_in_transaction() {
+    let Some(pool) = test_pool().await else { return };
+    // One connection only: the sign-in transaction holds it. A breaker that
+    // asked the pool for a second connection would wait out the timeout and
+    // then (before the fix) let the sign-up through.
+    let url = std::env::var("TEST_DATABASE_URL").unwrap();
+    let single = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(std::time::Duration::from_secs(2))
+        .connect(&url)
+        .await
+        .unwrap();
+    drop(pool);
+
+    let mut tripped = default_config();
+    tripped.registration_global_max_per_10_min = 0;
+    let app = app(state_with_google(single.clone(), tripped));
+    let started = std::time::Instant::now();
+    let email = unique_email("g-breaker");
+    let r = post(&app, "/api/auth/google", google(&new_sub(), &email, Some("student")), "198.18.7.1").await;
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE, "{}", r.text);
+    assert_eq!(r.json, json!({"error": "registration_closed"}));
+    assert!(started.elapsed() < std::time::Duration::from_secs(2), "breaker waited for a second connection");
+    let created: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE email = $1")
+        .bind(&email)
+        .fetch_one(&single)
+        .await
+        .unwrap();
+    assert_eq!(created, 0);
+
+    // Not tripped: the sign-up goes through on the single connection.
+    let app = common::app(state_with_google(single.clone(), default_config()));
+    let r = post(&app, "/api/auth/google", google(&new_sub(), &email, Some("student")), "198.18.7.2").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
 }
