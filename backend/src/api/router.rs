@@ -91,6 +91,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/admin/dashboard", get(handlers::admin::dashboard))
         .route("/api/admin/funnel", get(handlers::admin::funnel))
         .route(
+            "/api/admin/settings",
+            get(handlers::app_settings::get_settings).put(handlers::app_settings::put_settings),
+        )
+        .route(
             "/api/product-events",
             post(handlers::product_events::track_client_event),
         )

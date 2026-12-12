@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
 pub mod admin;
+pub mod app_settings;
 pub mod auth;
 pub mod enrollments;
 pub mod error_annotations;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-pub const SPOKEN_LANGUAGE_CODES: &[&str] = &["ar", "en", "fr", "id", "ru"];
+// AF-020: the spoken-language list moved to `crate::profile_policy`.
 
 pub const QIRAAT_SLUGS: &[&str] = &[
     "qalun_nafi",
@@ -25,10 +25,6 @@ pub const QIRAAT_SLUGS: &[&str] = &[
     "ishaq_khalaf",
     "idris_khalaf",
 ];
-
-pub fn is_valid_spoken_language(code: &str) -> bool {
-    SPOKEN_LANGUAGE_CODES.contains(&code)
-}
 
 pub fn is_valid_qiraat_slug(slug: &str) -> bool {
     QIRAAT_SLUGS.contains(&slug)

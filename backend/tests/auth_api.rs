@@ -85,7 +85,7 @@ async fn public_config_reports_password_modes() {
     let r = call(&app, Method::GET, "/api/config", None, &[]).await;
     assert_eq!(
         r.json,
-        json!({"google_client_id": null, "google_calendar_enabled": false, "google_meet_enabled": false, "password_login": "staff_only", "password_registration": false})
+        json!({"google_client_id": null, "google_calendar_enabled": false, "google_meet_enabled": false, "password_login": "staff_only", "password_registration": false, "male_registration_open": false})
     );
 
     let app = common::app(state(unreachable_pool(), config()));

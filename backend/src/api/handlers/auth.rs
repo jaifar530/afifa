@@ -157,6 +157,9 @@ pub struct PublicConfigResponse {
     pub password_login: &'static str,
     /// Whether `POST /api/auth/register` accepts e-mail and password sign-up.
     pub password_registration: bool,
+    /// AF-020: whether male accounts may register (admin switch, off by
+    /// default). The profile forms show the gender fixed to female when off.
+    pub male_registration_open: bool,
 }
 
 pub async fn public_config(State(state): State<AppState>) -> Json<PublicConfigResponse> {
@@ -165,6 +168,10 @@ pub async fn public_config(State(state): State<AppState>) -> Json<PublicConfigRe
         google_features: crate::google::PublicGoogleFeatures::from_config(&state.config.google),
         password_login: state.config.password_login_mode(),
         password_registration: state.config.password_registration_enabled,
+        // Closed when the setting cannot be read (the API refuses male then too).
+        male_registration_open: crate::app_settings::male_registration_open(&state.db)
+            .await
+            .unwrap_or(false),
     })
 }
 
@@ -172,6 +179,24 @@ type ApiError = (StatusCode, Json<AuthErrorBody>);
 
 fn api_error(status: StatusCode, error: &'static str) -> ApiError {
     (status, Json(AuthErrorBody { error }))
+}
+
+/// AF-020: the profile rules for the demographics of a new account (password
+/// register, Google sign-up): Oman only, and no `male` while the switch is off.
+/// `400 invalid_country` / `400 male_registration_closed`.
+pub(crate) async fn check_signup_demographics<'e, E>(
+    executor: E,
+    demo: &crate::api::demographics::ValidatedDemographics,
+) -> Result<(), ApiError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    crate::profile_policy::check_country(demo.country_code.as_deref(), false)
+        .map_err(|code| api_error(StatusCode::BAD_REQUEST, code))?;
+    crate::app_settings::check_gender_write(executor, demo.gender.as_deref(), None, false)
+        .await
+        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?
+        .map_err(|code| api_error(StatusCode::BAD_REQUEST, code))
 }
 
 /// Body of the `201` answer to a filled honeypot: looks like success, creates nothing.
@@ -369,6 +394,7 @@ pub async fn register(
         country_code: req.country_code.clone(),
     })
     .map_err(|_| bad_request())?;
+    check_signup_demographics(&state.db, &demo).await?;
 
     let hash = password::hash_password(&req.password).map_err(|_| server_error())?;
     let user_id = Uuid::new_v4();
@@ -736,6 +762,7 @@ pub async fn google_auth(
                 country_code: req.country_code.clone(),
             })
             .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_demographics"))?;
+            check_signup_demographics(&mut *tx, &demo).await?;
 
             let user_id = Uuid::new_v4();
             sqlx::query(
@@ -1033,6 +1060,22 @@ pub async fn update_auth_profile(
         birth_year: req.birth_year,
         country_code: req.country_code,
     })?;
+
+    // AF-020: Oman only and the male switch, for everyone but admins.
+    let is_admin = auth.role == "admin";
+    crate::profile_policy::check_country(demo.country_code.as_deref(), is_admin)
+        .map_err(|code| StatusError::new(StatusCode::BAD_REQUEST, code))?;
+    if demo.gender.as_deref() == Some("male") && !is_admin {
+        let stored: Option<String> = sqlx::query_scalar("SELECT gender FROM users WHERE id = $1")
+            .bind(auth.id)
+            .fetch_one(&state.db)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        crate::app_settings::check_gender_write(&state.db, Some("male"), stored.as_deref(), false)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .map_err(|code| StatusError::new(StatusCode::BAD_REQUEST, code))?;
+    }
 
     let timezone = match req.timezone.as_deref() {
         None => None,

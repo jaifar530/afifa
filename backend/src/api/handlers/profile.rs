@@ -7,11 +7,12 @@ use serde::Deserialize;
 
 use crate::api::extractors::AuthenticatedUser;
 use crate::api::handlers::auth::ApiMessage;
-use crate::api::profile_constants::{is_valid_qiraat_slug, is_valid_spoken_language};
+use crate::api::profile_constants::is_valid_qiraat_slug;
 use crate::api::types::UserResponse;
 use crate::api::handlers::auth::StatusError;
 use crate::api::user_response::{load_user_response, save_name_parts};
 use crate::name_parts::{validate_parts, NamePartsInput};
+use crate::profile_policy;
 use crate::api::AppState;
 use crate::timezone::validate_iana_timezone;
 
@@ -26,7 +27,12 @@ pub struct CompleteProfileRequest {
     pub date_of_birth: Option<String>,
     pub country: String,
     pub phone: String,
+    /// AF-020: optional (an empty or absent list is accepted).
+    #[serde(default)]
     pub spoken_languages: Vec<String>,
+    /// AF-020: a code from `profile_policy::UNIVERSITY_CODES`; absent → the default.
+    #[serde(default)]
+    pub university_code: Option<String>,
     #[serde(default)]
     pub qiraat_taught: Vec<String>,
     #[serde(default)]
@@ -86,14 +92,42 @@ pub async fn update_name_parts(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR.into())
 }
 
+/// `PUT /api/profile`: the profile step and the details section of the profile page.
+///
+/// AF-020 rules (see `profile_policy`): country Oman and an Omani mobile number
+/// for non-admins, spoken languages optional and from the offered list, a known
+/// university (the default is stored when absent), and no `male` while the
+/// switch is off unless the writer is an admin or the account already has `male`.
 pub async fn complete_profile(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Json(req): Json<CompleteProfileRequest>,
 ) -> Result<Json<UserResponse>, (StatusCode, Json<ApiMessage>)> {
+    let is_admin = auth.role == "admin";
+    let server_error = || {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ApiMessage {
+                message: "Server error",
+                code: "server_error",
+            }),
+        )
+    };
+
     let gender = req.gender.trim();
     if gender != "male" && gender != "female" {
         return Err(profile_err("invalid_gender", "Invalid gender"));
+    }
+    if gender == "male" && !is_admin {
+        let stored: Option<String> = sqlx::query_scalar("SELECT gender FROM users WHERE id = $1")
+            .bind(auth.id)
+            .fetch_one(&state.db)
+            .await
+            .map_err(|_| server_error())?;
+        crate::app_settings::check_gender_write(&state.db, Some(gender), stored.as_deref(), false)
+            .await
+            .map_err(|_| server_error())?
+            .map_err(|_| profile_err(profile_policy::ERR_MALE_CLOSED, "Registration is open to women only"))?;
     }
 
     let birth_year = resolve_birth_year(&req)?;
@@ -102,20 +136,27 @@ pub async fn complete_profile(
     if country.len() != 2 || !country.chars().all(|c| c.is_ascii_alphabetic()) {
         return Err(profile_err("invalid_country", "Invalid country"));
     }
+    profile_policy::check_country(Some(&country), is_admin)
+        .map_err(|_| profile_err(profile_policy::ERR_COUNTRY, "Only Oman is available"))?;
 
-    let phone = req.phone.trim();
-    if phone.is_empty() || !validate_phone(phone) {
-        return Err(profile_err("invalid_phone", "Invalid phone"));
-    }
-
-    if req.spoken_languages.is_empty() {
-        return Err(profile_err("languages_required", "Select at least one language"));
-    }
-    for lang in &req.spoken_languages {
-        if !is_valid_spoken_language(lang) {
-            return Err(profile_err("invalid_language", "Invalid language"));
+    // Oman: a mobile number (+968 and 8 digits from 7 or 9), stored normalized.
+    // An admin with another country keeps the general check.
+    let phone = if country == profile_policy::ALLOWED_COUNTRY {
+        profile_policy::normalize_oman_phone(req.phone.trim())
+            .ok_or_else(|| profile_err(profile_policy::ERR_PHONE, "Invalid phone"))?
+    } else {
+        let phone = req.phone.trim();
+        if phone.is_empty() || !validate_phone(phone) {
+            return Err(profile_err("invalid_phone", "Invalid phone"));
         }
-    }
+        phone.to_string()
+    };
+
+    let spoken_languages = profile_policy::validate_spoken_languages(&req.spoken_languages)
+        .map_err(|_| profile_err(profile_policy::ERR_LANGUAGE, "Invalid language"))?;
+
+    let university_code = profile_policy::resolve_university(req.university_code.as_deref())
+        .map_err(|_| profile_err(profile_policy::ERR_UNIVERSITY, "Invalid university"))?;
 
     let qiraat_taught = if auth.role == "teacher" {
         if req.qiraat_taught.is_empty() {
@@ -144,29 +185,22 @@ pub async fn complete_profile(
     sqlx::query(
         "UPDATE users SET gender = $1, birth_year = $2, date_of_birth = NULL, country = $3, phone = $4, \
          spoken_languages = $5, qiraat_taught = $6, profile_completion_pending = false, \
-         country_code = $3, \
+         country_code = $3, university_code = $9, \
          timezone = CASE WHEN $8::text IS NOT NULL THEN $8 ELSE timezone END \
          WHERE id = $7",
     )
     .bind(gender)
     .bind(birth_year)
     .bind(&country)
-    .bind(phone)
-    .bind(&req.spoken_languages)
+    .bind(&phone)
+    .bind(&spoken_languages)
     .bind(&qiraat_taught)
     .bind(auth.id)
     .bind(&timezone)
+    .bind(university_code)
     .execute(&state.db)
     .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiMessage {
-                message: "Server error",
-                code: "server_error",
-            }),
-        )
-    })?;
+    .map_err(|_| server_error())?;
 
     crate::services::product_events::track(
         &state.db,
@@ -180,13 +214,5 @@ pub async fn complete_profile(
     load_user_response(&state.db, auth.id)
         .await
         .map(Json)
-        .map_err(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ApiMessage {
-                    message: "Server error",
-                    code: "server_error",
-                }),
-            )
-        })
+        .map_err(|_| server_error())
 }

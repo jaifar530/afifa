@@ -39,6 +39,8 @@ pub struct UserResponse {
     /// True for a non-admin with a missing part: the website asks for the
     /// four parts before anything else. Separate from `profile_completion_pending`.
     pub name_parts_pending: bool,
+    /// AF-020: university code (`profile_policy::UNIVERSITY_CODES`); null until saved.
+    pub university_code: Option<String>,
 }
 
 /// Response for `GET /api/auth/me`. Flattens the user projection and the
@@ -91,6 +93,8 @@ pub struct UserAdminDetail {
     pub third_name: Option<String>,
     pub tribe_name: Option<String>,
     pub full_name: String,
+    /// AF-020: university code; null until saved.
+    pub university_code: Option<String>,
 }
 
 #[derive(Serialize)]

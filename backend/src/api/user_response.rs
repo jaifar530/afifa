@@ -31,6 +31,7 @@ struct UserProfileRow {
     second_name: Option<String>,
     third_name: Option<String>,
     tribe_name: Option<String>,
+    university_code: Option<String>,
 }
 
 pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserResponse, sqlx::Error> {
@@ -40,7 +41,7 @@ pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserRespon
          u.birth_year, u.country_code, u.phone, \
          u.spoken_languages, u.qiraat_taught, u.email_verified_at, u.preferred_language, \
          (u.password_hash IS NOT NULL) AS has_password, u.timezone, \
-         u.first_name, u.second_name, u.third_name, u.tribe_name \
+         u.first_name, u.second_name, u.third_name, u.tribe_name, u.university_code \
          FROM users u \
          WHERE u.id = $1",
     )
@@ -81,6 +82,7 @@ pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserRespon
         tribe_name: row.tribe_name,
         full_name,
         name_parts_pending: pending,
+        university_code: row.university_code,
     })
 }
 
@@ -104,6 +106,7 @@ struct UserAdminRow {
     second_name: Option<String>,
     third_name: Option<String>,
     tribe_name: Option<String>,
+    university_code: Option<String>,
 }
 
 pub async fn load_user_admin_detail(db: &PgPool, user_id: Uuid) -> Result<UserAdminDetail, sqlx::Error> {
@@ -111,7 +114,7 @@ pub async fn load_user_admin_detail(db: &PgPool, user_id: Uuid) -> Result<UserAd
         "SELECT u.id, u.name, u.email, u.role::text AS role, u.created_at, \
          u.profile_completion_pending, u.gender, u.date_of_birth, \
          u.country, u.birth_year, u.country_code, u.phone, u.spoken_languages, u.qiraat_taught, \
-         u.first_name, u.second_name, u.third_name, u.tribe_name \
+         u.first_name, u.second_name, u.third_name, u.tribe_name, u.university_code \
          FROM users u \
          WHERE u.id = $1",
     )
@@ -149,6 +152,7 @@ pub async fn load_user_admin_detail(db: &PgPool, user_id: Uuid) -> Result<UserAd
         third_name: row.third_name,
         tribe_name: row.tribe_name,
         full_name,
+        university_code: row.university_code,
     })
 }
 
