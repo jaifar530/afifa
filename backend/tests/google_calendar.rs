@@ -1,0 +1,1350 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! AF-009 integration tests: HTTP handlers → outbox → worker → a fake Google
+//! (wiremock) with a real Postgres.
+//!
+//! Needs `AFIFA_TEST_DATABASE_URL`, a Postgres URL for a throwaway server; every
+//! test creates and drops its own database there. Without it the tests print a
+//! note and pass, so plain `cargo test` works everywhere. Local example:
+//!
+//! ```text
+//! # compose project afifa-w2, postgres:16-alpine on 127.0.0.1:54380, subnet 10.213.80.0/24
+//! AFIFA_TEST_DATABASE_URL=postgres://afifa_test:afifa_test@127.0.0.1:54380/afifa_test cargo test --test google_calendar
+//! ```
+//!
+//! As a guard against pointing it at a real database, the URL must use port
+//! 54380 unless `AFIFA_TEST_DB_ALLOW_ANY=1` is set.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, Once};
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use base64::Engine;
+use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDateTime, TimeZone, Utc, Weekday};
+use rand::RngCore;
+use serde_json::{json, Value};
+use sqlx::{Connection, PgConnection, PgPool};
+use tower::ServiceExt;
+use uuid::Uuid;
+use wiremock::matchers::{body_string_contains, method, path, path_regex};
+use wiremock::{Mock, MockServer, Respond, ResponseTemplate};
+
+use maqraa::api::router::build_router;
+use maqraa::api::AppState;
+use maqraa::config::AppConfig;
+use maqraa::google::sync::{enqueue_room_attendees_sync, CalendarSync, RunStats};
+use maqraa::google::{GoogleConfig, SendUpdates};
+use maqraa::media::LivekitClient;
+use maqraa::rooms::RoomManager;
+use maqraa::services::storage::StorageService;
+
+const REFRESH_TOKEN: &str = "1//test-refresh-token";
+const CAL_SCOPE: &str = "https://www.googleapis.com/auth/calendar.events.owned";
+
+// ───────────────────────────── fake Google Calendar ─────────────────────────────
+
+#[derive(Default)]
+struct FakeState {
+    events: BTreeMap<String, Value>,
+    overrides: BTreeMap<String, Value>,
+    next_id: u64,
+    meet_immediate: bool,
+}
+
+#[derive(Clone, Default)]
+struct FakeCalendar {
+    state: Arc<Mutex<FakeState>>,
+}
+
+fn merge(target: &mut Value, patch: &Value) {
+    if let (Some(t), Some(p)) = (target.as_object_mut(), patch.as_object()) {
+        for (k, v) in p {
+            if v.is_null() {
+                t.remove(k);
+            } else {
+                t.insert(k.clone(), v.clone());
+            }
+        }
+    }
+}
+
+fn query(req: &wiremock::Request, name: &str) -> Option<String> {
+    req.url
+        .query_pairs()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.to_string())
+}
+
+fn meet_success(id: &str) -> Value {
+    json!({
+        "createRequest": {"status": {"statusCode": "success"}},
+        "conferenceSolution": {"key": {"type": "hangoutsMeet"}},
+        "entryPoints": [{"entryPointType": "video", "uri": format!("https://meet.google.com/{id}-test")}],
+    })
+}
+
+impl FakeCalendar {
+    fn with_conference(&self, event: &mut Value, body: &Value, req: &wiremock::Request) {
+        let versioned = query(req, "conferenceDataVersion").as_deref() == Some("1");
+        let id = event["id"].as_str().unwrap_or_default().to_string();
+        if !versioned {
+            return;
+        }
+        match body.get("conferenceData") {
+            Some(Value::Null) => {
+                event.as_object_mut().unwrap().remove("conferenceData");
+            }
+            Some(cd) if cd.get("createRequest").is_some() => {
+                let immediate = self.state.lock().unwrap().meet_immediate;
+                event["conferenceData"] = if immediate {
+                    meet_success(&id)
+                } else {
+                    json!({"createRequest": {
+                        "requestId": cd["createRequest"]["requestId"],
+                        "conferenceSolutionKey": {"type": "hangoutsMeet"},
+                        "status": {"statusCode": "pending"}}})
+                };
+            }
+            _ => {}
+        }
+    }
+
+    fn instances(&self, event_id: &str, time_min: Option<DateTime<Utc>>) -> Vec<Value> {
+        let st = self.state.lock().unwrap();
+        let Some(ev) = st.events.get(event_id) else { return vec![] };
+        let Some(rule) = ev["recurrence"][0].as_str() else { return vec![] };
+        let start = DateTime::parse_from_rfc3339(ev["start"]["dateTime"].as_str().unwrap()).unwrap();
+        let end = DateTime::parse_from_rfc3339(ev["end"]["dateTime"].as_str().unwrap()).unwrap();
+        let dur = end - start;
+        let tz = ev["start"]["timeZone"].clone();
+        let mut days: Vec<Weekday> = Vec::new();
+        let mut until: Option<DateTime<Utc>> = None;
+        for part in rule.trim_start_matches("RRULE:").split(';') {
+            if let Some(v) = part.strip_prefix("BYDAY=") {
+                for d in v.split(',') {
+                    days.push(match d {
+                        "MO" => Weekday::Mon,
+                        "TU" => Weekday::Tue,
+                        "WE" => Weekday::Wed,
+                        "TH" => Weekday::Thu,
+                        "FR" => Weekday::Fri,
+                        "SA" => Weekday::Sat,
+                        _ => Weekday::Sun,
+                    });
+                }
+            }
+            if let Some(v) = part.strip_prefix("UNTIL=") {
+                until = Some(Utc.from_utc_datetime(&NaiveDateTime::parse_from_str(v, "%Y%m%dT%H%M%SZ").unwrap()));
+            }
+        }
+        let until = until.unwrap();
+        let offset: FixedOffset = *start.offset();
+        let mut out = Vec::new();
+        let mut day = start.date_naive();
+        while day <= until.with_timezone(&offset).date_naive() {
+            if days.contains(&day.weekday()) {
+                let occ = offset.from_local_datetime(&day.and_time(start.time())).unwrap();
+                if occ >= start && occ.with_timezone(&Utc) <= until {
+                    let id = format!("{event_id}_{}", occ.with_timezone(&Utc).format("%Y%m%dT%H%M%SZ"));
+                    let mut inst = json!({
+                        "id": id,
+                        "recurringEventId": event_id,
+                        "originalStartTime": {"dateTime": occ.to_rfc3339(), "timeZone": tz},
+                        "start": {"dateTime": occ.to_rfc3339(), "timeZone": tz},
+                        "end": {"dateTime": (occ + dur).to_rfc3339(), "timeZone": tz},
+                        "summary": ev["summary"],
+                        "status": "confirmed",
+                    });
+                    if let Some(o) = st.overrides.get(&id) {
+                        merge(&mut inst, o);
+                    }
+                    let inst_end = DateTime::parse_from_rfc3339(inst["end"]["dateTime"].as_str().unwrap())
+                        .unwrap()
+                        .with_timezone(&Utc);
+                    if time_min.map(|m| inst_end > m).unwrap_or(true) {
+                        out.push(inst);
+                    }
+                }
+            }
+            day = day.succ_opt().unwrap();
+        }
+        out
+    }
+
+    fn event(&self, id: &str) -> Option<Value> {
+        self.state.lock().unwrap().events.get(id).cloned()
+    }
+
+    fn live_events(&self) -> Vec<Value> {
+        self.state
+            .lock()
+            .unwrap()
+            .events
+            .values()
+            .filter(|e| e["status"] != "cancelled")
+            .cloned()
+            .collect()
+    }
+
+    fn by_unit(&self, unit: &str) -> Option<Value> {
+        self.live_events()
+            .into_iter()
+            .find(|e| e["extendedProperties"]["private"]["afifa_unit"] == unit)
+    }
+
+    fn put_raw(&self, id: &str, event: Value) {
+        self.state.lock().unwrap().events.insert(id.to_string(), event);
+    }
+}
+
+impl Respond for FakeCalendar {
+    fn respond(&self, req: &wiremock::Request) -> ResponseTemplate {
+        let path = req.url.path().to_string();
+        let rest = path.trim_start_matches("/calendar/v3/calendars/primary/events");
+        let segs: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
+        let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+        let m = req.method.as_str().to_string();
+        match (m.as_str(), segs.as_slice()) {
+            ("POST", []) => {
+                let id = {
+                    let mut st = self.state.lock().unwrap();
+                    st.next_id += 1;
+                    format!("ev{}", st.next_id)
+                };
+                let mut ev = body.clone();
+                ev["id"] = json!(id);
+                ev["status"] = json!("confirmed");
+                ev["etag"] = json!(format!("\"{id}-1\""));
+                ev.as_object_mut().unwrap().remove("conferenceData");
+                self.with_conference(&mut ev, &body, req);
+                self.state.lock().unwrap().events.insert(id, ev.clone());
+                ResponseTemplate::new(200).set_body_json(ev)
+            }
+            ("GET", []) => {
+                let prop = query(req, "privateExtendedProperty").unwrap_or_default();
+                let (k, v) = prop.split_once('=').unwrap_or(("", ""));
+                let items: Vec<Value> = self
+                    .live_events()
+                    .into_iter()
+                    .filter(|e| e["extendedProperties"]["private"][k] == v)
+                    .collect();
+                ResponseTemplate::new(200).set_body_json(json!({ "items": items }))
+            }
+            ("GET", [id]) => {
+                let mut st = self.state.lock().unwrap();
+                let Some(ev) = st.events.get_mut(*id) else {
+                    return ResponseTemplate::new(404).set_body_json(json!({"error": {"code": 404, "message": "Not Found"}}));
+                };
+                // The Meet link "finishes" being created when the event is read again.
+                if ev["conferenceData"]["createRequest"]["status"]["statusCode"] == "pending" {
+                    let id = ev["id"].as_str().unwrap().to_string();
+                    ev["conferenceData"] = meet_success(&id);
+                }
+                ResponseTemplate::new(200).set_body_json(ev.clone())
+            }
+            ("GET", [id, "instances"]) => {
+                let min = query(req, "timeMin")
+                    .and_then(|t| DateTime::parse_from_rfc3339(&t).ok())
+                    .map(|d| d.with_timezone(&Utc));
+                ResponseTemplate::new(200).set_body_json(json!({ "items": self.instances(id, min) }))
+            }
+            ("PATCH", [id]) => {
+                let base = id.split('_').next().unwrap_or(id).to_string();
+                let is_instance = id.contains('_');
+                let mut st = self.state.lock().unwrap();
+                if is_instance {
+                    if !st.events.contains_key(&base) {
+                        return ResponseTemplate::new(404).set_body_json(json!({"error": {"code": 404}}));
+                    }
+                    let entry = st.overrides.entry(id.to_string()).or_insert_with(|| json!({}));
+                    merge(entry, &body);
+                    let merged = json!({"id": id, "recurringEventId": base}).as_object().cloned().unwrap();
+                    let mut out = Value::Object(merged);
+                    merge(&mut out, &body);
+                    return ResponseTemplate::new(200).set_body_json(out);
+                }
+                let Some(ev) = st.events.get(*id).cloned() else {
+                    return ResponseTemplate::new(404).set_body_json(json!({"error": {"code": 404}}));
+                };
+                if ev["status"] == "cancelled" {
+                    return ResponseTemplate::new(410).set_body_json(json!({"error": {"code": 410, "errors": [{"reason": "deleted"}]}}));
+                }
+                drop(st);
+                let mut ev = ev;
+                let mut patch = body.clone();
+                if let Some(o) = patch.as_object_mut() {
+                    o.remove("conferenceData");
+                }
+                merge(&mut ev, &patch);
+                self.with_conference(&mut ev, &body, req);
+                self.state.lock().unwrap().events.insert(id.to_string(), ev.clone());
+                ResponseTemplate::new(200).set_body_json(ev)
+            }
+            ("DELETE", [id]) => {
+                let mut st = self.state.lock().unwrap();
+                match st.events.get_mut(*id) {
+                    Some(ev) if ev["status"] != "cancelled" => {
+                        ev["status"] = json!("cancelled");
+                        ResponseTemplate::new(204)
+                    }
+                    Some(_) => ResponseTemplate::new(410).set_body_json(json!({"error": {"code": 410}})),
+                    None => ResponseTemplate::new(404).set_body_json(json!({"error": {"code": 404}})),
+                }
+            }
+            _ => ResponseTemplate::new(400).set_body_json(json!({"error": {"code": 400, "message": "unexpected"}})),
+        }
+    }
+}
+
+// ───────────────────────────── harness ─────────────────────────────
+
+struct Harness {
+    pool: PgPool,
+    app: axum::Router,
+    sync: CalendarSync,
+    google: MockServer,
+    fake: FakeCalendar,
+    cfg: AppConfig,
+    admin_url: String,
+    db_name: String,
+}
+
+fn test_db_url() -> Option<String> {
+    let url = std::env::var("AFIFA_TEST_DATABASE_URL").ok().filter(|u| !u.trim().is_empty())?;
+    let allow_any = std::env::var("AFIFA_TEST_DB_ALLOW_ANY").map(|v| v == "1").unwrap_or(false);
+    assert!(
+        allow_any || url.contains(":54380/"),
+        "AFIFA_TEST_DATABASE_URL must point at the throwaway test server on port 54380"
+    );
+    Some(url)
+}
+
+fn with_db(url: &str, db: &str) -> String {
+    let (base, _) = url.rsplit_once('/').expect("database url with a path");
+    format!("{base}/{db}")
+}
+
+fn random_key() -> [u8; 32] {
+    let mut k = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut k);
+    k
+}
+
+static ENV: Once = Once::new();
+
+fn base_config(db_url: &str) -> AppConfig {
+    ENV.call_once(|| {
+        if std::env::var("DATABASE_URL").is_err() {
+            std::env::set_var("DATABASE_URL", db_url);
+        }
+        if std::env::var("JWT_SECRET").is_err() {
+            std::env::set_var("JWT_SECRET", "test-only-jwt-secret");
+        }
+    });
+    AppConfig::load().expect("config")
+}
+
+async fn harness() -> Option<Harness> {
+    harness_with(|_| {}).await
+}
+
+async fn harness_with(tweak: impl FnOnce(&mut GoogleConfig)) -> Option<Harness> {
+    let Some(admin_url) = test_db_url() else {
+        eprintln!("note: AFIFA_TEST_DATABASE_URL is not set; skipping this AF-009 integration test");
+        return None;
+    };
+    let db_name = format!("af009_{}", Uuid::new_v4().simple());
+    let mut admin = PgConnection::connect(&admin_url).await.expect("connect to test server");
+    sqlx::query(&format!("CREATE DATABASE {db_name}"))
+        .execute(&mut admin)
+        .await
+        .expect("create test database");
+    admin.close().await.ok();
+    let db_url = with_db(&admin_url, &db_name);
+    let pool = PgPool::connect(&db_url).await.expect("connect test database");
+    maqraa::run_migrations(&pool).await.expect("migrations");
+
+    let google = MockServer::start().await;
+    let fake = FakeCalendar::default();
+    Mock::given(path_regex(r"^/calendar/v3/calendars/primary/events.*$"))
+        .respond_with(fake.clone())
+        .mount(&google)
+        .await;
+    let id_token = format!(
+        "x.{}.y",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(r#"{"sub":"g-123","email":"teacher.google@example.com"}"#)
+    );
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("grant_type=authorization_code"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "ya29.first",
+            "expires_in": 3599,
+            "refresh_token": REFRESH_TOKEN,
+            "scope": format!("openid {CAL_SCOPE}"),
+            "id_token": id_token,
+            "token_type": "Bearer",
+        })))
+        .mount(&google)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "ya29.refreshed",
+            "expires_in": 3599,
+            "scope": CAL_SCOPE,
+            "token_type": "Bearer",
+        })))
+        .mount(&google)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/revoke"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&google)
+        .await;
+
+    let mut cfg = base_config(&db_url);
+    cfg.database_url = db_url.clone();
+    cfg.jwt_secret = "test-only-jwt-secret".into();
+    cfg.public_base_url = "https://afifa.test".into();
+    cfg.app_base_url = "https://afifa.test".into();
+    cfg.notifications_enabled = false;
+    cfg.google_client_id = Some("test-client-id".into());
+    let mut g = GoogleConfig::disabled();
+    g.client_id = Some("test-client-id".into());
+    g.client_secret = Some("test-client-secret".into());
+    g.token_key = Some(random_key());
+    g.calendar_enabled = true;
+    g.meet_enabled = true;
+    g.oauth_token_url = format!("{}/token", google.uri());
+    g.oauth_revoke_url = format!("{}/revoke", google.uri());
+    g.calendar_api_base = format!("{}/calendar/v3", google.uri());
+    g.meet_poll_delay_secs = 0;
+    tweak(&mut g);
+    cfg.google = g;
+
+    let livekit = Arc::new(LivekitClient::new(cfg.livekit.clone()).expect("livekit client"));
+    let state = AppState::new(
+        pool.clone(),
+        StorageService::new(std::env::temp_dir().to_str().unwrap()),
+        cfg.clone(),
+        Arc::new(RoomManager::new()),
+        livekit,
+    );
+    let app = build_router(state);
+    let sync = CalendarSync::new(pool.clone(), cfg.google.clone(), &cfg.public_base_url);
+    Some(Harness {
+        pool,
+        app,
+        sync,
+        google,
+        fake,
+        cfg,
+        admin_url,
+        db_name,
+    })
+}
+
+impl Harness {
+    async fn finish(self) {
+        let Harness { pool, admin_url, db_name, .. } = self;
+        pool.close().await;
+        if let Ok(mut admin) = PgConnection::connect(&admin_url).await {
+            let _ = sqlx::query(&format!("DROP DATABASE IF EXISTS {db_name} WITH (FORCE)"))
+                .execute(&mut admin)
+                .await;
+        }
+    }
+
+    async fn user(&self, role: &str, name: &str) -> (Uuid, String) {
+        let id = Uuid::new_v4();
+        let email = format!("{}.{}@example.com", name.to_lowercase(), &id.simple().to_string()[..6]);
+        sqlx::query(&format!(
+            "INSERT INTO users (id, name, email, password_hash, role) VALUES ($1, $2, $3, 'x', '{role}'::user_role)"
+        ))
+        .bind(id)
+        .bind(name)
+        .bind(&email)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        (id, email)
+    }
+
+    fn token(&self, id: Uuid, role: &str) -> String {
+        maqraa::auth::jwt::create_token(id, role, &self.cfg.jwt_secret).unwrap()
+    }
+
+    async fn room(&self, teacher: Uuid, name: &str) -> Uuid {
+        let id = Uuid::new_v4();
+        sqlx::query("INSERT INTO rooms (id, name, teacher_id) VALUES ($1, $2, $3)")
+            .bind(id)
+            .bind(name)
+            .bind(teacher)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        id
+    }
+
+    async fn enroll(&self, room: Uuid, student: Uuid) {
+        sqlx::query("INSERT INTO enrollments (room_id, student_id, status) VALUES ($1, $2, 'approved')")
+            .bind(room)
+            .bind(student)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+    }
+
+    async fn call(&self, method: &str, uri: &str, token: Option<&str>, body: Option<Value>) -> (StatusCode, Value) {
+        self.call_with(method, uri, token, body, &[]).await
+    }
+
+    async fn call_with(
+        &self,
+        method: &str,
+        uri: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+        headers: &[(&str, &str)],
+    ) -> (StatusCode, Value) {
+        let mut req = Request::builder().method(method).uri(uri);
+        if let Some(t) = token {
+            req = req.header("authorization", format!("Bearer {t}"));
+        }
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        let req = match body {
+            Some(b) => req
+                .header("content-type", "application/json")
+                .body(Body::from(b.to_string()))
+                .unwrap(),
+            None => req.body(Body::empty()).unwrap(),
+        };
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap();
+        let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, json)
+    }
+
+    async fn connect(&self, teacher: Uuid) {
+        let tok = self.token(teacher, "teacher");
+        let (st, body) = self
+            .call_with(
+                "POST",
+                "/api/google/calendar/connect",
+                Some(&tok),
+                Some(json!({"code": "4/one-time-code"})),
+                &[("x-requested-with", "XmlHttpRequest")],
+            )
+            .await;
+        assert_eq!(st, StatusCode::OK, "{body}");
+        assert_eq!(body["connected"], true);
+    }
+
+    /// Run the worker until no job is due (debounce delays are skipped).
+    async fn drain(&self) -> RunStats {
+        let mut total = RunStats::default();
+        for _ in 0..12 {
+            sqlx::query("UPDATE calendar_sync_jobs SET run_after = now() WHERE status = 'queued'")
+                .execute(&self.pool)
+                .await
+                .unwrap();
+            let s = self.sync.run_once().await.expect("worker pass");
+            total.processed += s.processed;
+            total.done += s.done;
+            total.failed += s.failed;
+            total.retried += s.retried;
+            total.skipped += s.skipped;
+            total.paused += s.paused;
+            total.revoked += s.revoked;
+            if s.processed == 0 && s.revoked == 0 {
+                break;
+            }
+        }
+        total
+    }
+
+    async fn calendar_requests(&self) -> Vec<wiremock::Request> {
+        self.google
+            .received_requests()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|r| r.url.path().starts_with("/calendar/"))
+            .collect()
+    }
+
+    async fn job_states(&self) -> Vec<(String, String, Option<String>)> {
+        sqlx::query_as("SELECT kind, status, last_error FROM calendar_sync_jobs ORDER BY created_at")
+            .fetch_all(&self.pool)
+            .await
+            .unwrap()
+    }
+}
+
+fn next_weekday_at(weekday: Weekday, hour_muscat: u32) -> DateTime<Utc> {
+    let muscat = FixedOffset::east_opt(4 * 3600).unwrap();
+    let mut d = (Utc::now() + Duration::days(2)).with_timezone(&muscat).date_naive();
+    while d.weekday() != weekday {
+        d = d.succ_opt().unwrap();
+    }
+    muscat
+        .from_local_datetime(&d.and_hms_opt(hour_muscat, 0, 0).unwrap())
+        .unwrap()
+        .with_timezone(&Utc)
+}
+
+fn sends(req: &wiremock::Request) -> Option<String> {
+    query(req, "sendUpdates")
+}
+
+// ───────────────────────────── tests ─────────────────────────────
+
+#[tokio::test]
+async fn connect_checks_header_role_and_scope_and_stores_an_encrypted_token() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (student, _) = h.user("student", "Student").await;
+    let ttok = h.token(teacher, "teacher");
+
+    // Missing X-Requested-With.
+    let (st, body) = h
+        .call("POST", "/api/google/calendar/connect", Some(&ttok), Some(json!({"code": "c"})))
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "requested_with_required");
+
+    // Students cannot connect in the MVP (D2).
+    let stok = h.token(student, "student");
+    let (st, _) = h
+        .call_with(
+            "POST",
+            "/api/google/calendar/connect",
+            Some(&stok),
+            Some(json!({"code": "c"})),
+            &[("x-requested-with", "XmlHttpRequest")],
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    h.connect(teacher).await;
+    let (blob, sub, email, status): (Vec<u8>, Option<String>, Option<String>, String) = sqlx::query_as(
+        "SELECT refresh_token_enc, google_sub, google_email, status FROM google_credentials WHERE user_id = $1",
+    )
+    .bind(teacher)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    assert_eq!(status, "active");
+    assert_eq!(sub.as_deref(), Some("g-123"));
+    assert_eq!(email.as_deref(), Some("teacher.google@example.com"));
+    assert!(!String::from_utf8_lossy(&blob).contains(REFRESH_TOKEN), "token must be encrypted");
+    let key = h.cfg.google.token_key.unwrap();
+    assert_eq!(maqraa::google::crypto::decrypt_str(&key, &blob).unwrap(), REFRESH_TOKEN);
+    let grants: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM google_calendar_grants")
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    assert_eq!(grants, 1);
+    let jobs = h.job_states().await;
+    assert_eq!(jobs, vec![("backfill".to_string(), "queued".to_string(), None)]);
+
+    let (st, status) = h.call("GET", "/api/google/calendar/status", Some(&ttok), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(status["connected"], true);
+    assert_eq!(status["status"], "active");
+    assert_eq!(status["enabled"], true);
+
+    let (st, cfg) = h.call("GET", "/api/config", None, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(cfg["google_calendar_enabled"], true);
+    assert_eq!(cfg["google_meet_enabled"], true);
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn connect_without_calendar_scope_stores_nothing() {
+    let Some(h) = harness().await else { return };
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("grant_type=authorization_code"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "ya29.x", "expires_in": 3599, "refresh_token": "1//r", "scope": "openid email profile",
+        })))
+        .with_priority(1)
+        .mount(&h.google)
+        .await;
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let tok = h.token(teacher, "teacher");
+    let (st, body) = h
+        .call_with(
+            "POST",
+            "/api/google/calendar/connect",
+            Some(&tok),
+            Some(json!({"code": "c"})),
+            &[("x-requested-with", "XmlHttpRequest")],
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "calendar_scope_missing");
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM google_credentials").fetch_one(&h.pool).await.unwrap();
+    assert_eq!(n, 0);
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn calendar_features_refuse_cleanly_when_switched_off() {
+    let Some(h) = harness_with(|g| {
+        g.calendar_enabled = false;
+        g.meet_enabled = false;
+    })
+    .await
+    else {
+        return;
+    };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let tok = h.token(teacher, "teacher");
+    let (st, body) = h
+        .call_with(
+            "POST",
+            "/api/google/calendar/connect",
+            Some(&tok),
+            Some(json!({"code": "c"})),
+            &[("x-requested-with", "XmlHttpRequest")],
+        )
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "google_calendar_disabled");
+    let room = h.room(teacher, "حلقة").await;
+    let (st, body) = h
+        .call("PUT", &format!("/api/rooms/{room}/venue"), Some(&tok), Some(json!({"venue": "google_meet"})))
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "google_meet_disabled");
+    let (_, cfg) = h.call("GET", "/api/config", None, None).await;
+    assert_eq!(cfg["google_calendar_enabled"], false);
+    assert_eq!(cfg["google_meet_enabled"], false);
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn single_session_create_edit_cancel_delete() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (student, student_email) = h.user("student", "Student").await;
+    let room = h.room(teacher, "حلقة الفجر").await;
+    h.enroll(room, student).await;
+    h.connect(teacher).await;
+    let tok = h.token(teacher, "teacher");
+
+    let at = next_weekday_at(Weekday::Mon, 19);
+    let (st, created) = h
+        .call(
+            "POST",
+            "/api/sessions",
+            Some(&tok),
+            Some(json!({"room_id": room, "scheduled_at": at, "duration_minutes": 45})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let sid = created["sessions"][0]["id"].as_str().unwrap().to_string();
+    let queued: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM calendar_sync_jobs WHERE kind = 'room_sync' AND status = 'queued'")
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    assert_eq!(queued, 1, "job queued in the same transaction");
+
+    let stats = h.drain().await;
+    assert_eq!(stats.failed, 0, "{:?}", h.job_states().await);
+    let ev = h.fake.by_unit(&format!("session:{sid}")).expect("event created");
+    assert_eq!(ev["summary"], "حلقة الفجر — حصة");
+    assert_eq!(ev["guestsCanSeeOtherGuests"], false);
+    assert_eq!(ev["guestsCanInviteOthers"], false);
+    assert_eq!(ev["guestsCanModify"], false);
+    assert_eq!(ev["start"]["timeZone"], "Asia/Muscat");
+    assert!(ev["start"]["dateTime"].as_str().unwrap().ends_with("+04:00"));
+    assert_eq!(ev["attendees"], json!([{"email": student_email}]));
+    let first_line = ev["description"].as_str().unwrap().lines().next().unwrap().to_string();
+    assert!(first_line.contains(&format!("https://afifa.test/sessions/{sid}")), "{first_line}");
+    let reqs = h.calendar_requests().await;
+    let insert = reqs.iter().find(|r| r.method.as_str() == "POST").unwrap();
+    assert_eq!(sends(insert).as_deref(), Some("all"));
+
+    // Nothing changed: a new job makes no Calendar call (hash skip).
+    let before = h.calendar_requests().await.len();
+    maqraa::google::sync::enqueue_room_sync(&h.pool, room).await.unwrap();
+    h.drain().await;
+    assert_eq!(h.calendar_requests().await.len(), before, "unchanged event must not be patched");
+
+    // Move it by an hour.
+    let moved = at + Duration::hours(1);
+    let (st, _) = h
+        .call("PUT", &format!("/api/sessions/{sid}"), Some(&tok), Some(json!({"scheduled_at": moved})))
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    h.drain().await;
+    let ev = h.fake.by_unit(&format!("session:{sid}")).unwrap();
+    let start = DateTime::parse_from_rfc3339(ev["start"]["dateTime"].as_str().unwrap()).unwrap();
+    assert_eq!(start.with_timezone(&Utc), moved);
+    let patch = h.calendar_requests().await.into_iter().rev().find(|r| r.method.as_str() == "PATCH").unwrap();
+    assert_eq!(sends(&patch).as_deref(), Some("all"));
+
+    // Cancel it: the event is cancelled in Google.
+    let event_id = ev["id"].as_str().unwrap().to_string();
+    let (st, _) = h
+        .call("PUT", &format!("/api/sessions/{sid}"), Some(&tok), Some(json!({"status": "cancelled"})))
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    h.drain().await;
+    assert_eq!(h.fake.event(&event_id).unwrap()["status"], "cancelled");
+    let links: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM google_event_links").fetch_one(&h.pool).await.unwrap();
+    assert_eq!(links, 0);
+
+    // Create another and delete it.
+    let (_, created) = h
+        .call(
+            "POST",
+            "/api/sessions",
+            Some(&tok),
+            Some(json!({"room_id": room, "scheduled_at": at + Duration::days(1), "duration_minutes": 30})),
+        )
+        .await;
+    let sid2 = created["sessions"][0]["id"].as_str().unwrap().to_string();
+    h.drain().await;
+    let ev2 = h.fake.by_unit(&format!("session:{sid2}")).expect("second event");
+    let (st, _) = h.call("DELETE", &format!("/api/sessions/{sid2}"), Some(&tok), None).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    h.drain().await;
+    assert_eq!(h.fake.event(ev2["id"].as_str().unwrap()).unwrap()["status"], "cancelled");
+    let deletes: Vec<_> = h.calendar_requests().await.into_iter().filter(|r| r.method.as_str() == "DELETE").collect();
+    assert_eq!(deletes.len(), 2);
+    assert!(deletes.iter().all(|r| sends(r).as_deref() == Some("all")));
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn weekly_group_is_one_series_with_instance_changes_and_group_delete() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let room = h.room(teacher, "حلقة المساء").await;
+    h.connect(teacher).await;
+    let tok = h.token(teacher, "teacher");
+    let first = next_weekday_at(Weekday::Mon, 18);
+    let (st, created) = h
+        .call(
+            "POST",
+            "/api/sessions",
+            Some(&tok),
+            Some(json!({"room_id": room, "scheduled_at": first, "duration_minutes": 60,
+                        "repeat_days": [0, 2], "repeat_weeks": 3, "title": "مراجعة"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let sessions = created["sessions"].as_array().unwrap().clone();
+    assert_eq!(sessions.len(), 6);
+    let group = sessions[0]["recurrence_group_id"].as_str().unwrap().to_string();
+    h.drain().await;
+
+    let ev = h.fake.by_unit(&format!("group:{group}")).expect("one series");
+    assert_eq!(h.fake.live_events().len(), 1, "a series is one event, not one per session");
+    let last: DateTime<Utc> = serde_json::from_value(sessions[5]["scheduled_at"].clone()).unwrap();
+    let rule = ev["recurrence"][0].as_str().unwrap();
+    assert_eq!(rule, format!("RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL={}", last.format("%Y%m%dT%H%M%SZ")));
+    assert_eq!(ev["summary"], "حلقة المساء — مراجعة");
+    assert!(ev["description"].as_str().unwrap().contains(&format!("https://afifa.test/rooms/{room}")));
+    let event_id = ev["id"].as_str().unwrap().to_string();
+    assert_eq!(h.fake.instances(&event_id, None).len(), 6);
+
+    // Cancel the second row and move the third by 30 minutes.
+    let s2 = sessions[1]["id"].as_str().unwrap();
+    let s3 = sessions[2]["id"].as_str().unwrap();
+    let s3_at: DateTime<Utc> = serde_json::from_value(sessions[2]["scheduled_at"].clone()).unwrap();
+    h.call("PUT", &format!("/api/sessions/{s2}"), Some(&tok), Some(json!({"status": "cancelled"}))).await;
+    h.call("PUT", &format!("/api/sessions/{s3}"), Some(&tok), Some(json!({"scheduled_at": s3_at + Duration::minutes(30)})))
+        .await;
+    h.drain().await;
+    let inst = h.fake.instances(&event_id, None);
+    let s2_at: DateTime<Utc> = serde_json::from_value(sessions[1]["scheduled_at"].clone()).unwrap();
+    let find = |orig: DateTime<Utc>| {
+        inst.iter()
+            .find(|i| {
+                DateTime::parse_from_rfc3339(i["originalStartTime"]["dateTime"].as_str().unwrap()).unwrap() == orig
+            })
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(find(s2_at)["status"], "cancelled");
+    let moved = find(s3_at);
+    assert_eq!(
+        DateTime::parse_from_rfc3339(moved["start"]["dateTime"].as_str().unwrap()).unwrap(),
+        s3_at + Duration::minutes(30)
+    );
+    assert_eq!(moved["status"], "confirmed");
+    assert_eq!(h.fake.live_events().len(), 1, "instance edits stay inside the series");
+
+    // Delete the group: the series goes.
+    let (st, body) = h.call("DELETE", &format!("/api/sessions/group/{group}"), Some(&tok), None).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    h.drain().await;
+    assert_eq!(h.fake.event(&event_id).unwrap()["status"], "cancelled");
+    assert!(h.job_states().await.iter().all(|(_, s, _)| s == "done" || s == "skipped"));
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn schedule_rows_with_the_same_time_merge_into_one_series() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let room = h.room(teacher, "حلقة الأسبوع").await;
+    h.connect(teacher).await;
+    let tok = h.token(teacher, "teacher");
+    for day in [6, 1] {
+        let (st, body) = h
+            .call(
+                "POST",
+                "/api/schedules",
+                Some(&tok),
+                Some(json!({"room_id": room, "day_of_week": day, "start_time_minutes": 1140, "duration_minutes": 60})),
+            )
+            .await;
+        assert!(st.is_success(), "{body}");
+    }
+    let (st, body) = h
+        .call("POST", "/api/schedules/generate", Some(&tok), Some(json!({"room_id": room, "weeks": 2})))
+        .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert!(body["created"].as_i64().unwrap() >= 3);
+    h.drain().await;
+    let events = h.fake.live_events();
+    assert_eq!(events.len(), 1, "{events:?}");
+    let rule = events[0]["recurrence"][0].as_str().unwrap();
+    assert!(rule.starts_with("RRULE:FREQ=WEEKLY;BYDAY=TU,SU;UNTIL="), "{rule}");
+    assert!(events[0]["extendedProperties"]["private"]["afifa_unit"]
+        .as_str()
+        .unwrap()
+        .starts_with(&format!("sched:{room}:1140:60")));
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn enrol_and_remove_student_patch_the_guest_list() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (admin, _) = h.user("admin", "Admin").await;
+    let (student, student_email) = h.user("student", "Student").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.connect(teacher).await;
+    let ttok = h.token(teacher, "teacher");
+    let atok = h.token(admin, "admin");
+    let at = next_weekday_at(Weekday::Tue, 17);
+    h.call("POST", "/api/sessions", Some(&ttok), Some(json!({"room_id": room, "scheduled_at": at}))).await;
+    h.drain().await;
+    let ev = h.fake.live_events().pop().unwrap();
+    assert_eq!(ev["attendees"], json!([]));
+
+    let (st, body) = h
+        .call("POST", &format!("/api/rooms/{room}/enrollments"), Some(&atok), Some(json!({"student_id": student})))
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{body}");
+    let enrollment_id = body["id"].as_str().unwrap().to_string();
+    let job: (String, Value) = sqlx::query_as("SELECT kind, payload FROM calendar_sync_jobs WHERE status = 'queued'")
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    assert_eq!(job.0, "attendees");
+    assert_eq!(job.1["send_updates"], "all");
+    h.drain().await;
+    let ev = h.fake.event(ev["id"].as_str().unwrap()).unwrap();
+    assert_eq!(ev["attendees"], json!([{"email": student_email}]));
+    let patch = h.calendar_requests().await.into_iter().rev().find(|r| r.method.as_str() == "PATCH").unwrap();
+    assert_eq!(sends(&patch).as_deref(), Some("all"));
+    let patch_body: Value = serde_json::from_slice(&patch.body).unwrap();
+    assert_eq!(patch_body, json!({"attendees": [{"email": student_email}]}), "attendees-only patch");
+
+    let (st, _) = h
+        .call("DELETE", &format!("/api/rooms/{room}/enrollments/{enrollment_id}"), Some(&ttok), None)
+        .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    h.drain().await;
+    let ev = h.fake.event(ev["id"].as_str().unwrap()).unwrap();
+    assert_eq!(ev["attendees"], json!([]));
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn attendees_resync_passes_send_updates_none() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (student, _) = h.user("student", "Student").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.enroll(room, student).await;
+    h.connect(teacher).await;
+    let tok = h.token(teacher, "teacher");
+    h.call("POST", "/api/sessions", Some(&tok), Some(json!({"room_id": room, "scheduled_at": next_weekday_at(Weekday::Wed, 16)})))
+        .await;
+    h.drain().await;
+    // AF-013 path: the student is removed from the guest list without an email.
+    sqlx::query("DELETE FROM enrollments WHERE student_id = $1").bind(student).execute(&h.pool).await.unwrap();
+    enqueue_room_attendees_sync(&h.pool, room, SendUpdates::None).await.unwrap();
+    // Coalesced: a second call while queued adds nothing.
+    enqueue_room_attendees_sync(&h.pool, room, SendUpdates::None).await.unwrap();
+    let queued: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM calendar_sync_jobs WHERE status = 'queued'")
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    assert_eq!(queued, 1);
+    h.drain().await;
+    let patch = h.calendar_requests().await.into_iter().rev().find(|r| r.method.as_str() == "PATCH").unwrap();
+    assert_eq!(sends(&patch).as_deref(), Some("none"));
+    assert_eq!(h.fake.live_events()[0]["attendees"], json!([]));
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn meet_venue_creates_link_and_join_meet_records_clicks() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (student, _) = h.user("student", "Student").await;
+    let (outsider, _) = h.user("student", "Outsider").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.enroll(room, student).await;
+    let ttok = h.token(teacher, "teacher");
+    let stok = h.token(student, "student");
+
+    // Meet needs a connected calendar.
+    let (st, body) = h
+        .call("PUT", &format!("/api/rooms/{room}/venue"), Some(&ttok), Some(json!({"venue": "google_meet"})))
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "calendar_not_connected");
+    h.connect(teacher).await;
+
+    // A session starting in 10 minutes (inside the join window).
+    let soon = Utc::now() + Duration::minutes(10);
+    let (_, created) = h
+        .call("POST", "/api/sessions", Some(&ttok), Some(json!({"room_id": room, "scheduled_at": soon})))
+        .await;
+    let sid = created["sessions"][0]["id"].as_str().unwrap().to_string();
+    let (_, later) = h
+        .call("POST", "/api/sessions", Some(&ttok), Some(json!({"room_id": room, "scheduled_at": Utc::now() + Duration::days(3)})))
+        .await;
+    let later_id = later["sessions"][0]["id"].as_str().unwrap().to_string();
+    h.drain().await;
+
+    let (st, body) = h
+        .call("PUT", &format!("/api/rooms/{room}/venue"), Some(&ttok), Some(json!({"venue": "google_meet"})))
+        .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    // Before the worker ran: link pending.
+    let (st, body) = h.call("POST", &format!("/api/sessions/{sid}/join-meet"), Some(&stok), None).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "meet_link_pending");
+
+    h.drain().await;
+    let reqs = h.calendar_requests().await;
+    let conf_patch = reqs
+        .iter()
+        .find(|r| {
+            r.method.as_str() == "PATCH"
+                && serde_json::from_slice::<Value>(&r.body).unwrap()["conferenceData"]["createRequest"]
+                    ["conferenceSolutionKey"]["type"]
+                    == "hangoutsMeet"
+        })
+        .expect("a createRequest patch");
+    assert_eq!(query(conf_patch, "conferenceDataVersion").as_deref(), Some("1"));
+    assert!(reqs.iter().any(|r| r.method.as_str() == "GET" && r.url.path().ends_with("/events/ev1")), "pending link polled");
+
+    let meet: Option<String> = sqlx::query_scalar("SELECT meet_url FROM sessions WHERE id = $1::uuid")
+        .bind(&sid)
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    let meet = meet.expect("meet link stored on the session");
+    assert!(meet.starts_with("https://meet.google.com/"));
+    let ev = h.fake.by_unit(&format!("session:{sid}")).unwrap();
+    assert!(ev["description"].as_str().unwrap().contains(&meet), "description gets the Meet link");
+    assert_eq!(ev["location"], "Google Meet");
+
+    // Session API exposes venue and link to the enrolled student.
+    let (_, detail) = h.call("GET", &format!("/api/sessions/{sid}"), Some(&stok), None).await;
+    assert_eq!(detail["venue"], "google_meet");
+    assert_eq!(detail["meet_url"], meet);
+
+    // Join: URL back, click recorded; second click counts, first time kept.
+    let (st, body) = h.call("POST", &format!("/api/sessions/{sid}/join-meet"), Some(&stok), None).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert_eq!(body["url"], meet);
+    let (attended, joined1, clicks, source): (bool, Option<DateTime<Utc>>, i32, Option<String>) = sqlx::query_as(
+        "SELECT attended, joined_at, join_clicks, attendance_source FROM session_attendance \
+         WHERE session_id = $1::uuid AND student_id = $2",
+    )
+    .bind(&sid)
+    .bind(student)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    assert!(attended);
+    assert_eq!(clicks, 1);
+    assert_eq!(source.as_deref(), Some("meet_click"));
+    h.call("POST", &format!("/api/sessions/{sid}/join-meet"), Some(&stok), None).await;
+    let (joined2, clicks2): (Option<DateTime<Utc>>, i32) = sqlx::query_as(
+        "SELECT joined_at, join_clicks FROM session_attendance WHERE session_id = $1::uuid AND student_id = $2",
+    )
+    .bind(&sid)
+    .bind(student)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    assert_eq!(clicks2, 2);
+    assert_eq!(joined1, joined2, "first click time is kept");
+
+    let (_, detail) = h.call("GET", &format!("/api/sessions/{sid}"), Some(&ttok), None).await;
+    assert_eq!(detail["attendance"][0]["join_clicks"], 2);
+    assert_eq!(detail["attendance"][0]["attendance_source"], "meet_click");
+
+    // Not enrolled: 403. Too early: 409.
+    let otok = h.token(outsider, "student");
+    let (st, _) = h.call("POST", &format!("/api/sessions/{sid}/join-meet"), Some(&otok), None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, body) = h.call("POST", &format!("/api/sessions/{later_id}/join-meet"), Some(&stok), None).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "join_window_closed");
+
+    // The teacher's click starts the session in Afifa.
+    let (st, _) = h.call("POST", &format!("/api/sessions/{sid}/join-meet"), Some(&ttok), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let status: String = sqlx::query_scalar("SELECT status::text FROM sessions WHERE id = $1::uuid")
+        .bind(&sid)
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "in_progress");
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn disconnect_revokes_the_token_through_the_worker() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    h.connect(teacher).await;
+    let tok = h.token(teacher, "teacher");
+    let (st, _) = h.call("DELETE", "/api/google/calendar", Some(&tok), None).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let creds: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM google_credentials").fetch_one(&h.pool).await.unwrap();
+    assert_eq!(creds, 0);
+    let revoke_calls = |reqs: &[wiremock::Request]| reqs.iter().filter(|r| r.url.path() == "/revoke").count();
+    assert_eq!(revoke_calls(&h.google.received_requests().await.unwrap()), 0, "never inside the request");
+
+    let stats = h.drain().await;
+    assert_eq!(stats.revoked, 1);
+    let reqs = h.google.received_requests().await.unwrap();
+    let revoke = reqs.iter().find(|r| r.url.path() == "/revoke").expect("revoke called");
+    assert!(String::from_utf8_lossy(&revoke.body).contains("token=1%2F%2Ftest-refresh-token"));
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM google_token_revocations").fetch_one(&h.pool).await.unwrap();
+    assert_eq!(left, 0);
+    assert!(h.job_states().await.iter().all(|(_, s, _)| s != "queued"), "queued jobs dropped");
+    let (_, status) = h.call("GET", "/api/google/calendar/status", Some(&tok), None).await;
+    assert_eq!(status["connected"], false);
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn invalid_grant_marks_the_credential_as_error() {
+    let Some(h) = harness().await else { return };
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "error": "invalid_grant", "error_description": "Token has been expired or revoked."
+        })))
+        .with_priority(1)
+        .mount(&h.google)
+        .await;
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.connect(teacher).await;
+    let tok = h.token(teacher, "teacher");
+    h.call("POST", "/api/sessions", Some(&tok), Some(json!({"room_id": room, "scheduled_at": next_weekday_at(Weekday::Thu, 18)})))
+        .await;
+    let stats = h.drain().await;
+    assert!(stats.failed >= 1, "{stats:?}");
+    let (status, err): (String, Option<String>) =
+        sqlx::query_as("SELECT status, last_error FROM google_credentials WHERE user_id = $1")
+            .bind(teacher)
+            .fetch_one(&h.pool)
+            .await
+            .unwrap();
+    assert_eq!(status, "error");
+    assert_eq!(err.as_deref(), Some("invalid_grant"));
+    assert!(h.calendar_requests().await.is_empty(), "no Calendar call without a token");
+    let (_, st) = h.call("GET", "/api/google/calendar/status", Some(&tok), None).await;
+    assert_eq!(st["status"], "error");
+    assert_eq!(st["last_error"], "invalid_grant");
+    // New changes are not queued for a broken connection.
+    h.call("POST", "/api/sessions", Some(&tok), Some(json!({"room_id": room, "scheduled_at": next_weekday_at(Weekday::Fri, 18)})))
+        .await;
+    let queued: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM calendar_sync_jobs WHERE status = 'queued'")
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    assert_eq!(queued, 0);
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn quota_exceeded_pauses_the_teacher_for_an_hour() {
+    let Some(h) = harness().await else { return };
+    Mock::given(method("POST"))
+        .and(path("/calendar/v3/calendars/primary/events"))
+        .respond_with(ResponseTemplate::new(403).set_body_json(json!({"error": {
+            "code": 403, "message": "Calendar usage limits exceeded.",
+            "errors": [{"domain": "usageLimits", "reason": "quotaExceeded", "message": "Calendar usage limits exceeded."}]
+        }})))
+        .with_priority(1)
+        .mount(&h.google)
+        .await;
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.connect(teacher).await;
+    let tok = h.token(teacher, "teacher");
+    h.call("POST", "/api/sessions", Some(&tok), Some(json!({"room_id": room, "scheduled_at": next_weekday_at(Weekday::Sat, 18)})))
+        .await;
+    let stats = h.drain().await;
+    assert!(stats.paused >= 1, "{stats:?}");
+    let (paused_until, last_quota): (Option<DateTime<Utc>>, Option<DateTime<Utc>>) =
+        sqlx::query_as("SELECT paused_until, last_quota_exceeded_at FROM google_credentials WHERE user_id = $1")
+            .bind(teacher)
+            .fetch_one(&h.pool)
+            .await
+            .unwrap();
+    let paused_until = paused_until.expect("paused");
+    assert!(paused_until > Utc::now() + Duration::minutes(55));
+    assert!(last_quota.is_some());
+    let (status, attempts): (String, i32) = sqlx::query_as(
+        "SELECT status, attempts FROM calendar_sync_jobs WHERE last_error = 'quota_exceeded'",
+    )
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    assert_eq!(status, "queued", "job waits, it is not failed");
+    assert_eq!(attempts, 0, "quota pauses do not use up attempts");
+    // While paused the worker leaves the teacher alone, even when the job is due.
+    let posts_before = h.calendar_requests().await.iter().filter(|r| r.method.as_str() == "POST").count();
+    let stats = h.drain().await;
+    assert_eq!(stats.processed, 0);
+    let posts_after = h.calendar_requests().await.iter().filter(|r| r.method.as_str() == "POST").count();
+    assert_eq!(posts_before, posts_after);
+    // The admin card shows it.
+    let (admin, _) = h.user("admin", "Admin").await;
+    let (st, card) = h.call("GET", "/api/admin/google", Some(&h.token(admin, "admin")), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(card["paused_teachers"], 1);
+    assert!(card["last_quota_exceeded_at"].is_string());
+    // The paused job plus the room job queued behind it for the same teacher.
+    assert_eq!(card["queue_length"], 2);
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn retried_insert_adopts_the_existing_event_instead_of_duplicating() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.connect(teacher).await;
+    let tok = h.token(teacher, "teacher");
+    let (_, created) = h
+        .call("POST", "/api/sessions", Some(&tok), Some(json!({"room_id": room, "scheduled_at": next_weekday_at(Weekday::Sun, 18)})))
+        .await;
+    let sid = created["sessions"][0]["id"].as_str().unwrap().to_string();
+    // A previous attempt created the event but crashed before saving the link.
+    h.fake.put_raw(
+        "evOld",
+        json!({"id": "evOld", "status": "confirmed", "summary": "old",
+               "extendedProperties": {"private": {"afifa_unit": format!("session:{sid}")}}}),
+    );
+    h.drain().await;
+    let posts = h.calendar_requests().await.iter().filter(|r| r.method.as_str() == "POST").count();
+    assert_eq!(posts, 0, "no second insert");
+    let ev = h.fake.event("evOld").unwrap();
+    assert_eq!(ev["summary"], "حلقة — حصة", "adopted event is brought up to date");
+    let link: String = sqlx::query_scalar("SELECT google_event_id FROM google_event_links")
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    assert_eq!(link, "evOld");
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn admin_can_retry_a_failed_job_and_meet_sessions_auto_complete() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (admin, _) = h.user("admin", "Admin").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.connect(teacher).await;
+    let job_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO calendar_sync_jobs (kind, organizer_id, payload, status, attempts, last_error) \
+         VALUES ('room_sync', $1, jsonb_build_object('room_id', $2::uuid), 'failed', 8, 'Server') RETURNING id",
+    )
+    .bind(teacher)
+    .bind(room)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    let atok = h.token(admin, "admin");
+    let (st, card) = h.call("GET", "/api/admin/google", Some(&atok), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(card["failed_jobs"], 1);
+    assert_eq!(card["connected_teachers"], 1);
+    assert_eq!(card["calendar_enabled"], true);
+    assert_eq!(card["sign_in_enabled"], true);
+    assert_eq!(card["lifetime_grants"], 1);
+    let (st, _) = h.call("GET", "/api/admin/google", Some(&h.token(teacher, "teacher")), None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, body) = h.call("POST", &format!("/api/admin/google/jobs/{job_id}/retry"), Some(&atok), None).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    let (status, attempts): (String, i32) = sqlx::query_as("SELECT status, attempts FROM calendar_sync_jobs WHERE id = $1")
+        .bind(job_id)
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    assert_eq!((status.as_str(), attempts), ("queued", 0));
+
+    // D10: a Meet session still in progress 30 minutes after its end is completed.
+    sqlx::query("UPDATE rooms SET venue = 'google_meet' WHERE id = $1").bind(room).execute(&h.pool).await.unwrap();
+    let stale: Uuid = sqlx::query_scalar(
+        "INSERT INTO sessions (room_id, scheduled_at, duration_minutes, status) \
+         VALUES ($1, now() - interval '2 hours', 60, 'in_progress') RETURNING id",
+    )
+    .bind(room)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    let fresh: Uuid = sqlx::query_scalar(
+        "INSERT INTO sessions (room_id, scheduled_at, duration_minutes, status) \
+         VALUES ($1, now() - interval '70 minutes', 60, 'in_progress') RETURNING id",
+    )
+    .bind(room)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    let livekit = Arc::new(LivekitClient::new(h.cfg.livekit.clone()).unwrap());
+    let state = AppState::new(
+        h.pool.clone(),
+        StorageService::new(std::env::temp_dir().to_str().unwrap()),
+        h.cfg.clone(),
+        Arc::new(RoomManager::new()),
+        livekit,
+    );
+    maqraa::google::handlers::complete_stale_meet_sessions(&state).await;
+    let s1: String = sqlx::query_scalar("SELECT status::text FROM sessions WHERE id = $1").bind(stale).fetch_one(&h.pool).await.unwrap();
+    let s2: String = sqlx::query_scalar("SELECT status::text FROM sessions WHERE id = $1").bind(fresh).fetch_one(&h.pool).await.unwrap();
+    assert_eq!(s1, "completed");
+    assert_eq!(s2, "in_progress", "only 30 minutes after the scheduled end");
+    h.finish().await;
+}
