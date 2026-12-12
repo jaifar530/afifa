@@ -86,6 +86,12 @@ export function NamePartsForm({
 
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5" noValidate>
+      <p
+        className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm text-[var(--color-text)]"
+        data-testid="name-parts-certificate-note"
+      >
+        {t("nameParts.certificateNote")}
+      </p>
       <NamePartsFields values={values} onChange={setValues} errors={errors} />
       {error ? (
         <p className="text-center text-sm text-red-600" role="alert">

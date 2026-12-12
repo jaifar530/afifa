@@ -47,6 +47,11 @@ describe("NamePartsForm", () => {
     reply = async () => ({});
   });
 
+  it("tells the user the name goes on the certificate", () => {
+    render(<NamePartsForm initialValues={splitSingleName("")} submitLabel="save" onSaved={vi.fn()} />);
+    expect(screen.getByTestId("name-parts-certificate-note")).toHaveTextContent("nameParts.certificateNote");
+  });
+
   it("shows the errors and sends nothing while a part is refused", async () => {
     const onSaved = vi.fn();
     render(

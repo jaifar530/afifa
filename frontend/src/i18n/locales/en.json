@@ -228,6 +228,7 @@
     "cannotJoinOtherTeacher": "Only the host teacher or enrolled students can join this live session."
   },
   "nameParts": {
+    "certificateNote": "This four-part name will be printed on your certificate later, so type your real name in full and spell it correctly.",
     "title": "Your four-part name",
     "subtitle": "We need your four-part name before you continue: first, second, third name and tribe.",
     "prefillNote": "We filled the fields from your account name; please check them before saving.",

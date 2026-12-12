@@ -228,6 +228,7 @@
     "cannotJoinOtherTeacher": "Seul l’enseignant hôte ou les élèves inscrits peuvent rejoindre ce direct."
   },
   "nameParts": {
+    "certificateNote": "Ce nom en quatre parties sera imprimé plus tard sur votre certificat : écrivez votre vrai nom en entier, sans faute d'orthographe.",
     "title": "Votre nom en quatre parties",
     "subtitle": "Nous avons besoin de votre nom en quatre parties avant de continuer : premier, deuxième, troisième nom et tribu.",
     "prefillNote": "Nous avons rempli les champs à partir du nom de votre compte ; vérifiez-les avant d'enregistrer.",
