@@ -129,7 +129,7 @@ pub struct CreateRoomRequest {
     pub description: Option<String>,
     /// ISO 8601 timestamp; NULL means continuous enrollment.
     pub enrollment_deadline_at: Option<DateTime<Utc>>,
-    /// IANA timezone; defaults to Asia/Riyadh when omitted or invalid.
+    /// IANA timezone; defaults to Asia/Muscat when omitted or invalid.
     pub timezone: Option<String>,
 }
 
@@ -409,7 +409,7 @@ pub async fn list_rooms(
                  e_my.status AS my_status, \
                  r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-                 r.timezone \
+                 r.timezone, r.venue \
                  FROM rooms r \
                  INNER JOIN users u ON u.id = r.teacher_id \
                  LEFT JOIN enrollments e_my ON e_my.room_id = r.id AND e_my.student_id = ",
@@ -428,7 +428,7 @@ pub async fn list_rooms(
              CAST(NULL AS TEXT) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone \
+             r.timezone, r.venue \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE 1=1",
@@ -472,7 +472,7 @@ pub async fn get_room(
              (SELECT e.status FROM enrollments e WHERE e.room_id = r.id AND e.student_id = $2 LIMIT 1) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone \
+             r.timezone, r.venue \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE r.id = $1",
@@ -492,7 +492,7 @@ pub async fn get_room(
              CAST(NULL AS TEXT) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone \
+             r.timezone, r.venue \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE r.id = $1",
@@ -646,7 +646,7 @@ pub async fn create_room(
          CAST(NULL AS TEXT) AS my_status, \
          r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-         r.timezone \
+         r.timezone, r.venue \
          FROM rooms r \
          INNER JOIN users u ON u.id = r.teacher_id \
          WHERE r.id = $1",
@@ -687,7 +687,7 @@ pub async fn update_room(
          CAST(NULL AS TEXT) AS my_status, \
          r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-         r.timezone \
+         r.timezone, r.venue \
          FROM rooms r \
          INNER JOIN users u ON u.id = r.teacher_id \
          WHERE r.id = $1",
@@ -803,6 +803,11 @@ pub async fn update_room(
     let deadline_present = req.enrollment_deadline_at.is_some();
     let deadline_sql: Option<DateTime<Utc>> = req.enrollment_deadline_at.clone().and_then(|x| x);
 
+    let mut tx = state
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     sqlx::query(
         "UPDATE rooms SET name = $1, max_students = $2, is_active = $3, riwaya = $4, \
          halaqah_type = $5::halaqah_type, is_public = $6, enrollment_open = $7, requires_approval = $8, \
@@ -825,9 +830,16 @@ pub async fn update_room(
     .bind(deadline_sql)
     .bind(&timezone)
     .bind(id)
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    // Name, time zone and archive state show up in the Google events.
+    crate::google::sync::enqueue_room_sync(&mut *tx, id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    tx.commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let room = sqlx::query_as::<_, RoomPublic>(
         "SELECT r.id, r.name, r.teacher_id, u.name AS teacher_name, r.max_students, r.is_active, r.created_at, \
@@ -839,7 +851,7 @@ pub async fn update_room(
          CAST(NULL AS TEXT) AS my_status, \
          r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-         r.timezone \
+         r.timezone, r.venue \
          FROM rooms r \
          INNER JOIN users u ON u.id = r.teacher_id \
          WHERE r.id = $1",
@@ -911,15 +923,27 @@ pub async fn delete_room(
 
     end_open_activity_for_room(&state, id).await?;
 
+    let mut tx = state
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let result = sqlx::query("UPDATE rooms SET is_active = false WHERE id = $1 AND is_active = true")
         .bind(id)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     if result.rows_affected() == 0 {
         return Err(StatusCode::NOT_FOUND);
     }
+    // Future sessions were cancelled above: cancel them in Google too.
+    crate::google::sync::enqueue_room_sync(&mut *tx, id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    tx.commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -979,6 +1003,11 @@ pub async fn purge_room(
     .execute(&mut *tx)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    // The links go with the room: queue the Google deletions first.
+    crate::google::sync::enqueue_room_release(&mut *tx, id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let result = sqlx::query("DELETE FROM rooms WHERE id = $1 AND is_active = false")
         .bind(id)

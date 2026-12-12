@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useBlocker, useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Navigate, useBlocker, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { userFacingApiError } from "../../lib/api";
 import { syncdbg } from "../../lib/syncdbg";
@@ -119,9 +119,20 @@ function shouldShowStudentPopoverContent(found: ErrorAnnotation[]): boolean {
 export function LiveSessionPage() {
   return (
     <ErrorBoundary scope="live-session" fallback={LiveSessionErrorFallback}>
-      <LiveSessionPageInner />
+      <MeetVenueGate>
+        <LiveSessionPageInner />
+      </MeetVenueGate>
     </ErrorBoundary>
   );
+}
+
+/** AF-009: a Google Meet session has no audio room; send people to the session page. */
+function MeetVenueGate({ children }: { children: ReactNode }) {
+  const { id } = useParams<{ id: string }>();
+  const detail = useSessionDetail(id, !!id);
+  if (id && detail.data?.venue === "google_meet") return <Navigate to={`/sessions/${id}`} replace />;
+  if (id && detail.isPending) return <LiveSessionLoading />;
+  return <>{children}</>;
 }
 
 function LiveSessionErrorFallback({ error, reset }: { error: Error; reset: () => void }) {

@@ -27,6 +27,19 @@ declare global {
           ) => void;
           cancel: () => void;
         };
+        /** AF-009: authorization code model (Google Calendar permission). */
+        oauth2?: {
+          initCodeClient: (config: {
+            client_id: string;
+            scope: string;
+            ux_mode?: "popup" | "redirect";
+            login_hint?: string;
+            include_granted_scopes?: boolean;
+            select_account?: boolean;
+            callback: (response: { code?: string; scope?: string; error?: string; error_description?: string }) => void;
+            error_callback?: (error: { type?: string; message?: string }) => void;
+          }) => { requestCode: () => void };
+        };
       };
     };
   }

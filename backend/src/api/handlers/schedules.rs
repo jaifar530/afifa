@@ -348,6 +348,11 @@ pub async fn update_schedule(
         return Err(json_err(StatusCode::BAD_REQUEST, "bad_request"));
     }
 
+    let mut tx = state
+        .db
+        .begin()
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
     sqlx::query(
         "UPDATE schedules SET title = COALESCE($1, title), day_of_week = $2, \
          start_time_minutes = $3, duration_minutes = $4, is_active = $5 WHERE id = $6",
@@ -358,9 +363,16 @@ pub async fn update_schedule(
     .bind(dur)
     .bind(active)
     .bind(id)
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await
     .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+    // A new time or length moves the schedule's rows to another Google series.
+    crate::google::sync::enqueue_room_sync(&mut *tx, existing.room_id)
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+    tx.commit()
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
 
     let updated = fetch_schedule(&state.db, id)
         .await
@@ -389,9 +401,21 @@ pub async fn delete_schedule(
         return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
     }
 
+    // Its rows lose their schedule and become standalone sessions in Google.
+    let mut tx = state
+        .db
+        .begin()
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
     sqlx::query("DELETE FROM schedules WHERE id = $1")
         .bind(id)
-        .execute(&state.db)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+    crate::google::sync::enqueue_room_sync(&mut *tx, existing.room_id)
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+    tx.commit()
         .await
         .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
 
@@ -598,6 +622,9 @@ pub async fn generate_sessions(
         }
     }
 
+    crate::google::sync::enqueue_room_sync(&mut *tx, req.room_id)
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
     tx.commit()
         .await
         .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;

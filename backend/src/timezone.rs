@@ -3,7 +3,8 @@
 
 use chrono_tz::Tz;
 
-const DEFAULT_TZ: &str = "Asia/Riyadh";
+// AF-009 (plan 4.6, D8): halaqat default to Oman time.
+const DEFAULT_TZ: &str = "Asia/Muscat";
 
 /// Returns the IANA name if `s` parses as a valid chrono_tz zone; rejects malformed input.
 pub fn validate_iana_timezone(s: &str) -> Option<&str> {
@@ -14,11 +15,11 @@ pub fn validate_iana_timezone(s: &str) -> Option<&str> {
     trimmed.parse::<Tz>().ok().map(|_| trimmed)
 }
 
-/// Parse an IANA timezone, falling back to Asia/Riyadh only when invalid.
+/// Parse an IANA timezone, falling back to the default zone only when invalid.
 pub fn parse_tz(s: &str) -> Tz {
     validate_iana_timezone(s)
         .and_then(|name| name.parse().ok())
-        .unwrap_or(chrono_tz::Asia::Riyadh)
+        .unwrap_or(chrono_tz::Asia::Muscat)
 }
 
 /// Arabic and English names for the zones Afifa's users are most likely in.

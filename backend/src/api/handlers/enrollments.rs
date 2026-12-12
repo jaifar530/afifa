@@ -310,6 +310,18 @@ pub async fn create_enrollment(
         )
     })?;
 
+    crate::google::sync::enqueue_room_attendees_sync(&mut *tx, room_id, crate::google::SendUpdates::All)
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiMessage {
+                    message: "خطأ في الخادم",
+                    code: "server_error",
+                }),
+            )
+        })?;
+
     let row = sqlx::query_as::<_, EnrollmentPublic>(
         "SELECT e.id, e.student_id, u.name AS student_name, e.enrolled_at \
          FROM enrollments e \
@@ -391,16 +403,27 @@ pub async fn delete_enrollment(
         return Err(StatusCode::NOT_FOUND);
     };
 
+    let mut tx = state
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let result = sqlx::query("DELETE FROM enrollments WHERE id = $1 AND room_id = $2")
         .bind(enrollment_id)
         .bind(room_id)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     if result.rows_affected() == 0 {
         return Err(StatusCode::NOT_FOUND);
     }
+    crate::google::sync::enqueue_room_attendees_sync(&mut *tx, room_id, crate::google::SendUpdates::All)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    tx.commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let _ = sqlx::query(
         "DELETE FROM session_attendance sa \
@@ -543,6 +566,9 @@ pub async fn enroll_student(
         .bind(room_id)
         .execute(&mut **tx)
         .await;
+        crate::google::sync::enqueue_room_attendees_sync(&mut **tx, room_id, crate::google::SendUpdates::All)
+            .await
+            .map_err(EnrollStudentError::Db)?;
     }
 
     Ok(EnrollOutcome::Created {
@@ -671,9 +697,22 @@ pub async fn cancel_my_enrollment(
         return Err(StatusCode::BAD_REQUEST);
     }
 
+    let mut tx = state
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     sqlx::query("DELETE FROM enrollments WHERE id = $1")
         .bind(enrollment_id)
-        .execute(&state.db)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if status == "approved" {
+        crate::google::sync::enqueue_room_attendees_sync(&mut *tx, room_id, crate::google::SendUpdates::All)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    }
+    tx.commit()
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
@@ -882,11 +921,16 @@ pub async fn approve_enrollment(
         ));
     }
 
+    let mut tx = state.db.begin().await.map_err(|_| server_error_msg())?;
     sqlx::query("UPDATE enrollments SET status = 'approved' WHERE id = $1")
         .bind(enrollment_id)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await
         .map_err(|_| server_error_msg())?;
+    crate::google::sync::enqueue_room_attendees_sync(&mut *tx, room_id, crate::google::SendUpdates::All)
+        .await
+        .map_err(|_| server_error_msg())?;
+    tx.commit().await.map_err(|_| server_error_msg())?;
 
     let _ = sqlx::query(
         "INSERT INTO session_attendance (session_id, student_id, attended) \

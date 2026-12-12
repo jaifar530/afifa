@@ -1,0 +1,1884 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! Calendar outbox: job builders (called from HTTP handlers inside their DB
+//! transaction) and the worker that brings each teacher's Google Calendar in
+//! line with Afifa (plan 4.5).
+//!
+//! Jobs name a target, not a change: "sync room R", "sync R's guest lists",
+//! "backfill teacher T", "delete these events". The worker rebuilds the wanted
+//! Google state from the database and only calls Google where it differs (a
+//! hash of the fields we send is kept per event), so retries and duplicates are
+//! harmless.
+//!
+//! Units (one Google event each):
+//! - `session:<id>`: a standalone session, or a series row that does not fit
+//!   its series (moved, other venue). Single event.
+//! - `group:<recurrence_group_id>`: rows from one "repeat weekly" request.
+//!   Recurring event `RRULE:FREQ=WEEKLY;BYDAY=..;UNTIL=..`.
+//! - `sched:<room>:<start_minutes>:<duration>`: rows generated from a room's
+//!   weekly schedules with the same time and length, merged into one series so a
+//!   regular halaqah has one Meet link (plan D4).
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration as StdDuration, Instant};
+
+use chrono::{DateTime, Datelike, Duration, Utc};
+use rand::Rng;
+use serde_json::{json, Value};
+use sqlx::{PgConnection, PgExecutor, PgPool};
+use uuid::Uuid;
+
+use super::calendar::{meet_state, ApiError, ApiErrorKind, CalendarClient, MeetState, SendUpdates};
+use super::config::GoogleConfig;
+use super::crypto;
+use super::events::{
+    attendees_hash, attendees_json, event_body, event_description, event_location, event_summary,
+    event_time, hash_parts, meet_create_request, meet_request_id, DescriptionInput, EventSpec,
+};
+use super::limiter::RateLimiter;
+use super::oauth::{self, OAuthError};
+use super::rrule;
+use crate::timezone::parse_tz;
+
+/// A job is given up after this many failed attempts (plan 2.2).
+pub const MAX_ATTEMPTS: i32 = 8;
+/// Longest backoff between two attempts.
+pub const MAX_BACKOFF_SECS: i64 = 64;
+/// Pause after `403 quotaExceeded`.
+pub const QUOTA_PAUSE_MINUTES: i64 = 60;
+/// How often a pending Meet link is re-read before it counts as failed.
+const MAX_MEET_POLLS: i32 = 10;
+const JOBS_PER_TICK: usize = 50;
+/// Rows older than this are ignored by the worker.
+const HISTORY_DAYS: i64 = 400;
+
+pub const VENUE_LIVEKIT: &str = "livekit";
+pub const VENUE_MEET: &str = "google_meet";
+
+// ─────────────────────────────── job builders ───────────────────────────────
+
+/// Queue a full sync of one room's events. Coalesced: at most one queued job
+/// per room. No-op unless the room's teacher has an active Google connection.
+pub async fn enqueue_room_sync<'e, E: PgExecutor<'e>>(ex: E, room_id: Uuid) -> Result<(), sqlx::Error> {
+    enqueue_room_sync_after(ex, room_id, 2).await
+}
+
+async fn enqueue_room_sync_after<'e, E: PgExecutor<'e>>(
+    ex: E,
+    room_id: Uuid,
+    delay_secs: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO calendar_sync_jobs (kind, organizer_id, payload, dedupe_key, run_after) \
+         SELECT 'room_sync', r.teacher_id, jsonb_build_object('room_id', r.id), \
+                'room_sync:' || r.teacher_id::text || ':' || r.id::text, \
+                now() + make_interval(secs => $2::double precision) \
+         FROM rooms r \
+         JOIN google_credentials c ON c.user_id = r.teacher_id AND c.status = 'active' \
+         WHERE r.id = $1 \
+         ON CONFLICT (dedupe_key) WHERE status = 'queued' AND dedupe_key IS NOT NULL DO NOTHING",
+    )
+    .bind(room_id)
+    .bind(delay_secs as f64)
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
+/// Queue a guest-list sync for every Google event of a room (coalesced per room
+/// and `send_updates`). Normal enrol/remove passes [`SendUpdates::All`]; a
+/// re-sync after a user turned calendar invites off passes
+/// [`SendUpdates::None`] so that user gets no cancellation email (AF-013).
+pub async fn enqueue_room_attendees_sync<'e, E: PgExecutor<'e>>(
+    ex: E,
+    room_id: Uuid,
+    send_updates: SendUpdates,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO calendar_sync_jobs (kind, organizer_id, payload, dedupe_key, run_after) \
+         SELECT 'attendees', r.teacher_id, \
+                jsonb_build_object('room_id', r.id, 'send_updates', $2::text), \
+                'attendees:' || r.teacher_id::text || ':' || r.id::text || ':' || $2::text, \
+                now() + interval '5 seconds' \
+         FROM rooms r \
+         JOIN google_credentials c ON c.user_id = r.teacher_id AND c.status = 'active' \
+         WHERE r.id = $1 \
+         ON CONFLICT (dedupe_key) WHERE status = 'queued' AND dedupe_key IS NOT NULL DO NOTHING",
+    )
+    .bind(room_id)
+    .bind(send_updates.as_str())
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
+/// [`enqueue_room_attendees_sync`] for every room where `user_id` is an
+/// approved student (account deletion; AF-013 preference changes).
+pub async fn enqueue_user_rooms_attendees_sync<'e, E: PgExecutor<'e>>(
+    ex: E,
+    user_id: Uuid,
+    send_updates: SendUpdates,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO calendar_sync_jobs (kind, organizer_id, payload, dedupe_key, run_after) \
+         SELECT 'attendees', r.teacher_id, \
+                jsonb_build_object('room_id', r.id, 'send_updates', $2::text), \
+                'attendees:' || r.teacher_id::text || ':' || r.id::text || ':' || $2::text, \
+                now() + interval '5 seconds' \
+         FROM enrollments e \
+         JOIN rooms r ON r.id = e.room_id \
+         JOIN google_credentials c ON c.user_id = r.teacher_id AND c.status = 'active' \
+         WHERE e.student_id = $1 AND e.status = 'approved' \
+         ON CONFLICT (dedupe_key) WHERE status = 'queued' AND dedupe_key IS NOT NULL DO NOTHING",
+    )
+    .bind(user_id)
+    .bind(send_updates.as_str())
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
+/// Queue a sync of all the teacher's active rooms (after connecting).
+pub async fn enqueue_backfill<'e, E: PgExecutor<'e>>(ex: E, user_id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO calendar_sync_jobs (kind, organizer_id, payload, dedupe_key, run_after) \
+         SELECT 'backfill', c.user_id, '{}'::jsonb, 'backfill:' || c.user_id::text, now() \
+         FROM google_credentials c WHERE c.user_id = $1 AND c.status = 'active' \
+         ON CONFLICT (dedupe_key) WHERE status = 'queued' AND dedupe_key IS NOT NULL DO NOTHING",
+    )
+    .bind(user_id)
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
+/// Queue the deletion of every Google event of a room. The event ids travel in
+/// the payload because the room (and its links) is about to be deleted.
+pub async fn enqueue_room_release<'e, E: PgExecutor<'e>>(ex: E, room_id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO calendar_sync_jobs (kind, organizer_id, payload) \
+         SELECT 'room_release', l.organizer_id, \
+                jsonb_build_object('room_id', $1::uuid, 'event_ids', jsonb_agg(l.google_event_id), \
+                                   'event_ends', jsonb_agg(l.series_until)) \
+         FROM google_event_links l \
+         JOIN google_credentials c ON c.user_id = l.organizer_id AND c.status = 'active' \
+         WHERE l.room_id = $1 \
+         GROUP BY l.organizer_id",
+    )
+    .bind(room_id)
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
+/// Disconnect: move the encrypted refresh token to the revocation queue,
+/// delete the credential and drop the user's queued jobs. Google is called
+/// later by the worker, never inside the request.
+pub async fn queue_revocation_for_user(conn: &mut PgConnection, user_id: Uuid) -> Result<bool, sqlx::Error> {
+    let moved = sqlx::query(
+        "INSERT INTO google_token_revocations (user_id, refresh_token_enc, key_version) \
+         SELECT user_id, refresh_token_enc, key_version FROM google_credentials WHERE user_id = $1",
+    )
+    .bind(user_id)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected();
+    sqlx::query("DELETE FROM google_credentials WHERE user_id = $1")
+        .bind(user_id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(
+        "UPDATE calendar_sync_jobs SET status = 'skipped', last_error = 'disconnected', finished_at = now() \
+         WHERE organizer_id = $1 AND status = 'queued'",
+    )
+    .bind(user_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(moved > 0)
+}
+
+/// The guest list of every event of a room: approved students with an email,
+/// never the teacher. All events are built from this one function.
+pub async fn guest_emails_for_room<'e, E: PgExecutor<'e>>(
+    ex: E,
+    room_id: Uuid,
+) -> Result<Vec<(Uuid, String)>, sqlx::Error> {
+    // AF-013: filters users who turned off calendar invites
+    sqlx::query_as::<_, (Uuid, String)>(
+        "SELECT u.id, lower(trim(u.email)) AS email \
+         FROM enrollments e \
+         JOIN users u ON u.id = e.student_id \
+         JOIN rooms r ON r.id = e.room_id \
+         WHERE e.room_id = $1 AND e.status = 'approved' \
+           AND u.id <> r.teacher_id AND trim(u.email) <> '' \
+         ORDER BY lower(trim(u.email))",
+    )
+    .bind(room_id)
+    .fetch_all(ex)
+    .await
+}
+
+// ─────────────────────────────── worker ───────────────────────────────
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct RunStats {
+    pub processed: usize,
+    pub done: usize,
+    pub retried: usize,
+    pub failed: usize,
+    pub skipped: usize,
+    pub paused: usize,
+    pub revoked: usize,
+}
+
+#[derive(sqlx::FromRow, Debug, Clone)]
+struct JobRow {
+    id: Uuid,
+    kind: String,
+    organizer_id: Uuid,
+    payload: Value,
+    attempts: i32,
+}
+
+#[derive(sqlx::FromRow, Debug, Clone)]
+struct CredRow {
+    refresh_token_enc: Vec<u8>,
+    status: String,
+}
+
+#[derive(Debug)]
+enum JobOutcome {
+    Done,
+    Skipped(String),
+    Retry {
+        delay: StdDuration,
+        error: String,
+        count: bool,
+    },
+    Failed(String),
+    Paused(String),
+}
+
+#[derive(Debug, thiserror::Error)]
+enum SyncError {
+    #[error(transparent)]
+    Api(#[from] ApiError),
+    #[error(transparent)]
+    OAuth(#[from] OAuthError),
+    #[error("local rate limit")]
+    LocalRate(StdDuration),
+    #[error("token cannot be decrypted")]
+    Crypto,
+    #[error(transparent)]
+    Db(#[from] sqlx::Error),
+    #[error("{0}")]
+    Permanent(String),
+}
+
+/// Truncated exponential backoff: 2^n s + up to 1 s jitter, at most 64 s.
+pub fn backoff_delay(attempt: i32) -> StdDuration {
+    let exp = 2_i64.saturating_pow(attempt.clamp(0, 10) as u32).min(MAX_BACKOFF_SECS);
+    let jitter_ms: u64 = rand::thread_rng().gen_range(0..1000);
+    StdDuration::from_millis((exp as u64) * 1000 + jitter_ms).min(StdDuration::from_secs(MAX_BACKOFF_SECS as u64))
+}
+
+pub struct CalendarSync {
+    db: PgPool,
+    cfg: Arc<GoogleConfig>,
+    http: reqwest::Client,
+    base_url: String,
+    tokens: Mutex<HashMap<Uuid, (String, Instant)>>,
+    limiter: Mutex<RateLimiter>,
+}
+
+impl CalendarSync {
+    /// `base_url`: public site address used in event descriptions.
+    pub fn new(db: PgPool, cfg: GoogleConfig, base_url: &str) -> Self {
+        let limiter = RateLimiter::new(cfg.rpm_per_user, cfg.rpm_total);
+        Self {
+            db,
+            cfg: Arc::new(cfg),
+            http: super::http_client().clone(),
+            base_url: base_url.trim_end_matches('/').to_string(),
+            tokens: Mutex::new(HashMap::new()),
+            limiter: Mutex::new(limiter),
+        }
+    }
+
+    /// One worker pass: recover stuck jobs, revoke tokens, process due jobs.
+    pub async fn run_once(&self) -> Result<RunStats, sqlx::Error> {
+        let mut stats = RunStats::default();
+        self.recover_stuck().await?;
+        stats.revoked = self.process_revocations().await?;
+        for _ in 0..JOBS_PER_TICK {
+            let Some(job) = self.claim_next().await? else {
+                break;
+            };
+            stats.processed += 1;
+            let outcome = self.process_job(&job).await;
+            self.finish(&job, outcome, &mut stats).await?;
+        }
+        Ok(stats)
+    }
+
+    async fn recover_stuck(&self) -> Result<(), sqlx::Error> {
+        sqlx::query(
+            "UPDATE calendar_sync_jobs j SET status = 'queued', locked_at = NULL \
+             WHERE j.status = 'running' AND j.locked_at < now() - interval '10 minutes' \
+               AND NOT EXISTS (SELECT 1 FROM calendar_sync_jobs q \
+                               WHERE q.status = 'queued' AND q.dedupe_key = j.dedupe_key)",
+        )
+        .execute(&self.db)
+        .await?;
+        sqlx::query(
+            "UPDATE calendar_sync_jobs SET status = 'skipped', last_error = 'superseded', finished_at = now() \
+             WHERE status = 'running' AND locked_at < now() - interval '10 minutes'",
+        )
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Oldest due job of a teacher who has nothing running and is not paused.
+    async fn claim_next(&self) -> Result<Option<JobRow>, sqlx::Error> {
+        sqlx::query_as::<_, JobRow>(
+            "UPDATE calendar_sync_jobs SET status = 'running', locked_at = now() \
+             WHERE id = ( \
+               SELECT j.id FROM calendar_sync_jobs j \
+               WHERE j.status = 'queued' AND j.run_after <= now() \
+                 AND NOT EXISTS (SELECT 1 FROM calendar_sync_jobs r \
+                                 WHERE r.organizer_id = j.organizer_id AND r.status = 'running') \
+                 AND NOT EXISTS (SELECT 1 FROM google_credentials c \
+                                 WHERE c.user_id = j.organizer_id AND c.paused_until > now()) \
+               ORDER BY j.created_at \
+               FOR UPDATE SKIP LOCKED \
+               LIMIT 1) \
+             RETURNING id, kind, organizer_id, payload, attempts",
+        )
+        .fetch_optional(&self.db)
+        .await
+    }
+
+    async fn finish(&self, job: &JobRow, outcome: JobOutcome, stats: &mut RunStats) -> Result<(), sqlx::Error> {
+        match outcome {
+            JobOutcome::Done => {
+                stats.done += 1;
+                sqlx::query(
+                    "UPDATE calendar_sync_jobs SET status = 'done', last_error = NULL, \
+                     finished_at = now(), locked_at = NULL WHERE id = $1",
+                )
+                .bind(job.id)
+                .execute(&self.db)
+                .await?;
+            }
+            JobOutcome::Skipped(reason) => {
+                stats.skipped += 1;
+                sqlx::query(
+                    "UPDATE calendar_sync_jobs SET status = 'skipped', last_error = $2, \
+                     finished_at = now(), locked_at = NULL WHERE id = $1",
+                )
+                .bind(job.id)
+                .bind(reason)
+                .execute(&self.db)
+                .await?;
+            }
+            JobOutcome::Failed(error) => {
+                stats.failed += 1;
+                tracing::warn!(job_id = %job.id, kind = %job.kind, error = %error, "calendar sync job failed");
+                sqlx::query(
+                    "UPDATE calendar_sync_jobs SET status = 'failed', attempts = attempts + 1, \
+                     last_error = $2, finished_at = now(), locked_at = NULL WHERE id = $1",
+                )
+                .bind(job.id)
+                .bind(error)
+                .execute(&self.db)
+                .await?;
+            }
+            JobOutcome::Retry { delay, error, count } => {
+                stats.retried += 1;
+                self.requeue(job, delay, &error, count).await?;
+            }
+            JobOutcome::Paused(error) => {
+                stats.paused += 1;
+                self.requeue(
+                    job,
+                    StdDuration::from_secs((QUOTA_PAUSE_MINUTES * 60) as u64),
+                    &error,
+                    false,
+                )
+                .await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn requeue(&self, job: &JobRow, delay: StdDuration, error: &str, count: bool) -> Result<(), sqlx::Error> {
+        let r = sqlx::query(
+            "UPDATE calendar_sync_jobs SET status = 'queued', locked_at = NULL, \
+             attempts = attempts + $2, last_error = $3, \
+             run_after = now() + make_interval(secs => $4::double precision) WHERE id = $1",
+        )
+        .bind(job.id)
+        .bind(if count { 1 } else { 0 })
+        .bind(error)
+        .bind(delay.as_secs_f64())
+        .execute(&self.db)
+        .await;
+        match r {
+            Ok(_) => Ok(()),
+            // A newer queued job for the same target exists; it does the same work.
+            Err(sqlx::Error::Database(db)) if db.code().as_deref() == Some("23505") => {
+                sqlx::query(
+                    "UPDATE calendar_sync_jobs SET status = 'skipped', last_error = 'superseded', \
+                     finished_at = now(), locked_at = NULL WHERE id = $1",
+                )
+                .bind(job.id)
+                .execute(&self.db)
+                .await?;
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    async fn process_job(&self, job: &JobRow) -> JobOutcome {
+        let cred: Option<CredRow> = match sqlx::query_as(
+            "SELECT refresh_token_enc, status FROM google_credentials WHERE user_id = $1",
+        )
+        .bind(job.organizer_id)
+        .fetch_optional(&self.db)
+        .await
+        {
+            Ok(c) => c,
+            Err(e) => return self.outcome_for(job, SyncError::Db(e)).await,
+        };
+        let Some(cred) = cred.filter(|c| c.status == "active") else {
+            return JobOutcome::Skipped("credential_inactive".into());
+        };
+        if self.cfg.token_key.is_none() {
+            return JobOutcome::Retry {
+                delay: StdDuration::from_secs(300),
+                error: "token_key_missing".into(),
+                count: false,
+            };
+        }
+
+        let mut ctx = Ctx {
+            sync: self,
+            job_id: job.id,
+            attempt: job.attempts,
+            organizer: job.organizer_id,
+            refresh_token_enc: cred.refresh_token_enc,
+            send_updates: SendUpdates::All,
+            meet_followup: BTreeSet::new(),
+        };
+
+        let room_id = job
+            .payload
+            .get("room_id")
+            .and_then(|v| v.as_str())
+            .and_then(|s| Uuid::parse_str(s).ok());
+
+        let result: Result<(), SyncError> = match job.kind.as_str() {
+            "room_sync" => match room_id {
+                Some(r) => self.reconcile_room(&mut ctx, r, Mode::Full).await,
+                None => Err(SyncError::Permanent("room_id missing".into())),
+            },
+            "attendees" => {
+                ctx.send_updates = job
+                    .payload
+                    .get("send_updates")
+                    .cloned()
+                    .and_then(|v| serde_json::from_value::<SendUpdates>(v).ok())
+                    .unwrap_or(SendUpdates::All);
+                match room_id {
+                    Some(r) => self.reconcile_room(&mut ctx, r, Mode::AttendeesOnly).await,
+                    None => Err(SyncError::Permanent("room_id missing".into())),
+                }
+            }
+            "backfill" => self.backfill(&mut ctx).await,
+            "room_release" => self.release_events(&mut ctx, &job.payload).await,
+            other => Err(SyncError::Permanent(format!("unknown job kind {other}"))),
+        };
+
+        match result {
+            Ok(()) => {
+                for room in std::mem::take(&mut ctx.meet_followup) {
+                    if let Err(e) =
+                        enqueue_room_sync_after(&self.db, room, self.cfg.meet_poll_delay_secs).await
+                    {
+                        tracing::warn!(error = %e, "could not queue the Meet link follow-up");
+                    }
+                }
+                JobOutcome::Done
+            }
+            Err(e) => self.outcome_for(job, e).await,
+        }
+    }
+
+    async fn outcome_for(&self, job: &JobRow, err: SyncError) -> JobOutcome {
+        let next_attempt = job.attempts + 1;
+        let retry = |error: String| {
+            if next_attempt >= MAX_ATTEMPTS {
+                JobOutcome::Failed(error)
+            } else {
+                JobOutcome::Retry {
+                    delay: backoff_delay(next_attempt),
+                    error,
+                    count: true,
+                }
+            }
+        };
+        match err {
+            SyncError::LocalRate(wait) => JobOutcome::Retry {
+                delay: wait.max(StdDuration::from_millis(500)),
+                error: "local_rate_limit".into(),
+                count: false,
+            },
+            SyncError::Api(api) => match api.kind {
+                ApiErrorKind::RateLimited | ApiErrorKind::Server | ApiErrorKind::Network => {
+                    retry(format!("{:?}", api.kind))
+                }
+                ApiErrorKind::QuotaExceeded => {
+                    let _ = sqlx::query(
+                        "UPDATE google_credentials SET paused_until = now() + make_interval(mins => $2), \
+                         last_quota_exceeded_at = now(), last_error = 'quota_exceeded' WHERE user_id = $1",
+                    )
+                    .bind(job.organizer_id)
+                    .bind(QUOTA_PAUSE_MINUTES as i32)
+                    .execute(&self.db)
+                    .await;
+                    tracing::warn!(organizer = %job.organizer_id, "Google Calendar usage limit hit; teacher paused for 1 h");
+                    JobOutcome::Paused("quota_exceeded".into())
+                }
+                ApiErrorKind::Unauthorized => {
+                    self.mark_credential_error(job.organizer_id, "unauthorized").await;
+                    JobOutcome::Failed("unauthorized".into())
+                }
+                kind => JobOutcome::Failed(format!(
+                    "{kind:?} {}",
+                    api.reason.unwrap_or_default()
+                )),
+            },
+            SyncError::OAuth(OAuthError::InvalidGrant) => {
+                self.mark_credential_error(job.organizer_id, "invalid_grant").await;
+                JobOutcome::Failed("invalid_grant".into())
+            }
+            SyncError::OAuth(OAuthError::Rejected(code)) => JobOutcome::Failed(format!("oauth_{code}")),
+            SyncError::OAuth(OAuthError::Transient(_)) => retry("oauth_unavailable".into()),
+            SyncError::Crypto => {
+                self.mark_credential_error(job.organizer_id, "token_key_mismatch").await;
+                JobOutcome::Failed("token_key_mismatch".into())
+            }
+            SyncError::Db(e) => retry(format!("db: {e}")),
+            SyncError::Permanent(msg) => JobOutcome::Failed(msg),
+        }
+    }
+
+    async fn mark_credential_error(&self, user_id: Uuid, code: &str) {
+        self.tokens.lock().expect("token cache").remove(&user_id);
+        let r = sqlx::query(
+            "UPDATE google_credentials SET status = 'error', last_error = $2 WHERE user_id = $1",
+        )
+        .bind(user_id)
+        .bind(code)
+        .execute(&self.db)
+        .await;
+        if let Err(e) = r {
+            tracing::error!(error = %e, "could not mark the Google credential as failed");
+        }
+    }
+
+    async fn process_revocations(&self) -> Result<usize, sqlx::Error> {
+        let Some(key) = self.cfg.token_key else {
+            return Ok(0);
+        };
+        let rows: Vec<(Uuid, Vec<u8>, i32)> = sqlx::query_as(
+            "SELECT id, refresh_token_enc, attempts FROM google_token_revocations \
+             WHERE run_after <= now() ORDER BY created_at LIMIT 20",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        let mut revoked = 0;
+        for (id, blob, attempts) in rows {
+            let token = match crypto::decrypt_str(&key, &blob) {
+                Ok(t) => t,
+                Err(_) => {
+                    tracing::warn!(revocation = %id, "cannot decrypt a token queued for revocation; dropped");
+                    sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
+                        .bind(id)
+                        .execute(&self.db)
+                        .await?;
+                    continue;
+                }
+            };
+            match oauth::revoke_token(&self.http, &self.cfg, &token).await {
+                Ok(()) | Err(OAuthError::InvalidGrant) | Err(OAuthError::Rejected(_)) => {
+                    sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
+                        .bind(id)
+                        .execute(&self.db)
+                        .await?;
+                    revoked += 1;
+                }
+                Err(OAuthError::Transient(e)) => {
+                    if attempts + 1 >= MAX_ATTEMPTS {
+                        tracing::warn!(revocation = %id, error = %e, "token revocation gave up");
+                        sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
+                            .bind(id)
+                            .execute(&self.db)
+                            .await?;
+                    } else {
+                        sqlx::query(
+                            "UPDATE google_token_revocations SET attempts = attempts + 1, last_error = $2, \
+                             run_after = now() + make_interval(secs => $3::double precision) WHERE id = $1",
+                        )
+                        .bind(id)
+                        .bind(e)
+                        .bind(backoff_delay(attempts + 1).as_secs_f64())
+                        .execute(&self.db)
+                        .await?;
+                    }
+                }
+            }
+        }
+        Ok(revoked)
+    }
+
+    // ─────────────── reconcile ───────────────
+
+    async fn backfill(&self, ctx: &mut Ctx<'_>) -> Result<(), SyncError> {
+        let rooms: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM rooms WHERE teacher_id = $1 AND is_active = true ORDER BY created_at",
+        )
+        .bind(ctx.organizer)
+        .fetch_all(&self.db)
+        .await?;
+        for room in rooms {
+            self.reconcile_room(ctx, room, Mode::Full).await?;
+        }
+        Ok(())
+    }
+
+    async fn release_events(&self, ctx: &mut Ctx<'_>, payload: &Value) -> Result<(), SyncError> {
+        let ids: Vec<String> = payload
+            .get("event_ids")
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+            .unwrap_or_default();
+        let ends: Vec<Option<DateTime<Utc>>> = payload
+            .get("event_ends")
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .map(|x| x.as_str().and_then(|s| DateTime::parse_from_rfc3339(s).ok()).map(|d| d.with_timezone(&Utc)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let now = Utc::now();
+        for (i, id) in ids.iter().enumerate() {
+            // Events that are fully in the past stay in the calendars as history.
+            let past = ends.get(i).copied().flatten().map(|end| end < now).unwrap_or(false);
+            if !past {
+                ctx.delete(id).await?;
+            }
+            sqlx::query("DELETE FROM google_event_links WHERE organizer_id = $1 AND google_event_id = $2")
+                .bind(ctx.organizer)
+                .bind(id)
+                .execute(&self.db)
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn reconcile_room(&self, ctx: &mut Ctx<'_>, room_id: Uuid, mode: Mode) -> Result<(), SyncError> {
+        let room: Option<RoomRow> = sqlx::query_as(
+            "SELECT r.id, r.name, r.teacher_id, r.timezone, r.venue, r.is_active, u.name AS teacher_name \
+             FROM rooms r JOIN users u ON u.id = r.teacher_id WHERE r.id = $1",
+        )
+        .bind(room_id)
+        .fetch_optional(&self.db)
+        .await?;
+        let links: Vec<LinkRow> = sqlx::query_as(&format!(
+            "SELECT {LINK_COLS} FROM google_event_links WHERE organizer_id = $1 AND room_id = $2 \
+             ORDER BY created_at"
+        ))
+        .bind(ctx.organizer)
+        .bind(room_id)
+        .fetch_all(&self.db)
+        .await?;
+
+        let Some(room) = room else {
+            return Ok(());
+        };
+        let now = Utc::now();
+        if room.teacher_id != ctx.organizer {
+            // The halaqah has another teacher now: remove this organiser's future events.
+            for link in &links {
+                if link.series_until.map(|u| u >= now).unwrap_or(true) {
+                    ctx.delete(&link.google_event_id).await?;
+                }
+                self.delete_link(link.id).await?;
+            }
+            return Ok(());
+        }
+
+        let attendees: Vec<String> = guest_emails_for_room(&self.db, room_id)
+            .await?
+            .into_iter()
+            .map(|(_, email)| email)
+            .collect();
+        let att_hash = attendees_hash(&attendees);
+
+        if mode == Mode::AttendeesOnly {
+            for link in &links {
+                if link.series_until.map(|u| u < now).unwrap_or(false) {
+                    continue;
+                }
+                if link.attendees_hash.as_deref() == Some(att_hash.as_str()) {
+                    continue;
+                }
+                match ctx
+                    .patch(&link.google_event_id, &json!({ "attendees": attendees_json(&attendees) }), false)
+                    .await
+                {
+                    Ok(_) => {
+                        sqlx::query(
+                            "UPDATE google_event_links SET attendees_hash = $2, synced_at = now() WHERE id = $1",
+                        )
+                        .bind(link.id)
+                        .bind(&att_hash)
+                        .execute(&self.db)
+                        .await?;
+                    }
+                    // Gone in Google: the next full sync recreates it.
+                    Err(SyncError::Api(e)) if e.kind == ApiErrorKind::NotFound => {
+                        self.delete_link(link.id).await?;
+                        enqueue_room_sync(&self.db, room_id).await?;
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+            return Ok(());
+        }
+
+        let rows: Vec<SessionRow> = sqlx::query_as(
+            "SELECT s.id, s.title, s.scheduled_at, s.duration_minutes, s.status::text AS status, \
+                    s.recurrence_group_id, s.recurrence_rule, s.schedule_id, \
+                    sc.start_time_minutes AS sched_start, sc.duration_minutes AS sched_duration, \
+                    s.venue, s.meet_url \
+             FROM sessions s LEFT JOIN schedules sc ON sc.id = s.schedule_id \
+             WHERE s.room_id = $1 AND s.scheduled_at > now() - make_interval(days => $2) \
+             ORDER BY s.scheduled_at",
+        )
+        .bind(room_id)
+        .bind(HISTORY_DAYS as i32)
+        .fetch_all(&self.db)
+        .await?;
+
+        let mut units: BTreeMap<String, Vec<SessionRow>> = BTreeMap::new();
+        for row in rows {
+            units.entry(unit_key(room.id, &row)).or_default().push(row);
+        }
+        let link_by_key: HashMap<String, LinkRow> =
+            links.iter().map(|l| (l.unit_key.clone(), l.clone())).collect();
+
+        let env = RoomEnv {
+            room: &room,
+            attendees: &attendees,
+            att_hash: &att_hash,
+            now,
+        };
+
+        let mut series_keys: BTreeSet<String> = BTreeSet::new();
+        for (key, unit_rows) in &units {
+            if is_series_key(key) && unit_rows.iter().any(|r| is_live(r, now, room.is_active)) {
+                series_keys.insert(key.clone());
+            }
+        }
+        for link in &links {
+            match &link.parent_key {
+                Some(p) => {
+                    series_keys.insert(p.clone());
+                }
+                None if is_series_key(&link.unit_key) => {
+                    series_keys.insert(link.unit_key.clone());
+                }
+                None => {}
+            }
+        }
+        let empty: Vec<SessionRow> = Vec::new();
+        for key in &series_keys {
+            let unit_rows = units.get(key).unwrap_or(&empty);
+            let detached: Vec<LinkRow> = links
+                .iter()
+                .filter(|l| l.parent_key.as_deref() == Some(key.as_str()))
+                .cloned()
+                .collect();
+            self.reconcile_series(ctx, &env, key, unit_rows, link_by_key.get(key), &detached)
+                .await?;
+        }
+
+        let mut single_keys: BTreeSet<String> = BTreeSet::new();
+        for (key, unit_rows) in &units {
+            if key.starts_with("session:") && unit_rows.iter().any(|r| is_live(r, now, room.is_active)) {
+                single_keys.insert(key.clone());
+            }
+        }
+        for link in &links {
+            if link.parent_key.is_none() && link.unit_key.starts_with("session:") {
+                single_keys.insert(link.unit_key.clone());
+            }
+        }
+        for key in &single_keys {
+            let row = units.get(key).and_then(|v| v.first());
+            self.reconcile_single(ctx, &env, key, row, link_by_key.get(key).cloned(), None)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Venue used when syncing: Meet only when Meet is available (or the event
+    /// already has a Meet link, which is then kept).
+    fn sync_venue(&self, room: &RoomRow, row_venue: Option<&str>, link_venue: Option<&str>) -> &'static str {
+        let wanted = row_venue.unwrap_or(room.venue.as_str());
+        if wanted == VENUE_MEET && (self.cfg.meet_ready() || link_venue == Some(VENUE_MEET)) {
+            VENUE_MEET
+        } else {
+            VENUE_LIVEKIT
+        }
+    }
+
+    async fn delete_link(&self, id: Uuid) -> Result<(), sqlx::Error> {
+        sqlx::query("DELETE FROM google_event_links WHERE id = $1")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    async fn set_meet_url(&self, session_ids: &[Uuid], url: Option<&str>) -> Result<(), sqlx::Error> {
+        if session_ids.is_empty() {
+            return Ok(());
+        }
+        sqlx::query(
+            "UPDATE sessions SET meet_url = $2 WHERE id = ANY($1) AND meet_url IS DISTINCT FROM $2",
+        )
+        .bind(session_ids)
+        .bind(url)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn insert_link(
+        &self,
+        ctx: &Ctx<'_>,
+        room_id: Uuid,
+        key: &str,
+        parent: Option<&str>,
+        session_id: Option<Uuid>,
+        group_id: Option<Uuid>,
+        event_id: &str,
+        start: DateTime<Utc>,
+        until: DateTime<Utc>,
+        venue: &str,
+    ) -> Result<LinkRow, sqlx::Error> {
+        sqlx::query_as::<_, LinkRow>(&format!(
+            "INSERT INTO google_event_links \
+               (organizer_id, room_id, unit_key, parent_key, session_id, recurrence_group_id, \
+                google_event_id, series_start, series_until, venue) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
+             ON CONFLICT (organizer_id, unit_key) DO UPDATE SET google_event_id = EXCLUDED.google_event_id, \
+               series_start = EXCLUDED.series_start, series_until = EXCLUDED.series_until, \
+               parent_key = EXCLUDED.parent_key, content_hash = NULL, attendees_hash = NULL \
+             RETURNING {LINK_COLS}"
+        ))
+        .bind(ctx.organizer)
+        .bind(room_id)
+        .bind(key)
+        .bind(parent)
+        .bind(session_id)
+        .bind(group_id)
+        .bind(event_id)
+        .bind(start)
+        .bind(until)
+        .bind(venue)
+        .fetch_one(&self.db)
+        .await
+    }
+
+    /// Store the Meet state read from an event resource on the link.
+    async fn store_meet(&self, link: &mut LinkRow, venue: &str, event: &Value) -> Result<(), sqlx::Error> {
+        if venue != VENUE_MEET {
+            link.meet_url = None;
+            link.meet_status = None;
+            link.meet_polls = 0;
+        } else {
+            match meet_state(event) {
+                MeetState::Success(url) => {
+                    link.meet_url = Some(url);
+                    link.meet_status = Some("success".into());
+                }
+                MeetState::Pending => link.meet_status = Some("pending".into()),
+                MeetState::Failure => link.meet_status = Some("failure".into()),
+                MeetState::None => {
+                    if link.meet_url.is_none() {
+                        link.meet_status = Some("pending".into());
+                    }
+                }
+            }
+        }
+        link.venue = venue.to_string();
+        sqlx::query(
+            "UPDATE google_event_links SET venue = $2, meet_url = $3, meet_status = $4, meet_polls = $5, \
+             etag = COALESCE($6, etag), synced_at = now() WHERE id = $1",
+        )
+        .bind(link.id)
+        .bind(&link.venue)
+        .bind(&link.meet_url)
+        .bind(&link.meet_status)
+        .bind(link.meet_polls)
+        .bind(event.get("etag").and_then(|e| e.as_str()))
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    async fn save_hashes(&self, link: &mut LinkRow, content: &str, attendees: &str) -> Result<(), sqlx::Error> {
+        link.content_hash = Some(content.to_string());
+        link.attendees_hash = Some(attendees.to_string());
+        sqlx::query(
+            "UPDATE google_event_links SET content_hash = $2, attendees_hash = $3, synced_at = now() WHERE id = $1",
+        )
+        .bind(link.id)
+        .bind(content)
+        .bind(attendees)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Re-read a pending Meet link. Returns true when the link became known.
+    async fn poll_meet(&self, ctx: &mut Ctx<'_>, link: &mut LinkRow, room_id: Uuid) -> Result<bool, SyncError> {
+        if link.meet_status.as_deref() != Some("pending") {
+            return Ok(false);
+        }
+        let event = match ctx.get(&link.google_event_id).await {
+            Ok(e) => e,
+            Err(SyncError::Api(e)) if e.kind == ApiErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(e),
+        };
+        link.meet_polls += 1;
+        let venue = link.venue.clone();
+        self.store_meet(link, &venue, &event).await?;
+        if link.meet_status.as_deref() == Some("pending") {
+            if link.meet_polls >= MAX_MEET_POLLS {
+                link.meet_status = Some("failure".into());
+                sqlx::query("UPDATE google_event_links SET meet_status = 'failure' WHERE id = $1")
+                    .bind(link.id)
+                    .execute(&self.db)
+                    .await?;
+            } else {
+                ctx.meet_followup.insert(room_id);
+            }
+            return Ok(false);
+        }
+        Ok(link.meet_url.is_some())
+    }
+
+    /// One single event (standalone session or a row detached from its series).
+    async fn reconcile_single(
+        &self,
+        ctx: &mut Ctx<'_>,
+        env: &RoomEnv<'_>,
+        key: &str,
+        row: Option<&SessionRow>,
+        link: Option<LinkRow>,
+        parent: Option<&str>,
+    ) -> Result<(), SyncError> {
+        let room = env.room;
+        let now = env.now;
+        let live = row.map(|r| is_live(r, now, room.is_active)).unwrap_or(false);
+        if !live {
+            if let Some(link) = link {
+                let gone = row.map(|r| r.status == "cancelled").unwrap_or(true) || !room.is_active;
+                if gone {
+                    let future = link.series_until.map(|u| u > now).unwrap_or(true);
+                    if future {
+                        ctx.delete(&link.google_event_id).await?;
+                    }
+                    self.delete_link(link.id).await?;
+                }
+            }
+            return Ok(());
+        }
+        let row = row.expect("live implies a row");
+        let mut link = link;
+        let venue = self.sync_venue(room, row.venue.as_deref(), link.as_ref().map(|l| l.venue.as_str()));
+        let afifa_link = format!("{}/sessions/{}", self.base_url, row.id);
+        let start = row.scheduled_at;
+        let end = row.end();
+
+        for _round in 0..4 {
+            let meet_known = link
+                .as_ref()
+                .filter(|l| venue == VENUE_MEET && l.venue == VENUE_MEET)
+                .and_then(|l| l.meet_url.clone());
+            let body = event_body(&EventSpec {
+                summary: event_summary(&room.name, row.title.as_deref()),
+                description: event_description(&DescriptionInput {
+                    afifa_link: &afifa_link,
+                    is_series: false,
+                    meet_url: meet_known.as_deref(),
+                    teacher_name: &room.teacher_name,
+                }),
+                location: event_location(venue == VENUE_MEET, &afifa_link),
+                start,
+                end,
+                tz: &room.timezone,
+                recurrence: None,
+                private: private_props(key, room.id, Some(row.id)),
+            });
+            let content_hash = hash_parts(&[&body.to_string(), venue]);
+
+            let Some(current) = link.as_mut() else {
+                // Idempotent insert: an earlier attempt may have created it already.
+                let (event, adopted) = match ctx.find(key).await? {
+                    Some(ev) => (ev, true),
+                    None => {
+                        let mut b = body.clone();
+                        b["attendees"] = attendees_json(env.attendees);
+                        let conf = venue == VENUE_MEET;
+                        if conf {
+                            b["conferenceData"] = meet_create_request(&meet_request_id(ctx.job_id, key, ctx.attempt));
+                        }
+                        (ctx.insert(&b, conf).await?, false)
+                    }
+                };
+                let event_id = event_id_of(&event)?;
+                let mut new_link = self
+                    .insert_link(ctx, room.id, key, parent, Some(row.id), None, &event_id, start, end, venue)
+                    .await?;
+                if adopted {
+                    // Found from an earlier attempt: keep its Meet link; hashes stay
+                    // empty so the next round patches everything else.
+                    self.store_meet(&mut new_link, event_venue(&event), &event).await?;
+                } else {
+                    self.store_meet(&mut new_link, venue, &event).await?;
+                    self.save_hashes(&mut new_link, &content_hash, env.att_hash).await?;
+                }
+                link = Some(new_link);
+                // Next round: patch an adopted event, or read a pending Meet link.
+                continue;
+            };
+
+            if current.parent_key.as_deref() != parent || current.series_start != Some(start) || current.series_until != Some(end) {
+                sqlx::query(
+                    "UPDATE google_event_links SET parent_key = $2, series_start = $3, series_until = $4, session_id = $5 WHERE id = $1",
+                )
+                .bind(current.id)
+                .bind(parent)
+                .bind(start)
+                .bind(end)
+                .bind(row.id)
+                .execute(&self.db)
+                .await?;
+                current.parent_key = parent.map(str::to_string);
+                current.series_start = Some(start);
+                current.series_until = Some(end);
+            }
+
+            let needs_conf_create = venue == VENUE_MEET
+                && (current.venue != VENUE_MEET
+                    || current.meet_status.as_deref() == Some("failure")
+                    || (current.meet_status.is_none() && current.meet_url.is_none()));
+            let needs_conf_remove = venue == VENUE_LIVEKIT && current.venue == VENUE_MEET;
+            let content_changed = current.content_hash.as_deref() != Some(content_hash.as_str());
+            let guests_changed = current.attendees_hash.as_deref() != Some(env.att_hash);
+            if content_changed || guests_changed || needs_conf_create || needs_conf_remove {
+                let mut b = body.clone();
+                b["attendees"] = attendees_json(env.attendees);
+                let conf = needs_conf_create || needs_conf_remove;
+                if needs_conf_create {
+                    b["conferenceData"] = meet_create_request(&meet_request_id(ctx.job_id, key, ctx.attempt));
+                    current.meet_polls = 0;
+                } else if needs_conf_remove {
+                    b["conferenceData"] = Value::Null;
+                }
+                match ctx.patch(&current.google_event_id, &b, conf).await {
+                    Ok(event) => {
+                        self.store_meet(current, venue, &event).await?;
+                        self.save_hashes(current, &content_hash, env.att_hash).await?;
+                    }
+                    Err(SyncError::Api(e)) if e.kind == ApiErrorKind::NotFound => {
+                        // Deleted in Google (or another account): create it again.
+                        self.delete_link(current.id).await?;
+                        link = None;
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+
+            if venue == VENUE_MEET && self.poll_meet(ctx, current, room.id).await? {
+                // The link is known now: put it into the description.
+                continue;
+            }
+            break;
+        }
+
+        let url = link
+            .as_ref()
+            .filter(|l| venue == VENUE_MEET && l.venue == VENUE_MEET)
+            .and_then(|l| l.meet_url.clone());
+        if row.meet_url != url {
+            self.set_meet_url(&[row.id], url.as_deref()).await?;
+        }
+        Ok(())
+    }
+
+    /// One recurring event and its instances; rows that do not fit become
+    /// single events with `parent_key` = this unit.
+    async fn reconcile_series(
+        &self,
+        ctx: &mut Ctx<'_>,
+        env: &RoomEnv<'_>,
+        key: &str,
+        rows: &[SessionRow],
+        link: Option<&LinkRow>,
+        detached_links: &[LinkRow],
+    ) -> Result<(), SyncError> {
+        let room = env.room;
+        let now = env.now;
+        let series_venue = self.sync_venue(room, None, link.map(|l| l.venue.as_str()));
+        let row_venue = |r: &SessionRow| -> &'static str {
+            match r.venue.as_deref() {
+                None => series_venue,
+                Some(v) => self.sync_venue(room, Some(v), Some(series_venue)),
+            }
+        };
+
+        // Original start of every row (kept from the first time the worker saw it).
+        let mut map: BTreeMap<Uuid, DateTime<Utc>> =
+            link.map(|l| parse_instance_map(&l.instance_map)).unwrap_or_default();
+        let ids: HashSet<Uuid> = rows.iter().map(|r| r.id).collect();
+        map.retain(|id, _| ids.contains(id));
+        for r in rows {
+            map.entry(r.id).or_insert(r.scheduled_at);
+        }
+        let map = map;
+        let original = |r: &SessionRow| map.get(&r.id).copied().unwrap_or(r.scheduled_at);
+
+        let series_start: Option<DateTime<Utc>> = match link.and_then(|l| l.series_start) {
+            Some(s) => Some(s),
+            None => rows
+                .iter()
+                .filter(|r| {
+                    is_live(r, now, room.is_active) && r.status == "scheduled" && row_venue(r) == series_venue
+                })
+                .map(|r| r.scheduled_at)
+                .min(),
+        };
+        let members: Vec<&SessionRow> = match series_start {
+            Some(start) => rows
+                .iter()
+                .filter(|r| original(r) >= start && row_venue(r) == series_venue)
+                .collect(),
+            None => Vec::new(),
+        };
+        let active: Vec<&SessionRow> = members.iter().copied().filter(|r| r.status != "cancelled").collect();
+
+        let mut series_link: Option<LinkRow> = link.cloned();
+        let mut matched: HashSet<Uuid> = HashSet::new();
+
+        if active.is_empty() || series_start.is_none() || !room.is_active {
+            // No series wanted any more.
+            if let Some(l) = series_link.take() {
+                if l.series_until.map(|u| u >= now).unwrap_or(true) {
+                    ctx.delete(&l.google_event_id).await?;
+                }
+                self.delete_link(l.id).await?;
+            }
+        } else {
+            let start = series_start.expect("checked above");
+            let until = active.iter().map(|r| original(r)).max().unwrap_or(start);
+            let duration = mode_of(active.iter().map(|r| r.duration_minutes)).unwrap_or(60);
+            let title = mode_of(active.iter().map(|r| r.title.clone().unwrap_or_default())).unwrap_or_default();
+            let title_opt = if title.trim().is_empty() { None } else { Some(title.as_str()) };
+            let tz = parse_tz(&room.timezone);
+            let group_days = if key.starts_with("group:") {
+                rows.iter()
+                    .find_map(|r| r.recurrence_rule.as_deref())
+                    .and_then(rrule::parse_weekly_rule)
+            } else {
+                None
+            };
+            let days: Vec<u8> = group_days.unwrap_or_else(|| {
+                let mut d: Vec<u8> = active
+                    .iter()
+                    .map(|r| original(r).with_timezone(&tz).weekday().num_days_from_monday() as u8)
+                    .collect();
+                d.sort_unstable();
+                d.dedup();
+                d
+            });
+            let Some(rule) = rrule::build_weekly_rrule(&days, until) else {
+                return Err(SyncError::Permanent(format!("no weekdays for {key}")));
+            };
+            let afifa_link = format!("{}/rooms/{}", self.base_url, room.id);
+            let rows_state: String = rows
+                .iter()
+                .map(|r| {
+                    format!(
+                        "{}|{}|{}|{}|{}|{}|{}",
+                        r.id,
+                        original(r).timestamp(),
+                        r.scheduled_at.timestamp(),
+                        r.duration_minutes,
+                        r.status,
+                        r.title.clone().unwrap_or_default(),
+                        row_venue(r)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(";");
+            let group_id = rows.iter().find_map(|r| r.recurrence_group_id);
+
+            let mut rounds = 0;
+            loop {
+                rounds += 1;
+                let meet_known = series_link
+                    .as_ref()
+                    .filter(|l| series_venue == VENUE_MEET && l.venue == VENUE_MEET)
+                    .and_then(|l| l.meet_url.clone());
+                let body = event_body(&EventSpec {
+                    summary: event_summary(&room.name, title_opt),
+                    description: event_description(&DescriptionInput {
+                        afifa_link: &afifa_link,
+                        is_series: true,
+                        meet_url: meet_known.as_deref(),
+                        teacher_name: &room.teacher_name,
+                    }),
+                    location: event_location(series_venue == VENUE_MEET, &afifa_link),
+                    start,
+                    end: start + Duration::minutes(duration as i64),
+                    tz: &room.timezone,
+                    recurrence: Some(rule.clone()),
+                    private: private_props(key, room.id, None),
+                });
+                let content_hash = hash_parts(&[&body.to_string(), series_venue, &rows_state]);
+
+                if let Some(l) = series_link.as_ref() {
+                    let unchanged = l.content_hash.as_deref() == Some(content_hash.as_str())
+                        && l.attendees_hash.as_deref() == Some(env.att_hash)
+                        && l.meet_status.as_deref() != Some("pending")
+                        && !(series_venue == VENUE_MEET && l.venue != VENUE_MEET);
+                    if unchanged {
+                        // Same state as the last successful sync, detached rows included.
+                        return Ok(());
+                    }
+                }
+
+                let mut content_changed = true;
+                if series_link.is_none() {
+                    let (event, adopted) = match ctx.find(key).await? {
+                        Some(ev) => (ev, true),
+                        None => {
+                            let mut b = body.clone();
+                            b["attendees"] = attendees_json(env.attendees);
+                            let conf = series_venue == VENUE_MEET;
+                            if conf {
+                                b["conferenceData"] =
+                                    meet_create_request(&meet_request_id(ctx.job_id, key, ctx.attempt));
+                            }
+                            (ctx.insert(&b, conf).await?, false)
+                        }
+                    };
+                    let event_id = event_id_of(&event)?;
+                    let mut new_link = self
+                        .insert_link(ctx, room.id, key, None, None, group_id, &event_id, start, until, series_venue)
+                        .await?;
+                    if adopted {
+                        // Found from an earlier attempt: keep its Meet link, patch everything else.
+                        self.store_meet(&mut new_link, event_venue(&event), &event).await?;
+                        series_link = Some(new_link);
+                        if rounds < 3 {
+                            continue;
+                        }
+                    } else {
+                        self.store_meet(&mut new_link, series_venue, &event).await?;
+                        series_link = Some(new_link);
+                    }
+                } else {
+                    let mut gone = false;
+                    {
+                        let current = series_link.as_mut().expect("checked above");
+                        content_changed = current.content_hash.as_deref() != Some(content_hash.as_str());
+                        let guests_changed = current.attendees_hash.as_deref() != Some(env.att_hash);
+                        let needs_conf_create = series_venue == VENUE_MEET
+                            && (current.venue != VENUE_MEET
+                                || current.meet_status.as_deref() == Some("failure")
+                                || (current.meet_status.is_none() && current.meet_url.is_none()));
+                        let needs_conf_remove = series_venue == VENUE_LIVEKIT && current.venue == VENUE_MEET;
+                        if content_changed || guests_changed || needs_conf_create || needs_conf_remove {
+                            let mut b = body.clone();
+                            b["attendees"] = attendees_json(env.attendees);
+                            let conf = needs_conf_create || needs_conf_remove;
+                            if needs_conf_create {
+                                b["conferenceData"] =
+                                    meet_create_request(&meet_request_id(ctx.job_id, key, ctx.attempt));
+                                current.meet_polls = 0;
+                            } else if needs_conf_remove {
+                                b["conferenceData"] = Value::Null;
+                            }
+                            match ctx.patch(&current.google_event_id, &b, conf).await {
+                                Ok(event) => self.store_meet(current, series_venue, &event).await?,
+                                Err(SyncError::Api(e)) if e.kind == ApiErrorKind::NotFound => gone = true,
+                                Err(e) => return Err(e),
+                            }
+                        }
+                        if !gone && current.series_until != Some(until) {
+                            sqlx::query("UPDATE google_event_links SET series_until = $2 WHERE id = $1")
+                                .bind(current.id)
+                                .bind(until)
+                                .execute(&self.db)
+                                .await?;
+                            current.series_until = Some(until);
+                        }
+                    }
+                    if gone {
+                        // Deleted in Google: start over with a fresh series on the next job.
+                        if let Some(l) = series_link.take() {
+                            self.delete_link(l.id).await?;
+                        }
+                        enqueue_room_sync(&self.db, room.id).await?;
+                        return Ok(());
+                    }
+                }
+
+                let current = series_link.as_mut().expect("series link exists here");
+                if series_venue == VENUE_MEET && self.poll_meet(ctx, current, room.id).await? && rounds < 3 {
+                    // The link is known now: send the description with it first.
+                    current.content_hash = None;
+                    continue;
+                }
+
+                if content_changed {
+                    let originals: HashMap<Uuid, i64> = map.iter().map(|(k, v)| (*k, v.timestamp())).collect();
+                    matched = self.reconcile_instances(ctx, env, current, &members, &originals).await?;
+                } else {
+                    // Only the guest list changed: instances and detached rows stay as they were.
+                    matched = members
+                        .iter()
+                        .filter(|r| !detached_links.iter().any(|l| l.session_id == Some(r.id)))
+                        .map(|r| r.id)
+                        .collect();
+                }
+                self.save_hashes(current, &content_hash, env.att_hash).await?;
+                sqlx::query("UPDATE google_event_links SET instance_map = $2 WHERE id = $1")
+                    .bind(current.id)
+                    .bind(instance_map_json(&map))
+                    .execute(&self.db)
+                    .await?;
+                break;
+            }
+        }
+
+        // Meet link of the series onto its matched rows.
+        let series_url = series_link
+            .as_ref()
+            .filter(|l| series_venue == VENUE_MEET && l.venue == VENUE_MEET)
+            .and_then(|l| l.meet_url.clone());
+        let matched_ids: Vec<Uuid> = rows.iter().filter(|r| matched.contains(&r.id)).map(|r| r.id).collect();
+        self.set_meet_url(&matched_ids, series_url.as_deref()).await?;
+
+        // Rows that do not fit the series: single events.
+        let mut detached_now: HashSet<Uuid> = HashSet::new();
+        for r in rows {
+            if matched.contains(&r.id) || !is_live(r, now, room.is_active) {
+                continue;
+            }
+            detached_now.insert(r.id);
+            let single_key = format!("session:{}", r.id);
+            let existing = detached_links.iter().find(|l| l.unit_key == single_key).cloned();
+            self.reconcile_single(ctx, env, &single_key, Some(r), existing, Some(key)).await?;
+        }
+        for l in detached_links {
+            if l.session_id.map(|id| detached_now.contains(&id)).unwrap_or(false) {
+                continue;
+            }
+            let row = l.session_id.and_then(|id| rows.iter().find(|r| r.id == id));
+            let attached = row.map(|r| matched.contains(&r.id)).unwrap_or(false);
+            let gone = row.map(|r| r.status == "cancelled").unwrap_or(true);
+            if attached || gone || !room.is_active {
+                // Back in the series, cancelled or deleted: drop the single event.
+                if l.series_until.map(|u| u > now).unwrap_or(true) {
+                    ctx.delete(&l.google_event_id).await?;
+                }
+                self.delete_link(l.id).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Bring instances in line with rows: move or rename changed rows, cancel
+    /// rows that are cancelled and occurrences that have no row. Returns the ids
+    /// of rows that matched an instance.
+    async fn reconcile_instances(
+        &self,
+        ctx: &mut Ctx<'_>,
+        env: &RoomEnv<'_>,
+        link: &LinkRow,
+        members: &[&SessionRow],
+        originals: &HashMap<Uuid, i64>,
+    ) -> Result<HashSet<Uuid>, SyncError> {
+        let room = env.room;
+        let instances = ctx.instances(&link.google_event_id, env.now).await?;
+        let mut by_original: HashMap<i64, &Value> = HashMap::new();
+        for inst in &instances {
+            if let Some(t) = instance_time(inst, "originalStartTime") {
+                by_original.insert(t.timestamp(), inst);
+            }
+        }
+        let mut matched: HashSet<Uuid> = HashSet::new();
+        let mut used: HashSet<i64> = HashSet::new();
+        for r in members {
+            let Some(orig) = originals.get(&r.id).copied() else {
+                continue;
+            };
+            let Some(inst) = by_original.get(&orig) else {
+                continue;
+            };
+            used.insert(orig);
+            matched.insert(r.id);
+            let inst_id = inst.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            let inst_cancelled = inst.get("status").and_then(|s| s.as_str()) == Some("cancelled");
+            match r.status.as_str() {
+                "cancelled" => {
+                    if !inst_cancelled {
+                        ctx.patch(&inst_id, &json!({"status": "cancelled"}), false).await?;
+                    }
+                }
+                "scheduled" => {
+                    let want_summary = event_summary(&room.name, r.title.as_deref());
+                    let same_start = instance_time(inst, "start").map(|t| t.timestamp()) == Some(r.scheduled_at.timestamp());
+                    let same_end = instance_time(inst, "end").map(|t| t.timestamp()) == Some(r.end().timestamp());
+                    let same_summary = inst.get("summary").and_then(|s| s.as_str()) == Some(want_summary.as_str());
+                    if inst_cancelled || !same_start || !same_end || !same_summary {
+                        let body = json!({
+                            "start": event_time(r.scheduled_at, &room.timezone),
+                            "end": event_time(r.end(), &room.timezone),
+                            "summary": want_summary,
+                            "status": "confirmed",
+                        });
+                        ctx.patch(&inst_id, &body, false).await?;
+                    }
+                }
+                _ => {}
+            }
+        }
+        for (orig, inst) in &by_original {
+            if used.contains(orig) || inst.get("status").and_then(|s| s.as_str()) == Some("cancelled") {
+                continue;
+            }
+            let inst_id = inst.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            ctx.patch(&inst_id, &json!({"status": "cancelled"}), false).await?;
+        }
+        Ok(matched)
+    }
+}
+
+/// Spawn the 10-second worker loop.
+pub fn spawn_worker(sync: Arc<CalendarSync>) {
+    tracing::info!("Google Calendar sync worker started (poll interval 10s)");
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(StdDuration::from_secs(10));
+        loop {
+            interval.tick().await;
+            if let Err(e) = sync.run_once().await {
+                tracing::error!(error = %e, "calendar sync pass failed");
+            }
+        }
+    });
+}
+
+// ─────────────────────────────── helpers ───────────────────────────────
+
+const LINK_COLS: &str = "id, unit_key, parent_key, session_id, google_event_id, series_start, series_until, \
+     instance_map, venue, meet_url, meet_status, meet_polls, content_hash, attendees_hash";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Full,
+    AttendeesOnly,
+}
+
+#[derive(sqlx::FromRow, Debug, Clone)]
+struct RoomRow {
+    id: Uuid,
+    name: String,
+    teacher_id: Uuid,
+    timezone: String,
+    venue: String,
+    is_active: bool,
+    teacher_name: String,
+}
+
+struct RoomEnv<'a> {
+    room: &'a RoomRow,
+    attendees: &'a [String],
+    att_hash: &'a str,
+    now: DateTime<Utc>,
+}
+
+#[derive(sqlx::FromRow, Debug, Clone)]
+struct SessionRow {
+    id: Uuid,
+    title: Option<String>,
+    scheduled_at: DateTime<Utc>,
+    duration_minutes: i32,
+    status: String,
+    recurrence_group_id: Option<Uuid>,
+    recurrence_rule: Option<String>,
+    #[allow(dead_code)]
+    schedule_id: Option<Uuid>,
+    sched_start: Option<i16>,
+    sched_duration: Option<i32>,
+    venue: Option<String>,
+    meet_url: Option<String>,
+}
+
+impl SessionRow {
+    fn end(&self) -> DateTime<Utc> {
+        self.scheduled_at + Duration::minutes(self.duration_minutes.max(1) as i64)
+    }
+}
+
+#[derive(sqlx::FromRow, Debug, Clone)]
+struct LinkRow {
+    id: Uuid,
+    unit_key: String,
+    parent_key: Option<String>,
+    session_id: Option<Uuid>,
+    google_event_id: String,
+    series_start: Option<DateTime<Utc>>,
+    series_until: Option<DateTime<Utc>>,
+    instance_map: Value,
+    venue: String,
+    meet_url: Option<String>,
+    meet_status: Option<String>,
+    meet_polls: i32,
+    content_hash: Option<String>,
+    attendees_hash: Option<String>,
+}
+
+fn unit_key(room_id: Uuid, row: &SessionRow) -> String {
+    if let Some(g) = row.recurrence_group_id {
+        return format!("group:{g}");
+    }
+    if let (Some(start), Some(dur)) = (row.sched_start, row.sched_duration) {
+        return format!("sched:{room_id}:{start}:{dur}");
+    }
+    format!("session:{}", row.id)
+}
+
+fn is_series_key(key: &str) -> bool {
+    key.starts_with("group:") || key.starts_with("sched:")
+}
+
+/// A row Google should show as upcoming: not finished, not cancelled.
+fn is_live(row: &SessionRow, now: DateTime<Utc>, room_active: bool) -> bool {
+    room_active && matches!(row.status.as_str(), "scheduled" | "in_progress") && row.end() > now
+}
+
+fn private_props(key: &str, room_id: Uuid, session_id: Option<Uuid>) -> BTreeMap<String, String> {
+    let mut m = BTreeMap::new();
+    m.insert("afifa_unit".to_string(), key.to_string());
+    m.insert("afifa_room".to_string(), room_id.to_string());
+    if let Some(s) = session_id {
+        m.insert("afifa_session".to_string(), s.to_string());
+    }
+    m
+}
+
+fn event_id_of(event: &Value) -> Result<String, SyncError> {
+    event
+        .get("id")
+        .and_then(|v| v.as_str())
+        .map(str::to_string)
+        .ok_or_else(|| SyncError::Permanent("event without id".into()))
+}
+
+fn event_venue(event: &Value) -> &'static str {
+    if event.get("conferenceData").is_some() {
+        VENUE_MEET
+    } else {
+        VENUE_LIVEKIT
+    }
+}
+
+fn parse_instance_map(v: &Value) -> BTreeMap<Uuid, DateTime<Utc>> {
+    let mut out = BTreeMap::new();
+    if let Some(obj) = v.as_object() {
+        for (k, val) in obj {
+            if let (Ok(id), Some(ts)) = (Uuid::parse_str(k), val.as_str()) {
+                if let Ok(dt) = DateTime::parse_from_rfc3339(ts) {
+                    out.insert(id, dt.with_timezone(&Utc));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn instance_map_json(map: &BTreeMap<Uuid, DateTime<Utc>>) -> Value {
+    let obj: serde_json::Map<String, Value> = map
+        .iter()
+        .map(|(k, v)| (k.to_string(), Value::String(v.to_rfc3339())))
+        .collect();
+    Value::Object(obj)
+}
+
+fn instance_time(inst: &Value, field: &str) -> Option<DateTime<Utc>> {
+    inst.get(field)
+        .and_then(|t| t.get("dateTime"))
+        .and_then(|d| d.as_str())
+        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+        .map(|d| d.with_timezone(&Utc))
+}
+
+/// Most frequent value; ties go to the first seen.
+fn mode_of<T: Eq + std::hash::Hash + Clone>(items: impl Iterator<Item = T>) -> Option<T> {
+    let mut counts: Vec<(T, usize)> = Vec::new();
+    for it in items {
+        match counts.iter_mut().find(|(v, _)| *v == it) {
+            Some((_, c)) => *c += 1,
+            None => counts.push((it, 1)),
+        }
+    }
+    let mut best: Option<(T, usize)> = None;
+    for (v, c) in counts {
+        if best.as_ref().map(|(_, bc)| c > *bc).unwrap_or(true) {
+            best = Some((v, c));
+        }
+    }
+    best.map(|(v, _)| v)
+}
+
+/// Per-job state: credentials, cached token, rate limiting.
+struct Ctx<'a> {
+    sync: &'a CalendarSync,
+    job_id: Uuid,
+    attempt: i32,
+    organizer: Uuid,
+    refresh_token_enc: Vec<u8>,
+    send_updates: SendUpdates,
+    meet_followup: BTreeSet<Uuid>,
+}
+
+enum Op<'b> {
+    Insert(&'b Value, bool),
+    Patch(&'b str, &'b Value, bool),
+    Delete(&'b str),
+    Get(&'b str),
+    Instances(&'b str, DateTime<Utc>),
+    Find(&'b str),
+}
+
+enum OpOut {
+    Event(Value),
+    Unit,
+    List(Vec<Value>),
+    Maybe(Option<Value>),
+}
+
+impl<'a> Ctx<'a> {
+    async fn token(&mut self) -> Result<String, SyncError> {
+        if let Some((tok, exp)) = self.sync.tokens.lock().expect("token cache").get(&self.organizer) {
+            if *exp > Instant::now() + StdDuration::from_secs(60) {
+                return Ok(tok.clone());
+            }
+        }
+        let key = self.sync.cfg.token_key.ok_or(SyncError::Crypto)?;
+        let refresh = crypto::decrypt_str(&key, &self.refresh_token_enc).map_err(|_| SyncError::Crypto)?;
+        let res = oauth::refresh_access_token(&self.sync.http, &self.sync.cfg, &refresh).await?;
+        let ttl = res.expires_in.clamp(60, 3600) as u64;
+        self.sync.tokens.lock().expect("token cache").insert(
+            self.organizer,
+            (res.access_token.clone(), Instant::now() + StdDuration::from_secs(ttl)),
+        );
+        // Google may rotate the refresh token.
+        if let Some(new_refresh) = res.refresh_token.as_deref().filter(|t| *t != refresh) {
+            if let Ok(blob) = crypto::encrypt_str(&key, new_refresh) {
+                sqlx::query("UPDATE google_credentials SET refresh_token_enc = $2 WHERE user_id = $1")
+                    .bind(self.organizer)
+                    .bind(&blob)
+                    .execute(&self.sync.db)
+                    .await?;
+                self.refresh_token_enc = blob;
+            }
+        }
+        sqlx::query("UPDATE google_credentials SET last_refresh_at = now() WHERE user_id = $1")
+            .bind(self.organizer)
+            .execute(&self.sync.db)
+            .await?;
+        Ok(res.access_token)
+    }
+
+    fn take_rate(&self) -> Result<(), SyncError> {
+        self.sync
+            .limiter
+            .lock()
+            .expect("limiter")
+            .try_take(self.organizer, Instant::now())
+            .map_err(SyncError::LocalRate)
+    }
+
+    async fn exec(&mut self, op: Op<'_>) -> Result<OpOut, SyncError> {
+        for attempt in 0..2 {
+            self.take_rate()?;
+            let token = self.token().await?;
+            let client = CalendarClient::new(&self.sync.http, &self.sync.cfg.calendar_api_base, &token);
+            let su = self.send_updates;
+            let r = match &op {
+                Op::Insert(body, conf) => client.insert_event(body, su, *conf).await.map(OpOut::Event),
+                Op::Patch(id, body, conf) => client.patch_event(id, body, su, *conf).await.map(OpOut::Event),
+                Op::Delete(id) => client.delete_event(id, su).await.map(|_| OpOut::Unit),
+                Op::Get(id) => client.get_event(id).await.map(OpOut::Event),
+                Op::Instances(id, min) => client.list_instances(id, *min).await.map(OpOut::List),
+                Op::Find(key) => client.find_by_private_property("afifa_unit", key).await.map(OpOut::Maybe),
+            };
+            match r {
+                Err(e) if e.kind == ApiErrorKind::Unauthorized && attempt == 0 => {
+                    self.sync.tokens.lock().expect("token cache").remove(&self.organizer);
+                    continue;
+                }
+                Err(e) => return Err(SyncError::Api(e)),
+                Ok(v) => return Ok(v),
+            }
+        }
+        Err(SyncError::Api(ApiError {
+            kind: ApiErrorKind::Unauthorized,
+            status: Some(401),
+            reason: None,
+        }))
+    }
+
+    async fn insert(&mut self, body: &Value, conference: bool) -> Result<Value, SyncError> {
+        match self.exec(Op::Insert(body, conference)).await? {
+            OpOut::Event(v) => Ok(v),
+            _ => unreachable!(),
+        }
+    }
+
+    async fn patch(&mut self, id: &str, body: &Value, conference: bool) -> Result<Value, SyncError> {
+        match self.exec(Op::Patch(id, body, conference)).await? {
+            OpOut::Event(v) => Ok(v),
+            _ => unreachable!(),
+        }
+    }
+
+    /// Delete an event; an event that is already gone counts as deleted.
+    async fn delete(&mut self, id: &str) -> Result<(), SyncError> {
+        match self.exec(Op::Delete(id)).await {
+            Ok(_) => Ok(()),
+            Err(SyncError::Api(e)) if e.kind == ApiErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
+
+    async fn get(&mut self, id: &str) -> Result<Value, SyncError> {
+        match self.exec(Op::Get(id)).await? {
+            OpOut::Event(v) => Ok(v),
+            _ => unreachable!(),
+        }
+    }
+
+    async fn instances(&mut self, id: &str, min: DateTime<Utc>) -> Result<Vec<Value>, SyncError> {
+        match self.exec(Op::Instances(id, min)).await? {
+            OpOut::List(v) => Ok(v),
+            _ => unreachable!(),
+        }
+    }
+
+    async fn find(&mut self, key: &str) -> Result<Option<Value>, SyncError> {
+        match self.exec(Op::Find(key)).await? {
+            OpOut::Maybe(v) => Ok(v),
+            _ => unreachable!(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backoff_grows_and_is_capped() {
+        let d1 = backoff_delay(1);
+        assert!(d1 >= StdDuration::from_secs(2) && d1 < StdDuration::from_secs(3), "{d1:?}");
+        let d3 = backoff_delay(3);
+        assert!(d3 >= StdDuration::from_secs(8) && d3 < StdDuration::from_secs(9), "{d3:?}");
+        for n in 6..12 {
+            assert!(backoff_delay(n) <= StdDuration::from_secs(64));
+        }
+    }
+
+    #[test]
+    fn mode_prefers_most_frequent_then_first() {
+        assert_eq!(mode_of([60, 45, 60, 45, 45].into_iter()), Some(45));
+        assert_eq!(mode_of([30, 60].into_iter()), Some(30));
+        assert_eq!(mode_of(std::iter::empty::<i32>()), None);
+    }
+
+    fn row(status: &str, group: Option<Uuid>, sched: Option<(i16, i32)>) -> SessionRow {
+        SessionRow {
+            id: Uuid::new_v4(),
+            title: None,
+            scheduled_at: Utc::now() + Duration::hours(2),
+            duration_minutes: 60,
+            status: status.into(),
+            recurrence_group_id: group,
+            recurrence_rule: None,
+            schedule_id: None,
+            sched_start: sched.map(|s| s.0),
+            sched_duration: sched.map(|s| s.1),
+            venue: None,
+            meet_url: None,
+        }
+    }
+
+    #[test]
+    fn unit_keys() {
+        let room = Uuid::new_v4();
+        let g = Uuid::new_v4();
+        assert_eq!(unit_key(room, &row("scheduled", Some(g), None)), format!("group:{g}"));
+        assert_eq!(
+            unit_key(room, &row("scheduled", None, Some((1140, 60)))),
+            format!("sched:{room}:1140:60")
+        );
+        let single = row("scheduled", None, None);
+        assert_eq!(unit_key(room, &single), format!("session:{}", single.id));
+    }
+
+    #[test]
+    fn liveness() {
+        let now = Utc::now();
+        assert!(is_live(&row("scheduled", None, None), now, true));
+        assert!(!is_live(&row("scheduled", None, None), now, false));
+        assert!(!is_live(&row("cancelled", None, None), now, true));
+        let mut past = row("scheduled", None, None);
+        past.scheduled_at = now - Duration::hours(3);
+        assert!(!is_live(&past, now, true));
+    }
+
+    #[test]
+    fn instance_map_round_trip() {
+        let mut m = BTreeMap::new();
+        let id = Uuid::new_v4();
+        let at = DateTime::parse_from_rfc3339("2027-01-04T15:00:00Z").unwrap().with_timezone(&Utc);
+        m.insert(id, at);
+        assert_eq!(parse_instance_map(&instance_map_json(&m)), m);
+    }
+}

@@ -65,8 +65,13 @@ chrono-tz = "0.10"
 resvg = "0.45"
 qrcode = { version = "0.14", default-features = false }
 fontdb = "0.23"
+# AF-009: refresh tokens encrypted at rest (AES-256-GCM)
+aes-gcm = "0.10"
 
 [dev-dependencies]
 rqrr = "0.10"
 image = { version = "0.25", default-features = false, features = ["png"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+# AF-009: mock Google endpoints in the calendar sync tests
+wiremock = "0.6"
+tower = { version = "0.5", features = ["util"] }

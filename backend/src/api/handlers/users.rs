@@ -427,19 +427,29 @@ pub async fn delete_user(
         ));
     }
 
+    let delete_err = || {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(DeleteSelfError {
+                message: "خطأ في الخادم",
+                code: "server_error",
+            }),
+        )
+    };
+    let mut tx = state.db.begin().await.map_err(|_| delete_err())?;
+    // AF-009: revoke a Google Calendar grant and drop the user from guest lists.
+    crate::google::sync::queue_revocation_for_user(&mut tx, id)
+        .await
+        .map_err(|_| delete_err())?;
+    crate::google::sync::enqueue_user_rooms_attendees_sync(&mut *tx, id, crate::google::SendUpdates::All)
+        .await
+        .map_err(|_| delete_err())?;
     let result = sqlx::query("DELETE FROM users WHERE id = $1")
         .bind(id)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await
-        .map_err(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(DeleteSelfError {
-                    message: "خطأ في الخادم",
-                    code: "server_error",
-                }),
-            )
-        })?;
+        .map_err(|_| delete_err())?;
+    tx.commit().await.map_err(|_| delete_err())?;
 
     if result.rows_affected() == 0 {
         return Err((

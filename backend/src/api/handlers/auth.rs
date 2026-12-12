@@ -86,11 +86,14 @@ pub struct AuthErrorBody {
 #[derive(Serialize)]
 pub struct PublicConfigResponse {
     pub google_client_id: Option<String>,
+    #[serde(flatten)]
+    pub google_features: crate::google::PublicGoogleFeatures,
 }
 
 pub async fn public_config(State(state): State<AppState>) -> Json<PublicConfigResponse> {
     Json(PublicConfigResponse {
         google_client_id: state.config.google_client_id.clone(),
+        google_features: crate::google::PublicGoogleFeatures::from_config(&state.config.google),
     })
 }
 

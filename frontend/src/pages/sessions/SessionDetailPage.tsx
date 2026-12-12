@@ -35,6 +35,9 @@ import { Modal } from "../../components/ui/Modal";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 import { formatSessionTime } from "../../lib/sessionTime";
 import { cn } from "@/lib/utils";
+import { isMeetSession, meetJoinWindowOpen, useNowTick } from "../../data/google";
+import { MeetJoinButton } from "../../components/google/MeetJoinButton";
+import { VenueBadge } from "../../components/google/VenueBadge";
 import {
   downloadSessionIcs,
   useDeleteSession,
@@ -133,6 +136,7 @@ export function SessionDetailPage() {
   const routerLocation = useLocation();
   const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
+  const now = useNowTick();
 
   const [formOpen, setFormOpen] = useState(false);
   const [editScope, setEditScope] = useState<"this" | "this_and_future" | "all" | undefined>(undefined);
@@ -423,6 +427,9 @@ export function SessionDetailPage() {
 
   const title = detail.title?.trim() || detail.room_name || t("sessions.untitledTitle");
   const status = detail.status;
+  // AF-009: Google Meet sessions join through `join-meet` instead of the audio room.
+  const isMeet = isMeetSession(detail);
+  const meetWindowOpen = isMeet && meetJoinWindowOpen(detail, now);
 
   const attendanceTitle =
     manage && status === "completed" ? t("sessions.attendanceTitleFinal") : t("sessions.markAttendance");
@@ -548,7 +555,25 @@ export function SessionDetailPage() {
         </div>
       ) : null}
 
-      {manage && status === "scheduled" ? (
+      {isMeet && status === "scheduled" ? (
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--color-primary)]/20 bg-[var(--color-primary-tint)] p-4 text-center">
+          <VenueBadge venue={detail.venue} />
+          {meetWindowOpen ? (
+            <MeetJoinButton
+              session={detail}
+              label={manage ? t("venue.startMeet") : t("venue.join")}
+              size="xl"
+              fullWidth
+              wrapperClassName="items-center md:max-w-md"
+            />
+          ) : (
+            <p className="text-sm text-[var(--color-text-muted)]">{t("venue.opensBefore")}</p>
+          )}
+          {manage ? <p className="text-xs text-[var(--color-text-muted)]">{t("venue.teacherStartHint")}</p> : null}
+        </div>
+      ) : null}
+
+      {manage && status === "scheduled" && !isMeet ? (
         <div className="flex flex-col">
           <Button
             type="button"
@@ -580,12 +605,16 @@ export function SessionDetailPage() {
               : t("sessions.primaryRunningFor", { count: minutesRunning })}
           </p>
           <p className="mt-2 text-sm text-[var(--color-text)]">{t("sessions.primaryLiveHelper")}</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Link to={`/sessions/${detail.id}/live`}>
-              <Button type="button" variant="primary" size="lg">
-                {t("liveSession.enterLive")}
-              </Button>
-            </Link>
+          <div className="mt-4 flex flex-wrap items-start gap-2">
+            {isMeet ? (
+              <MeetJoinButton session={detail} size="lg" />
+            ) : (
+              <Link to={`/sessions/${detail.id}/live`}>
+                <Button type="button" variant="primary" size="lg">
+                  {t("liveSession.enterLive")}
+                </Button>
+              </Link>
+            )}
             <Button type="button" variant="secondary" size="lg" loading={actionLoading} onClick={() => void patchStatus("completed")}>
               {t("sessions.complete")}
             </Button>
@@ -597,11 +626,15 @@ export function SessionDetailPage() {
         <div className="rounded-2xl border-2 border-orange-400/50 bg-gradient-to-br from-orange-50/90 to-red-50/50 p-4 shadow-sm dark:border-orange-500/30 dark:from-orange-950/30 dark:to-red-950/20">
           <p className="text-sm text-[var(--color-text)]">{t("sessions.primaryLiveHelper")}</p>
           <div className="mt-4">
-            <Link to={`/sessions/${detail.id}/live`}>
-              <Button type="button" variant="primary" size="lg">
-                {t("liveSession.enterLive")}
-              </Button>
-            </Link>
+            {isMeet ? (
+              <MeetJoinButton session={detail} size="lg" />
+            ) : (
+              <Link to={`/sessions/${detail.id}/live`}>
+                <Button type="button" variant="primary" size="lg">
+                  {t("liveSession.enterLive")}
+                </Button>
+              </Link>
+            )}
           </div>
         </div>
       ) : null}
@@ -618,6 +651,7 @@ export function SessionDetailPage() {
               {t("session.halaqahChip", { name: detail.room_name })}
             </Link>
             <SessionStatusBadge status={detail.status} />
+            <VenueBadge venue={detail.venue} />
             {detail.recurrence_group_id ? (
               <span className="inline-flex shrink-0" title={t("sessions.recurringIndicator")}>
                 <Repeat className="h-3.5 w-3.5 text-[var(--color-text-muted)]" aria-hidden />
@@ -790,6 +824,7 @@ export function SessionDetailPage() {
               localNotes={localNotes}
               studentGrades={studentGrades}
               disabled={attendanceDisabled}
+              showJoinClicks={isMeet}
               onToggle={(studentId, attended) =>
                 setLocalAttendance((prev) => ({ ...prev, [studentId]: attended }))
               }
