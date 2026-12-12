@@ -25,7 +25,7 @@ export function Modal({ open, title, onClose, children, contentClassName }: Moda
       <DialogContent
         showCloseButton
         className={cn(
-          "flex w-[calc(100%-2rem)] max-w-lg flex-col gap-0 overflow-hidden rounded-2xl border border-gray-100 bg-[var(--color-surface)] px-5 py-6 shadow-xl sm:max-w-lg sm:px-8 sm:py-7",
+          "flex w-[calc(100%-1rem)] max-w-lg flex-col gap-0 overflow-hidden rounded-2xl border border-gray-100 bg-[var(--color-surface)] px-5 py-6 shadow-xl sm:max-w-lg sm:px-8 sm:py-7",
           contentClassName,
         )}
         style={{ fontFamily: "var(--font-ui)" }}
@@ -33,7 +33,7 @@ export function Modal({ open, title, onClose, children, contentClassName }: Moda
         <DialogTitle className="mb-4 shrink-0 pe-8 text-lg font-bold text-[var(--color-text)]">{title}</DialogTitle>
         <div
           data-slot="modal-body"
-          className="-m-1 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1"
+          className="-m-1 grid min-h-0 flex-1 content-start overflow-y-auto overscroll-contain p-1"
         >
           {children}
         </div>
