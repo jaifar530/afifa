@@ -51,6 +51,11 @@ const MAX_MEET_POLLS: i32 = 10;
 const JOBS_PER_TICK: usize = 50;
 /// Rows older than this are ignored by the worker.
 const HISTORY_DAYS: i64 = 400;
+/// Finished jobs (done, skipped) and leftover token revocations are deleted
+/// after this many days.
+pub const PRUNE_AFTER_DAYS: i32 = 30;
+/// The worker prunes at most this often.
+const PRUNE_EVERY: StdDuration = StdDuration::from_secs(3600);
 
 pub const VENUE_LIVEKIT: &str = "livekit";
 pub const VENUE_MEET: &str = "google_meet";
@@ -329,6 +334,7 @@ pub struct CalendarSync {
     base_url: String,
     tokens: Mutex<HashMap<Uuid, (String, Instant)>>,
     limiter: Mutex<RateLimiter>,
+    last_prune: Mutex<Option<Instant>>,
 }
 
 impl CalendarSync {
@@ -342,12 +348,15 @@ impl CalendarSync {
             base_url: base_url.trim_end_matches('/').to_string(),
             tokens: Mutex::new(HashMap::new()),
             limiter: Mutex::new(limiter),
+            last_prune: Mutex::new(None),
         }
     }
 
-    /// One worker pass: recover stuck jobs, revoke tokens, process due jobs.
+    /// One worker pass: prune old rows (at most once an hour), recover stuck
+    /// jobs, revoke tokens, process due jobs.
     pub async fn run_once(&self) -> Result<RunStats, sqlx::Error> {
         let mut stats = RunStats::default();
+        self.maybe_prune(Instant::now()).await;
         self.recover_stuck().await?;
         stats.revoked = self.process_revocations().await?;
         for _ in 0..JOBS_PER_TICK {
@@ -359,6 +368,49 @@ impl CalendarSync {
             self.finish(&job, outcome, &mut stats).await?;
         }
         Ok(stats)
+    }
+
+    /// [`Self::prune_history`] unless it ran less than an hour ago. A failure
+    /// is logged and retried on the next hour.
+    async fn maybe_prune(&self, now: Instant) {
+        {
+            let mut last = self.last_prune.lock().expect("prune clock");
+            if last.is_some_and(|t| now.saturating_duration_since(t) < PRUNE_EVERY) {
+                return;
+            }
+            *last = Some(now);
+        }
+        match self.prune_history().await {
+            Ok((jobs, revocations)) if jobs + revocations > 0 => {
+                tracing::info!(jobs, revocations, "pruned old calendar sync rows");
+            }
+            Ok(_) => {}
+            Err(e) => tracing::warn!(error = %e, "pruning old calendar sync rows failed"),
+        }
+    }
+
+    /// Deletes jobs that finished (`done`, `skipped`) more than
+    /// [`PRUNE_AFTER_DAYS`] days ago, and token revocations queued that long
+    /// ago. A revocation row is deleted as soon as it is done or given up, so
+    /// only one the worker never got through is left to remove. Failed jobs
+    /// stay for the admin card. Returns the rows deleted (jobs, revocations).
+    pub async fn prune_history(&self) -> Result<(u64, u64), sqlx::Error> {
+        let jobs = sqlx::query(
+            "DELETE FROM calendar_sync_jobs WHERE status IN ('done', 'skipped') \
+             AND COALESCE(finished_at, created_at) < now() - make_interval(days => $1)",
+        )
+        .bind(PRUNE_AFTER_DAYS)
+        .execute(&self.db)
+        .await?
+        .rows_affected();
+        let revocations = sqlx::query(
+            "DELETE FROM google_token_revocations WHERE created_at < now() - make_interval(days => $1)",
+        )
+        .bind(PRUNE_AFTER_DAYS)
+        .execute(&self.db)
+        .await?
+        .rows_affected();
+        Ok((jobs, revocations))
     }
 
     async fn recover_stuck(&self) -> Result<(), sqlx::Error> {

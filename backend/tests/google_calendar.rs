@@ -1659,3 +1659,70 @@ async fn a_token_copied_to_another_teachers_row_is_refused() {
     assert!(h.calendar_requests().await.is_empty(), "no Calendar call with a moved token");
     h.finish().await;
 }
+
+#[tokio::test]
+async fn worker_prunes_old_finished_jobs_and_revocations_once_an_hour() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let old_job = |status: &'static str, days: i32| {
+        let pool = h.pool.clone();
+        async move {
+            let id: Uuid = sqlx::query_scalar(
+                "INSERT INTO calendar_sync_jobs (kind, organizer_id, payload, status, created_at, finished_at) \
+                 VALUES ('room_sync', $1, '{}'::jsonb, $2, now() - make_interval(days => $3), \
+                         CASE WHEN $2 IN ('done', 'skipped', 'failed') THEN now() - make_interval(days => $3) END) \
+                 RETURNING id",
+            )
+            .bind(teacher)
+            .bind(status)
+            .bind(days)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            id
+        }
+    };
+    let done_old = old_job("done", 31).await;
+    let skipped_old = old_job("skipped", 40).await;
+    let failed_old = old_job("failed", 40).await;
+    let done_recent = old_job("done", 2).await;
+    // A revocation left over for 31 days, and one queued just now (run later).
+    for days in [31, 0] {
+        sqlx::query(
+            "INSERT INTO google_token_revocations (user_id, refresh_token_enc, created_at, run_after) \
+             VALUES ($1, decode('00', 'hex'), now() - make_interval(days => $2), now() + interval '1 day')",
+        )
+        .bind(teacher)
+        .bind(days)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    }
+
+    let exists = |id: Uuid| {
+        let pool = h.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM calendar_sync_jobs WHERE id = $1)")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    h.sync.run_once().await.unwrap();
+    assert!(!exists(done_old).await && !exists(skipped_old).await, "old finished jobs pruned");
+    assert!(exists(failed_old).await, "failed jobs stay for the admin card");
+    assert!(exists(done_recent).await);
+    let revocations: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM google_token_revocations")
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    assert_eq!(revocations, 1, "only the recent revocation is left");
+
+    // Within the hour the next passes do not prune again.
+    let another = old_job("done", 60).await;
+    h.sync.run_once().await.unwrap();
+    assert!(exists(another).await, "pruned twice within an hour");
+    assert_eq!(h.sync.prune_history().await.unwrap(), (1, 0));
+    h.finish().await;
+}
