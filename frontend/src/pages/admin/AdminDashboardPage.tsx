@@ -10,6 +10,7 @@ import { KpiCard } from "../../components/admin/KpiCard";
 import { Bars, Donut, Trend, formatLatinNumber, gradeColors, palette, severityColors } from "../../components/admin/charts";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
+import { AdminGoogleCard } from "../../components/google/AdminGoogleCard";
 import { Button } from "../../components/ui/Button";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { Tabs, TabsList, TabsTrigger } from "../../components/ui/tabs";
@@ -613,6 +614,8 @@ export function AdminDashboardPage() {
           </ChartCard>
         </div>
       </section>
+
+      <AdminGoogleCard />
     </PageShell>
   );
 }

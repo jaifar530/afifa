@@ -17,6 +17,9 @@ import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 import { canStartScheduledSession } from "../../lib/teacherCockpit";
 import { liveSessionPath, sessionNavigatePath } from "../../lib/sessionNav";
 import { cn } from "@/lib/utils";
+import { isMeetSession, meetJoinWindowOpen, useNowTick } from "../../data/google";
+import { MeetJoinButton } from "../google/MeetJoinButton";
+import { VenueBadge } from "../google/VenueBadge";
 
 function startOfLocalDay(d: Date): Date {
   const x = new Date(d);
@@ -56,6 +59,7 @@ export function TodayAgenda() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
+  const now = useNowTick();
   const locale = intlLocaleForAppLanguage(i18n.language);
   const isRtl = (i18n.language || "ar").split("-")[0] === "ar";
 
@@ -165,8 +169,10 @@ export function TodayAgenda() {
           <ul className="space-y-2">
             {daySessions.map((s) => {
               const isLive = s.status === "in_progress";
-              const canJoin =
-                isLive || (s.status === "scheduled" && canStartScheduledSession(s.scheduled_at));
+              const isMeet = isMeetSession(s);
+              const canJoin = isMeet
+                ? meetJoinWindowOpen(s, now)
+                : isLive || (s.status === "scheduled" && canStartScheduledSession(s.scheduled_at));
               const title = s.title?.trim() || t("sessions.untitledTitle");
               return (
                 <li key={s.id}>
@@ -191,6 +197,7 @@ export function TodayAgenda() {
                           primaryClassName="text-sm font-semibold text-[var(--color-text)]"
                         />
                         <Badge variant={statusBadgeVariant(s.status)}>{t(statusLabelKey(s.status))}</Badge>
+                        <VenueBadge venue={s.venue} />
                       </div>
                       <p className="truncate text-sm font-medium text-[var(--color-text)]">{title}</p>
                       <Link
@@ -201,7 +208,15 @@ export function TodayAgenda() {
                         {t("session.halaqahChip", { name: s.room_name })}
                       </Link>
                     </div>
-                    {canJoin ? (
+                    {canJoin && isMeet ? (
+                      <MeetJoinButton
+                        session={s}
+                        size="sm"
+                        className="shrink-0"
+                        wrapperClassName="shrink-0"
+                        stopPropagation
+                      />
+                    ) : canJoin ? (
                       <Button
                         type="button"
                         variant="primary"

@@ -18,6 +18,7 @@ import {
 } from "../../components/profile/ProfileDetailsForm";
 import { normalizeUserFromApi, profileDetailsPayload } from "../../lib/profileDetails";
 import { TimezoneSelect } from "../../components/time/TimezoneSelect";
+import { GoogleCalendarCard } from "../../components/google/GoogleCalendarCard";
 import { detectBrowserTimezone } from "../../lib/sessionTime";
 
 export function ProfilePage() {
@@ -284,6 +285,8 @@ export function ProfilePage() {
           </Button>
         </form>
       </PageCard>
+
+      {user.role === "teacher" || user.role === "admin" ? <GoogleCalendarCard email={user.email} /> : null}
     </PageShell>
   );
 }

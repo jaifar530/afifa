@@ -33,6 +33,7 @@ import { DeleteRoomModal } from "../../components/rooms/DeleteRoomModal";
 import { EnrollStudentModal } from "../../components/enrollment/EnrollStudentModal";
 import { InviteStudentsModal } from "../../components/enrollment/InviteStudentsModal";
 import { RoomInvitesCard } from "../../components/enrollment/RoomInvitesCard";
+import { RoomVenueCard } from "../../components/google/RoomVenueCard";
 import { RemoveStudentModal } from "../../components/enrollment/RemoveStudentModal";
 import { SessionFormModal } from "../../components/sessions/SessionFormModal";
 import { RecitationFormModal } from "../../components/recitations/RecitationFormModal";
@@ -487,6 +488,7 @@ export function RoomDetailPage() {
             onCancelPendingRequest={() => setStudentConfirm("cancel")}
           />
           {showActions ? <RoomInvitesCard room={room} onInviteOpen={() => setInviteOpen(true)} /> : null}
+          {showActions && user ? <RoomVenueCard room={room} userId={user.id} isArchived={isArchived} /> : null}
           {!isArchived ? (
           <div className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

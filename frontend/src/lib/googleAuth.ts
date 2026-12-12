@@ -77,3 +77,53 @@ export async function isGoogleLoginEnabled(): Promise<boolean> {
   const { google_client_id } = await loadPublicConfig();
   return Boolean(google_client_id);
 }
+
+/** AF-009: the only Calendar scope Afifa asks for (plan D3). */
+export const GOOGLE_CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events.owned";
+
+/** Why the calendar permission popup did not give a code. */
+export type CalendarCodeErrorReason = "disabled" | "unavailable" | "closed" | "denied";
+
+export class CalendarCodeError extends Error {
+  readonly reason: CalendarCodeErrorReason;
+  constructor(reason: CalendarCodeErrorReason) {
+    super(reason);
+    this.reason = reason;
+  }
+}
+
+/** AF-009: load the config and GIS script early so the popup opens inside the click. */
+export function preloadCalendarPopup(): void {
+  void loadPublicConfig()
+    .then(({ google_client_id }) => (google_client_id ? loadGsiScript() : undefined))
+    .catch(() => undefined);
+}
+
+/**
+ * AF-009: open Google's permission popup (code model) for the calendar scope and
+ * resolve with the one-time code. The backend exchanges it for tokens.
+ */
+export async function requestCalendarCode(loginHint?: string): Promise<string> {
+  const { google_client_id } = await loadPublicConfig();
+  if (!google_client_id) throw new CalendarCodeError("disabled");
+  await loadGsiScript();
+  const oauth2 = window.google?.accounts?.oauth2;
+  if (!oauth2) throw new CalendarCodeError("unavailable");
+  return new Promise<string>((resolve, reject) => {
+    const client = oauth2.initCodeClient({
+      client_id: google_client_id,
+      scope: GOOGLE_CALENDAR_SCOPE,
+      ux_mode: "popup",
+      include_granted_scopes: true,
+      ...(loginHint ? { login_hint: loginHint } : {}),
+      callback: (response) => {
+        if (response.code) resolve(response.code);
+        else reject(new CalendarCodeError("denied"));
+      },
+      error_callback: (err) => {
+        reject(new CalendarCodeError(err?.type === "popup_closed" ? "closed" : "unavailable"));
+      },
+    });
+    client.requestCode();
+  });
+}

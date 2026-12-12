@@ -10,6 +10,9 @@ import { useAuthStore } from "../../stores/authStore";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 import { liveSessionPath, sessionNavigatePath } from "../../lib/sessionNav";
 import { sessionCountdownLabel } from "../sessions/UpcomingSessionsWidget";
+import { isMeetSession, meetJoinWindowOpen, useNowTick } from "../../data/google";
+import { MeetJoinButton } from "../google/MeetJoinButton";
+import { VenueBadge } from "../google/VenueBadge";
 
 export interface StudentNextSessionCardProps {
   liveSession: SessionPublic | null;
@@ -21,6 +24,7 @@ export function StudentNextSessionCard({ liveSession, nextSession }: StudentNext
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
+  const now = useNowTick();
 
   if (liveSession) {
     return (
@@ -34,13 +38,17 @@ export function StudentNextSessionCard({ liveSession, nextSession }: StudentNext
           {liveSession.title?.trim() || t("sessions.untitledTitle")}
         </p>
         <div className="mt-4">
-          <Button
-            type="button"
-            variant="primary"
-            onClick={() => void navigate(liveSessionPath(liveSession.id))}
-          >
-            {t("studentHome.joinNow")}
-          </Button>
+          {isMeetSession(liveSession) ? (
+            <MeetJoinButton session={liveSession} label={t("studentHome.joinNow")} />
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => void navigate(liveSessionPath(liveSession.id))}
+            >
+              {t("studentHome.joinNow")}
+            </Button>
+          )}
         </div>
       </div>
     );
@@ -53,7 +61,10 @@ export function StudentNextSessionCard({ liveSession, nextSession }: StudentNext
         style={{ backgroundColor: "var(--color-primary-tint)" }}
       >
         <p className="text-sm font-semibold text-[var(--color-primary)]">{t("home.nextSession")}</p>
-        <p className="mt-1 font-medium text-[var(--color-text)]">{nextSession.room_name}</p>
+        <p className="mt-1 flex flex-wrap items-center gap-2 font-medium text-[var(--color-text)]">
+          <span>{nextSession.room_name}</span>
+          <VenueBadge venue={nextSession.venue} />
+        </p>
         <p className="text-sm text-[var(--color-text-muted)]">
           <SessionTimeDisplay
             scheduledAt={nextSession.scheduled_at}
@@ -69,13 +80,17 @@ export function StudentNextSessionCard({ liveSession, nextSession }: StudentNext
           )}
         </p>
         <div className="mt-4">
-          <Button
-            type="button"
-            variant="primary"
-            onClick={() => void navigate(sessionNavigatePath(nextSession))}
-          >
-            {t("sessions.start")}
-          </Button>
+          {isMeetSession(nextSession) && meetJoinWindowOpen(nextSession, now) ? (
+            <MeetJoinButton session={nextSession} />
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => void navigate(sessionNavigatePath(nextSession))}
+            >
+              {t("sessions.start")}
+            </Button>
+          )}
         </div>
       </div>
     );

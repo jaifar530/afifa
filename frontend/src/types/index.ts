@@ -125,6 +125,8 @@ export interface Room {
   share_token?: string | null;
   /** IANA timezone for wall-clock schedules and display. */
   timezone: string;
+  /** AF-009: where sessions happen. */
+  venue?: SessionVenue | null;
 }
 
 export interface RoomFirstSession {
@@ -228,7 +230,14 @@ export interface SessionPublic {
   created_at: string;
   /** IANA timezone of the halaqah. */
   room_timezone: string;
+  /** AF-009: session override, else the room's venue. */
+  venue?: SessionVenue | null;
+  /** AF-009: Google Meet link (only for the teacher, enrolled students and admins). */
+  meet_url?: string | null;
 }
+
+/** AF-009: `livekit` = Afifa audio room, `google_meet` = Google Meet. */
+export type SessionVenue = "livekit" | "google_meet";
 
 /** GET /api/sessions/live-public — in-progress sessions in active public rooms. */
 export interface SessionLivePublicItem extends SessionPublic {
@@ -270,6 +279,10 @@ export interface SessionAttendance {
   attendance_note: string | null;
   joined_at: string | null;
   left_at: string | null;
+  /** AF-009: clicks on "join" for Google Meet sessions. */
+  join_clicks?: number;
+  /** AF-009: `livekit` | `meet_click` | `teacher`. */
+  attendance_source?: string | null;
 }
 
 /** GET /api/sessions/:id — flattened session fields + attendance */

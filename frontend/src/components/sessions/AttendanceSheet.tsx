@@ -4,6 +4,7 @@
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import type { SessionAttendance } from "../../types";
+import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { Button } from "../ui/Button";
 
 /** Grade color from last recitation (passed in from parent). */
@@ -34,6 +35,8 @@ export interface AttendanceSheetProps {
   presentCount: number;
   /** When true, toggles and bulk actions are disabled (e.g. cancelled session). */
   disabled?: boolean;
+  /** AF-009: Google Meet session — show "ضغط على الانضمام" (clicks and first click time). */
+  showJoinClicks?: boolean;
 }
 
 export function AttendanceSheet({
@@ -49,8 +52,10 @@ export function AttendanceSheet({
   total,
   presentCount,
   disabled = false,
+  showJoinClicks = false,
 }: AttendanceSheetProps) {
   const { t, i18n } = useTranslation();
+  const { timeShort } = useLocaleDate();
   const navigate = useNavigate();
   const pct = total > 0 ? Math.round((presentCount / total) * 100) : 0;
   const listDir = i18n.language === "ar" ? "rtl" : "ltr";
@@ -93,7 +98,21 @@ export function AttendanceSheet({
                 title={t(`sessions.grade_${gradeColor}`)}
               />
 
-              <span className="flex-1 font-medium text-[var(--color-text)]">{row.student_name}</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="font-medium text-[var(--color-text)]">{row.student_name}</span>
+                {showJoinClicks ? (
+                  <span className="text-xs text-[var(--color-text-muted)]">
+                    {t("venue.joinClicks")}
+                    {": "}
+                    {(row.join_clicks ?? 0) > 0
+                      ? t("venue.joinClicksValue", {
+                          count: row.join_clicks ?? 0,
+                          time: row.joined_at ? timeShort(row.joined_at) : "—",
+                        })
+                      : t("venue.joinClicksNone")}
+                  </span>
+                ) : null}
+              </span>
 
               {attended ? (
                 <select

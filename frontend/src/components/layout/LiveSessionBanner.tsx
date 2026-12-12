@@ -8,6 +8,7 @@ import { X } from "lucide-react";
 import { useLiveSessions } from "../../contexts/LiveSessionsContext";
 import { liveSessionPath } from "../../lib/sessionNav";
 import { Button } from "../ui/Button";
+import { MeetJoinButton } from "../google/MeetJoinButton";
 
 function minutesSinceScheduled(iso: string): number {
   return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
@@ -46,15 +47,25 @@ export function LiveSessionBanner() {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2 self-stretch sm:self-auto">
-          <Button
-            type="button"
-            size="sm"
-            variant="primary"
-            className="min-h-9 flex-1 sm:flex-none"
-            onClick={() => navigate(liveSessionPath(primaryLiveSession.id))}
-          >
-            {t("liveSession.banner.join")}
-          </Button>
+          {primaryLiveSession.venue === "google_meet" ? (
+            <MeetJoinButton
+              session={primaryLiveSession}
+              label={t("liveSession.banner.join")}
+              size="sm"
+              className="min-h-9 w-full sm:w-auto"
+              wrapperClassName="flex-1 sm:flex-none"
+            />
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              className="min-h-9 flex-1 sm:flex-none"
+              onClick={() => navigate(liveSessionPath(primaryLiveSession.id))}
+            >
+              {t("liveSession.banner.join")}
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
