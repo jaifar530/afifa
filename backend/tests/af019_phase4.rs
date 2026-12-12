@@ -676,8 +676,20 @@ async fn t_scope4_list_contents() {
             fail.eq(*who, "GET /api/students ids", got, s(ids));
         }
     }
-    let r = f.get(&format!("/api/students?exclude_room_id={}", f.r1), S1).await;
-    fail.status(S1, "students not in R1 (direct enrolment is phase 5)", &r, NO);
+    // Direct enrolment (phase 5, `supervisor_manage`): off, refused; on, the
+    // students of her scope not yet in R1.
+    {
+        let _guard = switch_lock().lock().await;
+        let r = f.put("/api/admin/role-settings", json!({ "key": "supervisor_manage", "enabled": false }), A).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+        let off = f.get(&format!("/api/students?exclude_room_id={}", f.r1), S1).await;
+        let r = f.put("/api/admin/role-settings", json!({ "key": "supervisor_manage", "enabled": true }), A).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+        fail.eq(S1, "students not in R1, switch off", (off.status.as_u16(), code(&off)), (NO, "permission_disabled".to_string()));
+        let r = f.get(&format!("/api/students?exclude_room_id={}", f.r1), S1).await;
+        fail.status(S1, "students not in R1, switch on", &r, OK);
+        fail.eq(S1, "students not in R1", ids_of(&r.json, "id"), s(&[f.st2, f.st5]));
+    }
 
     // Enrolments of her teachers' halaqat.
     let r = f.get(&format!("/api/rooms/{}/enrollments", f.r1), S1).await;
@@ -898,14 +910,24 @@ async fn t_scope4_supervision_figures() {
     assert_eq!(ids_of(&st1["rooms"], "id"), s(&[f.r3]), "{st1}");
 }
 
-/// The room detail of her teacher's halaqah: no invitation token (inviting is
-/// phase 5), the attendance sheet with full names.
+/// The room detail of her teacher's halaqah: the invitation token only while
+/// she may invite there (phase 5: `supervisor_manage`; phase 4 asserted no
+/// token, which is now the switch-off case), the attendance sheet with full
+/// names.
 #[tokio::test]
 async fn t_scope4_read_only_details() {
     let Some(f) = Fx::new().await else { return };
+    let _guard = switch_lock().lock().await;
+    let r = f.put("/api/admin/role-settings", json!({ "key": "supervisor_manage", "enabled": false }), A).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let off = f.get(&format!("/api/rooms/{}", f.r1), S1).await;
+    let r = f.put("/api/admin/role-settings", json!({ "key": "supervisor_manage", "enabled": true }), A).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(off.status, StatusCode::OK, "{}", off.text);
+    assert!(off.json["share_token"].is_null(), "{}", off.json);
     let r = f.get(&format!("/api/rooms/{}", f.r1), S1).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert!(r.json["share_token"].is_null(), "{}", r.json);
+    assert!(r.json["share_token"].is_string(), "switch on: {}", r.json);
     share_link(&f.pool, f.rs, f.s1).await;
     let r = f.get(&format!("/api/rooms/{}", f.rs), S1).await;
     assert!(
@@ -1014,52 +1036,87 @@ async fn t_esc_4_assignment_is_admin_only() {
     assert_eq!(n, 0);
 }
 
-/// In this phase she only sees: every manage action on her teachers'
-/// halaqat is refused with 403 (the object is visible), the same action out
-/// of her scope answers 404, and nothing changes. On her own halaqah she acts
-/// as a teacher.
+/// Phase 4 asserted that every manage action on her teachers' halaqat is
+/// refused (403). Phase 5 opens the organising ones behind `supervisor_manage`
+/// (on by default), so those assertions moved to the switch-off case (403
+/// `permission_disabled`), with a switch-on twin (2xx). Grading, records,
+/// attendance, starting a session, an instant session and deleting for good
+/// stay refused (403) with the switch on. The same actions out of her scope
+/// answer 404, and so does a halaqah for a teacher who is not hers. On her own
+/// halaqah she acts as a teacher.
 #[tokio::test]
 #[rustfmt::skip]
 async fn t_scope4_supervisor_manage_refused() {
     let Some(f) = Fx::new().await else { return };
-    // The switch test of this binary turns `teacher_create_rooms` off.
+    // The switch tests of this binary turn switches off.
     let _guard = switch_lock().lock().await;
     let mut fail = Failures::default();
     let soon = (chrono::Utc::now() + chrono::Duration::days(3)).to_rfc3339();
     let rec = |student: Uuid, room: Uuid| json!({ "student_id": student, "room_id": room, "surah": 1, "ayah_start": 1, "ayah_end": 3 });
     let ann = |r: Uuid| json!({ "recitation_id": r, "surah": 2, "ayah": 1, "error_severity": "jali", "error_category": "harf" });
+    // Phase 5 twin: its own requests and an approved student to remove.
+    let enr_r = enrol(&f.pool, f.r1, insert_password_user(&f.pool, "student", PW).await.0, "pending").await;
+    let enr_x = enrol(&f.pool, f.r1, insert_password_user(&f.pool, "student", PW).await.0, "approved").await;
+    let u1b = session(&f.pool, f.r1, "scheduled", 120).await;
+    // Her teacher T1's halaqah: organising (phase 5, behind `supervisor_manage`).
+    let manage: Vec<(Method, String, Option<Value>, u16)> = vec![
+        (Method::POST, "/api/rooms".into(), Some(json!({ "name": "For T1", "teacher_id": f.t1 })), OK),
+        (Method::PUT, format!("/api/rooms/{}", f.r1), Some(json!({ "name": "x" })), OK),
+        (Method::PUT, format!("/api/rooms/{}/setup-complete", f.r1), None, OK),
+        (Method::PUT, format!("/api/rooms/{}/venue", f.r1), Some(json!({ "venue": "livekit" })), OK),
+        (Method::PUT, format!("/api/rooms/{}/enrollments/{}/approve", f.r1, f.enr_p), None, OK),
+        (Method::PUT, format!("/api/rooms/{}/enrollments/{}/reject", f.r1, enr_r), None, 204),
+        (Method::DELETE, format!("/api/rooms/{}/enrollments/{}", f.r1, enr_x), None, 204),
+        (Method::POST, format!("/api/rooms/{}/enrollments", f.r1), Some(json!({ "student_id": f.st2 })), 201),
+        (Method::POST, format!("/api/rooms/{}/invites", f.r1), Some(json!({ "emails": ["p4@example.com"] })), OK),
+        (Method::POST, "/api/share-links".into(), Some(json!({ "target_type": "halaqah", "target_id": f.r1 })), 201),
+        (Method::DELETE, format!("/api/share-links/{}", f.link1), None, OK),
+        (Method::POST, "/api/sessions".into(), Some(json!({ "room_id": f.r1, "scheduled_at": soon })), 201),
+        (Method::PUT, format!("/api/sessions/{}", f.u1), Some(json!({ "title": "x" })), OK),
+        (Method::PUT, format!("/api/sessions/{}/venue", f.u1), Some(json!({ "venue": null })), OK),
+        (Method::DELETE, format!("/api/sessions/{u1b}"), None, 204),
+        (Method::POST, "/api/schedules".into(), Some(json!({ "room_id": f.r1, "day_of_week": 1, "start_time_minutes": 600 })), 201),
+        (Method::PUT, format!("/api/schedules/{}", f.sc1), Some(json!({ "title": "x" })), OK),
+        (Method::DELETE, format!("/api/schedules/{}", f.sc1), None, 204),
+        // Archive last.
+        (Method::DELETE, format!("/api/rooms/{}", f.r1), None, 204),
+    ];
+    // Never on her teacher's halaqah, whatever the switch: 403.
+    let never: Vec<(Method, String, Option<Value>)> = vec![
+        (Method::PUT, format!("/api/sessions/{}", f.u1), Some(json!({ "status": "in_progress" }))),
+        (Method::PUT, format!("/api/sessions/{}/attendance", f.c1), Some(json!({ "attendance": [] }))),
+        (Method::PUT, format!("/api/sessions/{}/plans/reorder", f.c1), Some(json!({ "plan_ids": [] }))),
+        (Method::POST, "/api/sessions/instant".into(), Some(json!({ "room_id": f.r1 }))),
+        (Method::POST, "/api/recitations".into(), Some(rec(f.st1, f.r1))),
+        (Method::PUT, format!("/api/recitations/{}", f.rec11), Some(json!({ "teacher_notes": "x" }))),
+        (Method::DELETE, format!("/api/recitations/{}", f.rec11), None),
+        (Method::POST, "/api/error-annotations".into(), Some(ann(f.rec11))),
+        (Method::DELETE, format!("/api/error-annotations/{}", f.ann11), None),
+        (Method::DELETE, format!("/api/rooms/{}/permanent", f.r1), None),
+    ];
+
+    // `supervisor_manage` off: she only sees (study 5.1).
+    let r = f.put("/api/admin/role-settings", json!({ "key": "supervisor_manage", "enabled": false }), A).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let mut off = Vec::new();
+    for (method, path, body, _) in &manage {
+        let r = f.req(method.clone(), path, body.clone(), S1).await;
+        off.push((format!("off: {method} {path}"), r.status.as_u16(), code(&r)));
+    }
+    let r = f.put("/api/admin/role-settings", json!({ "key": "supervisor_manage", "enabled": true }), A).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    for (what, status, c) in off {
+        fail.eq(S1, &what, (status, c.as_str()), (NO, "permission_disabled"));
+    }
+    for (method, path, body) in &never {
+        let r = f.req(method.clone(), path, body.clone(), S1).await;
+        fail.status(S1, &format!("never: {method} {path}"), &r, NO);
+    }
     let cases: Vec<(Method, String, Option<Value>, u16)> = vec![
-        // Her teacher T1's halaqah: visible, refused.
-        (Method::POST, "/api/rooms".into(), Some(json!({ "name": "For T1", "teacher_id": f.t1 })), NO),
-        (Method::PUT, format!("/api/rooms/{}", f.r1), Some(json!({ "name": "x" })), NO),
-        (Method::DELETE, format!("/api/rooms/{}", f.r1), None, NO),
-        (Method::PUT, format!("/api/rooms/{}/setup-complete", f.r1), None, NO),
-        (Method::PUT, format!("/api/rooms/{}/venue", f.r1), Some(json!({ "venue": "livekit" })), NO),
-        (Method::PUT, format!("/api/rooms/{}/enrollments/{}/approve", f.r1, f.enr_p), None, NO),
-        (Method::PUT, format!("/api/rooms/{}/enrollments/{}/reject", f.r1, f.enr_p), None, NO),
-        (Method::DELETE, format!("/api/rooms/{}/enrollments/{}", f.r1, f.enr_p), None, NO),
-        (Method::POST, format!("/api/rooms/{}/enrollments", f.r1), Some(json!({ "student_id": f.st2 })), NO),
-        (Method::POST, format!("/api/rooms/{}/invites", f.r1), Some(json!({ "emails": ["p4@example.com"] })), NO),
-        (Method::POST, "/api/share-links".into(), Some(json!({ "target_type": "halaqah", "target_id": f.r1 })), NO),
-        (Method::DELETE, format!("/api/share-links/{}", f.link1), None, NO),
-        (Method::POST, "/api/sessions".into(), Some(json!({ "room_id": f.r1, "scheduled_at": soon })), NO),
-        (Method::PUT, format!("/api/sessions/{}", f.u1), Some(json!({ "title": "x" })), NO),
-        (Method::PUT, format!("/api/sessions/{}", f.u1), Some(json!({ "status": "in_progress" })), NO),
-        (Method::DELETE, format!("/api/sessions/{}", f.u1), None, NO),
-        (Method::PUT, format!("/api/sessions/{}/attendance", f.c1), Some(json!({ "attendance": [] })), NO),
-        (Method::PUT, format!("/api/sessions/{}/venue", f.u1), Some(json!({ "venue": null })), NO),
-        (Method::PUT, format!("/api/sessions/{}/plans/reorder", f.c1), Some(json!({ "plan_ids": [] })), NO),
-        (Method::POST, "/api/sessions/instant".into(), Some(json!({ "room_id": f.r1 })), NO),
-        (Method::POST, "/api/schedules".into(), Some(json!({ "room_id": f.r1, "day_of_week": 1, "start_time_minutes": 600 })), NO),
-        (Method::PUT, format!("/api/schedules/{}", f.sc1), Some(json!({ "title": "x" })), NO),
-        (Method::DELETE, format!("/api/schedules/{}", f.sc1), None, NO),
-        (Method::POST, "/api/recitations".into(), Some(rec(f.st1, f.r1)), NO),
-        (Method::PUT, format!("/api/recitations/{}", f.rec11), Some(json!({ "teacher_notes": "x" })), NO),
-        (Method::DELETE, format!("/api/recitations/{}", f.rec11), None, NO),
-        (Method::POST, "/api/error-annotations".into(), Some(ann(f.rec11)), NO),
-        (Method::DELETE, format!("/api/error-annotations/{}", f.ann11), None, NO),
-        (Method::DELETE, format!("/api/rooms/{}/permanent", f.r1), None, NO),
-        // Out of her scope (T3, S2's teacher): 404, she cannot learn it exists.
+        // Out of her scope (T3, S2's teacher; T4, no supervisor): 404, she
+        // cannot learn it exists.
+        (Method::POST, "/api/rooms".into(), Some(json!({ "name": "For T3", "teacher_id": f.t3 })), NF),
+        (Method::POST, "/api/rooms".into(), Some(json!({ "name": "For T4", "teacher_id": f.t4 })), NF),
         (Method::PUT, format!("/api/rooms/{}", f.r3), Some(json!({ "name": "x" })), NF),
         (Method::DELETE, format!("/api/rooms/{}", f.r3), None, NF),
         (Method::POST, "/api/sessions".into(), Some(json!({ "room_id": f.r3, "scheduled_at": soon })), NF),
@@ -1079,22 +1136,32 @@ async fn t_scope4_supervisor_manage_refused() {
         fail.status(S1, &format!("{method} {path}"), &r, want);
     }
 
-    // Nothing changed.
+    // Nothing changed so far.
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM rooms WHERE teacher_id = ANY($1)")
-        .bind(vec![f.t1, f.t3, f.s1]).fetch_one(&f.pool).await.unwrap();
-    fail.eq(S1, "halaqat of T1, T3, S1", n, 3);
+        .bind(vec![f.t1, f.t3, f.t4, f.s1]).fetch_one(&f.pool).await.unwrap();
+    fail.eq(S1, "halaqat of T1, T3, T4, S1", n, 4);
     let name: String = sqlx::query_scalar("SELECT name FROM rooms WHERE id = $1").bind(f.r1).fetch_one(&f.pool).await.unwrap();
     fail.eq(S1, "R1 name", name.as_str(), "P4 R1");
     let status: String = sqlx::query_scalar("SELECT status FROM enrollments WHERE id = $1").bind(f.enr_p).fetch_one(&f.pool).await.unwrap();
     fail.eq(S1, "StP still pending", status.as_str(), "pending");
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM sessions WHERE room_id = ANY($1)")
         .bind(vec![f.r1, f.r3]).fetch_one(&f.pool).await.unwrap();
-    fail.eq(S1, "sessions of R1 and R3", n, 4);
+    fail.eq(S1, "sessions of R1 and R3", n, 5);
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM recitations WHERE room_id = ANY($1)")
         .bind(vec![f.r1, f.r3]).fetch_one(&f.pool).await.unwrap();
     fail.eq(S1, "records of R1 and R3", n, 3);
     let st: String = sqlx::query_scalar("SELECT status::text FROM sessions WHERE id = $1").bind(f.u1).fetch_one(&f.pool).await.unwrap();
     fail.eq(S1, "U1 not started", st.as_str(), "scheduled");
+
+    // `supervisor_manage` on (the default): the switch-on twin, each done.
+    for (method, path, body, want) in &manage {
+        let r = f.req(method.clone(), path, body.clone(), S1).await;
+        fail.status(S1, &format!("on: {method} {path}"), &r, *want);
+    }
+    let status: String = sqlx::query_scalar("SELECT status FROM enrollments WHERE id = $1").bind(f.enr_p).fetch_one(&f.pool).await.unwrap();
+    fail.eq(S1, "on: StP approved", status.as_str(), "approved");
+    let active: bool = sqlx::query_scalar("SELECT is_active FROM rooms WHERE id = $1").bind(f.r1).fetch_one(&f.pool).await.unwrap();
+    fail.eq(S1, "on: R1 archived", active, false);
 
     // Her own halaqah: she teaches (study D3).
     let own: Vec<(Method, String, Option<Value>, u16)> = vec![
@@ -1124,7 +1191,8 @@ async fn t_scope4_supervisor_manage_refused() {
 }
 
 /// The teacher switches also bind a supervisor on her own halaqah (she
-/// teaches under them); `supervisor_manage` still gates nothing.
+/// teaches under them); `supervisor_manage` off leaves her viewing and her
+/// own halaqah (it gates only her teachers' halaqat, phase 5).
 #[tokio::test]
 async fn t_scope4_teacher_switches_bind_her_own_halaqah() {
     let Some(f) = Fx::new().await else { return };
@@ -1180,10 +1248,13 @@ fn switch_lock() -> &'static tokio::sync::Mutex<()> {
 }
 
 /// `permissions` in `/api/auth/me` for a supervisor: the teacher's (for her
-/// own halaqat) and `supervision_view`; nothing of the admin's.
+/// own halaqat) and `supervision_view`; nothing of the admin's. Phase 5 adds
+/// her organising (`supervision_manage`, `enroll_direct`, `enrollment_move`,
+/// behind `supervisor_manage`).
 #[tokio::test]
 async fn t_scope4_me_permissions_and_supervisor() {
     let Some(f) = Fx::new().await else { return };
+    let _guard = switch_lock().lock().await;
     let names = |v: &Value| -> Vec<String> {
         let mut out: Vec<String> = v
             .as_array()
@@ -1211,6 +1282,10 @@ async fn t_scope4_me_permissions_and_supervisor() {
         "session_run",
         "records_write",
         "supervision_view",
+        // Phase 5.
+        "supervision_manage",
+        "enroll_direct",
+        "enrollment_move",
     ]
     .iter()
     .map(|x| x.to_string())

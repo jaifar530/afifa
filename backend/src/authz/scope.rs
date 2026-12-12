@@ -19,7 +19,7 @@ use axum::http::StatusCode;
 use sqlx::{PgPool, Postgres, QueryBuilder};
 use uuid::Uuid;
 
-use super::{allows, check_role, Actor, Denial, Permission, Refused, Role, RoleSettings};
+use super::{allows, check, check_role, Actor, Denial, Permission, Refused, Role, RoleSettings};
 
 /// `enrollments.status` (CHECK: pending, approved, rejected).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,11 +59,56 @@ pub enum RoomRelation {
     None,
 }
 
-/// The room-scoped permissions a supervisor uses on her teachers' halaqat.
-/// Phase 4 is view only; phase 5 adds the organising actions behind
-/// `supervisor_manage` here.
-fn supervisor_uses(p: Permission) -> bool {
-    matches!(p, Permission::EnrollmentsView)
+/// What a supervisor may do on a halaqah of a teacher assigned to her
+/// (study 5.2, Supervisor column).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SupervisorRight {
+    /// She sees it (and, phase 5, listens): not behind any switch.
+    View,
+    /// She organises it (phase 5): behind `supervisor_manage` only, never
+    /// the teacher switches (those narrow the teacher).
+    Manage,
+    /// Never on a halaqah she does not teach: grading, records, attendance,
+    /// starting or running a session, deleting it for good, choosing its
+    /// teacher, and every permission not tied to a halaqah.
+    No,
+}
+
+/// Every permission is decided here by name (no wildcard), so a new one must
+/// be placed in one of the three rows.
+fn supervisor_right(p: Permission) -> SupervisorRight {
+    match p {
+        Permission::EnrollmentsView | Permission::LiveObserve => SupervisorRight::View,
+        Permission::RoomCreate
+        | Permission::RoomEdit
+        | Permission::RoomMakePublic
+        | Permission::RoomArchive
+        | Permission::EnrollmentsManage
+        | Permission::EnrollDirect
+        | Permission::EnrollmentMove
+        | Permission::Invite
+        | Permission::SessionsManage
+        | Permission::SupervisionManage => SupervisorRight::Manage,
+        Permission::ScopeAll
+        | Permission::UsersManage
+        | Permission::AdminDashboard
+        | Permission::AppSettings
+        | Permission::GoogleAdmin
+        | Permission::WebsiteListing
+        | Permission::CalendarConnect
+        | Permission::RoomAssignTeacher
+        | Permission::RoomPurge
+        | Permission::RoomJoin
+        | Permission::StudentsList
+        | Permission::InstanceLinks
+        | Permission::ShareLinksAll
+        | Permission::SessionInstant
+        | Permission::SessionAutoRoom
+        | Permission::AttendanceEdit
+        | Permission::SessionRun
+        | Permission::RecordsWrite
+        | Permission::SupervisionView => SupervisorRight::No,
+    }
 }
 
 /// Out of scope: a supervisor gets [`Denial::Hidden`] (404, study 6.3); the
@@ -78,19 +123,23 @@ pub fn hidden_or_forbidden(role: Role) -> Denial {
 impl RoomRelation {
     /// May someone with this relation (and this role and these switches) do
     /// `p` on the halaqah? The admin and the halaqah's own teacher as the
-    /// role and the switches allow; a supervisor on her teacher's halaqah only
-    /// what she uses there ([`supervisor_uses`]); nobody else. Out of scope is
-    /// [`hidden_or_forbidden`].
+    /// role and the switches allow (the teacher never observes her own
+    /// halaqah: she teaches it); a supervisor on her teacher's halaqah what
+    /// [`supervisor_right`] gives her: viewing and listening always,
+    /// organising while `supervisor_manage` is on (`permission_disabled`
+    /// otherwise); nobody else. Out of scope is [`hidden_or_forbidden`].
     pub fn check_role(self, role: Role, settings: &RoleSettings, p: Permission) -> Result<(), Denial> {
         match self {
-            RoomRelation::Admin | RoomRelation::Owner => check_role(role, p, settings),
-            RoomRelation::Supervisor => {
-                if supervisor_uses(p) {
-                    check_role(role, p, settings)
-                } else {
-                    Err(Denial::Forbidden)
-                }
-            }
+            RoomRelation::Admin => check_role(role, p, settings),
+            RoomRelation::Owner => match p {
+                Permission::LiveObserve => Err(Denial::Forbidden),
+                _ => check_role(role, p, settings),
+            },
+            RoomRelation::Supervisor => match supervisor_right(p) {
+                SupervisorRight::View => check_role(role, p, settings),
+                SupervisorRight::Manage => check_role(role, Permission::SupervisionManage, settings),
+                SupervisorRight::No => Err(Denial::Forbidden),
+            },
             RoomRelation::Student(_) | RoomRelation::PublicVisitor => Err(Denial::Forbidden),
             RoomRelation::None => Err(hidden_or_forbidden(role)),
         }
@@ -212,6 +261,18 @@ impl RoomAccess {
         self.relation.check_role(self.role, &self.settings, p)
     }
 
+    /// Phase 5: the names of [`Permission::ROOM_CAPABILITIES`] the actor
+    /// holds on this halaqah, for the website (`capabilities` on the room
+    /// and session answers): the role-level `permissions` list cannot say
+    /// "this halaqah yes, that one no".
+    pub fn capabilities(&self) -> Vec<&'static str> {
+        Permission::ROOM_CAPABILITIES
+            .iter()
+            .filter(|p| self.may(**p))
+            .map(|p| p.name())
+            .collect()
+    }
+
     /// Sees the halaqah's sessions, schedules and drawings: the admin, the
     /// teacher, her supervisor, an approved student.
     pub fn is_member(&self) -> bool {
@@ -277,9 +338,9 @@ impl RoomAccess {
     }
 
     /// The invitation token goes to those who may invite with it (not to a
-    /// teacher whose `teacher_invite_students` switch is off; not to a
-    /// supervisor on her teacher's halaqah until phase 5) and to approved
-    /// students (it is also the live room code).
+    /// teacher whose `teacher_invite_students` switch is off; to a supervisor
+    /// on her teacher's halaqah while `supervisor_manage` is on) and to
+    /// approved students (it is also the live room code).
     pub fn sees_share_token(&self) -> bool {
         match self.relation {
             RoomRelation::Admin | RoomRelation::Owner | RoomRelation::Supervisor => {
@@ -397,7 +458,7 @@ pub async fn teacher_relation(
 
 /// May the actor do `p` on a halaqah of `room_teacher_id`? The halaqah's
 /// teacher and the admin as the role and switches allow; a supervisor on her
-/// teacher's halaqah what she uses there (view only in phase 4). Refusals:
+/// teacher's halaqah what [`supervisor_right`] gives her. Refusals:
 /// `403` (or `permission_disabled` when only a switch refuses), `404` outside
 /// a supervisor's scope, `500` on a database error.
 pub async fn check_room(
@@ -411,22 +472,52 @@ pub async fn check_room(
     Ok(())
 }
 
-/// `POST /api/rooms` by someone who creates only for herself, with a
-/// `teacher_id`: her own id passes; another teacher's is ignored for a
-/// teacher (as before phase 1) and refused for a supervisor until phase 5
-/// lets her create for her teachers (403 for her teacher, 404 outside her
-/// scope).
-pub async fn check_foreign_teacher_id(
+/// `POST /api/rooms` by someone who does not pick among all teachers (not
+/// the admin): whose halaqah it creates, and may she? Her own, under the
+/// teacher switches (`teacher_create_rooms`, `teacher_public_rooms`); for a
+/// supervisor naming a teacher of hers (phase 5), that teacher's, under
+/// `supervisor_manage` only (`is_public` included); outside her scope 404.
+/// Another teacher's id from a teacher is ignored, as before phase 1.
+pub async fn room_create_teacher(
     db: &PgPool,
     actor: Actor,
-    teacher_id: Uuid,
-) -> Result<(), Refused> {
-    if teacher_id == actor.id {
-        return Ok(());
+    requested: Option<Uuid>,
+    is_public: bool,
+) -> Result<Uuid, Refused> {
+    let foreign = requested.filter(|t| *t != actor.id);
+    match (actor.role, foreign) {
+        (Role::Supervisor, Some(teacher)) => {
+            check_room(db, actor, Permission::RoomCreate, teacher).await?;
+            if is_public {
+                check_room(db, actor, Permission::RoomMakePublic, teacher).await?;
+            }
+            Ok(teacher)
+        }
+        (Role::Supervisor, None) | (Role::Admin | Role::Teacher | Role::Student, _) => {
+            check(actor, Permission::RoomCreate)?;
+            if is_public {
+                check(actor, Permission::RoomMakePublic)?;
+            }
+            Ok(actor.id)
+        }
     }
+}
+
+/// Phase 5: may the actor add this student directly (she already holds
+/// `EnrollDirect` on the halaqah)? The admin anyone; a supervisor only a
+/// student already in her scope ([`students_in_scope_sql`]), else 404 (she
+/// cannot learn that the student exists); nobody else.
+pub async fn check_enroll_student(db: &PgPool, actor: Actor, student_id: Uuid) -> Result<(), StatusCode> {
     match actor.role {
-        Role::Supervisor => check_room(db, actor, Permission::RoomAssignTeacher, teacher_id).await,
-        Role::Admin | Role::Teacher | Role::Student => Ok(()),
+        Role::Admin => Ok(()),
+        Role::Supervisor => {
+            if student_relation(db, actor, student_id).await?.sees_records() {
+                Ok(())
+            } else {
+                Err(StatusCode::NOT_FOUND)
+            }
+        }
+        Role::Teacher | Role::Student => Err(StatusCode::FORBIDDEN),
     }
 }
 
@@ -1017,10 +1108,11 @@ mod tests {
                 allows(Role::Admin, p, &RoleSettings::default()),
                 "{p:?}"
             );
+            // The halaqah's teacher never observes it: she teaches it.
             let own = access(Role::Teacher, OWNER, false, None);
             assert_eq!(
                 own.may(p),
-                allows(Role::Teacher, p, &RoleSettings::default()),
+                allows(Role::Teacher, p, &RoleSettings::default()) && p != Permission::LiveObserve,
                 "{p:?}"
             );
             let other = access(Role::Teacher, OTHER, false, None);
@@ -1031,35 +1123,85 @@ mod tests {
             let sup_own = access(Role::Supervisor, OWNER, false, None);
             assert_eq!(
                 sup_own.may(p),
-                allows(Role::Supervisor, p, &RoleSettings::default()),
+                allows(Role::Supervisor, p, &RoleSettings::default()) && p != Permission::LiveObserve,
                 "{p:?}"
             );
         }
     }
 
-    /// Phase 4: on her teacher's halaqah a supervisor only sees. Every manage
-    /// permission is `Forbidden` (403: the halaqah is visible to her);
-    /// outside her scope everything is `Hidden` (404).
+    /// On her teacher's halaqah a supervisor sees (phase 4) and organises
+    /// (phase 5, `supervisor_manage`): the organising permissions are allowed
+    /// with the switch on and `Disabled` with it off; teaching, grading,
+    /// attendance and running a session stay `Forbidden` (403: the halaqah is
+    /// visible to her); outside her scope everything is `Hidden` (404).
     #[test]
-    fn supervisor_sees_her_teachers_halaqat_only() {
+    fn supervisor_on_her_teachers_halaqat() {
+        use Permission::*;
+        let manage = [
+            RoomCreate,
+            RoomEdit,
+            RoomMakePublic,
+            RoomArchive,
+            EnrollmentsManage,
+            EnrollDirect,
+            EnrollmentMove,
+            Invite,
+            SessionsManage,
+            SupervisionManage,
+        ];
         let sup = actor(Role::Supervisor);
+        let mut off_settings = RoleSettings::ALL_ON;
+        off_settings.supervisor_manage = false;
+        let sup_off = Actor { settings: off_settings, ..sup };
+        // The teacher switches never bind her there.
+        let mut teacher_off = RoleSettings::ALL_ON;
+        teacher_off.teacher_create_rooms = false;
+        teacher_off.teacher_public_rooms = false;
+        teacher_off.teacher_invite_students = false;
+        teacher_off.teacher_manage_enrollments = false;
+        teacher_off.teacher_manage_sessions = false;
+        teacher_off.teacher_archive_rooms = false;
+        let sup_teacher_off = Actor { settings: teacher_off, ..sup };
         let theirs = RoomAccess::new(sup, OTHER, false, true, None, true);
+        let theirs_off = RoomAccess::new(sup_off, OTHER, false, true, None, true);
+        let theirs_t_off = RoomAccess::new(sup_teacher_off, OTHER, false, true, None, true);
         let outside = RoomAccess::new(sup, OTHER, true, true, None, false);
         for p in Permission::ALL {
-            let want = if p == Permission::EnrollmentsView {
-                Ok(())
+            let (on, off) = if p == EnrollmentsView {
+                (Ok(()), Ok(()))
+            } else if manage.contains(&p) {
+                (Ok(()), Err(Denial::Disabled))
             } else {
-                Err(Denial::Forbidden)
+                (Err(Denial::Forbidden), Err(Denial::Forbidden))
             };
-            assert_eq!(theirs.check(p), want, "{p:?}");
+            assert_eq!(theirs.check(p), on, "{p:?}");
+            assert_eq!(theirs_t_off.check(p), on, "teacher switches off: {p:?}");
+            assert_eq!(theirs_off.check(p), off, "supervisor_manage off: {p:?}");
             assert_eq!(outside.check(p), Err(Denial::Hidden), "{p:?}");
         }
+        assert_eq!(
+            theirs.capabilities(),
+            vec![
+                "room_edit",
+                "room_make_public",
+                "room_archive",
+                "enrollments_view",
+                "enrollments_manage",
+                "enroll_direct",
+                "enrollment_move",
+                "invite",
+                "sessions_manage",
+            ]
+        );
+        assert_eq!(theirs_off.capabilities(), vec!["enrollments_view"]);
+        assert!(outside.capabilities().is_empty());
         assert!(theirs.is_member());
         assert!(!outside.is_member());
         assert_eq!(theirs.require_member(), Ok(()));
         assert_eq!(outside.require_member(), Err(StatusCode::NOT_FOUND));
-        assert!(!theirs.sees_share_token(), "inviting is phase 5");
-        assert_eq!(theirs.live_ws_role(sup), None, "listening is phase 5");
+        assert!(theirs.sees_share_token(), "she invites (phase 5)");
+        assert!(!theirs_off.sees_share_token(), "not with the switch off");
+        assert_eq!(theirs.live_ws_role(sup), None, "listening comes with the observer");
         assert_eq!(theirs.refusal(), StatusCode::FORBIDDEN);
         assert_eq!(outside.refusal(), StatusCode::NOT_FOUND);
         // A teacher keeps her 403 outside.

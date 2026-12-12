@@ -189,6 +189,11 @@ pub struct RoomPublic {
     /// Primary active halaqah share token — populated on GET detail.
     #[sqlx(skip)]
     pub share_token: Option<String>,
+    /// AF-019 phase 5: what the caller may do on this halaqah
+    /// (`authz::RoomAccess::capabilities`), on the detail and list answers.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<Vec<&'static str>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -327,6 +332,9 @@ pub struct SessionDetailResponse {
     #[serde(flatten)]
     pub session: SessionPublic,
     pub attendance: Vec<SessionAttendanceRow>,
+    /// AF-019 phase 5: what the caller may do on the session's halaqah
+    /// (`authz::RoomAccess::capabilities`).
+    pub capabilities: Vec<&'static str>,
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]

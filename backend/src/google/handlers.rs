@@ -285,8 +285,9 @@ pub async fn set_room_venue(
     let Some(teacher_id) = teacher_id else {
         return Err(err(StatusCode::NOT_FOUND, "not_found"));
     };
-    // 403 (a switch cannot refuse an edit), or 404 outside a supervisor's
-    // scope.
+    // 403 (no teacher switch refuses an edit), 404 outside a supervisor's
+    // scope, `permission_disabled` for a supervisor on her teacher's halaqah
+    // with `supervisor_manage` off (phase 5).
     if let Err(refused) =
         authz::check_room(&state.db, auth.actor(), Permission::RoomEdit, teacher_id).await
     {
@@ -295,7 +296,8 @@ pub async fn set_room_venue(
             authz::Refused::Status(StatusCode::INTERNAL_SERVER_ERROR) => {
                 err(StatusCode::INTERNAL_SERVER_ERROR, "server_error")
             }
-            authz::Refused::Status(_) | authz::Refused::Disabled => err(StatusCode::FORBIDDEN, "forbidden"),
+            authz::Refused::Disabled => (StatusCode::FORBIDDEN, Json(authz::refusal::disabled_body())),
+            authz::Refused::Status(_) => err(StatusCode::FORBIDDEN, "forbidden"),
         });
     }
     if venue == VENUE_MEET {

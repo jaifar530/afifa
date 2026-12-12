@@ -328,6 +328,54 @@ async fn session_room_teacher_id(
     .await
 }
 
+/// The teacher of the halaqah a link points to (its halaqah, or its session's
+/// halaqah); None for an instance link or a target that is gone.
+async fn link_teacher_id(
+    db: &sqlx::PgPool,
+    target_type: &str,
+    target_id: Option<Uuid>,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    let Some(target_id) = target_id else {
+        return Ok(None);
+    };
+    match target_type {
+        "halaqah" | "invite" => room_teacher_id(db, target_id).await,
+        "session" => session_room_teacher_id(db, target_id).await,
+        _ => Ok(None),
+    }
+}
+
+/// AF-019 phase 5: links of a halaqah the actor organises as its teacher's
+/// supervisor are hers to list and revoke, under `supervisor_manage` (not
+/// the teacher switches). `None` when the link's halaqah is not one of her
+/// teachers' (the older rules apply); else whether she may.
+async fn supervisor_link_right(
+    db: &sqlx::PgPool,
+    auth: &AuthenticatedUser,
+    target_type: &str,
+    target_id: Option<Uuid>,
+) -> Result<Option<Result<(), authz::Denial>>, StatusCode> {
+    let Some(teacher) = link_teacher_id(db, target_type, target_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    else {
+        return Ok(None);
+    };
+    let relation = authz::teacher_relation(db, auth.actor(), teacher).await?;
+    Ok(match relation {
+        authz::RoomRelation::Supervisor => Some(relation.check(auth.actor(), Permission::Invite)),
+        authz::RoomRelation::None => match authz::hidden_or_forbidden(auth.role) {
+            // Outside a supervisor's scope: she cannot learn the link exists.
+            authz::Denial::Hidden => Some(Err(authz::Denial::Hidden)),
+            authz::Denial::Forbidden | authz::Denial::Disabled => None,
+        },
+        authz::RoomRelation::Admin
+        | authz::RoomRelation::Owner
+        | authz::RoomRelation::Student(_)
+        | authz::RoomRelation::PublicVisitor => None,
+    })
+}
+
 async fn target_exists(
     db: &sqlx::PgPool,
     target_type: &str,
@@ -565,9 +613,20 @@ pub async fn list_links(
         return Err(StatusCode::FORBIDDEN.into());
     }
     // AF-019 phase 2: the list shows her links' tokens; with her
-    // `teacher_invite_students` switch off she does not see them.
-    if authz::check(auth.actor(), Permission::Invite) == Err(authz::Denial::Disabled) {
-        return Err(Refused::Disabled);
+    // `teacher_invite_students` switch off she does not see them. Phase 5:
+    // for one of her teachers' halaqat a supervisor follows
+    // `supervisor_manage` instead.
+    let target_right = match (params.target_type.as_deref(), params.target_id) {
+        (Some(t), Some(id)) => supervisor_link_right(&state.db, &auth, t.trim(), Some(id)).await?,
+        _ => None,
+    };
+    match target_right {
+        Some(right) => right?,
+        None => {
+            if authz::check(auth.actor(), Permission::Invite) == Err(authz::Denial::Disabled) {
+                return Err(Refused::Disabled);
+            }
+        }
     }
 
     let mut qb = sqlx::QueryBuilder::new(
@@ -624,14 +683,14 @@ pub async fn revoke_link(
     auth: AuthenticatedUser,
     Path(link_id): Path<Uuid>,
 ) -> Result<Json<ApiMessage>, (StatusCode, Json<ApiMessage>)> {
-    let row: Option<(Uuid,)> =
-        sqlx::query_as("SELECT created_by FROM share_links WHERE id = $1")
+    let row: Option<(Uuid, String, Option<Uuid>)> =
+        sqlx::query_as("SELECT created_by, target_type, target_id FROM share_links WHERE id = $1")
             .bind(link_id)
             .fetch_optional(&state.db)
             .await
             .map_err(|_| server_error())?;
 
-    let Some((created_by,)) = row else {
+    let Some((created_by, target_type, target_id)) = row else {
         return Err((
             StatusCode::NOT_FOUND,
             Json(ApiMessage {
@@ -641,21 +700,32 @@ pub async fn revoke_link(
         ));
     };
 
-    if !auth.can(Permission::ShareLinksAll) && auth.id != created_by {
-        return Err((
-            StatusCode::FORBIDDEN,
-            Json(ApiMessage {
-                message: "غير مصرح",
-                code: "not_owner",
-            }),
-        ));
-    }
-    // AF-019 phase 2: with her `teacher_invite_students` switch off a teacher
-    // no longer manages links; the admin rotates or removes them.
-    if !auth.can(Permission::ShareLinksAll)
-        && authz::check(auth.actor(), Permission::Invite) == Err(authz::Denial::Disabled)
-    {
-        return Err(not_owner_or_disabled(authz::Refused::Disabled));
+    if !auth.can(Permission::ShareLinksAll) {
+        let right = supervisor_link_right(&state.db, &auth, &target_type, target_id)
+            .await
+            .map_err(|_| server_error())?;
+        match right {
+            // AF-019 phase 5: a link of one of her teachers' halaqat, whoever
+            // made it: `supervisor_manage` (404 outside her scope).
+            Some(right) => right.map_err(|d| not_owner_or_disabled(d.into()))?,
+            None => {
+                if auth.id != created_by {
+                    return Err((
+                        StatusCode::FORBIDDEN,
+                        Json(ApiMessage {
+                            message: "غير مصرح",
+                            code: "not_owner",
+                        }),
+                    ));
+                }
+                // AF-019 phase 2: with her `teacher_invite_students` switch
+                // off a teacher no longer manages links; the admin rotates or
+                // removes them.
+                if authz::check(auth.actor(), Permission::Invite) == Err(authz::Denial::Disabled) {
+                    return Err(not_owner_or_disabled(authz::Refused::Disabled));
+                }
+            }
+        }
     }
 
     sqlx::query(

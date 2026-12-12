@@ -895,6 +895,8 @@ async fn t_scope_me_lists_permissions() {
         "session_instant", "attendance_edit", "session_run", "live_observe", "records_write",
         // AF-019 phase 4: the supervision screens.
         "supervision_view",
+        // AF-019 phase 5: organising her teachers' halaqat, moving students.
+        "supervision_manage", "enrollment_move",
     ]);
     let teacher = owned(&[
         "calendar_connect", "room_create", "room_edit", "room_make_public", "room_archive",

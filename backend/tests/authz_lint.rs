@@ -107,7 +107,7 @@ fn t_lint_no_string_role_comparisons_outside_authz() {
 #[rustfmt::skip]
 const SCOPE_ALLOWED: &[(&str, &str, &str)] = &[
     // The scope is applied by a helper the function calls.
-    ("api/handlers/rooms.rs", "list_rooms", "push_room_list_filters calls authz::push_room_list_scope"),
+    // (Phase 5: list_rooms now calls authz:: itself, for each item's capabilities.)
     ("api/handlers/recitations.rs", "list_recitations", "push_recitation_list_filters calls authz::push_graded_scope"),
     ("api/handlers/recitations.rs", "reorder_session_plans", "require_session_teacher_or_admin calls authz::may_manage_room"),
     // (Phase 4: room_stats, stats and whats_new now call authz:: in their

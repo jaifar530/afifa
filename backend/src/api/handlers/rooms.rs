@@ -451,11 +451,22 @@ pub async fn list_rooms(
     qb.push(" OFFSET ");
     qb.push_bind(offset);
 
-    let rooms = qb
+    let mut rooms = qb
         .build_query_as::<RoomPublic>()
         .fetch_all(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    // AF-019 phase 5: each item says what the caller may do on it. The list is
+    // already scoped (`push_room_list_scope`), so a supervisor's halaqah that
+    // is not her own is one of her teachers'.
+    let actor = auth.actor();
+    for room in &mut rooms {
+        let own = room.my_status.as_deref().and_then(authz::EnrollmentStatus::parse);
+        let supervises = actor.role == Role::Supervisor && room.teacher_id != actor.id;
+        let access = RoomAccess::new(actor, room.teacher_id, room.is_public, room.is_active, own, supervises);
+        room.capabilities = Some(access.capabilities());
+    }
 
     Ok(Json(Paginated {
         items: rooms,
@@ -530,10 +541,12 @@ pub async fn get_room(
 
     let mut room = enrich_room_detail(&state.db, room).await?;
     // AF-019 (S2): the invitation token goes to those who may use it to invite
-    // (the owner, the admin) and to approved students (the live room code).
+    // (the owner, the admin, her supervisor while she organises it) and to
+    // approved students (the live room code).
     if !access.sees_share_token() {
         room.share_token = None;
     }
+    room.capabilities = Some(access.capabilities());
     Ok(Json(room))
 }
 
@@ -542,11 +555,19 @@ pub async fn create_room(
     auth: AuthenticatedUser,
     Json(req): Json<CreateRoomRequest>,
 ) -> Result<Json<RoomPublic>, Refused> {
-    // AF-019 phase 2: a teacher's switches answer `403 permission_disabled`.
-    authz::check(auth.actor(), Permission::RoomCreate)?;
-    if req.is_public == Some(true) {
-        authz::check(auth.actor(), Permission::RoomMakePublic)?;
-    }
+    // The admin chooses the teacher (below); a teacher creates for herself (a
+    // teacher_id in her request is ignored); a supervisor for herself or,
+    // AF-019 phase 5, for a teacher of hers (`supervisor_manage`; 404 outside
+    // her scope). AF-019 phase 2: a switch answers `403 permission_disabled`.
+    let chosen = if auth.can(Permission::RoomAssignTeacher) {
+        authz::check(auth.actor(), Permission::RoomCreate)?;
+        None
+    } else {
+        Some(
+            authz::room_create_teacher(&state.db, auth.actor(), req.teacher_id, req.is_public == Some(true))
+                .await?,
+        )
+    };
 
     let name = req.name.trim();
     if name.is_empty() {
@@ -558,21 +579,15 @@ pub async fn create_room(
         return Err(StatusCode::BAD_REQUEST.into());
     }
 
-    // The admin chooses the teacher; a teacher creates for herself (a
-    // teacher_id in her request is ignored). AF-019 phase 4: a supervisor
-    // creates for herself too; a halaqah for one of her teachers comes in
-    // phase 5, so another `teacher_id` is refused (403) rather than ignored.
-    let teacher_id = if auth.can(Permission::RoomAssignTeacher) {
-        let tid = req.teacher_id.ok_or(StatusCode::BAD_REQUEST)?;
-        if !is_valid_teacher(&state, tid).await? {
-            return Err(StatusCode::BAD_REQUEST.into());
+    let teacher_id = match chosen {
+        Some(tid) => tid,
+        None => {
+            let tid = req.teacher_id.ok_or(StatusCode::BAD_REQUEST)?;
+            if !is_valid_teacher(&state, tid).await? {
+                return Err(StatusCode::BAD_REQUEST.into());
+            }
+            tid
         }
-        tid
-    } else {
-        if let Some(tid) = req.teacher_id {
-            authz::check_foreign_teacher_id(&state.db, auth.actor(), tid).await?;
-        }
-        auth.id
     };
 
     let id = Uuid::new_v4();
@@ -722,11 +737,10 @@ pub async fn update_room(
     .ok_or(StatusCode::NOT_FOUND)?;
 
     let actor = auth.actor();
-    // A bare 403 as before (also when a switch refuses); 404 outside a
-    // supervisor's scope (phase 4).
-    authz::check_room(&state.db, actor, Permission::RoomEdit, existing.teacher_id)
-        .await
-        .map_err(|r| Refused::Status(r.status()))?;
+    // A bare 403 as before; 404 outside a supervisor's scope (phase 4). No
+    // teacher switch refuses an edit; `supervisor_manage` off answers
+    // `permission_disabled` to a supervisor on her teacher's halaqah (phase 5).
+    authz::check_room(&state.db, actor, Permission::RoomEdit, existing.teacher_id).await?;
     // Parts of an edit behind their own switch (AF-019 phase 2): archive or
     // restore, and making a private halaqah public.
     if req.is_active.is_some_and(|a| a != existing.is_active) {
@@ -1117,10 +1131,11 @@ pub async fn complete_room_setup(
     if let Err(refused) =
         authz::check_room(&state.db, auth.actor(), Permission::RoomEdit, teacher_id).await
     {
-        let (code, message) = match refused.status() {
-            StatusCode::NOT_FOUND => ("not_found", "room not found"),
-            StatusCode::FORBIDDEN => ("forbidden", "forbidden"),
-            _ => ("server_error", "server error"),
+        let (code, message) = match refused {
+            Refused::Disabled => (authz::PERMISSION_DISABLED, authz::PERMISSION_DISABLED_MESSAGE),
+            Refused::Status(StatusCode::NOT_FOUND) => ("not_found", "room not found"),
+            Refused::Status(StatusCode::FORBIDDEN) => ("forbidden", "forbidden"),
+            Refused::Status(_) => ("server_error", "server error"),
         };
         return Err((refused.status(), Json(SetupErrorBody { code, message })));
     }

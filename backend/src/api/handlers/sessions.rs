@@ -492,7 +492,10 @@ pub async fn get_session(
     let session = fetch_session_public(&state, id)
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    authz::require_member(&state.db, auth.actor(), session.room_id).await?;
+    let access = authz::room_relation(&state.db, auth.actor(), session.room_id)
+        .await?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    access.require_member()?;
     let attendance: Vec<SessionAttendanceRow> = sqlx::query_as::<Postgres, SessionAttendanceRow>(&attendance_sql())
     .bind(id)
     .fetch_all(&state.db)
@@ -502,6 +505,7 @@ pub async fn get_session(
     Ok(Json(SessionDetailResponse {
         session,
         attendance,
+        capabilities: access.capabilities(),
     }))
 }
 
@@ -1000,15 +1004,24 @@ pub async fn update_session(
         authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, session.teacher_id).await
     {
         // AF-019 phase 2: with `teacher_manage_sessions` off she still starts
-        // and ends the sessions planned for her (status only, nothing moved).
-        let start_or_end = refused == Refused::Disabled
-            && is_start_or_end_only(&req)
-            && authz::check_room(&state.db, auth.actor(), Permission::SessionRun, session.teacher_id)
-                .await
-                .is_ok();
+        // and ends the sessions planned for her (status only, nothing moved);
+        // `session_run` is checked below.
+        let start_or_end = refused == Refused::Disabled && is_start_or_end_only(&req);
         if !start_or_end {
             return Err(denied(refused));
         }
+    }
+    // AF-019 phase 5: organising is not running. Starting or ending a session
+    // also needs `session_run` on its halaqah, so a supervisor who organises
+    // her teacher's sessions never starts or ends one (a plain 403, whatever
+    // `supervisor_manage` says).
+    if matches!(
+        req.status.as_deref().map(str::trim),
+        Some("in_progress") | Some("completed")
+    ) {
+        authz::check_room(&state.db, auth.actor(), Permission::SessionRun, session.teacher_id)
+            .await
+            .map_err(denied)?;
     }
     let new_start = req.scheduled_at.unwrap_or(session.scheduled_at);
     let new_duration = req.duration_minutes.unwrap_or(session.duration_minutes);

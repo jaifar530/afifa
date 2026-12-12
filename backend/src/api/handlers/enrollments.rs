@@ -39,22 +39,50 @@ pub async fn list_students(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Query(params): Query<ListStudentsQuery>,
-) -> Result<Json<Vec<StudentOption>>, StatusCode> {
+) -> Result<Json<Vec<StudentOption>>, Refused> {
     authz::require(auth.actor(), Permission::StudentsList)?;
 
-    // Available-for-room listing (exclude_room_id) is admin-only — teachers invite via share link.
+    // Available-for-room listing (exclude_room_id), for direct enrolment:
+    // the admin every student; AF-019 phase 5, a supervisor the students of
+    // her scope, for a halaqah of her scope (`supervisor_manage`). Teachers
+    // invite via share link.
     if let Some(rid) = params.exclude_room_id {
-        authz::require(auth.actor(), Permission::EnrollDirect)?;
-        let students = sqlx::query_as::<_, StudentOption>(
-            "SELECT u.id, u.name FROM users u \
-             WHERE u.role = 'student'::user_role \
-             AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = u.id AND e.room_id = $1 \
-             AND e.status IN ('approved', 'pending')) \
-             ORDER BY u.name ASC",
-        )
-        .bind(rid)
-        .fetch_all(&state.db)
-        .await
+        authz::check(auth.actor(), Permission::EnrollDirect)?;
+        let not_in_room = "NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = u.id \
+             AND e.room_id = $1 AND e.status IN ('approved', 'pending'))";
+        let students = match auth.role {
+            Role::Admin => {
+                sqlx::query_as::<_, StudentOption>(&format!(
+                    "SELECT u.id, u.name FROM users u \
+                     WHERE u.role = 'student'::user_role AND {not_in_room} \
+                     ORDER BY u.name ASC"
+                ))
+                .bind(rid)
+                .fetch_all(&state.db)
+                .await
+            }
+            Role::Supervisor => {
+                let teacher: Option<Uuid> = sqlx::query_scalar("SELECT teacher_id FROM rooms WHERE id = $1")
+                    .bind(rid)
+                    .fetch_optional(&state.db)
+                    .await
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                let teacher = teacher.ok_or(StatusCode::NOT_FOUND)?;
+                authz::check_room(&state.db, auth.actor(), Permission::EnrollDirect, teacher).await?;
+                sqlx::query_as::<_, StudentOption>(&format!(
+                    "SELECT u.id, u.name FROM users u \
+                     WHERE u.role = 'student'::user_role AND {} AND {not_in_room} \
+                     ORDER BY u.name ASC",
+                    authz::students_in_scope_sql("u.id", "$2")
+                ))
+                .bind(rid)
+                .bind(auth.id)
+                .fetch_all(&state.db)
+                .await
+            }
+            // Refused above (EnrollDirect).
+            Role::Teacher | Role::Student => return Err(StatusCode::FORBIDDEN.into()),
+        }
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         Ok(Json(students))
     } else {
@@ -92,7 +120,7 @@ pub async fn list_students(
                 .await
             }
             // Refused above (StudentsList).
-            Role::Student => return Err(StatusCode::FORBIDDEN),
+            Role::Student => return Err(StatusCode::FORBIDDEN.into()),
         }
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         Ok(Json(students))
@@ -170,16 +198,26 @@ pub async fn create_enrollment(
     Path(room_id): Path<Uuid>,
     Json(req): Json<CreateEnrollmentRequest>,
 ) -> Result<(StatusCode, Json<EnrollmentPublic>), (StatusCode, Json<ApiMessage>)> {
-    // Direct enrollment of existing accounts is admin-only; teachers invite via share link.
-    if !auth.can(Permission::EnrollDirect) {
-        return Err((
-            StatusCode::FORBIDDEN,
-            Json(ApiMessage {
-                message: "إضافة الطالبات مباشرة متاحة للإدارة فقط. ادعي طالباتك عبر رابط الحلقة.",
-                code: "teacher_enroll_forbidden",
-            }),
-        ));
+    // Direct enrollment of existing accounts: the admin; AF-019 phase 5, a
+    // supervisor for a student of her scope into a halaqah of her scope
+    // (`supervisor_manage`). Teachers invite via share link.
+    match authz::check(auth.actor(), Permission::EnrollDirect) {
+        Ok(()) => {}
+        Err(authz::Denial::Disabled) => return Err(refused_msg(Refused::Disabled)),
+        Err(authz::Denial::Forbidden | authz::Denial::Hidden) => {
+            return Err((
+                StatusCode::FORBIDDEN,
+                Json(ApiMessage {
+                    message: "إضافة الطالبات مباشرة متاحة للإدارة فقط. ادعي طالباتك عبر رابط الحلقة.",
+                    code: "teacher_enroll_forbidden",
+                }),
+            ));
+        }
     }
+    // A supervisor cannot learn that a student outside her scope exists.
+    authz::check_enroll_student(&state.db, auth.actor(), req.student_id)
+        .await
+        .map_err(|s| refused_msg(Refused::Status(s)))?;
 
     let is_student: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND role = 'student'::user_role)",
@@ -248,17 +286,7 @@ pub async fn create_enrollment(
         authz::check_room(&state.db, auth.actor(), Permission::EnrollDirect, teacher_id).await
     {
         let _ = tx.rollback().await;
-        return Err(match refused {
-            // Unchanged body of the plain refusal.
-            Refused::Status(StatusCode::FORBIDDEN) | Refused::Disabled => (
-                StatusCode::FORBIDDEN,
-                Json(ApiMessage {
-                    message: "غير مصرح",
-                    code: "forbidden",
-                }),
-            ),
-            other => refused_msg(other),
-        });
+        return Err(refused_msg(refused));
     }
 
     let count: i64 = sqlx::query_scalar(

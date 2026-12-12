@@ -495,7 +495,7 @@ fn manage_actions(ids: &Ids) -> Vec<(Method, String, Option<Value>, u16)> {
         (Method::PUT, format!("/api/rooms/{r}/setup-complete"), None, 200),
         (Method::PUT, format!("/api/rooms/{r}/venue"), Some(json!({ "venue": "livekit" })), 200),
         (Method::PUT, format!("/api/rooms/{r}/enrollments/{}/approve", ids.pending_a), None, 200),
-        (Method::PUT, format!("/api/rooms/{r}/enrollments/{}/reject", ids.pending_b), None, 200),
+        (Method::PUT, format!("/api/rooms/{r}/enrollments/{}/reject", ids.pending_b), None, 204),
         (Method::DELETE, format!("/api/rooms/{r}/enrollments/{}", ids.approved), None, 204),
         (Method::POST, format!("/api/rooms/{r}/enrollments"), Some(json!({ "student_id": ids.direct_student })), 201),
         (Method::POST, format!("/api/rooms/{r}/invites"), Some(json!({ "emails": [unique_email("p5inv")] })), 200),
