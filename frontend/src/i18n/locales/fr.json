@@ -806,6 +806,8 @@
   "sessions": {
     "title": "Séances",
     "calendar": "Calendrier",
+    "calendarPrevMonth": "Mois précédent",
+    "calendarNextMonth": "Mois suivant",
     "addSession": "Ajouter une séance",
     "editSession": "Modifier la séance",
     "sessionTitle": "Titre de la séance",

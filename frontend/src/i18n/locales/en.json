@@ -806,6 +806,8 @@
   "sessions": {
     "title": "Sessions",
     "calendar": "Calendar",
+    "calendarPrevMonth": "Previous month",
+    "calendarNextMonth": "Next month",
     "addSession": "Add session",
     "editSession": "Edit session",
     "sessionTitle": "Session title",

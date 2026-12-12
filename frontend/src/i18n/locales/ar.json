@@ -838,6 +838,8 @@
   "sessions": {
     "title": "الحصص",
     "calendar": "الجدول",
+    "calendarPrevMonth": "الشهر السابق",
+    "calendarNextMonth": "الشهر التالي",
     "addSession": "إضافة حصة",
     "editSession": "تعديل الحصة",
     "sessionTitle": "عنوان الحصة",
