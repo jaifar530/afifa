@@ -90,6 +90,13 @@ pub struct SessionIdTitle {
 
 // ── Helpers ──
 
+/// A refused schedule change: the unchanged `{"code": "forbidden"}`, or the
+/// `permission_disabled` body when the teacher's `teacher_manage_sessions`
+/// switch is off (AF-019 phase 2).
+fn denied(d: authz::Denial) -> (StatusCode, Json<serde_json::Value>) {
+    (StatusCode::FORBIDDEN, Json(d.json_body()))
+}
+
 fn json_err(status: StatusCode, code: &'static str) -> (StatusCode, Json<serde_json::Value>) {
     (status, Json(json!({ "code": code })))
 }
@@ -197,9 +204,7 @@ pub async fn create_schedule(
         .map_err(|s| json_err(s, "server_error"))?
         .ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
 
-    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id) {
-        return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
-    }
+    authz::check_room(auth.actor(), Permission::SessionsManage, teacher_id).map_err(denied)?;
 
     if !validate_day(req.day_of_week) || !validate_time(req.start_time_minutes) {
         return Err(json_err(StatusCode::BAD_REQUEST, "bad_request"));
@@ -248,9 +253,7 @@ pub async fn create_batch_schedules(
         .map_err(|s| json_err(s, "server_error"))?
         .ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
 
-    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id) {
-        return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
-    }
+    authz::check_room(auth.actor(), Permission::SessionsManage, teacher_id).map_err(denied)?;
 
     for slot in &req.slots {
         if !validate_day(slot.day_of_week) || !validate_time(slot.start_time_minutes) {
@@ -320,9 +323,7 @@ pub async fn update_schedule(
         .map_err(|s| json_err(s, "server_error"))?
         .ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
 
-    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id) {
-        return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
-    }
+    authz::check_room(auth.actor(), Permission::SessionsManage, teacher_id).map_err(denied)?;
 
     let day = req.day_of_week.unwrap_or(existing.day_of_week);
     let time = req.start_time_minutes.unwrap_or(existing.start_time_minutes);
@@ -382,9 +383,7 @@ pub async fn delete_schedule(
         .map_err(|s| json_err(s, "server_error"))?
         .ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
 
-    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id) {
-        return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
-    }
+    authz::check_room(auth.actor(), Permission::SessionsManage, teacher_id).map_err(denied)?;
 
     // Its rows lose their schedule and become standalone sessions in Google.
     let mut tx = state
@@ -417,9 +416,7 @@ pub async fn generate_sessions(
         .map_err(|s| json_err(s, "server_error"))?
         .ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
 
-    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id) {
-        return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
-    }
+    authz::check_room(auth.actor(), Permission::SessionsManage, teacher_id).map_err(denied)?;
 
     let weeks = req.weeks.unwrap_or(4).clamp(1, 12);
 

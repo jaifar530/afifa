@@ -19,15 +19,17 @@
 //! scope. Role names in SQL are listed in study 6.4; [`TEACHING_ROLES_SQL`]
 //! is the shared one.
 
+pub mod refusal;
 pub mod scope;
 
 pub use scope::{
-    is_room_member, may_manage_room, may_record_for, may_write_record, push_graded_scope,
+    check_room, is_room_member, may_manage_room, may_record_for, may_write_record, push_graded_scope,
     push_record_scope, push_room_list_scope, push_room_scope, record_scope_sql,
     record_scope_teacher, require_room, room_relation, sees_graded_record, student_relation,
     students_of_teachers_sql, EnrollmentStatus, LiveRole, RoomAccess, RoomRelation,
     StudentRelation,
 };
+pub use refusal::{Denial, Refused, PERMISSION_DISABLED, PERMISSION_DISABLED_MESSAGE};
 
 use uuid::Uuid;
 
@@ -66,11 +68,14 @@ impl Role {
     }
 }
 
-/// Who is acting: the user id and the role read from the database.
+/// Who is acting: the user id, the role read from the database, and the
+/// switches in force for that role (read once per request, see
+/// [`RoleSettings::for_role`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Actor {
     pub id: Uuid,
     pub role: Role,
+    pub settings: RoleSettings,
 }
 
 /// One per row of the study's matrix (5.2) that exists today, plus the few
@@ -221,9 +226,82 @@ impl Permission {
     }
 }
 
-/// The admin's on/off switches for the teacher role (study 5.1). Phase 2
-/// stores them in `role_settings`; until then every switch is on, which is
-/// today's behaviour. Teacher self-sign-up is not a switch (AF-022).
+/// One of the admin's on/off switches (study 5.1). Teacher self-sign-up is
+/// not a switch (AF-022). Stored in `app_settings` as `role.<key>` with a
+/// JSON boolean; a missing row means the default (on).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RoleSwitch {
+    TeacherCreateRooms,
+    TeacherPublicRooms,
+    TeacherInviteStudents,
+    TeacherManageEnrollments,
+    TeacherManageSessions,
+    TeacherArchiveRooms,
+    /// Stored and shown; gates nothing until the supervisor's actions exist
+    /// (phase 5).
+    SupervisorManage,
+}
+
+impl RoleSwitch {
+    /// Every switch, in the order of the admin screen.
+    pub const ALL: [RoleSwitch; 7] = [
+        RoleSwitch::TeacherCreateRooms,
+        RoleSwitch::TeacherPublicRooms,
+        RoleSwitch::TeacherInviteStudents,
+        RoleSwitch::TeacherManageEnrollments,
+        RoleSwitch::TeacherManageSessions,
+        RoleSwitch::TeacherArchiveRooms,
+        RoleSwitch::SupervisorManage,
+    ];
+
+    /// The key in the API (`PUT /api/admin/role-settings {key, enabled}`).
+    pub fn key(self) -> &'static str {
+        match self {
+            RoleSwitch::TeacherCreateRooms => "teacher_create_rooms",
+            RoleSwitch::TeacherPublicRooms => "teacher_public_rooms",
+            RoleSwitch::TeacherInviteStudents => "teacher_invite_students",
+            RoleSwitch::TeacherManageEnrollments => "teacher_manage_enrollments",
+            RoleSwitch::TeacherManageSessions => "teacher_manage_sessions",
+            RoleSwitch::TeacherArchiveRooms => "teacher_archive_rooms",
+            RoleSwitch::SupervisorManage => "supervisor_manage",
+        }
+    }
+
+    /// The key in `app_settings`.
+    pub fn storage_key(self) -> String {
+        format!("{}{}", RoleSwitch::STORAGE_PREFIX, self.key())
+    }
+
+    /// `app_settings` keys of the switches start with this.
+    pub const STORAGE_PREFIX: &'static str = "role.";
+
+    pub fn parse(key: &str) -> Option<RoleSwitch> {
+        RoleSwitch::ALL.into_iter().find(|s| s.key() == key)
+    }
+
+    /// Every switch is on by default: today's behaviour.
+    pub fn default_value(self) -> bool {
+        true
+    }
+
+    /// The role whose rights the switch narrows (`"teacher"`, or
+    /// `"supervisor"` for the phase-5 switch).
+    pub fn applies_to(self) -> &'static str {
+        match self {
+            RoleSwitch::TeacherCreateRooms
+            | RoleSwitch::TeacherPublicRooms
+            | RoleSwitch::TeacherInviteStudents
+            | RoleSwitch::TeacherManageEnrollments
+            | RoleSwitch::TeacherManageSessions
+            | RoleSwitch::TeacherArchiveRooms => "teacher",
+            RoleSwitch::SupervisorManage => "supervisor",
+        }
+    }
+}
+
+/// The switches in force. Read from `app_settings` once per request for the
+/// roles they narrow ([`RoleSettings::for_role`]); no cache across requests,
+/// so a change applies to the very next call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RoleSettings {
     pub teacher_create_rooms: bool,
@@ -232,25 +310,72 @@ pub struct RoleSettings {
     pub teacher_manage_enrollments: bool,
     pub teacher_manage_sessions: bool,
     pub teacher_archive_rooms: bool,
+    pub supervisor_manage: bool,
 }
 
 impl Default for RoleSettings {
     fn default() -> Self {
-        RoleSettings {
-            teacher_create_rooms: true,
-            teacher_public_rooms: true,
-            teacher_invite_students: true,
-            teacher_manage_enrollments: true,
-            teacher_manage_sessions: true,
-            teacher_archive_rooms: true,
-        }
+        RoleSettings::ALL_ON
     }
 }
 
 impl RoleSettings {
-    /// The switches in force. Phase 2 reads them from the database.
-    pub fn current() -> RoleSettings {
-        RoleSettings::default()
+    /// Every switch on (the defaults). A refusal that this would allow is a
+    /// switch's doing: `permission_disabled`.
+    pub const ALL_ON: RoleSettings = RoleSettings {
+        teacher_create_rooms: true,
+        teacher_public_rooms: true,
+        teacher_invite_students: true,
+        teacher_manage_enrollments: true,
+        teacher_manage_sessions: true,
+        teacher_archive_rooms: true,
+        supervisor_manage: true,
+    };
+
+    pub fn get(&self, switch: RoleSwitch) -> bool {
+        match switch {
+            RoleSwitch::TeacherCreateRooms => self.teacher_create_rooms,
+            RoleSwitch::TeacherPublicRooms => self.teacher_public_rooms,
+            RoleSwitch::TeacherInviteStudents => self.teacher_invite_students,
+            RoleSwitch::TeacherManageEnrollments => self.teacher_manage_enrollments,
+            RoleSwitch::TeacherManageSessions => self.teacher_manage_sessions,
+            RoleSwitch::TeacherArchiveRooms => self.teacher_archive_rooms,
+            RoleSwitch::SupervisorManage => self.supervisor_manage,
+        }
+    }
+
+    pub fn set(&mut self, switch: RoleSwitch, on: bool) {
+        let field = match switch {
+            RoleSwitch::TeacherCreateRooms => &mut self.teacher_create_rooms,
+            RoleSwitch::TeacherPublicRooms => &mut self.teacher_public_rooms,
+            RoleSwitch::TeacherInviteStudents => &mut self.teacher_invite_students,
+            RoleSwitch::TeacherManageEnrollments => &mut self.teacher_manage_enrollments,
+            RoleSwitch::TeacherManageSessions => &mut self.teacher_manage_sessions,
+            RoleSwitch::TeacherArchiveRooms => &mut self.teacher_archive_rooms,
+            RoleSwitch::SupervisorManage => &mut self.supervisor_manage,
+        };
+        *field = on;
+    }
+
+    /// Reads every switch from `app_settings` (one query).
+    pub async fn load<'e, E>(db: E) -> Result<RoleSettings, sqlx::Error>
+    where
+        E: sqlx::PgExecutor<'e>,
+    {
+        crate::app_settings::role_settings(db).await
+    }
+
+    /// The switches that can change what `role` may do, read from the
+    /// database; the defaults for a role no switch narrows (its permissions do
+    /// not depend on them, see the `switches_only_narrow_the_teacher` test).
+    pub async fn for_role<'e, E>(db: E, role: Role) -> Result<RoleSettings, sqlx::Error>
+    where
+        E: sqlx::PgExecutor<'e>,
+    {
+        match role {
+            Role::Teacher => RoleSettings::load(db).await,
+            Role::Admin | Role::Student => Ok(RoleSettings::ALL_ON),
+        }
     }
 }
 
@@ -333,12 +458,28 @@ pub fn permission_names(role: Role, s: &RoleSettings) -> Vec<&'static str> {
         .collect()
 }
 
-/// `403` unless the role [`allows`] the permission (with today's switches).
+/// `403` unless the role [`allows`] the permission (with the actor's
+/// switches). For a permission a switch can turn off, use [`check`] so the
+/// refusal says `permission_disabled`.
 pub fn require(actor: Actor, p: Permission) -> Result<(), axum::http::StatusCode> {
-    if allows(actor.role, p, &RoleSettings::current()) {
+    check(actor, p).map_err(|_| axum::http::StatusCode::FORBIDDEN)
+}
+
+/// May the actor's role do `p` with the switches in force? When not,
+/// [`Denial::Disabled`] if only a switch refuses it (the role would be
+/// allowed with every switch on), [`Denial::Forbidden`] otherwise.
+pub fn check(actor: Actor, p: Permission) -> Result<(), Denial> {
+    check_role(actor.role, p, &actor.settings)
+}
+
+/// [`check`] for a role and switches.
+pub fn check_role(role: Role, p: Permission, s: &RoleSettings) -> Result<(), Denial> {
+    if allows(role, p, s) {
         Ok(())
+    } else if allows(role, p, &RoleSettings::ALL_ON) {
+        Err(Denial::Disabled)
     } else {
-        Err(axum::http::StatusCode::FORBIDDEN)
+        Err(Denial::Forbidden)
     }
 }
 
@@ -422,7 +563,7 @@ mod tests {
     fn switches_only_narrow_the_teacher() {
         use Permission::*;
         type Off = fn(&mut RoleSettings);
-        let cases: [(&str, Off, &[Permission]); 6] = [
+        let cases: [(&str, Off, &[Permission]); 7] = [
             (
                 "teacher_create_rooms",
                 |s| s.teacher_create_rooms = false,
@@ -453,6 +594,8 @@ mod tests {
                 |s| s.teacher_archive_rooms = false,
                 &[RoomArchive],
             ),
+            // Gates nothing until phase 5.
+            ("supervisor_manage", |s| s.supervisor_manage = false, &[]),
         ];
         let on = RoleSettings::default();
         for (name, off, affected) in cases {
@@ -477,6 +620,44 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Each switch has its own field, key and storage key; parse round-trips.
+    #[test]
+    fn switches_round_trip() {
+        let mut keys: Vec<&str> = RoleSwitch::ALL.iter().map(|s| s.key()).collect();
+        for sw in RoleSwitch::ALL {
+            assert_eq!(RoleSwitch::parse(sw.key()), Some(sw));
+            assert_eq!(sw.storage_key(), format!("role.{}", sw.key()));
+            assert!(sw.default_value());
+            assert!(RoleSettings::ALL_ON.get(sw));
+            let mut s = RoleSettings::ALL_ON;
+            s.set(sw, false);
+            for other in RoleSwitch::ALL {
+                assert_eq!(s.get(other), other != sw, "{sw:?} {other:?}");
+            }
+        }
+        assert_eq!(RoleSwitch::parse("teacher_self_signup"), None);
+        assert_eq!(RoleSwitch::parse("role.teacher_create_rooms"), None);
+        keys.sort();
+        keys.dedup();
+        assert_eq!(keys.len(), RoleSwitch::ALL.len());
+    }
+
+    /// A refusal caused by a switch is `Disabled`; one the role never has is
+    /// `Forbidden`; the admin is never refused by a switch.
+    #[test]
+    fn check_tells_a_switch_from_the_role() {
+        let mut off = RoleSettings::ALL_ON;
+        off.teacher_create_rooms = false;
+        let teacher = Actor { id: Uuid::from_u128(7), role: Role::Teacher, settings: off };
+        assert_eq!(check(teacher, Permission::RoomCreate), Err(Denial::Disabled));
+        assert_eq!(check(teacher, Permission::UsersManage), Err(Denial::Forbidden));
+        assert_eq!(check(teacher, Permission::RoomEdit), Ok(()));
+        let admin = Actor { role: Role::Admin, ..teacher };
+        assert_eq!(check(admin, Permission::RoomCreate), Ok(()));
+        let student = Actor { role: Role::Student, ..teacher };
+        assert_eq!(check(student, Permission::RoomCreate), Err(Denial::Forbidden));
     }
 
     #[test]

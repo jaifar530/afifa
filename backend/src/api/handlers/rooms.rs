@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::api::extractors::{AuthenticatedUser, ClientIp};
 use crate::api::types::{Paginated, RoomFirstSession, RoomPublic, RoomStatsResponse, TeacherOption};
 use crate::api::AppState;
-use crate::authz::{self, Permission, Role, RoomAccess};
+use crate::authz::{self, Permission, Refused, Role, RoomAccess};
 use crate::entitlements::EntitlementContext;
 use crate::riwaya::parse_riwaya;
 use crate::timezone::{default_timezone, validate_iana_timezone};
@@ -497,20 +497,21 @@ pub async fn create_room(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Json(req): Json<CreateRoomRequest>,
-) -> Result<Json<RoomPublic>, StatusCode> {
-    authz::require(auth.actor(), Permission::RoomCreate)?;
+) -> Result<Json<RoomPublic>, Refused> {
+    // AF-019 phase 2: a teacher's switches answer `403 permission_disabled`.
+    authz::check(auth.actor(), Permission::RoomCreate)?;
     if req.is_public == Some(true) {
-        authz::require(auth.actor(), Permission::RoomMakePublic)?;
+        authz::check(auth.actor(), Permission::RoomMakePublic)?;
     }
 
     let name = req.name.trim();
     if name.is_empty() {
-        return Err(StatusCode::BAD_REQUEST);
+        return Err(StatusCode::BAD_REQUEST.into());
     }
 
     let max_students = req.max_students.unwrap_or(20);
     if max_students < 1 {
-        return Err(StatusCode::BAD_REQUEST);
+        return Err(StatusCode::BAD_REQUEST.into());
     }
 
     // The admin chooses the teacher; a teacher creates for herself (a
@@ -518,7 +519,7 @@ pub async fn create_room(
     let teacher_id = if auth.can(Permission::RoomAssignTeacher) {
         let tid = req.teacher_id.ok_or(StatusCode::BAD_REQUEST)?;
         if !is_valid_teacher(&state, tid).await? {
-            return Err(StatusCode::BAD_REQUEST);
+            return Err(StatusCode::BAD_REQUEST.into());
         }
         tid
     } else {
@@ -574,14 +575,14 @@ pub async fn create_room(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         if current >= limit {
-            return Err(StatusCode::FORBIDDEN);
+            return Err(StatusCode::FORBIDDEN.into());
         }
     }
 
     // max_students_per_halaqah: ceiling on the room's configured capacity.
     if let Some(limit) = ent.quota("max_students_per_halaqah") {
         if (max_students as i64) > limit {
-            return Err(StatusCode::FORBIDDEN);
+            return Err(StatusCode::FORBIDDEN.into());
         }
     }
 
@@ -648,7 +649,7 @@ pub async fn update_room(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateRoomRequest>,
-) -> Result<Json<RoomPublic>, StatusCode> {
+) -> Result<Json<RoomPublic>, Refused> {
     let existing = sqlx::query_as::<_, RoomPublic>(
         "SELECT r.id, r.name, r.teacher_id, u.name AS teacher_name, r.max_students, r.is_active, r.created_at, \
          r.riwaya::text AS riwaya, r.halaqah_type::text AS halaqah_type, \
@@ -672,19 +673,15 @@ pub async fn update_room(
 
     let actor = auth.actor();
     if !authz::may_manage_room(actor, Permission::RoomEdit, existing.teacher_id) {
-        return Err(StatusCode::FORBIDDEN);
+        return Err(StatusCode::FORBIDDEN.into());
     }
-    // Parts of an edit behind their own switch (all on until phase 2).
-    if req.is_active.is_some_and(|a| a != existing.is_active)
-        && !authz::may_manage_room(actor, Permission::RoomArchive, existing.teacher_id)
-    {
-        return Err(StatusCode::FORBIDDEN);
+    // Parts of an edit behind their own switch (AF-019 phase 2): archive or
+    // restore, and making a private halaqah public.
+    if req.is_active.is_some_and(|a| a != existing.is_active) {
+        authz::check_room(actor, Permission::RoomArchive, existing.teacher_id)?;
     }
-    if req.is_public == Some(true)
-        && !existing.is_public
-        && !authz::may_manage_room(actor, Permission::RoomMakePublic, existing.teacher_id)
-    {
-        return Err(StatusCode::FORBIDDEN);
+    if req.is_public == Some(true) && !existing.is_public {
+        authz::check_room(actor, Permission::RoomMakePublic, existing.teacher_id)?;
     }
 
     if req.name.is_none()
@@ -699,7 +696,7 @@ pub async fn update_room(
         && req.enrollment_deadline_at.is_none()
         && req.timezone.is_none()
     {
-        return Err(StatusCode::BAD_REQUEST);
+        return Err(StatusCode::BAD_REQUEST.into());
     }
 
     if let Some(ref desc_opt) = req.description {
@@ -727,7 +724,7 @@ pub async fn update_room(
             .await;
         if let Some(limit) = ent.quota("max_students_per_halaqah") {
             if (new_max as i64) > limit {
-                return Err(StatusCode::FORBIDDEN);
+                return Err(StatusCode::FORBIDDEN.into());
             }
         }
     }
@@ -752,7 +749,7 @@ pub async fn update_room(
     let requires_approval = req.requires_approval.unwrap_or(existing.requires_approval);
 
     if name.is_empty() || max_students < 1 {
-        return Err(StatusCode::BAD_REQUEST);
+        return Err(StatusCode::BAD_REQUEST.into());
     }
 
     // Same cleanup as archive when deactivating via PUT.
@@ -887,7 +884,7 @@ pub async fn delete_room(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, Refused> {
     let row: Option<(Uuid, bool)> = sqlx::query_as("SELECT teacher_id, is_active FROM rooms WHERE id = $1")
         .bind(id)
         .fetch_optional(&state.db)
@@ -895,12 +892,10 @@ pub async fn delete_room(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let Some((teacher_id, was_active)) = row else {
-        return Err(StatusCode::NOT_FOUND);
+        return Err(StatusCode::NOT_FOUND.into());
     };
 
-    if !authz::may_manage_room(auth.actor(), Permission::RoomArchive, teacher_id) {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    authz::check_room(auth.actor(), Permission::RoomArchive, teacher_id)?;
 
     if !was_active {
         return Ok(StatusCode::NO_CONTENT);
@@ -920,7 +915,7 @@ pub async fn delete_room(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     if result.rows_affected() == 0 {
-        return Err(StatusCode::NOT_FOUND);
+        return Err(StatusCode::NOT_FOUND.into());
     }
     // Future sessions were cancelled above: cancel them in Google too.
     crate::google::sync::enqueue_room_sync(&mut *tx, id)

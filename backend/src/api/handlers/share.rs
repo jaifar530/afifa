@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::api::extractors::AuthenticatedUser;
 use crate::api::AppState;
-use crate::authz::{self, Permission};
+use crate::authz::{self, Permission, Refused};
 use crate::models::share_link::ShareLink;
 use crate::notifications::{enqueue, TemplateVars};
 use crate::services::ics::{build_session_ics, ics_calendar_response, SessionIcsInput};
@@ -281,6 +281,17 @@ fn is_valid_target_type(target_type: &str) -> bool {
     )
 }
 
+/// A refused link or invitation: the unchanged `not_owner` answer, or
+/// `permission_disabled` when the teacher's `teacher_invite_students` switch
+/// is off (AF-019 phase 2).
+fn not_owner_or_disabled(d: authz::Denial) -> (StatusCode, Json<ApiMessage>) {
+    let (message, code) = match d {
+        authz::Denial::Forbidden => ("غير مصرح", "not_owner"),
+        authz::Denial::Disabled => (authz::PERMISSION_DISABLED_MESSAGE, authz::PERMISSION_DISABLED),
+    };
+    (StatusCode::FORBIDDEN, Json(ApiMessage { message, code }))
+}
+
 fn server_error() -> (StatusCode, Json<ApiMessage>) {
     (
         StatusCode::INTERNAL_SERVER_ERROR,
@@ -396,15 +407,7 @@ async fn authorize_create(
         ));
     };
 
-    if !authz::may_manage_room(auth.actor(), Permission::Invite, teacher_id) {
-        return Err((
-            StatusCode::FORBIDDEN,
-            Json(ApiMessage {
-                message: "غير مصرح",
-                code: "not_owner",
-            }),
-        ));
-    }
+    authz::check_room(auth.actor(), Permission::Invite, teacher_id).map_err(not_owner_or_disabled)?;
 
     Ok(())
 }
@@ -553,9 +556,14 @@ pub async fn list_links(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Query(params): Query<ListShareLinksQuery>,
-) -> Result<Json<Vec<ShareLinkListItem>>, StatusCode> {
+) -> Result<Json<Vec<ShareLinkListItem>>, Refused> {
     if params.target_type.as_deref() == Some("instance") && !auth.can(Permission::InstanceLinks) {
-        return Err(StatusCode::FORBIDDEN);
+        return Err(StatusCode::FORBIDDEN.into());
+    }
+    // AF-019 phase 2: the list shows her links' tokens; with her
+    // `teacher_invite_students` switch off she does not see them.
+    if authz::check(auth.actor(), Permission::Invite) == Err(authz::Denial::Disabled) {
+        return Err(Refused::Disabled);
     }
 
     let mut qb = sqlx::QueryBuilder::new(
@@ -637,6 +645,13 @@ pub async fn revoke_link(
                 code: "not_owner",
             }),
         ));
+    }
+    // AF-019 phase 2: with her `teacher_invite_students` switch off a teacher
+    // no longer manages links; the admin rotates or removes them.
+    if !auth.can(Permission::ShareLinksAll)
+        && authz::check(auth.actor(), Permission::Invite) == Err(authz::Denial::Disabled)
+    {
+        return Err(not_owner_or_disabled(authz::Denial::Disabled));
     }
 
     sqlx::query(
@@ -726,15 +741,7 @@ async fn authorize_room_invites(
         ));
     };
 
-    if !authz::may_manage_room(auth.actor(), Permission::Invite, teacher_id) {
-        return Err((
-            StatusCode::FORBIDDEN,
-            Json(ApiMessage {
-                message: "غير مصرح",
-                code: "not_owner",
-            }),
-        ));
-    }
+    authz::check_room(auth.actor(), Permission::Invite, teacher_id).map_err(not_owner_or_disabled)?;
 
     let teacher_name: String = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
         .bind(teacher_id)

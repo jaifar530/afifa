@@ -356,8 +356,13 @@ pub async fn set_session_venue(
     let Some((room_id, teacher_id, status, room_venue)) = row else {
         return Err(err(StatusCode::NOT_FOUND, "not_found"));
     };
-    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id) {
-        return Err(err(StatusCode::FORBIDDEN, "forbidden"));
+    // AF-019 phase 2: `permission_disabled` when her switch is off.
+    match authz::check_room(auth.actor(), Permission::SessionsManage, teacher_id) {
+        Ok(()) => {}
+        Err(authz::Denial::Forbidden) => return Err(err(StatusCode::FORBIDDEN, "forbidden")),
+        Err(authz::Denial::Disabled) => {
+            return Err((StatusCode::FORBIDDEN, Json(authz::refusal::disabled_body())))
+        }
     }
     if status == "completed" {
         return Err(err(StatusCode::BAD_REQUEST, "session_completed"));

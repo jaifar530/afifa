@@ -18,17 +18,24 @@ pub struct AuthenticatedUser {
     pub name: String,
     pub email: String,
     pub role: Role,
+    /// AF-019 phase 2: the admin's switches for this role, read once for
+    /// this request ([`RoleSettings::for_role`]).
+    pub settings: RoleSettings,
 }
 
 impl AuthenticatedUser {
-    /// The id and role, for the `authz` functions.
+    /// The id, role and switches, for the `authz` functions.
     pub fn actor(&self) -> Actor {
-        Actor { id: self.id, role: self.role }
+        Actor {
+            id: self.id,
+            role: self.role,
+            settings: self.settings,
+        }
     }
 
     /// [`crate::authz::allows`] with the switches in force.
     pub fn can(&self, p: Permission) -> bool {
-        crate::authz::allows(self.role, p, &RoleSettings::current())
+        crate::authz::allows(self.role, p, &self.settings)
     }
 }
 
@@ -60,12 +67,17 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
 
         // AF-019: a role this build does not know cannot act at all.
         let role = Role::parse(&row.3).ok_or(StatusCode::UNAUTHORIZED)?;
+        // AF-019 phase 2: one small query, for the roles a switch narrows.
+        let settings = RoleSettings::for_role(&state.db, role)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
         Ok(AuthenticatedUser {
             id: row.0,
             name: row.1,
             email: row.2,
             role,
+            settings,
         })
     }
 }

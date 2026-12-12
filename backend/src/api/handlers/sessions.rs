@@ -114,6 +114,12 @@ fn json_err(status: StatusCode, code: &'static str) -> (StatusCode, Json<serde_j
     (status, Json(json!({ "code": code })))
 }
 
+/// A refused session change: the unchanged `{"code": "forbidden"}`, or the
+/// `permission_disabled` body when the teacher's switch is off (AF-019 phase 2).
+fn denied(d: authz::Denial) -> (StatusCode, Json<serde_json::Value>) {
+    (StatusCode::FORBIDDEN, Json(d.json_body()))
+}
+
 /// Returns true if another non-cancelled session overlaps [start, start + duration).
 async fn has_overlap(
     pool: &PgPool,
@@ -581,6 +587,11 @@ async fn emit_halaqah_created_and_share(
     )
     .await;
 
+    // AF-019 phase 2: no invitation link for a teacher whose
+    // `teacher_invite_students` switch is off.
+    if !auth.can(Permission::Invite) {
+        return;
+    }
     if let Ok((_, newly_created)) =
         crate::api::handlers::share::ensure_halaqah_share_link(&state.db, room_id, teacher_id).await
     {
@@ -635,15 +646,18 @@ pub async fn create_session(
             .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
         let (id, teacher_id, room_timezone) =
             room_row.ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
-        let allowed = authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id);
-        if !allowed {
-            return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
-        }
+        authz::check_room(auth.actor(), Permission::SessionsManage, teacher_id).map_err(denied)?;
         (id, teacher_id, room_timezone)
     } else {
-        // A teacher's session without a halaqah makes her own private one.
-        if !auth.can(Permission::SessionAutoRoom) {
-            return Err(json_err(StatusCode::BAD_REQUEST, "room_required"));
+        // A teacher's session without a halaqah makes her own private one
+        // (it needs both her `teacher_create_rooms` and
+        // `teacher_manage_sessions` switches); the admin picks a halaqah.
+        match authz::check(auth.actor(), Permission::SessionAutoRoom) {
+            Ok(()) => {}
+            Err(authz::Denial::Disabled) => return Err(denied(authz::Denial::Disabled)),
+            Err(authz::Denial::Forbidden) => {
+                return Err(json_err(StatusCode::BAD_REQUEST, "room_required"))
+            }
         }
         let teacher_id = auth.id;
         let room_name = req
@@ -885,10 +899,7 @@ pub async fn delete_recurrence_group(
         return Err(json_err(StatusCode::NOT_FOUND, "not_found"));
     };
 
-    let allowed = authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id);
-    if !allowed {
-        return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
-    }
+    authz::check_room(auth.actor(), Permission::SessionsManage, teacher_id).map_err(denied)?;
 
     let mut tx = state
         .db
@@ -925,6 +936,19 @@ fn parse_status(s: &str) -> Option<&'static str> {
     }
 }
 
+/// A status change to "in progress" or "completed" and nothing else: running
+/// a planned session, not managing it.
+fn is_start_or_end_only(req: &UpdateSessionRequest) -> bool {
+    req.title.is_none()
+        && req.scheduled_at.is_none()
+        && req.duration_minutes.is_none()
+        && req.notes.is_none()
+        && matches!(
+            req.status.as_deref().map(str::trim),
+            Some("in_progress") | Some("completed")
+        )
+}
+
 pub async fn update_session(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
@@ -938,8 +962,14 @@ pub async fn update_session(
     if session.status == "completed" {
         return Err((StatusCode::BAD_REQUEST, Json(json!({ "code": "session_completed" }))));
     }
-    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, session.teacher_id) {
-        return Err((StatusCode::FORBIDDEN, Json(json!({ "code": "forbidden" }))));
+    match authz::check_room(auth.actor(), Permission::SessionsManage, session.teacher_id) {
+        Ok(()) => {}
+        // AF-019 phase 2: with `teacher_manage_sessions` off she still starts
+        // and ends the sessions planned for her (status only, nothing moved).
+        Err(authz::Denial::Disabled)
+            if is_start_or_end_only(&req)
+                && authz::may_manage_room(auth.actor(), Permission::SessionRun, session.teacher_id) => {}
+        Err(d) => return Err(denied(d)),
     }
     let new_start = req.scheduled_at.unwrap_or(session.scheduled_at);
     let new_duration = req.duration_minutes.unwrap_or(session.duration_minutes);
@@ -1140,9 +1170,7 @@ pub async fn delete_session(
     if session.status.as_str() == "in_progress" {
         return Err((StatusCode::BAD_REQUEST, Json(json!({ "code": "session_delete_forbidden" }))));
     }
-    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, session.teacher_id) {
-        return Err((StatusCode::FORBIDDEN, Json(json!({ "code": "forbidden" }))));
-    }
+    authz::check_room(auth.actor(), Permission::SessionsManage, session.teacher_id).map_err(denied)?;
     let mut tx = state
         .db
         .begin()
@@ -1355,7 +1383,37 @@ pub struct InstantSessionRequest {
 pub struct InstantSessionResponse {
     pub session_id: Uuid,
     pub room_id: Uuid,
-    pub share_token: String,
+    /// The halaqah's invitation token; `null` for a teacher whose
+    /// `teacher_invite_students` switch is off (AF-019 phase 2).
+    pub share_token: Option<String>,
+}
+
+/// The halaqah's invitation token for the instant-session answer, creating
+/// the link when there is none. `None`, and no link created, for a teacher
+/// whose `teacher_invite_students` switch is off (AF-019 phase 2).
+async fn instant_share_token(
+    state: &AppState,
+    auth: &AuthenticatedUser,
+    room_id: Uuid,
+) -> Result<Option<String>, (StatusCode, Json<serde_json::Value>)> {
+    if !auth.can(Permission::Invite) {
+        return Ok(None);
+    }
+    let (share_token, newly_created) =
+        crate::api::handlers::share::ensure_halaqah_share_link(&state.db, room_id, auth.id)
+            .await
+            .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+    if newly_created {
+        crate::services::product_events::track(
+            &state.db,
+            "invite_link_created",
+            Some(auth.id),
+            Some(auth.role.key()),
+            serde_json::json!({ "room_id": room_id, "target_type": "halaqah" }),
+        )
+        .await;
+    }
+    Ok(Some(share_token))
 }
 
 /// Start an in-progress session immediately (teacher/admin). Silently creates a
@@ -1405,21 +1463,7 @@ pub async fn create_instant_session(
             .await
             .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
 
-        let (share_token, newly_created) =
-            crate::api::handlers::share::ensure_halaqah_share_link(&state.db, room_id, teacher_id)
-                .await
-                .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
-
-        if newly_created {
-            crate::services::product_events::track(
-                &state.db,
-                "invite_link_created",
-                Some(auth.id),
-                Some(auth.role.key()),
-                serde_json::json!({ "room_id": room_id, "target_type": "halaqah" }),
-            )
-            .await;
-        }
+        let share_token = instant_share_token(&state, &auth, room_id).await?;
 
         return Ok((
             StatusCode::OK,
@@ -1447,6 +1491,8 @@ pub async fn create_instant_session(
         }
         id
     } else if req.create_new {
+        // AF-019 phase 2: a new halaqah needs her `teacher_create_rooms` switch.
+        authz::check(auth.actor(), Permission::RoomCreate).map_err(denied)?;
         let room_name = format!("حلقة {}", auth.name.trim());
         let conn: &mut PgConnection = &mut *tx;
         let new_id = auto_create_private_halaqah(conn, teacher_id, &room_name)
@@ -1465,6 +1511,8 @@ pub async fn create_instant_session(
 
         match rooms.as_slice() {
             [] => {
+                // Her first halaqah is created here: the same switch.
+                authz::check(auth.actor(), Permission::RoomCreate).map_err(denied)?;
                 let room_name = format!("حلقة {}", auth.name.trim());
                 let conn: &mut PgConnection = &mut *tx;
                 let new_id = auto_create_private_halaqah(conn, teacher_id, &room_name)
@@ -1541,21 +1589,7 @@ pub async fn create_instant_session(
     )
     .await;
 
-    let (share_token, newly_created) =
-        crate::api::handlers::share::ensure_halaqah_share_link(&state.db, room_id, teacher_id)
-            .await
-            .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
-
-    if newly_created {
-        crate::services::product_events::track(
-            &state.db,
-            "invite_link_created",
-            Some(auth.id),
-            Some(auth.role.key()),
-            serde_json::json!({ "room_id": room_id, "target_type": "halaqah" }),
-        )
-        .await;
-    }
+    let share_token = instant_share_token(&state, &auth, room_id).await?;
 
     Ok((
         StatusCode::CREATED,

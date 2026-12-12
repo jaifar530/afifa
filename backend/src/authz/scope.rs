@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use sqlx::{PgPool, Postgres, QueryBuilder};
 use uuid::Uuid;
 
-use super::{allows, Actor, Permission, Role, RoleSettings};
+use super::{allows, check, check_role, Actor, Denial, Permission, Role, RoleSettings};
 
 /// `enrollments.status` (CHECK: pending, approved, rejected).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +58,8 @@ pub struct RoomAccess {
     pub is_active: bool,
     /// The actor's own enrolment row in this halaqah, whatever her role.
     pub own_enrollment: Option<EnrollmentStatus>,
+    /// The switches in force for the actor (from [`Actor::settings`]).
+    pub settings: RoleSettings,
 }
 
 /// Who someone is in a live session.
@@ -103,14 +105,24 @@ impl RoomAccess {
             is_public,
             is_active,
             own_enrollment,
+            settings: actor.settings,
         }
     }
 
     /// May the actor do `p` on this halaqah? The role must allow it, and she
     /// must be the admin or the halaqah's teacher.
     pub fn may(&self, p: Permission) -> bool {
-        allows(self.role, p, &RoleSettings::current())
-            && matches!(self.relation, RoomRelation::Admin | RoomRelation::Owner)
+        self.check(p).is_ok()
+    }
+
+    /// [`Self::may`] with the reason: [`Denial::Forbidden`] when she is not
+    /// the admin or the halaqah's teacher (whatever the switches), else what
+    /// [`check`] says for the role and the switches.
+    pub fn check(&self, p: Permission) -> Result<(), Denial> {
+        if !matches!(self.relation, RoomRelation::Admin | RoomRelation::Owner) {
+            return Err(Denial::Forbidden);
+        }
+        check_role(self.role, p, &self.settings)
     }
 
     /// Sees the halaqah's sessions, schedules and drawings: the admin, the
@@ -157,11 +169,12 @@ impl RoomAccess {
         }
     }
 
-    /// The invitation token goes to those who may invite with it and to
-    /// approved students (it is also the live room code).
+    /// The invitation token goes to those who may invite with it (not to a
+    /// teacher whose `teacher_invite_students` switch is off) and to approved
+    /// students (it is also the live room code).
     pub fn sees_share_token(&self) -> bool {
         match self.relation {
-            RoomRelation::Admin | RoomRelation::Owner => true,
+            RoomRelation::Admin | RoomRelation::Owner => self.may(Permission::Invite),
             RoomRelation::Student(status) => status == EnrollmentStatus::Approved,
             RoomRelation::PublicVisitor | RoomRelation::None => false,
         }
@@ -171,7 +184,7 @@ impl RoomAccess {
     /// halaqah is her own), the halaqah's teacher teaches, an approved student
     /// is a student. `None` answers 403.
     pub fn live_ws_role(&self, actor: Actor) -> Option<LiveRole> {
-        let s = RoleSettings::current();
+        let s = actor.settings;
         if allows(actor.role, Permission::LiveObserve, &s) && actor.id != self.teacher_id {
             Some(LiveRole::Observer)
         } else if actor.id == self.teacher_id {
@@ -191,11 +204,7 @@ impl RoomAccess {
     /// grant. Differs from [`Self::live_ws_role`] only in cases the API no
     /// longer creates (an admin's own halaqah; a teacher with an enrolment).
     pub fn live_media_role(&self, actor: Actor) -> Option<LiveRole> {
-        if allows(
-            actor.role,
-            Permission::LiveObserve,
-            &RoleSettings::current(),
-        ) {
+        if allows(actor.role, Permission::LiveObserve, &actor.settings) {
             Some(LiveRole::Observer)
         } else if actor.id == self.teacher_id {
             Some(LiveRole::Teacher)
@@ -251,12 +260,23 @@ pub async fn require_room(
 /// [`RoomAccess::may`] for a handler that already read the halaqah's
 /// teacher (inside its own transaction or query).
 pub fn may_manage_room(actor: Actor, p: Permission, room_teacher_id: Uuid) -> bool {
-    allows(actor.role, p, &RoleSettings::current())
-        && match actor.role {
-            Role::Admin => true,
-            Role::Teacher => actor.id == room_teacher_id,
-            Role::Student => false,
-        }
+    check_room(actor, p, room_teacher_id).is_ok()
+}
+
+/// [`may_manage_room`] with the reason: [`Denial::Forbidden`] unless she is
+/// the admin or the halaqah's teacher (the switches are not revealed to
+/// anyone else), then [`check`]: [`Denial::Disabled`] when only a switch
+/// refuses.
+pub fn check_room(actor: Actor, p: Permission, room_teacher_id: Uuid) -> Result<(), Denial> {
+    let related = match actor.role {
+        Role::Admin => true,
+        Role::Teacher => actor.id == room_teacher_id,
+        Role::Student => false,
+    };
+    if !related {
+        return Err(Denial::Forbidden);
+    }
+    check(actor, p)
 }
 
 /// [`RoomAccess::is_member`] by id. A halaqah that does not exist: the admin
@@ -362,11 +382,7 @@ pub fn sees_graded_record(actor: Actor, student_id: Option<Uuid>, grader_id: Opt
 /// Edit or delete a record, step its plan, delete its annotations: the admin,
 /// or the teacher who graded it.
 pub fn may_write_record(actor: Actor, grader_id: Option<Uuid>) -> bool {
-    allows(
-        actor.role,
-        Permission::RecordsWrite,
-        &RoleSettings::current(),
-    ) && match actor.role {
+    allows(actor.role, Permission::RecordsWrite, &actor.settings) && match actor.role {
         Role::Admin => true,
         Role::Teacher => grader_id == Some(actor.id),
         Role::Student => false,
@@ -463,11 +479,7 @@ pub async fn may_record_for(
     student_id: Uuid,
     room_id: Option<Uuid>,
 ) -> Result<bool, StatusCode> {
-    if !allows(
-        actor.role,
-        Permission::RecordsWrite,
-        &RoleSettings::current(),
-    ) {
+    if !allows(actor.role, Permission::RecordsWrite, &actor.settings) {
         return Ok(false);
     }
     match actor.role {
@@ -500,6 +512,7 @@ mod tests {
         Actor {
             id: Uuid::from_u128(1),
             role,
+            settings: RoleSettings::ALL_ON,
         }
     }
     const OWNER: Uuid = Uuid::from_u128(1);
@@ -622,6 +635,27 @@ mod tests {
             assert!(!may_manage_room(actor(Role::Teacher), p, OTHER), "{p:?}");
             assert!(!may_manage_room(actor(Role::Student), p, OWNER), "{p:?}");
         }
+    }
+
+    /// A switch refuses the halaqah's own teacher with `Disabled`; anyone
+    /// else keeps `Forbidden`; the token follows `teacher_invite_students`.
+    #[test]
+    fn switch_refusals_only_for_the_owner() {
+        let mut off = RoleSettings::ALL_ON;
+        off.teacher_invite_students = false;
+        let t = Actor { settings: off, ..actor(Role::Teacher) };
+        assert_eq!(check_room(t, Permission::Invite, OWNER), Err(Denial::Disabled));
+        assert_eq!(check_room(t, Permission::Invite, OTHER), Err(Denial::Forbidden));
+        assert_eq!(check_room(t, Permission::RoomEdit, OWNER), Ok(()));
+        assert!(!may_manage_room(t, Permission::Invite, OWNER));
+        let own = RoomAccess::new(t, OWNER, false, true, None);
+        assert_eq!(own.check(Permission::Invite), Err(Denial::Disabled));
+        assert!(!own.sees_share_token());
+        let on = RoomAccess::new(actor(Role::Teacher), OWNER, false, true, None);
+        assert!(on.sees_share_token());
+        let a = Actor { settings: off, ..actor(Role::Admin) };
+        assert_eq!(check_room(a, Permission::Invite, OTHER), Ok(()));
+        assert!(RoomAccess::new(a, OTHER, false, true, None).sees_share_token());
     }
 
     #[test]

@@ -75,9 +75,13 @@ async fn load_session_join_meta(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .ok_or(StatusCode::UNAUTHORIZED)?;
+    let role = Role::parse(&account_role).ok_or(StatusCode::UNAUTHORIZED)?;
     let actor = Actor {
         id: user_id,
-        role: Role::parse(&account_role).ok_or(StatusCode::UNAUTHORIZED)?,
+        role,
+        settings: crate::authz::RoleSettings::for_role(pool, role)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
     };
 
     // AF-019: the room relation decides. The admin listens as an observer

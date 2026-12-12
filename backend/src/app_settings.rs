@@ -64,3 +64,39 @@ where
     let open = male_registration_open(db).await?;
     Ok(crate::profile_policy::check_gender(new_gender, stored_gender, is_admin, open))
 }
+
+/// AF-019 phase 2: every role switch in one query (`role.*` keys). A missing
+/// row, or a value that is not a boolean, means the switch's default.
+pub async fn role_settings<'e, E>(db: E) -> Result<crate::authz::RoleSettings, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    use crate::authz::{RoleSettings, RoleSwitch};
+    let rows: Vec<(String, Value)> =
+        sqlx::query_as("SELECT key, value FROM app_settings WHERE starts_with(key, $1)")
+            .bind(RoleSwitch::STORAGE_PREFIX)
+            .fetch_all(db)
+            .await?;
+    let mut settings = RoleSettings::ALL_ON;
+    for switch in RoleSwitch::ALL {
+        let stored = rows
+            .iter()
+            .find(|(k, _)| *k == switch.storage_key())
+            .and_then(|(_, v)| v.as_bool());
+        settings.set(switch, stored.unwrap_or(switch.default_value()));
+    }
+    Ok(settings)
+}
+
+/// When each role switch was last changed (`None`: never, it has its default).
+pub async fn role_settings_updated_at<'e, E>(
+    db: E,
+) -> Result<Vec<(String, chrono::DateTime<chrono::Utc>)>, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    sqlx::query_as("SELECT key, updated_at FROM app_settings WHERE starts_with(key, $1)")
+        .bind(crate::authz::RoleSwitch::STORAGE_PREFIX)
+        .fetch_all(db)
+        .await
+}

@@ -60,9 +60,13 @@ pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserRespon
     let pending = name_parts_pending(role, parts);
     // AF-019: what this user may do now (matrix and switches); none for a
     // role this build does not know.
-    let permissions = role
-        .map(|r| crate::authz::permission_names(r, &crate::authz::RoleSettings::current()))
-        .unwrap_or_default();
+    let permissions = match role {
+        Some(r) => {
+            let settings = crate::authz::RoleSettings::for_role(db, r).await?;
+            crate::authz::permission_names(r, &settings)
+        }
+        None => Vec::new(),
+    };
 
     Ok(UserResponse {
         id: row.id,

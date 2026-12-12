@@ -16,7 +16,7 @@ use crate::api::types::{
     EnrollmentCountResponse, EnrollmentPublic, EnrollmentWithStatus, JoinResult, MyEnrollmentStatus, StudentOption,
 };
 use crate::api::AppState;
-use crate::authz::{self, Permission, Role};
+use crate::authz::{self, Permission, Refused, Role};
 use crate::notifications::{enqueue, TemplateVars};
 
 #[derive(Deserialize)]
@@ -381,7 +381,7 @@ pub async fn delete_enrollment(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Path((room_id, enrollment_id)): Path<(Uuid, Uuid)>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, Refused> {
     let room: Option<(Uuid,)> = sqlx::query_as("SELECT teacher_id FROM rooms WHERE id = $1")
         .bind(room_id)
         .fetch_optional(&state.db)
@@ -389,12 +389,11 @@ pub async fn delete_enrollment(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let Some((teacher_id,)) = room else {
-        return Err(StatusCode::NOT_FOUND);
+        return Err(StatusCode::NOT_FOUND.into());
     };
 
-    if !authz::may_manage_room(auth.actor(), Permission::EnrollmentsManage, teacher_id) {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    // AF-019 phase 2: `403 permission_disabled` when her switch is off.
+    authz::check_room(auth.actor(), Permission::EnrollmentsManage, teacher_id)?;
 
     let enrolled: Option<(Uuid, String, String, String, String)> = sqlx::query_as(
         "SELECT e.student_id, u.name, u.email, u.preferred_language, r.name \
@@ -411,7 +410,7 @@ pub async fn delete_enrollment(
 
     let Some((student_id, student_name, student_email, preferred_language, room_name)) = enrolled
     else {
-        return Err(StatusCode::NOT_FOUND);
+        return Err(StatusCode::NOT_FOUND.into());
     };
 
     let mut tx = state
@@ -427,7 +426,7 @@ pub async fn delete_enrollment(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     if result.rows_affected() == 0 {
-        return Err(StatusCode::NOT_FOUND);
+        return Err(StatusCode::NOT_FOUND.into());
     }
     crate::google::sync::enqueue_room_attendees_sync(&mut *tx, room_id, crate::google::SendUpdates::All)
         .await
@@ -468,6 +467,16 @@ pub async fn delete_enrollment(
     }
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A refused approval or rejection: the unchanged `forbidden` message, or
+/// `permission_disabled` when the teacher's switch is off (AF-019 phase 2).
+fn denied_msg(d: authz::Denial) -> (StatusCode, Json<ApiMessage>) {
+    let message = match d {
+        authz::Denial::Forbidden => "غير مصرح",
+        authz::Denial::Disabled => authz::PERMISSION_DISABLED_MESSAGE,
+    };
+    (StatusCode::FORBIDDEN, Json(ApiMessage { message, code: d.code() }))
 }
 
 fn server_error_msg() -> (StatusCode, Json<ApiMessage>) {
@@ -869,15 +878,8 @@ pub async fn approve_enrollment(
         ));
     };
 
-    if !authz::may_manage_room(auth.actor(), Permission::EnrollmentsManage, teacher_id) {
-        return Err((
-            StatusCode::FORBIDDEN,
-            Json(ApiMessage {
-                message: "غير مصرح",
-                code: "forbidden",
-            }),
-        ));
-    }
+    authz::check_room(auth.actor(), Permission::EnrollmentsManage, teacher_id)
+        .map_err(denied_msg)?;
 
     let current: Option<(String, Uuid, String)> = sqlx::query_as(
         "SELECT status, student_id, enrolled_via FROM enrollments WHERE id = $1 AND room_id = $2",
@@ -1035,15 +1037,8 @@ pub async fn reject_enrollment(
         ));
     };
 
-    if !authz::may_manage_room(auth.actor(), Permission::EnrollmentsManage, teacher_id) {
-        return Err((
-            StatusCode::FORBIDDEN,
-            Json(ApiMessage {
-                message: "غير مصرح",
-                code: "forbidden",
-            }),
-        ));
-    }
+    authz::check_room(auth.actor(), Permission::EnrollmentsManage, teacher_id)
+        .map_err(denied_msg)?;
 
     let current: Option<(String,)> = sqlx::query_as(
         "SELECT status FROM enrollments WHERE id = $1 AND room_id = $2",

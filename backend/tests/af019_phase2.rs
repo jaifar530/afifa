@@ -570,6 +570,12 @@ async fn t_sw_teacher_invite_students() {
         let t = f.user("teacher").await;
         let other = f.user("teacher").await;
         let r = room(&f.pool, t, "Invites").await;
+        // Joining by link needs a public, open halaqah (unchanged rule).
+        sqlx::query("UPDATE rooms SET is_public = true WHERE id = $1")
+            .bind(r)
+            .execute(&f.pool)
+            .await
+            .unwrap();
         let (link_id, token) = share_link(&f.pool, "halaqah", r, t, None).await;
         let (invite_id, _) = share_link(&f.pool, "invite", r, t, Some("someone@example.com")).await;
         f.switch("teacher_invite_students", false).await;
@@ -642,7 +648,7 @@ async fn t_sw_teacher_invite_students() {
         .fetch_one(&f.pool)
         .await
         .unwrap();
-        assert_eq!(status, "approved");
+        assert_eq!(status, "pending", "the halaqah asks for approval");
 
         // The admin is never gated.
         assert_ok(
