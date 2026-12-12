@@ -504,6 +504,13 @@ pub async fn get_room(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     .ok_or(StatusCode::NOT_FOUND)?;
 
+    // AF-019 (S2): a teacher reads her own halaqat only; any other room (and
+    // its invitation token) answers 404, as if it did not exist. Fails closed
+    // for a role this handler does not know.
+    if auth.role != "student" && !can_manage_room(&auth, room.teacher_id) {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
     if auth.role == "student" {
         if !room.is_active {
             return Err(StatusCode::FORBIDDEN);
@@ -955,19 +962,19 @@ pub async fn purge_room(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, StatusCode> {
+    // AF-019 (S5): deleting a halaqah with its sessions, attendance and
+    // recitations for good is for the admin only; a teacher archives.
+    require_admin(&auth)?;
+
     let row: Option<(Uuid, bool)> = sqlx::query_as("SELECT teacher_id, is_active FROM rooms WHERE id = $1")
         .bind(id)
         .fetch_optional(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    let Some((teacher_id, is_active)) = row else {
+    let Some((_teacher_id, is_active)) = row else {
         return Err(StatusCode::NOT_FOUND);
     };
-
-    if !can_manage_room(&auth, teacher_id) {
-        return Err(StatusCode::FORBIDDEN);
-    }
 
     if is_active {
         return Err(StatusCode::CONFLICT);

@@ -64,10 +64,25 @@ pub async fn list_students(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         Ok(Json(students))
-    } else {
+    } else if auth.role == "admin" {
         let students = sqlx::query_as::<_, StudentOption>(
             "SELECT id, name FROM users WHERE role = 'student'::user_role ORDER BY name ASC",
         )
+        .fetch_all(&state.db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        Ok(Json(students))
+    } else {
+        // AF-019 (S1): a teacher lists only her own students, those with an
+        // approved enrolment in one of her halaqat.
+        let students = sqlx::query_as::<_, StudentOption>(
+            "SELECT u.id, u.name FROM users u \
+             WHERE u.role = 'student'::user_role \
+             AND EXISTS (SELECT 1 FROM enrollments e INNER JOIN rooms r ON r.id = e.room_id \
+                         WHERE e.student_id = u.id AND e.status = 'approved' AND r.teacher_id = $1) \
+             ORDER BY u.name ASC",
+        )
+        .bind(auth.id)
         .fetch_all(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
