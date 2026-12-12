@@ -35,3 +35,49 @@ describe("AF-017 four-part name strings", () => {
     }
   });
 });
+
+describe("AF-020 Oman profile strings", () => {
+  it("has every new profile, error and admin settings key in Arabic, English and French", () => {
+    const arDict = ar as unknown as {
+      profile: { oman: Record<string, string>; universities: Record<string, string> };
+      adminSettings: Record<string, string>;
+    };
+    const keys = [
+      ...Object.keys(arDict.profile.oman).map((k) => `profile.oman.${k}`),
+      ...Object.keys(arDict.profile.universities).map((k) => `profile.universities.${k}`),
+      ...Object.keys(arDict.adminSettings).map((k) => `adminSettings.${k}`),
+      "profile.lang.sw",
+      "profile.lang.bal",
+      // Older stored codes keep their labels.
+      "profile.lang.fr",
+      "profile.lang.id",
+      "profile.lang.ru",
+      "errors.male_registration_closed",
+      "errors.invalid_language",
+      "errors.invalid_university",
+      "errors.invalid_phone",
+      "errors.invalid_country",
+    ];
+    expect(keys.length).toBeGreaterThan(20);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+    expect(lookup(ar, "profile.oman.femaleOnlyNote")).toBe("النظام متاح للطالبات فقط");
+    expect(lookup(ar, "adminSettings.nav")).toBe("الإعدادات");
+  });
+
+  it("has a label for every university code and offered language", async () => {
+    const { UNIVERSITY_CODES, OFFERED_LANGUAGE_CODES } = await import("../data/profilePolicy");
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const code of UNIVERSITY_CODES) {
+        expect(typeof lookup(dict, `profile.universities.${code}`), `${lang}: ${code}`).toBe("string");
+      }
+      for (const code of OFFERED_LANGUAGE_CODES) {
+        expect(typeof lookup(dict, `profile.lang.${code}`), `${lang}: ${code}`).toBe("string");
+      }
+    }
+  });
+});
