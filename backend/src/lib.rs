@@ -25,6 +25,7 @@ pub mod config;
 pub mod db;
 pub mod display_name;
 pub mod entitlements;
+pub mod login_limiter;
 pub mod models;
 pub mod media;
 pub mod notifications;

@@ -138,11 +138,18 @@ impl IntoResponse for StatusError {
 #[derive(Serialize)]
 pub struct PublicConfigResponse {
     pub google_client_id: Option<String>,
+    /// `"all"` when every role may sign in with a password, otherwise
+    /// `"staff_only"` (by default only admins; see `PASSWORD_LOGIN_ROLES`).
+    pub password_login: &'static str,
+    /// Whether `POST /api/auth/register` accepts e-mail and password sign-up.
+    pub password_registration: bool,
 }
 
 pub async fn public_config(State(state): State<AppState>) -> Json<PublicConfigResponse> {
     Json(PublicConfigResponse {
         google_client_id: state.config.google_client_id.clone(),
+        password_login: state.config.password_login_mode(),
+        password_registration: state.config.password_registration_enabled,
     })
 }
 
@@ -163,13 +170,9 @@ pub struct HoneypotAck {
 pub const WELCOME_VERIFY_HOURLY_CAP: i64 = 100;
 
 /// Sign-up controls shared by password registration and first-time Google
-/// sign-up: switch, global circuit breaker, then the per-address limit.
-/// Production answers `503 registration_closed` for the first two and
-/// `429 too_many_registrations` for the third.
-pub(crate) async fn check_signup_gates(
-    state: &AppState,
-    ip: std::net::IpAddr,
-) -> Result<(), ApiError> {
+/// sign-up: the switch and the global circuit breaker. Production answers
+/// `503 registration_closed` for both.
+pub(crate) async fn check_signup_open(state: &AppState) -> Result<(), ApiError> {
     if !state.config.registration_enabled {
         return Err(api_error(StatusCode::SERVICE_UNAVAILABLE, "registration_closed"));
     }
@@ -188,7 +191,12 @@ pub(crate) async fn check_signup_gates(
         Ok(_) => {}
         Err(e) => tracing::error!(error = %e, "registration circuit breaker count failed"),
     }
+    Ok(())
+}
 
+/// The per-address sign-up limit (`429 too_many_registrations`). Every call
+/// counts as an attempt.
+pub(crate) fn check_signup_rate(state: &AppState, ip: std::net::IpAddr) -> Result<(), ApiError> {
     if !state.registration_limiter.allow(ip) {
         tracing::warn!(
             %ip,
@@ -198,6 +206,15 @@ pub(crate) async fn check_signup_gates(
         return Err(api_error(StatusCode::TOO_MANY_REQUESTS, "too_many_registrations"));
     }
     Ok(())
+}
+
+/// Switch, circuit breaker, then the per-address limit, in production's order.
+pub(crate) async fn check_signup_gates(
+    state: &AppState,
+    ip: std::net::IpAddr,
+) -> Result<(), ApiError> {
+    check_signup_open(state).await?;
+    check_signup_rate(state, ip)
 }
 
 /// Queues the verification email unless the hourly cap is reached.
@@ -257,6 +274,12 @@ pub async fn register(
     ClientIp(ip): ClientIp,
     Json(req): Json<RegisterRequest>,
 ) -> Result<Response, ApiError> {
+    // E-mail and password sign-up is off unless PASSWORD_REGISTRATION_ENABLED
+    // is set; new accounts then come only through Google sign-in.
+    if !state.config.password_registration_enabled {
+        return Err(api_error(StatusCode::FORBIDDEN, "registration_password_disabled"));
+    }
+
     check_signup_gates(&state, ip).await?;
 
     if req.website.as_deref().is_some_and(|w| !w.trim().is_empty()) {
@@ -369,8 +392,13 @@ pub async fn register(
     .into_response())
 }
 
+/// `POST /api/auth/login`: e-mail and password. Only roles in
+/// `PASSWORD_LOGIN_ROLES` (default: admin) may sign in this way; others get
+/// `403 use_google_login` once their password is checked. Failed attempts are
+/// limited per address and per e-mail (`429 too_many_attempts`).
 pub async fn login(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     Json(req): Json<LoginRequest>,
 ) -> Result<Json<AuthResponse>, (StatusCode, Json<AuthErrorBody>)> {
     let email = req.email.trim().to_lowercase();
@@ -383,6 +411,11 @@ pub async fn login(
         ));
     }
 
+    if state.login_limiter.blocked(ip, &email) {
+        tracing::warn!(%ip, "password sign-in blocked: too many failed attempts");
+        return Err(api_error(StatusCode::TOO_MANY_REQUESTS, "too_many_attempts"));
+    }
+
     let row: (Uuid, String, String, Option<String>, String, Option<String>) = sqlx::query_as(
         "SELECT id, name, email, password_hash, role::text, timezone \
          FROM users WHERE lower(trim(email)) = $1",
@@ -391,6 +424,7 @@ pub async fn login(
     .fetch_one(&state.db)
     .await
     .map_err(|_| {
+        state.login_limiter.record_failure(ip, &email);
         (
             StatusCode::UNAUTHORIZED,
             Json(AuthErrorBody {
@@ -409,12 +443,19 @@ pub async fn login(
     };
 
     if !password::verify_password(&req.password, hash).unwrap_or(false) {
+        state.login_limiter.record_failure(ip, &email);
         return Err((
             StatusCode::UNAUTHORIZED,
             Json(AuthErrorBody {
                 error: "unauthorized",
             }),
         ));
+    }
+    state.login_limiter.record_success(&email);
+
+    // The password is right, but this role signs in with Google.
+    if !state.config.password_login_allowed(&row.4) {
+        return Err(api_error(StatusCode::FORBIDDEN, "use_google_login"));
     }
 
     let token = jwt::create_token(row.0, &row.4, &state.config.jwt_secret).map_err(|_| {
@@ -476,47 +517,75 @@ pub struct GoogleAuthRequest {
     pub timezone: Option<String>,
 }
 
+/// An account found for a verified Google identity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnownAccount {
+    pub id: Uuid,
+    pub role: String,
+}
+
+/// What a verified Google identity leads to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GoogleSignIn {
+    /// Already linked (found by Google subject): sign in.
+    SignIn(KnownAccount),
+    /// An account with the same e-mail, not linked yet: link it, then sign in.
+    Link(KnownAccount),
+    /// No account: create one, subject to the sign-up controls.
+    SignUp,
+}
+
+/// Decides what a verified Google identity may do, given the account found by
+/// its subject and the one found by its e-mail. Admins never sign in or get
+/// linked through Google: they sign in with a password at `/staff-login`
+/// (`admin_password_only`), so whoever controls a Google account with an
+/// admin's e-mail cannot take the admin over.
+pub fn google_sign_in_decision(
+    identity: &crate::auth::GoogleIdentity,
+    by_sub: Option<KnownAccount>,
+    by_email: Option<KnownAccount>,
+) -> Result<GoogleSignIn, &'static str> {
+    if identity.sub.trim().is_empty() || identity.email.trim().is_empty() {
+        return Err("invalid_google_token");
+    }
+    match (by_sub, by_email) {
+        (Some(acc), _) if acc.role == "admin" => Err("admin_password_only"),
+        (Some(acc), _) => Ok(GoogleSignIn::SignIn(acc)),
+        (None, Some(acc)) if acc.role == "admin" => Err("admin_password_only"),
+        (None, Some(acc)) => Ok(GoogleSignIn::Link(acc)),
+        (None, None) => Ok(GoogleSignIn::SignUp),
+    }
+}
+
+/// `POST /api/auth/google`. Existing accounts (linked, or found by e-mail and
+/// linked now) sign in even while sign-up is closed. A new account goes
+/// through the same controls as password sign-up: switch and circuit breaker
+/// (`503 registration_closed`), disposable domains (`400
+/// email_domain_not_allowed`) and the per-address limit (`429
+/// too_many_registrations`). The per-address count is taken only once the role
+/// is known, because the sign-in page first asks without a role.
 pub async fn google_auth(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     Json(req): Json<GoogleAuthRequest>,
 ) -> Result<Json<AuthResponse>, (StatusCode, Json<AuthErrorBody>)> {
+    let server_error = || api_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error");
+
     let Some(verifier) = state.google.as_ref() else {
-        return Err((
-            StatusCode::NOT_FOUND,
-            Json(AuthErrorBody {
-                error: "not_found",
-            }),
-        ));
+        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
     };
 
     let credential = req.credential.trim();
     if credential.is_empty() {
-        return Err((
-            StatusCode::UNAUTHORIZED,
-            Json(AuthErrorBody {
-                error: "invalid_google_token",
-            }),
-        ));
+        return Err(api_error(StatusCode::UNAUTHORIZED, "invalid_google_token"));
     }
 
     let identity = verifier.verify_id_token(credential).await.map_err(|e| {
         tracing::debug!(error = %e, "google token verification failed");
-        (
-            StatusCode::UNAUTHORIZED,
-            Json(AuthErrorBody {
-                error: "invalid_google_token",
-            }),
-        )
+        api_error(StatusCode::UNAUTHORIZED, "invalid_google_token")
     })?;
 
-    let mut tx = state.db.begin().await.map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(AuthErrorBody {
-                error: "server_error",
-            }),
-        )
-    })?;
+    let mut tx = state.db.begin().await.map_err(|_| server_error())?;
 
     // 1) Existing Google-linked user
     let by_sub: Option<(Uuid, String, Option<String>)> = sqlx::query_as(
@@ -525,112 +594,98 @@ pub async fn google_auth(
     .bind(&identity.sub)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(AuthErrorBody {
-                error: "server_error",
-            }),
-        )
-    })?;
+    .map_err(|_| server_error())?;
+
+    // 2) Same e-mail, not linked yet
+    let by_email: Option<(Uuid, String, Option<String>)> = if by_sub.is_none() {
+        sqlx::query_as("SELECT id, role::text, timezone FROM users WHERE lower(trim(email)) = $1")
+            .bind(&identity.email)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|_| server_error())?
+    } else {
+        None
+    };
+
+    let known = |row: &Option<(Uuid, String, Option<String>)>| {
+        row.as_ref().map(|(id, role, _)| KnownAccount { id: *id, role: role.clone() })
+    };
+    let decision = google_sign_in_decision(&identity, known(&by_sub), known(&by_email))
+        .map_err(|code| {
+            if code == "admin_password_only" {
+                tracing::warn!("google sign-in refused for an admin account");
+                api_error(StatusCode::FORBIDDEN, code)
+            } else {
+                api_error(StatusCode::UNAUTHORIZED, code)
+            }
+        })?;
 
     let client_tz = optional_valid_timezone(req.timezone.as_deref());
 
-    let (user_id, role, is_new) = if let Some((id, role, existing_tz)) = by_sub {
-        if existing_tz.is_none() {
-            if let Some(ref tz) = client_tz {
-                let _ = sqlx::query(
-                    "UPDATE users SET timezone = $1 WHERE id = $2 AND timezone IS NULL",
-                )
-                .bind(tz)
-                .bind(id)
-                .execute(&mut *tx)
-                .await;
+    let (user_id, role, is_new) = match decision {
+        GoogleSignIn::SignIn(acc) => {
+            let existing_tz = by_sub.as_ref().and_then(|(_, _, tz)| tz.clone());
+            if existing_tz.is_none() {
+                if let Some(ref tz) = client_tz {
+                    let _ = sqlx::query(
+                        "UPDATE users SET timezone = $1 WHERE id = $2 AND timezone IS NULL",
+                    )
+                    .bind(tz)
+                    .bind(acc.id)
+                    .execute(&mut *tx)
+                    .await;
+                }
             }
+            // A password left over from before the account used Google stops
+            // working (plan 4.8): a leaked old password cannot be used later.
+            sqlx::query("UPDATE users SET password_hash = NULL WHERE id = $1 AND password_hash IS NOT NULL")
+                .bind(acc.id)
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| server_error())?;
+            (acc.id, acc.role, false)
         }
-        (id, role, false)
-    } else {
-        // 2) Link by email
-        let by_email: Option<(Uuid, String, Option<String>)> = sqlx::query_as(
-            "SELECT id, role::text, timezone FROM users WHERE lower(trim(email)) = $1",
-        )
-        .bind(&identity.email)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(AuthErrorBody {
-                    error: "server_error",
-                }),
-            )
-        })?;
-
-        if let Some((id, role, existing_tz)) = by_email {
+        GoogleSignIn::Link(acc) => {
             sqlx::query(
-                "UPDATE users SET google_sub = $1, \
+                "UPDATE users SET google_sub = $1, password_hash = NULL, \
                  email_verified_at = COALESCE(email_verified_at, NOW()), \
                  timezone = CASE WHEN timezone IS NULL THEN $3 ELSE timezone END \
                  WHERE id = $2",
             )
             .bind(&identity.sub)
-            .bind(id)
+            .bind(acc.id)
             .bind(&client_tz)
             .execute(&mut *tx)
             .await
-            .map_err(|_| {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(AuthErrorBody {
-                        error: "server_error",
-                    }),
-                )
-            })?;
-            let _ = existing_tz; // timezone set via CASE above when null
-            (id, role, false)
-        } else {
-            // 3) Create new user — role required
+            .map_err(|_| server_error())?;
+            (acc.id, acc.role, false)
+        }
+        GoogleSignIn::SignUp => {
+            // 3) Create new user — sign-up controls, then role required
+            check_signup_open(&state).await?;
+
             let role = match req.role.as_deref().map(str::trim) {
                 None | Some("") => {
-                    return Err((
-                        StatusCode::BAD_REQUEST,
-                        Json(AuthErrorBody {
-                            error: "role_required",
-                        }),
-                    ));
+                    return Err(api_error(StatusCode::BAD_REQUEST, "role_required"));
                 }
-                Some("admin") => {
-                    return Err((
-                        StatusCode::BAD_REQUEST,
-                        Json(AuthErrorBody {
-                            error: "invalid_role",
-                        }),
-                    ));
-                }
-                Some("student") | Some("teacher") => req.role.as_deref().unwrap().trim(),
+                Some(r @ ("student" | "teacher")) => r.to_string(),
                 Some(_) => {
-                    return Err((
-                        StatusCode::BAD_REQUEST,
-                        Json(AuthErrorBody {
-                            error: "invalid_role",
-                        }),
-                    ));
+                    return Err(api_error(StatusCode::BAD_REQUEST, "invalid_role"));
                 }
             };
+
+            if is_disposable_email(&identity.email) {
+                return Err(api_error(StatusCode::BAD_REQUEST, "email_domain_not_allowed"));
+            }
+
+            check_signup_rate(&state, ip)?;
 
             let demo = validate_demographics(&DemographicsInput {
                 gender: req.gender.clone(),
                 birth_year: req.birth_year,
                 country_code: req.country_code.clone(),
             })
-            .map_err(|_| {
-                (
-                    StatusCode::BAD_REQUEST,
-                    Json(AuthErrorBody {
-                        error: "invalid_demographics",
-                    }),
-                )
-            })?;
+            .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_demographics"))?;
 
             let user_id = Uuid::new_v4();
             sqlx::query(
@@ -641,7 +696,7 @@ pub async fn google_auth(
             .bind(user_id)
             .bind(&identity.name)
             .bind(&identity.email)
-            .bind(role)
+            .bind(&role)
             .bind(&identity.sub)
             .bind(&demo.gender)
             .bind(demo.birth_year)
@@ -651,14 +706,9 @@ pub async fn google_auth(
             .await
             .map_err(|e| {
                 tracing::warn!(error = %e, "google signup insert failed");
-                (
-                    StatusCode::CONFLICT,
-                    Json(AuthErrorBody {
-                        error: "conflict",
-                    }),
-                )
+                api_error(StatusCode::CONFLICT, "conflict")
             })?;
-            (user_id, role.to_string(), true)
+            (user_id, role, true)
         }
     };
 
@@ -669,32 +719,14 @@ pub async fn google_auth(
     .execute(&mut *tx)
     .await;
 
-    tx.commit().await.map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(AuthErrorBody {
-                error: "server_error",
-            }),
-        )
-    })?;
+    tx.commit().await.map_err(|_| server_error())?;
 
-    let token = jwt::create_token(user_id, &role, &state.config.jwt_secret).map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(AuthErrorBody {
-                error: "server_error",
-            }),
-        )
-    })?;
+    let token =
+        jwt::create_token(user_id, &role, &state.config.jwt_secret).map_err(|_| server_error())?;
 
-    let user = load_user_response(&state.db, user_id).await.map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(AuthErrorBody {
-                error: "server_error",
-            }),
-        )
-    })?;
+    let user = load_user_response(&state.db, user_id)
+        .await
+        .map_err(|_| server_error())?;
 
     if is_new {
         crate::services::product_events::track(
@@ -959,11 +991,23 @@ pub struct ChangePasswordRequest {
     pub new_password: String,
 }
 
+/// `PUT /api/auth/password`: set or change one's own password. Only roles in
+/// `PASSWORD_LOGIN_ROLES` may: for anyone else a password would not work.
 pub async fn change_password(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Json(req): Json<ChangePasswordRequest>,
 ) -> Result<StatusCode, (StatusCode, Json<ApiMessage>)> {
+    if !state.config.password_login_allowed(&auth.role) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(ApiMessage {
+                message: "Sign in with Google",
+                code: "use_google_login",
+            }),
+        ));
+    }
+
     if req.new_password.len() < 8 {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -1131,15 +1175,19 @@ pub async fn forgot_password(
     let locale = normalize_locale(&req.locale);
 
     if !email.is_empty() {
-        let user: Option<(Uuid, String)> = sqlx::query_as(
-            "SELECT id, name FROM users WHERE lower(trim(email)) = $1 AND password_hash IS NOT NULL",
+        let user: Option<(Uuid, String, String)> = sqlx::query_as(
+            "SELECT id, name, role::text FROM users              WHERE lower(trim(email)) = $1 AND password_hash IS NOT NULL",
         )
         .bind(&email)
         .fetch_optional(&state.db)
         .await
         .unwrap_or(None);
 
-        if let Some((user_id, name)) = user {
+        // Roles that sign in with Google get no reset e-mail; the answer is the
+        // same either way, so it does not tell who has an account.
+        let user = user.filter(|(_, _, role)| state.config.password_login_allowed(role));
+
+        if let Some((user_id, name, _)) = user {
             if let Ok(reset_token) = create_reset_token(&state.db, user_id).await {
                 let reset_url = format!(
                     "{}/reset-password/{reset_token}",
@@ -1220,6 +1268,31 @@ pub async fn reset_password(
         ));
     };
 
+    // A link sent before password sign-in was limited to staff does not give
+    // a Google-only role a password.
+    let role: Option<String> = sqlx::query_scalar("SELECT role::text FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiMessage {
+                    message: "خطأ في الخادم",
+                    code: "server_error",
+                }),
+            )
+        })?;
+    if !role.is_some_and(|r| state.config.password_login_allowed(&r)) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(ApiMessage {
+                message: "Sign in with Google",
+                code: "use_google_login",
+            }),
+        ));
+    }
+
     let new_hash = password::hash_password(&req.new_password).map_err(|_| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -1258,4 +1331,62 @@ pub async fn reset_password(
         })?;
 
     Ok(Json(OkResponse { ok: true }))
+}
+
+#[cfg(test)]
+mod google_sign_in_tests {
+    use super::*;
+    use crate::auth::GoogleIdentity;
+
+    /// A Google identity as the verifier returns it after checking the token
+    /// (signature, audience, issuer, expiry, verified e-mail).
+    fn verified(email: &str) -> GoogleIdentity {
+        GoogleIdentity { sub: "google-sub-1".into(), email: email.into(), name: "Someone".into() }
+    }
+
+    fn acc(role: &str) -> KnownAccount {
+        KnownAccount { id: Uuid::nil(), role: role.into() }
+    }
+
+    #[test]
+    fn admin_email_is_never_linked() {
+        let d = google_sign_in_decision(&verified("admin@example.com"), None, Some(acc("admin")));
+        assert_eq!(d, Err("admin_password_only"));
+    }
+
+    #[test]
+    fn admin_already_linked_cannot_sign_in() {
+        let d = google_sign_in_decision(&verified("admin@example.com"), Some(acc("admin")), None);
+        assert_eq!(d, Err("admin_password_only"));
+    }
+
+    #[test]
+    fn teachers_and_students_sign_in_or_link() {
+        for role in ["teacher", "student"] {
+            assert_eq!(
+                google_sign_in_decision(&verified("t@example.com"), Some(acc(role)), None),
+                Ok(GoogleSignIn::SignIn(acc(role)))
+            );
+            assert_eq!(
+                google_sign_in_decision(&verified("t@example.com"), None, Some(acc(role))),
+                Ok(GoogleSignIn::Link(acc(role)))
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_identity_signs_up() {
+        assert_eq!(
+            google_sign_in_decision(&verified("new@example.com"), None, None),
+            Ok(GoogleSignIn::SignUp)
+        );
+    }
+
+    #[test]
+    fn identity_without_email_is_refused() {
+        assert_eq!(
+            google_sign_in_decision(&verified(" "), None, None),
+            Err("invalid_google_token")
+        );
+    }
 }

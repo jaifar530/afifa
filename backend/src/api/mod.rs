@@ -13,9 +13,10 @@ pub mod ws;
 use crate::config::AppConfig;
 use crate::entitlements::{CommunityEntitlements, EntitlementsProvider};
 use crate::media::LivekitClient;
-use crate::auth::GoogleVerifier;
+use crate::auth::{GoogleTokenVerifier, GoogleVerifier};
 use crate::qf::config::QfConfig;
 use crate::qf::content::ContentApiClient;
+use crate::login_limiter::LoginLimiter;
 use crate::registration::{RegistrationLimiter, TURNSTILE_VERIFY_URL};
 use crate::rooms::RoomManager;
 use crate::services::storage::StorageService;
@@ -31,12 +32,13 @@ pub struct AppState {
     pub config: AppConfig,
     pub content_api: Arc<ContentApiClient>,
     /// Present when `GOOGLE_CLIENT_ID` is configured.
-    pub google: Option<Arc<GoogleVerifier>>,
+    pub google: Option<Arc<dyn GoogleTokenVerifier>>,
     pub rooms: Arc<RoomManager>,
     pub livekit: Arc<LivekitClient>,
     pub entitlements: Arc<dyn EntitlementsProvider>,
     /// Per-address sign-up limit (`REGISTRATION_MAX_PER_IP_PER_HOUR`).
     pub registration_limiter: Arc<RegistrationLimiter>,
+    pub login_limiter: Arc<LoginLimiter>,
     /// Shared HTTP client for outbound calls (Turnstile).
     pub http: reqwest::Client,
     /// Cloudflare siteverify endpoint; a field so tests can point it elsewhere.
@@ -60,7 +62,7 @@ impl AppState {
         let google = config
             .google_client_id
             .as_ref()
-            .map(|id| Arc::new(GoogleVerifier::new(id.clone())));
+            .map(|id| Arc::new(GoogleVerifier::new(id.clone())) as Arc<dyn GoogleTokenVerifier>);
         Self {
             db,
             storage,
@@ -71,6 +73,7 @@ impl AppState {
             livekit,
             entitlements: Arc::new(CommunityEntitlements),
             registration_limiter,
+            login_limiter: Arc::new(LoginLimiter::default()),
             http,
             turnstile_verify_url: TURNSTILE_VERIFY_URL.to_string(),
         }

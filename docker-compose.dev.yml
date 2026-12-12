@@ -70,6 +70,10 @@ services:
       APP_LIVEKIT_HTTP_URL: http://livekit:7880
       APP_LIVEKIT_API_KEY: devkey
       APP_LIVEKIT_API_SECRET: devsecret-devsecret-devsecret-devsecret
+      # Local only: there is no Google client ID here, so the demo teacher and
+      # student accounts sign in with a password at /staff-login. Production
+      # keeps the code default (admin only) and does not set this.
+      PASSWORD_LOGIN_ROLES: admin,teacher,student
     volumes:
       - dev-recordings:/app/data/recordings
 

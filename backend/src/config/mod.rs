@@ -70,6 +70,12 @@ pub struct AppConfig {
     pub resend_base_url: Option<String>,
     /// `RESEND_RATE_LIMIT`: maximum Resend API requests per second (default 2).
     pub resend_rate_limit: u32,
+    /// `PASSWORD_REGISTRATION_ENABLED` (default off): sign-up with e-mail and
+    /// password. When off, new accounts come only through Google sign-in.
+    pub password_registration_enabled: bool,
+    /// `PASSWORD_LOGIN_ROLES` (default `admin`): roles that may sign in with a
+    /// password; everyone else signs in with Google.
+    pub password_login_roles: Vec<String>,
 }
 
 /// `true`/`yes`/`1` (any case, surrounding spaces ignored) mean on; anything
@@ -100,6 +106,33 @@ pub fn parse_website_origins(raw: &str) -> Vec<String> {
         .map(|s| s.trim().trim_end_matches('/').to_string())
         .filter(|s| !s.is_empty())
         .collect()
+}
+
+/// Roles a user can have (`users.role`).
+pub const USER_ROLES: [&str; 3] = ["admin", "teacher", "student"];
+
+/// Password sign-in is for staff only unless `PASSWORD_LOGIN_ROLES` says otherwise.
+pub const DEFAULT_PASSWORD_LOGIN_ROLES: &str = "admin";
+
+/// `PASSWORD_LOGIN_ROLES=admin,teacher` → `["admin", "teacher"]`. Unknown roles
+/// are dropped; unset, empty or nothing valid gives the default (`admin`).
+pub fn parse_password_login_roles(raw: Option<&str>) -> Vec<String> {
+    let parse = |s: &str| -> Vec<String> {
+        let mut roles: Vec<String> = Vec::new();
+        for part in s.split(',') {
+            let role = part.trim().to_ascii_lowercase();
+            if USER_ROLES.contains(&role.as_str()) && !roles.contains(&role) {
+                roles.push(role);
+            }
+        }
+        roles
+    };
+    let roles = raw.map(parse).unwrap_or_default();
+    if roles.is_empty() {
+        parse(DEFAULT_PASSWORD_LOGIN_ROLES)
+    } else {
+        roles
+    }
 }
 
 pub const DEFAULT_REGISTRATION_MAX_PER_IP_PER_HOUR: u32 = 5;
@@ -202,7 +235,26 @@ impl AppConfig {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty()),
             resend_rate_limit: env_u32("RESEND_RATE_LIMIT", DEFAULT_RESEND_RATE_LIMIT).max(1),
+            password_registration_enabled: env_flag("PASSWORD_REGISTRATION_ENABLED", false),
+            password_login_roles: parse_password_login_roles(
+                std::env::var("PASSWORD_LOGIN_ROLES").ok().as_deref(),
+            ),
         })
+    }
+
+    /// May this role sign in (and reset or set a password) with a password?
+    pub fn password_login_allowed(&self, role: &str) -> bool {
+        self.password_login_roles.iter().any(|r| r == role)
+    }
+
+    /// `/api/config` value: `"all"` when every role may use a password,
+    /// otherwise `"staff_only"`.
+    pub fn password_login_mode(&self) -> &'static str {
+        if USER_ROLES.iter().all(|r| self.password_login_allowed(r)) {
+            "all"
+        } else {
+            "staff_only"
+        }
     }
 
     /// Config for unit tests: no environment, no `.env`, production defaults.
@@ -243,6 +295,8 @@ impl AppConfig {
             website_origins: Vec::new(),
             resend_base_url: None,
             resend_rate_limit: DEFAULT_RESEND_RATE_LIMIT,
+            password_registration_enabled: false,
+            password_login_roles: parse_password_login_roles(None),
         }
     }
 }
@@ -268,6 +322,35 @@ mod registration_config_tests {
             vec!["https://a.example".to_string(), "https://b.example".to_string()]
         );
         assert!(parse_website_origins("").is_empty());
+    }
+
+    #[test]
+    fn password_login_defaults_to_admin_only() {
+        // The code default must stay admin-only: production relies on it and
+        // its deployment files do not set PASSWORD_LOGIN_ROLES.
+        assert_eq!(DEFAULT_PASSWORD_LOGIN_ROLES, "admin");
+        assert_eq!(parse_password_login_roles(None), ["admin"]);
+        assert_eq!(parse_password_login_roles(Some("")), ["admin"]);
+        assert_eq!(parse_password_login_roles(Some(" , nobody")), ["admin"]);
+        let c = AppConfig::for_tests();
+        assert!(!c.password_registration_enabled);
+        assert!(c.password_login_allowed("admin"));
+        assert!(!c.password_login_allowed("teacher"));
+        assert!(!c.password_login_allowed("student"));
+        assert_eq!(c.password_login_mode(), "staff_only");
+    }
+
+    #[test]
+    fn password_login_roles_parse() {
+        assert_eq!(
+            parse_password_login_roles(Some(" Admin, teacher ,student,teacher,x")),
+            ["admin", "teacher", "student"]
+        );
+        let mut c = AppConfig::for_tests();
+        c.password_login_roles = parse_password_login_roles(Some("admin,teacher"));
+        assert_eq!(c.password_login_mode(), "staff_only");
+        c.password_login_roles = parse_password_login_roles(Some("student,teacher,admin"));
+        assert_eq!(c.password_login_mode(), "all");
     }
 
     #[test]

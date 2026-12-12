@@ -19,6 +19,20 @@ pub struct GoogleIdentity {
     pub name: String,
 }
 
+/// Checks a Google ID token and returns the verified identity. The real
+/// implementation is [`GoogleVerifier`]; tests use a fake.
+#[async_trait::async_trait]
+pub trait GoogleTokenVerifier: Send + Sync {
+    async fn verify_id_token(&self, credential: &str) -> Result<GoogleIdentity>;
+}
+
+#[async_trait::async_trait]
+impl GoogleTokenVerifier for GoogleVerifier {
+    async fn verify_id_token(&self, credential: &str) -> Result<GoogleIdentity> {
+        GoogleVerifier::verify_id_token(self, credential).await
+    }
+}
+
 #[derive(Clone)]
 pub struct GoogleVerifier {
     client_id: String,

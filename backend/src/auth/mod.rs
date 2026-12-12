@@ -10,4 +10,4 @@ pub use email_tokens::{
     consume_reset_token, consume_verification_token, create_reset_token, create_verification_token,
     invalidate_reset_tokens, invalidate_verification_tokens, recent_verification_token_exists,
 };
-pub use google::{GoogleIdentity, GoogleVerifier};
+pub use google::{GoogleIdentity, GoogleTokenVerifier, GoogleVerifier};

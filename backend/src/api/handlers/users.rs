@@ -241,6 +241,11 @@ pub async fn create_user(
     require_admin(&auth)?;
 
     let role = validate_role_str(&req.role)?;
+    // Admins are created only with the `create-admin` command (AF-012): they
+    // sign in with a password, never through Google.
+    if role == "admin" {
+        return Err(StatusCode::FORBIDDEN);
+    }
     let email = req.email.trim().to_lowercase();
     if email.is_empty() || req.name.trim().is_empty() {
         return Err(StatusCode::BAD_REQUEST);
@@ -339,6 +344,10 @@ pub async fn update_user(
     } else {
         existing.role.clone()
     };
+    // Nobody becomes an admin through the API; admins come from `create-admin`.
+    if role_str == "admin" && existing.role != "admin" {
+        return Err(StatusCode::FORBIDDEN.into());
+    }
 
     if name.is_empty() || email.is_empty() {
         return Err(StatusCode::BAD_REQUEST.into());

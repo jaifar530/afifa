@@ -50,10 +50,22 @@ pub async fn test_pool() -> Option<PgPool> {
     Some(pool)
 }
 
-pub fn config() -> AppConfig {
+/// Code defaults (password sign-in for admins only, no password sign-up),
+/// with sign-up limits high enough not to get in the way.
+pub fn default_config() -> AppConfig {
     let mut cfg = AppConfig::for_tests();
     cfg.registration_max_per_ip_per_hour = 1000;
     cfg.registration_global_max_per_10_min = 1_000_000;
+    cfg
+}
+
+/// "Parity" settings: password sign-up on and password sign-in for every
+/// role, which is how the production image behaves. The AF-006 Phase B
+/// tests use this, like the contract test.
+pub fn config() -> AppConfig {
+    let mut cfg = default_config();
+    cfg.password_registration_enabled = true;
+    cfg.password_login_roles = vec!["admin".into(), "teacher".into(), "student".into()];
     cfg
 }
 
@@ -62,6 +74,48 @@ pub fn state(pool: PgPool, cfg: AppConfig) -> AppState {
     let storage = StorageService::new(dir.to_str().unwrap());
     let livekit = Arc::new(LivekitClient::new(cfg.livekit.clone()).expect("livekit client"));
     AppState::new(pool, storage, cfg, Arc::new(RoomManager::new()), livekit)
+}
+
+/// Stands in for Google's token check. The credential is
+/// `sub|email|name`; anything else is rejected like a bad token.
+pub struct FakeGoogle;
+
+#[async_trait::async_trait]
+impl maqraa::auth::GoogleTokenVerifier for FakeGoogle {
+    async fn verify_id_token(&self, credential: &str) -> anyhow::Result<maqraa::auth::GoogleIdentity> {
+        let parts: Vec<&str> = credential.split('|').collect();
+        match parts.as_slice() {
+            [sub, email, name] => Ok(maqraa::auth::GoogleIdentity {
+                sub: sub.to_string(),
+                email: email.to_lowercase(),
+                name: name.to_string(),
+            }),
+            _ => Err(anyhow::anyhow!("bad token")),
+        }
+    }
+}
+
+pub fn state_with_google(pool: PgPool, cfg: AppConfig) -> AppState {
+    let mut st = state(pool, cfg);
+    st.google = Some(Arc::new(FakeGoogle));
+    st
+}
+
+/// A user inserted directly, with a password, as `create-admin` or an older
+/// sign-up would have left it.
+pub async fn insert_password_user(pool: &PgPool, role: &str, password: &str) -> (uuid::Uuid, String) {
+    let id = uuid::Uuid::new_v4();
+    let email = unique_email(role);
+    let hash = maqraa::auth::password::hash_password(password).unwrap();
+    sqlx::query("INSERT INTO users (id, name, email, password_hash, role) VALUES ($1, 'Pw User', $2, $3, $4::user_role)")
+        .bind(id)
+        .bind(&email)
+        .bind(&hash)
+        .bind(role)
+        .execute(pool)
+        .await
+        .unwrap();
+    (id, email)
 }
 
 pub fn app(state: AppState) -> Router {

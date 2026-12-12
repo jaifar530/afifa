@@ -246,11 +246,12 @@ email() { echo "c-$RUN-$(next_n)@example.com"; }
 
 echo "oracle: $ORACLE   fork: $FORK   run: $RUN   json: $JSON_TOOL"
 for side in O F; do
-  for _ in $(seq 1 30); do
-    status=$(send "$side" GET /health "")
+  for _ in $(seq 1 60); do
+    status=$(send "$side" GET /health "" 2>/dev/null)
     [ "$status" = 200 ] && break
     sleep 1
   done
+  touch "$TMP/$side.body"
   need "$side" /health "$status" 200
 done
 
