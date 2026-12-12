@@ -43,10 +43,15 @@ deploy_frontend() {
   out="$(mktemp -d)"; trap 'rm -rf "$out"' RETURN
   docker build -q -f "$root/deploy/docker/Dockerfile.frontend" --build-arg "VITE_TURNSTILE_SITE_KEY=$turnstile_site_key" --target dist --output "$out" "$root"
   test -f "$out/index.html"
-  # With the secret set on the server, a bundle without the site key cannot register anyone.
+  # With the secret set on the server, a bundle whose register form carries the
+  # Turnstile widget but not the site key cannot register anyone. A bundle with no
+  # widget at all (AF-012: the register page is Google-only) needs no key.
   if [ -n "$turnstile_site_key" ] && ! grep -rqF "$turnstile_site_key" "$out/assets"; then
-    echo "REFUSING: the build does not contain the Turnstile site key." >&2
-    exit 1
+    if grep -rqF "challenges.cloudflare.com/turnstile" "$out/assets"; then
+      echo "REFUSING: the build has the Turnstile widget but not the Turnstile site key." >&2
+      exit 1
+    fi
+    echo "==> no Turnstile widget in this build (Google-only register page); the site key is not needed"
   fi
   echo "==> publishing to $host"
   tar -C "$out" -czf - . | $SSH "set -e; cd $APP_DIR; rm -rf frontend-dist.new; mkdir frontend-dist.new; tar -C frontend-dist.new -xzf -; rm -rf frontend-dist.prev; mv frontend-dist frontend-dist.prev; mv frontend-dist.new frontend-dist; docker compose up -d --force-recreate afifa-web >/dev/null; echo published; ls frontend-dist | head -5"
