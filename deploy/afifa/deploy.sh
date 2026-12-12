@@ -32,6 +32,14 @@ deploy_config() {
 }
 
 deploy_frontend() {
+  # AF-012: this website signs teachers and students in with Google only and
+  # relies on the backend that reports password_login in /api/config. Publishing
+  # it in front of an older backend would change sign-in under the old rules, so
+  # the backend has to be deployed first.
+  if ! $SSH "curl -fsS -m 10 http://127.0.0.1:3400/api/config" | grep -q '"password_login"'; then
+    echo "REFUSING: the backend on $host predates AF-012 (no password_login in /api/config). Deploy the backend first." >&2
+    exit 1
+  fi
   # Public build settings (the Turnstile site key). The matching secret,
   # TURNSTILE_SECRET_KEY, lives only in the server's .env.
   turnstile_site_key=""
