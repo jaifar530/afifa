@@ -106,7 +106,7 @@ services:
       <<: *backend-env
       DATABASE_URL: postgres://maqraa:devpassword@fork-db:5432/maqraa
       PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
-      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
+      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,supervisor,teacher,student}
 
   fork-closed:
     <<: *fork
@@ -116,7 +116,7 @@ services:
       DATABASE_URL: postgres://maqraa:devpassword@fork-db:5432/maqraa
       REGISTRATION_ENABLED: "false"
       PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
-      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
+      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,supervisor,teacher,student}
 
   fork-lowglobal:
     <<: *fork
@@ -126,7 +126,7 @@ services:
       DATABASE_URL: postgres://maqraa:devpassword@fork-db:5432/maqraa
       REGISTRATION_GLOBAL_MAX_PER_10_MIN: "3"
       PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
-      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
+      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,supervisor,teacher,student}
 
   # Turnstile variants. The secrets are Cloudflare's published test keys
   # (1x... always passes, 2x... always fails); "down" points the Turnstile
@@ -164,7 +164,7 @@ services:
       DATABASE_URL: postgres://maqraa:devpassword@fork-db:5432/maqraa
       TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
       PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
-      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
+      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,supervisor,teacher,student}
 
   fork-captcha-fail:
     <<: *fork
@@ -174,7 +174,7 @@ services:
       DATABASE_URL: postgres://maqraa:devpassword@fork-db:5432/maqraa
       TURNSTILE_SECRET_KEY: 2x0000000000000000000000000000000AA
       PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
-      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
+      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,supervisor,teacher,student}
 
   fork-captcha-down:
     <<: *fork
@@ -185,7 +185,7 @@ services:
       DATABASE_URL: postgres://maqraa:devpassword@fork-db:5432/maqraa
       TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
       PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
-      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
+      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,supervisor,teacher,student}
 
   # API gateways. They pass the client's X-Real-IP through unchanged (production's
   # Caddy overwrites it with the real address), so the script can fake addresses.

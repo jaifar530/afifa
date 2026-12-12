@@ -1182,7 +1182,9 @@ async fn t_esc_1_no_self_promotion() {
         .put(
             f.admin,
             &format!("/api/admin/users/{st2}/role"),
-            json!({ "role": "supervisor" }),
+            // An unknown role. (It was "supervisor" until phase 4 made it a
+            // real role; af019_phase4.rs covers changes to and from it.)
+            json!({ "role": "moderator" }),
         )
         .await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.text);
@@ -1215,7 +1217,9 @@ async fn t_esc_2_no_admin_through_the_api() {
         )
         .await;
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
-    for role in ["student", "supervisor", "owner", ""] {
+    // Phase 4 made "supervisor" a staff role (af019_phase4.rs invites one);
+    // "moderator" stands in for an unknown role.
+    for role in ["student", "moderator", "owner", ""] {
         let r = f
             .post(
                 f.admin,

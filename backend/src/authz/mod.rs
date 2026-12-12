@@ -2,8 +2,8 @@
 //! AF-019: the one place that decides who may do what.
 //!
 //! RULE FOR THIS MODULE: no `_ =>` arm on [`Role`]. Every `match` on a role
-//! lists each role by name, so that adding a role (the supervisor, phase 4)
-//! stops the build at every decision that has to be made for it.
+//! lists each role by name, so that adding a role stops the build at every
+//! decision that has to be made for it (the supervisor did, in phase 4).
 //!
 //! Three questions, as in the study (`plans/AF-019-rbac-supervisor.md` 6.3):
 //! 1. May this role do this at all? [`allows`]: a pure function of the role,
@@ -23,11 +23,12 @@ pub mod refusal;
 pub mod scope;
 
 pub use scope::{
-    check_room, is_room_member, may_manage_room, may_record_for, may_write_record, push_graded_scope,
-    push_record_scope, push_room_list_scope, push_room_scope, record_scope_sql,
-    record_scope_teacher, require_room, room_relation, sees_graded_record, student_relation,
-    students_of_teachers_sql, EnrollmentStatus, LiveRole, RoomAccess, RoomRelation,
-    StudentRelation,
+    check_annotate, check_foreign_teacher_id, check_record_for, check_record_view, check_record_write, check_room,
+    hidden_or_forbidden, may_record_for, may_write_record, push_graded_scope, push_record_scope,
+    push_room_list_scope, push_room_scope, push_teacher_in_scope, record_scope_param,
+    record_scope_sql, require_member, require_room, room_relation, student_relation,
+    students_in_scope_sql, students_of_teachers_sql, supervises, supervisor_scope_sql,
+    teacher_relation, EnrollmentStatus, LiveRole, RoomAccess, RoomRelation, StudentRelation,
 };
 pub use refusal::{Denial, Refused, PERMISSION_DISABLED, PERMISSION_DISABLED_MESSAGE};
 
@@ -39,18 +40,23 @@ use uuid::Uuid;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Role {
     Admin,
+    /// المشرفة (phase 4): sees the teachers the admin assigned to her
+    /// (`teacher_supervision`) and everything of theirs; may teach halaqat of
+    /// her own, where she acts as a teacher (study D3).
+    Supervisor,
     Teacher,
     Student,
 }
 
 impl Role {
     /// Every role, in a fixed order (tests, the permission list).
-    pub const ALL: [Role; 3] = [Role::Admin, Role::Teacher, Role::Student];
+    pub const ALL: [Role; 4] = [Role::Admin, Role::Supervisor, Role::Teacher, Role::Student];
 
     /// The database value (`user_role`), or None for anything else.
     pub fn parse(s: &str) -> Option<Role> {
         match s {
             "admin" => Some(Role::Admin),
+            "supervisor" => Some(Role::Supervisor),
             "teacher" => Some(Role::Teacher),
             "student" => Some(Role::Student),
             _ => None,
@@ -62,6 +68,7 @@ impl Role {
     pub fn key(self) -> &'static str {
         match self {
             Role::Admin => "admin",
+            Role::Supervisor => "supervisor",
             Role::Teacher => "teacher",
             Role::Student => "student",
         }
@@ -141,10 +148,13 @@ pub enum Permission {
     LiveObserve,
     /// Create, edit, delete recitations and annotations; plan steps.
     RecordsWrite,
+    /// The supervision screens: her teachers and their figures (study 9.2,
+    /// `/api/supervision/*`); all teachers for the admin.
+    SupervisionView,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 28] = [
+    pub const ALL: [Permission; 29] = [
         Permission::ScopeAll,
         Permission::UsersManage,
         Permission::AdminDashboard,
@@ -173,6 +183,7 @@ impl Permission {
         Permission::SessionRun,
         Permission::LiveObserve,
         Permission::RecordsWrite,
+        Permission::SupervisionView,
     ];
 
     pub fn name(self) -> &'static str {
@@ -205,11 +216,12 @@ impl Permission {
             Permission::SessionRun => "session_run",
             Permission::LiveObserve => "live_observe",
             Permission::RecordsWrite => "records_write",
+            Permission::SupervisionView => "supervision_view",
         }
     }
 
-    /// True for permissions that a teacher holds only on her own halaqat; the
-    /// room relation decides (see [`scope::may_manage_room`]).
+    /// True for permissions that a teacher (or a supervisor) holds only on
+    /// her own halaqat; the room relation decides (see [`scope::check_room`]).
     pub fn is_room_scoped(self) -> bool {
         matches!(
             self,
@@ -285,7 +297,8 @@ impl RoleSwitch {
     }
 
     /// The role whose rights the switch narrows (`"teacher"`, or
-    /// `"supervisor"` for the phase-5 switch).
+    /// `"supervisor"` for the phase-5 switch). The teacher switches also bind
+    /// a supervisor on the halaqat she teaches herself.
     pub fn applies_to(self) -> &'static str {
         match self {
             RoleSwitch::TeacherCreateRooms
@@ -373,14 +386,16 @@ impl RoleSettings {
         E: sqlx::PgExecutor<'e>,
     {
         match role {
-            Role::Teacher => RoleSettings::load(db).await,
+            Role::Teacher | Role::Supervisor => RoleSettings::load(db).await,
             Role::Admin | Role::Student => Ok(RoleSettings::ALL_ON),
         }
     }
 }
 
-/// May this role do this at all? For room-scoped permissions a teacher's
-/// `true` means "on her own halaqat"; ask the room relation for a given one.
+/// May this role do this at all? For room-scoped permissions a teacher's or a
+/// supervisor's `true` means "on her own halaqat"; ask the room relation for
+/// a given one ([`RoomRelation::check`]: in phase 4 a supervisor only sees
+/// her teachers' halaqat).
 pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
     match role {
         Role::Admin => match p {
@@ -409,7 +424,8 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::AttendanceEdit
             | Permission::SessionRun
             | Permission::LiveObserve
-            | Permission::RecordsWrite => true,
+            | Permission::RecordsWrite
+            | Permission::SupervisionView => true,
             // An admin is not enrolled, and a session without a halaqah
             // needs one: she picks the halaqah (400 room_required).
             Permission::RoomJoin | Permission::SessionAutoRoom => false,
@@ -431,6 +447,43 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::AttendanceEdit
             | Permission::SessionRun
             | Permission::RecordsWrite => true,
+            Permission::ScopeAll
+            | Permission::UsersManage
+            | Permission::AdminDashboard
+            | Permission::AppSettings
+            | Permission::GoogleAdmin
+            | Permission::WebsiteListing
+            | Permission::RoomAssignTeacher
+            | Permission::RoomPurge
+            | Permission::EnrollDirect
+            | Permission::RoomJoin
+            | Permission::InstanceLinks
+            | Permission::ShareLinksAll
+            | Permission::LiveObserve
+            | Permission::SupervisionView => false,
+        },
+        // Phase 4 (study D3): on the halaqat she teaches herself she has the
+        // teacher's rights, under the teacher switches; she also sees her
+        // teachers (`SupervisionView`). Organising her teachers' halaqat,
+        // choosing their teacher and listening as an observer come in phase 5
+        // behind `supervisor_manage`.
+        Role::Supervisor => match p {
+            Permission::RoomCreate => s.teacher_create_rooms,
+            Permission::RoomMakePublic => s.teacher_public_rooms,
+            Permission::RoomArchive => s.teacher_archive_rooms,
+            Permission::EnrollmentsManage => s.teacher_manage_enrollments,
+            Permission::Invite => s.teacher_invite_students,
+            Permission::SessionsManage => s.teacher_manage_sessions,
+            Permission::SessionAutoRoom => s.teacher_create_rooms && s.teacher_manage_sessions,
+            Permission::CalendarConnect
+            | Permission::RoomEdit
+            | Permission::EnrollmentsView
+            | Permission::StudentsList
+            | Permission::SessionInstant
+            | Permission::AttendanceEdit
+            | Permission::SessionRun
+            | Permission::RecordsWrite
+            | Permission::SupervisionView => true,
             Permission::ScopeAll
             | Permission::UsersManage
             | Permission::AdminDashboard
@@ -489,22 +542,22 @@ pub fn check_role(role: Role, p: Permission, s: &RoleSettings) -> Result<(), Den
 pub fn profile_rules_apply(role: Role) -> bool {
     match role {
         Role::Admin => false,
-        Role::Teacher | Role::Student => true,
+        Role::Supervisor | Role::Teacher | Role::Student => true,
     }
 }
 
-/// The role teaches halaqat (study 6.4 "teaching roles"): qiraat taught on
-/// the profile, the session guide e-mail. SQL uses [`TEACHING_ROLES_SQL`].
+/// The role teaches halaqat (study 6.4 "teaching roles", decision D3: a
+/// supervisor may teach): qiraat taught on the profile, the session guide
+/// e-mail, the admin's teacher picker. SQL uses [`TEACHING_ROLES_SQL`].
 pub fn is_teaching_role(role: Role) -> bool {
     match role {
-        Role::Teacher => true,
+        Role::Teacher | Role::Supervisor => true,
         Role::Admin | Role::Student => false,
     }
 }
 
 /// `users.role` values that teach, for SQL: `role IN {TEACHING_ROLES_SQL}`.
-/// Phase 4 adds `'supervisor'` here (study 6.4).
-pub const TEACHING_ROLES_SQL: &str = "('teacher')";
+pub const TEACHING_ROLES_SQL: &str = "('teacher', 'supervisor')";
 
 #[cfg(test)]
 mod tests {
@@ -512,53 +565,59 @@ mod tests {
 
     /// The full (role, permission) table with every switch on (today).
     #[test]
+    #[rustfmt::skip]
     fn allows_table_with_default_switches() {
         use Permission::*;
-        // (permission, admin, teacher, student)
-        let table: [(Permission, bool, bool, bool); 28] = [
-            (ScopeAll, true, false, false),
-            (UsersManage, true, false, false),
-            (AdminDashboard, true, false, false),
-            (AppSettings, true, false, false),
-            (GoogleAdmin, true, false, false),
-            (WebsiteListing, true, false, false),
-            (CalendarConnect, true, true, false),
-            (RoomCreate, true, true, false),
-            (RoomAssignTeacher, true, false, false),
-            (RoomEdit, true, true, false),
-            (RoomMakePublic, true, true, false),
-            (RoomArchive, true, true, false),
-            (RoomPurge, true, false, false),
-            (EnrollmentsView, true, true, false),
-            (EnrollmentsManage, true, true, false),
-            (EnrollDirect, true, false, false),
-            (RoomJoin, false, false, true),
-            (StudentsList, true, true, false),
-            (Invite, true, true, false),
-            (InstanceLinks, true, false, false),
-            (ShareLinksAll, true, false, false),
-            (SessionsManage, true, true, false),
-            (SessionInstant, true, true, false),
-            (SessionAutoRoom, false, true, false),
-            (AttendanceEdit, true, true, false),
-            (SessionRun, true, true, false),
-            (LiveObserve, true, false, false),
-            (RecordsWrite, true, true, false),
+        // (permission, admin, supervisor, teacher, student). The supervisor's
+        // room-scoped cells are "on her own halaqat" (the room relation
+        // decides); in phase 4 she only sees her teachers' halaqat.
+        let table: [(Permission, bool, bool, bool, bool); 29] = [
+            (ScopeAll, true, false, false, false),
+            (UsersManage, true, false, false, false),
+            (AdminDashboard, true, false, false, false),
+            (AppSettings, true, false, false, false),
+            (GoogleAdmin, true, false, false, false),
+            (WebsiteListing, true, false, false, false),
+            (CalendarConnect, true, true, true, false),
+            (RoomCreate, true, true, true, false),
+            (RoomAssignTeacher, true, false, false, false),
+            (RoomEdit, true, true, true, false),
+            (RoomMakePublic, true, true, true, false),
+            (RoomArchive, true, true, true, false),
+            (RoomPurge, true, false, false, false),
+            (EnrollmentsView, true, true, true, false),
+            (EnrollmentsManage, true, true, true, false),
+            (EnrollDirect, true, false, false, false),
+            (RoomJoin, false, false, false, true),
+            (StudentsList, true, true, true, false),
+            (Invite, true, true, true, false),
+            (InstanceLinks, true, false, false, false),
+            (ShareLinksAll, true, false, false, false),
+            (SessionsManage, true, true, true, false),
+            (SessionInstant, true, true, true, false),
+            (SessionAutoRoom, false, true, true, false),
+            (AttendanceEdit, true, true, true, false),
+            (SessionRun, true, true, true, false),
+            (LiveObserve, true, false, false, false),
+            (RecordsWrite, true, true, true, false),
+            (SupervisionView, true, true, false, false),
         ];
         let s = RoleSettings::default();
         // Every permission is in the table exactly once.
         for p in Permission::ALL {
             assert_eq!(table.iter().filter(|row| row.0 == p).count(), 1, "{p:?}");
         }
-        for (p, admin, teacher, student) in table {
+        for (p, admin, supervisor, teacher, student) in table {
             assert_eq!(allows(Role::Admin, p, &s), admin, "admin {p:?}");
+            assert_eq!(allows(Role::Supervisor, p, &s), supervisor, "supervisor {p:?}");
             assert_eq!(allows(Role::Teacher, p, &s), teacher, "teacher {p:?}");
             assert_eq!(allows(Role::Student, p, &s), student, "student {p:?}");
         }
     }
 
-    /// Each switch turns off exactly its teacher cells; the admin and the
-    /// student are never affected.
+    /// Each switch turns off exactly its teacher cells, for the teacher and
+    /// for the supervisor on her own halaqat; the admin and the student are
+    /// never affected; `supervisor_manage` gates nothing until phase 5.
     #[test]
     fn switches_only_narrow_the_teacher() {
         use Permission::*;
@@ -607,6 +666,12 @@ mod tests {
                     allows(Role::Teacher, p, &s),
                     want_teacher,
                     "{name} teacher {p:?}"
+                );
+                let want_supervisor = allows(Role::Supervisor, p, &on) && !affected.contains(&p);
+                assert_eq!(
+                    allows(Role::Supervisor, p, &s),
+                    want_supervisor,
+                    "{name} supervisor {p:?}"
                 );
                 assert_eq!(
                     allows(Role::Admin, p, &s),
@@ -676,8 +741,9 @@ mod tests {
         for r in Role::ALL {
             assert_eq!(Role::parse(r.key()), Some(r));
         }
-        assert_eq!(Role::parse("supervisor"), None);
+        assert_eq!(Role::parse("supervisor"), Some(Role::Supervisor));
         assert_eq!(Role::parse("Admin"), None);
+        assert_eq!(Role::parse("Supervisor"), None);
         let keys: Vec<&str> = Role::ALL.iter().map(|r| r.key()).collect();
         assert_eq!(keys, crate::config::USER_ROLES.to_vec());
     }
@@ -690,6 +756,24 @@ mod tests {
         assert!(teacher.contains(&"room_create") && !teacher.contains(&"users_manage"));
         let admin = permission_names(Role::Admin, &s);
         assert!(admin.contains(&"users_manage") && !admin.contains(&"room_join"));
+        assert!(admin.contains(&"supervision_view"));
+        // The supervisor: the teacher's list and the supervision screens.
+        let supervisor = permission_names(Role::Supervisor, &s);
+        let mut want = teacher.clone();
+        want.push("supervision_view");
+        assert_eq!(supervisor, want);
+    }
+
+    #[test]
+    fn teaching_roles() {
+        for r in Role::ALL {
+            assert_eq!(
+                TEACHING_ROLES_SQL.contains(&format!("'{}'", r.key())),
+                is_teaching_role(r),
+                "{r:?}"
+            );
+        }
+        assert!(profile_rules_apply(Role::Supervisor));
     }
 
     #[test]
@@ -697,6 +781,7 @@ mod tests {
         let s = RoleSettings::default();
         for p in Permission::ALL.into_iter().filter(|p| p.is_room_scoped()) {
             assert!(allows(Role::Teacher, p, &s), "{p:?}");
+            assert!(allows(Role::Supervisor, p, &s), "{p:?}");
             assert!(allows(Role::Admin, p, &s), "{p:?}");
             assert!(!allows(Role::Student, p, &s), "{p:?}");
         }

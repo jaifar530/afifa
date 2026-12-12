@@ -35,5 +35,7 @@ pub struct User {
 pub enum UserRole {
     Student,
     Teacher,
+    /// AF-019 phase 4.
+    Supervisor,
     Admin,
 }

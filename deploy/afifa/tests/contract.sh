@@ -22,7 +22,7 @@
 #   CONTRACT_SKIP_ADMIN=1   skip create-admin (the admin users exist already)
 #
 # Parity mode. The fork services start with PASSWORD_REGISTRATION_ENABLED=true
-# and PASSWORD_LOGIN_ROLES=admin,teacher,student unless FORK_PASSWORD_* say
+# and PASSWORD_LOGIN_ROLES=admin,supervisor,teacher,student unless FORK_PASSWORD_* say
 # otherwise, so every case must match the oracle. The only allowed difference
 # is the set of extra /api/config keys in ALLOWED_CONFIG_KEYS; the output lists
 # them whenever they are seen.

@@ -179,7 +179,7 @@ pub fn parse_website_origins(raw: &str) -> Vec<String> {
 
 /// Roles a user can have (`users.role`): the keys of `authz::Role::ALL`
 /// (a unit test in `authz` keeps them equal).
-pub const USER_ROLES: [&str; 3] = ["admin", "teacher", "student"];
+pub const USER_ROLES: [&str; 4] = ["admin", "supervisor", "teacher", "student"];
 
 /// Password sign-in is for staff only unless `PASSWORD_LOGIN_ROLES` says otherwise.
 pub const DEFAULT_PASSWORD_LOGIN_ROLES: &str = "admin";
@@ -421,7 +421,10 @@ mod registration_config_tests {
         let mut c = AppConfig::for_tests();
         c.password_login_roles = parse_password_login_roles(Some("admin,teacher"));
         assert_eq!(c.password_login_mode(), "staff_only");
+        // AF-019 phase 4: "all" means every role, the supervisor too.
         c.password_login_roles = parse_password_login_roles(Some("student,teacher,admin"));
+        assert_eq!(c.password_login_mode(), "staff_only");
+        c.password_login_roles = parse_password_login_roles(Some("student,teacher,supervisor,admin"));
         assert_eq!(c.password_login_mode(), "all");
     }
 

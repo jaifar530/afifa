@@ -165,12 +165,15 @@ pub fn role_label(role: &str, locale: &str) -> String {
         ("ar", "student") => "الطالبة".to_string(),
         ("ar", "teacher") => "الأميرة".to_string(),
         ("ar", "admin") => "الإدارة".to_string(),
+        ("ar", "supervisor") => "المشرفة".to_string(),
         ("fr", "student") => "Étudiant".to_string(),
         ("fr", "teacher") => "Enseignant".to_string(),
         ("fr", "admin") => "Admin".to_string(),
+        ("fr", "supervisor") => "Superviseure".to_string(),
         (_, "student") => "Student".to_string(),
         (_, "teacher") => "Teacher".to_string(),
         (_, "admin") => "Admin".to_string(),
+        (_, "supervisor") => "Supervisor".to_string(),
         _ => role.to_string(),
     }
 }
@@ -296,5 +299,13 @@ mod role_label_tests {
         assert_eq!(role_label("admin", "en"), "Admin");
         assert_eq!(role_label("teacher", "en"), "Teacher");
         assert_eq!(role_label("student", "en"), "Student");
+    }
+
+    /// AF-019 phase 4: the supervisor (study 8).
+    #[test]
+    fn supervisor_label() {
+        assert_eq!(role_label("supervisor", "ar"), "المشرفة");
+        assert_eq!(role_label("supervisor", "en"), "Supervisor");
+        assert_eq!(role_label("supervisor", "fr"), "Superviseure");
     }
 }
