@@ -6,6 +6,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::api::types::{UserAdminDetail, UserResponse};
+use crate::name_parts::{full_name_or, name_parts_pending, NameParts};
 
 #[derive(sqlx::FromRow)]
 struct UserProfileRow {
@@ -26,6 +27,10 @@ struct UserProfileRow {
     preferred_language: String,
     has_password: bool,
     timezone: Option<String>,
+    first_name: Option<String>,
+    second_name: Option<String>,
+    third_name: Option<String>,
+    tribe_name: Option<String>,
 }
 
 pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserResponse, sqlx::Error> {
@@ -34,13 +39,23 @@ pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserRespon
          u.profile_completion_pending, u.gender, u.date_of_birth, u.country, \
          u.birth_year, u.country_code, u.phone, \
          u.spoken_languages, u.qiraat_taught, u.email_verified_at, u.preferred_language, \
-         (u.password_hash IS NOT NULL) AS has_password, u.timezone \
+         (u.password_hash IS NOT NULL) AS has_password, u.timezone, \
+         u.first_name, u.second_name, u.third_name, u.tribe_name \
          FROM users u \
          WHERE u.id = $1",
     )
     .bind(user_id)
     .fetch_one(db)
     .await?;
+
+    let parts = [
+        row.first_name.as_deref(),
+        row.second_name.as_deref(),
+        row.third_name.as_deref(),
+        row.tribe_name.as_deref(),
+    ];
+    let full_name = full_name_or(parts, &row.name);
+    let pending = name_parts_pending(&row.role, parts);
 
     Ok(UserResponse {
         id: row.id,
@@ -60,6 +75,12 @@ pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserRespon
         preferred_language: row.preferred_language,
         has_password: row.has_password,
         timezone: row.timezone,
+        first_name: row.first_name,
+        second_name: row.second_name,
+        third_name: row.third_name,
+        tribe_name: row.tribe_name,
+        full_name,
+        name_parts_pending: pending,
     })
 }
 
@@ -79,19 +100,34 @@ struct UserAdminRow {
     phone: Option<String>,
     spoken_languages: Vec<String>,
     qiraat_taught: Vec<String>,
+    first_name: Option<String>,
+    second_name: Option<String>,
+    third_name: Option<String>,
+    tribe_name: Option<String>,
 }
 
 pub async fn load_user_admin_detail(db: &PgPool, user_id: Uuid) -> Result<UserAdminDetail, sqlx::Error> {
     let row = sqlx::query_as::<_, UserAdminRow>(
         "SELECT u.id, u.name, u.email, u.role::text AS role, u.created_at, \
          u.profile_completion_pending, u.gender, u.date_of_birth, \
-         u.country, u.birth_year, u.country_code, u.phone, u.spoken_languages, u.qiraat_taught \
+         u.country, u.birth_year, u.country_code, u.phone, u.spoken_languages, u.qiraat_taught, \
+         u.first_name, u.second_name, u.third_name, u.tribe_name \
          FROM users u \
          WHERE u.id = $1",
     )
     .bind(user_id)
     .fetch_one(db)
     .await?;
+
+    let full_name = full_name_or(
+        [
+            row.first_name.as_deref(),
+            row.second_name.as_deref(),
+            row.third_name.as_deref(),
+            row.tribe_name.as_deref(),
+        ],
+        &row.name,
+    );
 
     Ok(UserAdminDetail {
         id: row.id,
@@ -108,5 +144,30 @@ pub async fn load_user_admin_detail(db: &PgPool, user_id: Uuid) -> Result<UserAd
         phone: row.phone,
         spoken_languages: row.spoken_languages,
         qiraat_taught: row.qiraat_taught,
+        first_name: row.first_name,
+        second_name: row.second_name,
+        third_name: row.third_name,
+        tribe_name: row.tribe_name,
+        full_name,
     })
+}
+
+/// AF-017: stores the four checked parts and the derived short `name` in one UPDATE.
+pub async fn save_name_parts<'e, E>(db: E, user_id: Uuid, parts: &NameParts) -> Result<(), sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    sqlx::query(
+        "UPDATE users SET first_name = $1, second_name = $2, third_name = $3, tribe_name = $4, \
+         name = $5 WHERE id = $6",
+    )
+    .bind(&parts.first)
+    .bind(&parts.second)
+    .bind(&parts.third)
+    .bind(&parts.tribe)
+    .bind(parts.short_name())
+    .bind(user_id)
+    .execute(db)
+    .await?;
+    Ok(())
 }

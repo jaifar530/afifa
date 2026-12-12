@@ -530,22 +530,40 @@ pub async fn get_session(
     if !can_access_room(&state.db, &auth, session.room_id).await? {
         return Err(StatusCode::FORBIDDEN);
     }
-    let attendance: Vec<SessionAttendanceRow> = sqlx::query_as::<Postgres, SessionAttendanceRow>(
-        "SELECT sa.student_id, u.name AS student_name, sa.attended, sa.attendance_note, sa.joined_at, sa.left_at, \
+    let attendance: Vec<SessionAttendanceRow> = sqlx::query_as::<Postgres, SessionAttendanceRow>(&attendance_sql())
+    .bind(id)
+    .fetch_all(&state.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let attendance = attendance_for_viewer(attendance, &auth);
+    Ok(Json(SessionDetailResponse {
+        session,
+        attendance,
+    }))
+}
+
+/// Attendance rows of a session with the student's short and full name (AF-017).
+fn attendance_sql() -> String {
+    format!(
+        "SELECT sa.student_id, u.name AS student_name, {full} AS student_full_name, \
+         sa.attended, sa.attendance_note, sa.joined_at, sa.left_at, \
          sa.join_clicks, sa.attendance_source \
          FROM session_attendance sa \
          INNER JOIN users u ON u.id = sa.student_id \
          WHERE sa.session_id = $1 \
          ORDER BY u.name ASC",
+        full = crate::name_parts::sql_full_name("u.")
     )
-    .bind(id)
-    .fetch_all(&state.db)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(SessionDetailResponse {
-        session,
-        attendance,
-    }))
+}
+
+/// Full names are for teachers and admins; a student sees the short names.
+fn attendance_for_viewer(mut rows: Vec<SessionAttendanceRow>, auth: &AuthenticatedUser) -> Vec<SessionAttendanceRow> {
+    if auth.role == "student" {
+        for row in &mut rows {
+            row.student_full_name = row.student_name.clone();
+        }
+    }
+    rows
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1248,14 +1266,7 @@ pub async fn update_attendance(
             return Err((StatusCode::BAD_REQUEST, Json(json!({ "code": "bad_request" }))));
         }
     }
-    let attendance: Vec<SessionAttendanceRow> = sqlx::query_as::<Postgres, SessionAttendanceRow>(
-        "SELECT sa.student_id, u.name AS student_name, sa.attended, sa.attendance_note, sa.joined_at, sa.left_at, \
-         sa.join_clicks, sa.attendance_source \
-         FROM session_attendance sa \
-         INNER JOIN users u ON u.id = sa.student_id \
-         WHERE sa.session_id = $1 \
-         ORDER BY u.name ASC",
-    )
+    let attendance: Vec<SessionAttendanceRow> = sqlx::query_as::<Postgres, SessionAttendanceRow>(&attendance_sql())
     .bind(id)
     .fetch_all(&state.db)
     .await

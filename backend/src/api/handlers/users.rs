@@ -19,6 +19,8 @@ use crate::api::AppState;
 use crate::auth::password;
 use crate::api::handlers::auth::StatusError;
 use crate::display_name::validate_display_name;
+use crate::name_parts::{validate_parts, NamePartsInput};
+use crate::api::user_response::save_name_parts;
 use crate::notifications::{enqueue, render, TemplateVars};
 
 #[derive(Deserialize)]
@@ -49,10 +51,24 @@ fn push_user_filters<'a>(qb: &mut QueryBuilder<'a, Postgres>, params: &'a ListUs
             qb.push(" AND (name ILIKE ");
             qb.push_bind(pattern.clone());
             qb.push(" OR email ILIKE ");
+            qb.push_bind(pattern.clone());
+            // AF-017: the four name parts, also as one full name.
+            qb.push(" OR ");
+            qb.push(crate::name_parts::sql_full_name(""));
+            qb.push(" ILIKE ");
             qb.push_bind(pattern);
             qb.push(")");
         }
     }
+}
+
+/// Columns of [`UserPublic`], with the AF-017 name parts and `full_name`.
+fn user_public_columns() -> String {
+    format!(
+        "id, name, email, role::text AS role, created_at, gender, country_code, \
+         first_name, second_name, third_name, tribe_name, {} AS full_name",
+        crate::name_parts::sql_full_name("")
+    )
 }
 
 /// Safe ORDER BY clause from whitelist (never interpolate raw user input into identifiers).
@@ -112,6 +128,10 @@ pub struct UpdateUserRequest {
     pub birth_year: Option<i16>,
     #[serde(default)]
     pub country_code: Option<String>,
+    /// AF-017: the four name parts, all required when present. They set the
+    /// derived short `name`; a `name` sent with them is ignored.
+    #[serde(default)]
+    pub name_parts: Option<NamePartsInput>,
 }
 
 #[derive(Serialize)]
@@ -192,10 +212,7 @@ pub async fn list_users(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    let mut qb = QueryBuilder::new(
-        "SELECT id, name, email, role::text AS role, created_at, gender, country_code \
-         FROM users WHERE 1=1",
-    );
+    let mut qb = QueryBuilder::new(format!("SELECT {} FROM users WHERE 1=1", user_public_columns()));
     push_user_filters(&mut qb, &params);
     qb.push(users_order_by(params.sort.as_deref(), params.order.as_deref()));
     qb.push(" LIMIT ");
@@ -285,8 +302,7 @@ pub async fn create_user(
     })?;
 
     let user = sqlx::query_as::<_, UserPublic>(
-        "SELECT id, name, email, role::text AS role, created_at, gender, country_code \
-         FROM users WHERE id = $1",
+        &format!("SELECT {USER_PUBLIC_COLUMNS} FROM users WHERE id = $1", USER_PUBLIC_COLUMNS = user_public_columns()),
     )
     .bind(id)
     .fetch_one(&state.db)
@@ -313,9 +329,13 @@ pub async fn update_user(
         None => None,
     };
 
+    let name_parts = match req.name_parts.as_ref() {
+        Some(input) => Some(validate_parts(input).map_err(StatusError::name_part)?),
+        None => None,
+    };
+
     let existing = sqlx::query_as::<_, UserPublic>(
-        "SELECT id, name, email, role::text AS role, created_at, gender, country_code \
-         FROM users WHERE id = $1",
+        &format!("SELECT {USER_PUBLIC_COLUMNS} FROM users WHERE id = $1", USER_PUBLIC_COLUMNS = user_public_columns()),
     )
     .bind(id)
     .fetch_optional(&state.db)
@@ -324,7 +344,7 @@ pub async fn update_user(
     .ok_or(StatusCode::NOT_FOUND)?;
 
     let has_demo = req.gender.is_some() || req.birth_year.is_some() || req.country_code.is_some();
-    if req.name.is_none() && req.email.is_none() && req.role.is_none() && !has_demo {
+    if req.name.is_none() && req.email.is_none() && req.role.is_none() && !has_demo && name_parts.is_none() {
         return Err(StatusCode::BAD_REQUEST.into());
     }
 
@@ -371,8 +391,9 @@ pub async fn update_user(
     // A new e-mail is not verified, and the Google link goes (AF-012): the
     // next Google sign-in must match the new address on an unlinked account.
     let mut tx = state.db.begin().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    sqlx::query(
-        "UPDATE users SET name = $1, email = $2, role = $3::user_role, \
+    // AF-017: a user with the four name parts keeps the derived short name.
+    sqlx::query(&format!(
+        "UPDATE users SET name = {name}, email = $2, role = $3::user_role, \
          gender = COALESCE($4, gender), \
          birth_year = COALESCE($5, birth_year), \
          country_code = COALESCE($6, country_code), \
@@ -380,7 +401,8 @@ pub async fn update_user(
          email_verified_at = CASE WHEN lower(trim(email)) = $2 THEN email_verified_at ELSE NULL END, \
          google_sub = CASE WHEN lower(trim(email)) = $2 THEN google_sub ELSE NULL END \
          WHERE id = $7",
-    )
+        name = crate::name_parts::sql_derived_name("$1")
+    ))
     .bind(&name)
     .bind(&email)
     .bind(&role_str)
@@ -396,11 +418,15 @@ pub async fn update_user(
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     }
+    if let Some(parts) = &name_parts {
+        save_name_parts(&mut *tx, id, parts)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    }
     tx.commit().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let updated = sqlx::query_as::<_, UserPublic>(
-        "SELECT id, name, email, role::text AS role, created_at, gender, country_code \
-         FROM users WHERE id = $1",
+        &format!("SELECT {USER_PUBLIC_COLUMNS} FROM users WHERE id = $1", USER_PUBLIC_COLUMNS = user_public_columns()),
     )
     .bind(id)
     .fetch_one(&state.db)

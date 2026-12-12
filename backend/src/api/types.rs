@@ -28,6 +28,17 @@ pub struct UserResponse {
     pub has_password: bool,
     /// User's preferred IANA timezone; null until set.
     pub timezone: Option<String>,
+    /// AF-017: the four name parts (null until given). `name` is the short
+    /// name (first + tribe) once they are saved.
+    pub first_name: Option<String>,
+    pub second_name: Option<String>,
+    pub third_name: Option<String>,
+    pub tribe_name: Option<String>,
+    /// The four parts joined, or `name` while a part is missing.
+    pub full_name: String,
+    /// True for a non-admin with a missing part: the website asks for the
+    /// four parts before anything else. Separate from `profile_completion_pending`.
+    pub name_parts_pending: bool,
 }
 
 /// Response for `GET /api/auth/me`. Flattens the user projection and the
@@ -50,6 +61,12 @@ pub struct UserPublic {
     pub created_at: DateTime<Utc>,
     pub gender: Option<String>,
     pub country_code: Option<String>,
+    /// AF-017 name parts and the full name (SQL `full_name`, `name` while a part is missing).
+    pub first_name: Option<String>,
+    pub second_name: Option<String>,
+    pub third_name: Option<String>,
+    pub tribe_name: Option<String>,
+    pub full_name: String,
 }
 
 #[derive(Serialize)]
@@ -68,6 +85,12 @@ pub struct UserAdminDetail {
     pub phone: Option<String>,
     pub spoken_languages: Vec<String>,
     pub qiraat_taught: Vec<String>,
+    /// AF-017 name parts and the full name.
+    pub first_name: Option<String>,
+    pub second_name: Option<String>,
+    pub third_name: Option<String>,
+    pub tribe_name: Option<String>,
+    pub full_name: String,
 }
 
 #[derive(Serialize)]
@@ -259,6 +282,10 @@ pub struct DeleteGroupResult {
 pub struct SessionAttendanceRow {
     pub student_id: Uuid,
     pub student_name: String,
+    /// AF-017: the four name parts joined (the short name while a part is
+    /// missing). Students get the short name here.
+    #[sqlx(default)]
+    pub student_full_name: String,
     pub attended: bool,
     pub attendance_note: Option<String>,
     pub joined_at: Option<DateTime<Utc>>,

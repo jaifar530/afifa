@@ -102,11 +102,18 @@ pub struct AuthErrorBody {
 pub struct StatusError {
     pub status: StatusCode,
     pub error: &'static str,
+    /// AF-017: the refused field, sent as `"field"` when set.
+    pub field: Option<&'static str>,
 }
 
 impl StatusError {
     pub fn new(status: StatusCode, error: &'static str) -> Self {
-        Self { status, error }
+        Self { status, error, field: None }
+    }
+
+    /// `400 {"error": code, "field": field}` for a refused name part.
+    pub fn name_part(e: crate::name_parts::NamePartError) -> Self {
+        Self { status: StatusCode::BAD_REQUEST, error: e.code, field: Some(e.field) }
     }
 }
 
@@ -131,7 +138,12 @@ impl From<StatusCode> for StatusError {
 
 impl IntoResponse for StatusError {
     fn into_response(self) -> Response {
-        (self.status, Json(AuthErrorBody { error: self.error })).into_response()
+        match self.field {
+            None => (self.status, Json(AuthErrorBody { error: self.error })).into_response(),
+            Some(field) => {
+                (self.status, Json(serde_json::json!({ "error": self.error, "field": field }))).into_response()
+            }
+        }
     }
 }
 
@@ -965,12 +977,14 @@ pub async fn update_profile(
     }
 
     let mut tx = state.db.begin().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    sqlx::query(
-        "UPDATE users SET name = $1, email = $2, \
+    // AF-017: a user with the four name parts keeps the derived short name.
+    sqlx::query(&format!(
+        "UPDATE users SET name = {name}, email = $2, \
          email_verified_at = CASE WHEN lower(trim(email)) = $2 THEN email_verified_at ELSE NULL END, \
          timezone = CASE WHEN $4::text IS NOT NULL THEN $4 ELSE timezone END \
          WHERE id = $3",
-    )
+        name = crate::name_parts::sql_derived_name("$1")
+    ))
     .bind(name)
     .bind(&email)
     .bind(auth.id)
@@ -1026,12 +1040,14 @@ pub async fn update_auth_profile(
         Some(s) => Some(validate_iana_timezone(s.trim()).ok_or(StatusCode::BAD_REQUEST)?.to_string()),
     };
 
-    sqlx::query(
-        "UPDATE users SET name = $1, gender = $2, birth_year = $3, country_code = $4, \
+    // AF-017: a user with the four name parts keeps the derived short name.
+    sqlx::query(&format!(
+        "UPDATE users SET name = {name}, gender = $2, birth_year = $3, country_code = $4, \
          country = CASE WHEN $4::char(2) IS NOT NULL THEN $4 ELSE country END, \
          timezone = CASE WHEN $6::text IS NOT NULL THEN $6 ELSE timezone END \
          WHERE id = $5",
-    )
+        name = crate::name_parts::sql_derived_name("$1")
+    ))
     .bind(name)
     .bind(&demo.gender)
     .bind(demo.birth_year)

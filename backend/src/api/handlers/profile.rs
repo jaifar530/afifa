@@ -9,7 +9,9 @@ use crate::api::extractors::AuthenticatedUser;
 use crate::api::handlers::auth::ApiMessage;
 use crate::api::profile_constants::{is_valid_qiraat_slug, is_valid_spoken_language};
 use crate::api::types::UserResponse;
-use crate::api::user_response::load_user_response;
+use crate::api::handlers::auth::StatusError;
+use crate::api::user_response::{load_user_response, save_name_parts};
+use crate::name_parts::{validate_parts, NamePartsInput};
 use crate::api::AppState;
 use crate::timezone::validate_iana_timezone;
 
@@ -64,6 +66,24 @@ fn resolve_birth_year(req: &CompleteProfileRequest) -> Result<i16, (StatusCode, 
         return parse_birth_year(dob.year() as i16);
     }
     Err(profile_err("invalid_birth_year", "Year of birth is required"))
+}
+
+/// `PUT /api/profile/name` (AF-017): the four name parts. Any signed-in user.
+/// Stores the parts and sets `name` to the short name (first + tribe).
+/// A refused part answers `400 {"error": code, "field": "first_name" | ...}`.
+pub async fn update_name_parts(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Json(req): Json<NamePartsInput>,
+) -> Result<Json<UserResponse>, StatusError> {
+    let parts = validate_parts(&req).map_err(StatusError::name_part)?;
+    save_name_parts(&state.db, auth.id, &parts)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    load_user_response(&state.db, auth.id)
+        .await
+        .map(Json)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR.into())
 }
 
 pub async fn complete_profile(

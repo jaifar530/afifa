@@ -72,6 +72,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/me/whats-new", get(handlers::auth::whats_new))
         .route("/api/auth/password", put(handlers::auth::change_password))
         .route("/api/profile", put(handlers::profile::complete_profile))
+        .route("/api/profile/name", put(handlers::profile::update_name_parts))
         .route(
             "/api/notification-preferences",
             get(handlers::notification_prefs::get_preferences)
