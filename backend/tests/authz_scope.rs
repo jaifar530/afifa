@@ -515,10 +515,23 @@ async fn t_scope_list_contents() {
         (St4, vec![]),
     ];
     for (who, ids) in &want {
-        let r = f.get("/api/sessions?limit=100", *who).await;
-        fail.status(*who, "GET /api/sessions", &r, 200);
-        let got = ids_of(&r.json, "id");
-        let got = if *who == A { keep(got, &sessions) } else { got };
+        // The admin's list is the whole platform, oldest first: read it one
+        // fixture halaqah at a time so the page holds this fixture's rows.
+        let got = if *who == A {
+            let mut all = Vec::new();
+            for room in rooms {
+                let r = f.get(&format!("/api/sessions?limit=100&room_id={room}"), *who).await;
+                fail.status(*who, "GET /api/sessions?room_id", &r, 200);
+                all.extend(ids_of(&r.json, "id"));
+            }
+            all.sort();
+            keep(all, &sessions)
+        } else {
+            let r = f.get("/api/sessions?limit=100", *who).await;
+            fail.status(*who, "GET /api/sessions", &r, 200);
+            fail.eq(*who, "GET /api/sessions total", r.json["total"].as_i64(), Some(ids.len() as i64));
+            ids_of(&r.json, "id")
+        };
         fail.eq(*who, "GET /api/sessions ids", got, s(ids));
     }
     let want: [(Who, Vec<Uuid>); 7] = [
@@ -835,6 +848,58 @@ async fn t_scope_owner_and_admin_writes() {
     let r = f.req(Method::POST, "/api/rooms", Some(json!({ "name": "To a student", "teacher_id": f.st1 })), A).await;
     fail.status(A, "POST /api/rooms for a student", &r, 400);
     fail.check();
+}
+
+/// AF-019 phase 1, the one API addition: `permissions` on the user object of
+/// `GET /api/auth/me` and of the sign-in answers (snake_case names).
+#[tokio::test]
+async fn t_scope_me_lists_permissions() {
+    let Some(f) = Fx::new().await else { return };
+    let names = |v: &Value| -> Vec<String> {
+        let mut out: Vec<String> = v
+            .as_array()
+            .unwrap_or(&vec![])
+            .iter()
+            .filter_map(|x| x.as_str().map(str::to_string))
+            .collect();
+        out.sort();
+        out
+    };
+    let owned = |v: &[&str]| -> Vec<String> {
+        let mut out: Vec<String> = v.iter().map(|x| x.to_string()).collect();
+        out.sort();
+        out
+    };
+    let admin = owned(&[
+        "users_manage", "admin_dashboard", "app_settings", "google_admin", "website_listing",
+        "calendar_connect", "room_create", "room_assign_teacher", "room_edit", "room_make_public",
+        "room_archive", "room_purge", "enrollments_view", "enrollments_manage", "enroll_direct",
+        "students_list", "invite", "instance_links", "share_links_all", "sessions_manage",
+        "session_instant", "attendance_edit", "session_run", "live_observe", "records_write",
+    ]);
+    let teacher = owned(&[
+        "calendar_connect", "room_create", "room_edit", "room_make_public", "room_archive",
+        "enrollments_view", "enrollments_manage", "students_list", "invite", "sessions_manage",
+        "session_instant", "session_auto_room", "attendance_edit", "session_run", "records_write",
+    ]);
+    let student = owned(&["room_join"]);
+    for (who, want) in [(A, &admin), (T1, &teacher), (St1, &student)] {
+        let r = f.get("/api/auth/me", who).await;
+        assert_eq!(r.status.as_u16(), 200, "{who:?} {}", r.text);
+        assert_eq!(&names(&r.json["permissions"]), want, "{who:?}");
+        // The other keys are unchanged.
+        assert_eq!(r.json["id"], json!(f.id(who).to_string()));
+    }
+
+    // Password sign-in (admins): the user object carries the same list.
+    let email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+        .bind(f.a)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    let r = post(&f.app, "/api/auth/login", json!({ "email": email, "password": PW }), "203.0.113.91").await;
+    assert_eq!(r.status.as_u16(), 200, "{}", r.text);
+    assert_eq!(names(&r.json["user"]["permissions"]), admin);
 }
 
 // ------------------------------------------------------------ WebSocket join
