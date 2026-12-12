@@ -90,6 +90,8 @@ pub fn spawn_background_tasks(state: AppState) -> Result<()> {
         }
     });
 
+    crate::google::spawn_background(state.clone());
+
     let idle_state = state.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(60));

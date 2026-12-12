@@ -24,6 +24,7 @@ pub mod bootstrap;
 pub mod config;
 pub mod db;
 pub mod entitlements;
+pub mod google;
 pub mod models;
 pub mod media;
 pub mod notifications;

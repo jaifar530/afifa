@@ -129,7 +129,7 @@ pub struct CreateRoomRequest {
     pub description: Option<String>,
     /// ISO 8601 timestamp; NULL means continuous enrollment.
     pub enrollment_deadline_at: Option<DateTime<Utc>>,
-    /// IANA timezone; defaults to Asia/Riyadh when omitted or invalid.
+    /// IANA timezone; defaults to Asia/Muscat when omitted or invalid.
     pub timezone: Option<String>,
 }
 

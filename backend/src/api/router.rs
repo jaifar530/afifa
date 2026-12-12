@@ -295,6 +295,7 @@ pub fn build_router(state: AppState) -> Router {
             "/api/share-links/{token}/accept",
             post(handlers::share::accept_share),
         )
+        .merge(crate::google::routes())
         .with_state(state)
         .layer(cors)
         .layer(TraceLayer::new_for_http())

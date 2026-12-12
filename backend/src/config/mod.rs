@@ -51,6 +51,8 @@ pub struct AppConfig {
     pub onboarding_emails_enabled: bool,
     /// Google Identity Services client ID for Sign in with Google (optional).
     pub google_client_id: Option<String>,
+    /// AF-009 Google Calendar / Meet settings (`GOOGLE_*`).
+    pub google: crate::google::GoogleConfig,
 }
 
 impl AppConfig {
@@ -128,6 +130,7 @@ impl AppConfig {
                 .ok()
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty()),
+            google: crate::google::GoogleConfig::from_env(),
         })
     }
 }
