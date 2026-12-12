@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// AF-019 phase 2: the audit log (`GET /api/admin/audit-log`), read only.
+
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { api } from "../lib/api";
+import { adminKeys } from "../lib/queryKeys";
+
+export const AUDIT_ACTIONS = [
+  "role_changed",
+  "staff_invited",
+  "setting_changed",
+  "user_deleted",
+  "user_email_changed",
+  "room_purged",
+  "admin_created",
+] as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export interface AuditEntry {
+  id: number;
+  at: string;
+  actor_id: string | null;
+  actor_email: string;
+  actor_role: string;
+  actor_name: string | null;
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  target_label: string | null;
+  details: Record<string, unknown>;
+  ip: string | null;
+}
+
+export interface AuditLogPage {
+  items: AuditEntry[];
+  total: number;
+  page: number;
+  per_page: number;
+}
+
+export function useAuditLog(action: AuditAction | "", page: number) {
+  return useQuery({
+    queryKey: adminKeys.auditLog({ action, page }),
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<AuditLogPage>("admin/audit-log", {
+        signal,
+        params: { page, ...(action ? { action } : {}) },
+      });
+      return data;
+    },
+    placeholderData: keepPreviousData,
+  });
+}

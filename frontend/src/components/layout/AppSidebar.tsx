@@ -12,7 +12,9 @@ import {
   Filter,
   Home,
   Link2,
+  ScrollText,
   Settings,
+  ShieldCheck,
   Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -102,6 +104,8 @@ export function AppSidebar({
       funnel: p.startsWith("/admin/funnel"),
       invites: p.startsWith("/admin/invites"),
       settings: p.startsWith("/admin/settings"),
+      roles: p.startsWith("/admin/roles"),
+      audit: p.startsWith("/admin/audit"),
       rooms: p.startsWith("/rooms"),
       sessions: p === "/calendar",
       recitations: p === "/recitations",
@@ -166,6 +170,24 @@ export function AppSidebar({
           label: t("adminSettings.nav"),
           icon: Settings,
           active: navActive.settings,
+        },
+      },
+      {
+        need: "app_settings",
+        item: {
+          to: "/admin/roles",
+          label: t("rolePermissions.nav"),
+          icon: ShieldCheck,
+          active: navActive.roles,
+        },
+      },
+      {
+        need: "users_manage",
+        item: {
+          to: "/admin/audit",
+          label: t("auditLog.nav"),
+          icon: ScrollText,
+          active: navActive.audit,
         },
       },
     ] satisfies { need: Permission; item: NavItem }[]

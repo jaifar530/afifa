@@ -13,7 +13,8 @@ export interface InstantHalaqahPickerModalProps {
   loading?: boolean;
   onClose: () => void;
   onPick: (roomId: string) => void;
-  onNewHalaqah: () => void;
+  /** AF-019 phase 2: absent when she may not create a halaqah (`room_create`). */
+  onNewHalaqah?: () => void;
 }
 
 export function InstantHalaqahPickerModal({
@@ -45,20 +46,22 @@ export function InstantHalaqahPickerModal({
           </li>
         ))}
       </ul>
-      <Button
-        type="button"
-        variant="secondary"
-        fullWidth
-        className="mt-4"
-        disabled={loading}
-        loading={loading}
-        onClick={onNewHalaqah}
-      >
-        <span className="inline-flex items-center gap-2">
-          <Plus className="h-4 w-4" />
-          {t("instant.newHalaqah")}
-        </span>
-      </Button>
+      {onNewHalaqah ? (
+        <Button
+          type="button"
+          variant="secondary"
+          fullWidth
+          className="mt-4"
+          disabled={loading}
+          loading={loading}
+          onClick={onNewHalaqah}
+        >
+          <span className="inline-flex items-center gap-2">
+            <Plus className="h-4 w-4" />
+            {t("instant.newHalaqah")}
+          </span>
+        </Button>
+      ) : null}
     </Modal>
   );
 }

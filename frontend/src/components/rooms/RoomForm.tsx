@@ -12,6 +12,7 @@ import { FormSelect } from "../ui/select";
 import { TimezoneSelect } from "../time/TimezoneSelect";
 import { useCreateRoom, useRoomTeachers, useUpdateRoom } from "../../data/rooms";
 import { useAuthStore } from "../../stores/authStore";
+import { can, canOnRoom } from "../../lib/permissions";
 
 export interface RoomFormProps {
   mode: "create" | "edit";
@@ -39,6 +40,10 @@ export function RoomForm({
 }: RoomFormProps) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
+  // AF-019 phase 2: the admin's role switches for teachers. Making a halaqah
+  // public is refused when it is off; a halaqah that is public stays so.
+  const mayMakePublic = can(user, "room_make_public") || !!room?.is_public;
+  const mayArchive = mode === "edit" && !!room && canOnRoom(user, "room_archive", room.teacher_id);
   const [name, setName] = useState("");
   const [maxStudents, setMaxStudents] = useState(20);
   const [isActive, setIsActive] = useState(true);
@@ -291,7 +296,7 @@ export function RoomForm({
         <p className="mt-1.5 text-xs text-[var(--color-text-muted)]">{t("rooms.halaqahTypeHint")}</p>
       </div>
 
-      {mode === "edit" ? (
+      {mayArchive ? (
         <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-gray-200 bg-[var(--color-surface)] px-3 py-2.5">
           <input
             type="checkbox"
@@ -308,11 +313,14 @@ export function RoomForm({
           type="checkbox"
           className="h-4 w-4 rounded border-gray-300 text-[var(--color-primary)] focus:ring-[var(--color-primary)]"
           checked={isPublic}
+          disabled={!mayMakePublic}
           onChange={(e) => setIsPublic(e.target.checked)}
         />
         <div>
           <span className="text-sm font-medium text-[var(--color-text)]">{t("rooms.publicRoom")}</span>
-          <p className="text-xs text-[var(--color-text-muted)]">{t("rooms.publicRoomHint")}</p>
+          <p className="text-xs text-[var(--color-text-muted)]">
+            {mayMakePublic ? t("rooms.publicRoomHint") : t("errors.permission_disabled")}
+          </p>
         </div>
       </label>
 

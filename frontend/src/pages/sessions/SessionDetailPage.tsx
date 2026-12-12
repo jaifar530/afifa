@@ -7,7 +7,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from "react-route
 import { BookMarked, BookOpen, Calendar, CalendarPlus, Clock, Pencil, Repeat, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { RecitationPublic, SessionPublic, User } from "../../types";
-import { canOnRoom } from "../../lib/permissions";
+import { can, canOnRoom } from "../../lib/permissions";
 import { ShareButton } from "../../components/share/ShareButton";
 import { useAuthStore } from "../../stores/authStore";
 import { Badge } from "../../components/ui/Badge";
@@ -71,9 +71,18 @@ function formatScheduledRelativeToNow(iso: string, intlLocale: string): string {
   return rtf.format(day, "day");
 }
 
-/** AF-019: manage this session (`sessions_manage` on its halaqah). */
+/** AF-019: manage this session (`sessions_manage` on its halaqah): edit, move, delete. */
 function canManage(user: User | null, session: SessionPublic): boolean {
   return canOnRoom(user, "sessions_manage", session.teacher_id);
+}
+
+/**
+ * AF-019 phase 2: run this session (`session_run` on its halaqah): start, end,
+ * attendance and recitations. Stays on when the admin turns
+ * `teacher_manage_sessions` off.
+ */
+function canRun(user: User | null, session: SessionPublic): boolean {
+  return canOnRoom(user, "session_run", session.teacher_id);
 }
 
 function statusLabelKey(s: SessionPublic["status"]): string {
@@ -208,9 +217,11 @@ export function SessionDetailPage() {
   >;
 
   const manage = detail && user ? canManage(user, detail) : false;
+  const runs = detail && user ? canRun(user, detail) : false;
+  const canShare = runs && can(user, "invite");
   const canEditSession = manage && (detail?.status === "scheduled" || detail?.status === "in_progress");
   const canDeleteSession = manage && detail?.status !== "in_progress";
-  const attendanceDisabled = manage && detail?.status === "cancelled";
+  const attendanceDisabled = runs && detail?.status === "cancelled";
 
   const openSessionEdit = useCallback(() => {
     if (!detail) return;
@@ -289,7 +300,7 @@ export function SessionDetailPage() {
   const savingAttendance = attendanceMutation.isPending;
 
   function saveAttendance() {
-    if (!id || !detail || !manage || attendanceDisabled) return;
+    if (!id || !detail || !runs || attendanceDisabled) return;
     setError(null);
     const attendance: AttendancePayload = detail.attendance.map((a) => {
       const attended = localAttendance[a.student_id] ?? a.attended;
@@ -432,9 +443,9 @@ export function SessionDetailPage() {
   const meetWindowOpen = isMeet && meetJoinWindowOpen(detail, now);
 
   const attendanceTitle =
-    manage && status === "completed" ? t("sessions.attendanceTitleFinal") : t("sessions.markAttendance");
+    runs && status === "completed" ? t("sessions.attendanceTitleFinal") : t("sessions.markAttendance");
 
-  const attendanceHelper = !manage
+  const attendanceHelper = !runs
     ? undefined
     : status === "scheduled"
       ? t("sessions.attendanceHelperScheduled")
@@ -451,7 +462,7 @@ export function SessionDetailPage() {
         ? t("sessions.dangerZoneHelperCompleted")
         : t("sessions.dangerZoneHelperCancelled");
 
-  const recitationSectionTitle = !manage
+  const recitationSectionTitle = !runs
     ? t("recitations.sessionRecitations")
     : status === "scheduled"
       ? t("sessions.recitationsSectionPlan")
@@ -462,7 +473,7 @@ export function SessionDetailPage() {
           : t("sessions.recitationsSectionPlanCancelled");
 
   const recitationEmpty =
-    !manage
+    !runs
       ? {
           title: t("roomDetail.recitationsEmptyTitle"),
           description: t("roomDetail.recitationsEmptyDescriptionStudent"),
@@ -492,12 +503,12 @@ export function SessionDetailPage() {
                 primaryLabel: undefined,
               };
 
-  const showRecitationAddButton = manage && status !== "cancelled";
+  const showRecitationAddButton = runs && status !== "cancelled";
   const primaryRecitationActionLabel = showRecitationAddButton
     ? recitationEmpty.primaryLabel ?? t("recitations.addRecitation")
     : undefined;
   const showRecitationHeaderAdd = showRecitationAddButton && sessionRecitations.length > 0;
-  const sessionPlanSortable = manage && (status === "scheduled" || status === "in_progress");
+  const sessionPlanSortable = runs && (status === "scheduled" || status === "in_progress");
 
   return (
     <PageShell
@@ -508,15 +519,17 @@ export function SessionDetailPage() {
       ]}
       title={<span>{title}</span>}
       actions={
-        manage ? (
+        canShare || canEditSession ? (
           <div className="grid w-full grid-cols-2 gap-2 md:flex md:w-auto md:flex-wrap md:items-center">
-            <ShareButton
-              targetType="session"
-              targetId={detail.id}
-              displayName={title}
-              fullWidth
-              className="md:w-auto"
-            />
+            {canShare ? (
+              <ShareButton
+                targetType="session"
+                targetId={detail.id}
+                displayName={title}
+                fullWidth
+                className="md:w-auto"
+              />
+            ) : null}
             {canEditSession ? (
               <Button
                 type="button"
@@ -561,7 +574,7 @@ export function SessionDetailPage() {
           {meetWindowOpen ? (
             <MeetJoinButton
               session={detail}
-              label={manage ? t("venue.startMeet") : t("venue.join")}
+              label={runs ? t("venue.startMeet") : t("venue.join")}
               size="xl"
               fullWidth
               wrapperClassName="items-center md:max-w-md"
@@ -569,11 +582,11 @@ export function SessionDetailPage() {
           ) : (
             <p className="text-sm text-[var(--color-text-muted)]">{t("venue.opensBefore")}</p>
           )}
-          {manage ? <p className="text-xs text-[var(--color-text-muted)]">{t("venue.teacherStartHint")}</p> : null}
+          {runs ? <p className="text-xs text-[var(--color-text-muted)]">{t("venue.teacherStartHint")}</p> : null}
         </div>
       ) : null}
 
-      {manage && status === "scheduled" && !isMeet ? (
+      {runs && status === "scheduled" && !isMeet ? (
         <div className="flex flex-col">
           <Button
             type="button"
@@ -597,7 +610,7 @@ export function SessionDetailPage() {
         </div>
       ) : null}
 
-      {manage && status === "in_progress" ? (
+      {runs && status === "in_progress" ? (
         <div className="rounded-2xl border-2 border-orange-400/50 bg-gradient-to-br from-orange-50/90 to-red-50/50 p-4 shadow-sm dark:border-orange-500/30 dark:from-orange-950/30 dark:to-red-950/20">
           <p className="text-sm font-medium text-orange-950 dark:text-orange-100">
             {minutesRunning < 1
@@ -622,7 +635,7 @@ export function SessionDetailPage() {
         </div>
       ) : null}
 
-      {!manage && status === "in_progress" ? (
+      {!runs && status === "in_progress" ? (
         <div className="rounded-2xl border-2 border-orange-400/50 bg-gradient-to-br from-orange-50/90 to-red-50/50 p-4 shadow-sm dark:border-orange-500/30 dark:from-orange-950/30 dark:to-red-950/20">
           <p className="text-sm text-[var(--color-text)]">{t("sessions.primaryLiveHelper")}</p>
           <div className="mt-4">
@@ -761,7 +774,7 @@ export function SessionDetailPage() {
             }}
             onPersistFailed={() => setError(t("plan.reorderFailed"))}
             onEditItem={
-              manage
+              runs
                 ? (r) => {
                     setRecitationEditing(r);
                     setRecitationFormOpen(true);
@@ -774,7 +787,7 @@ export function SessionDetailPage() {
             items={sessionRecitations}
             showStudent
             onItemClick={
-              manage
+              runs
                 ? (r) => {
                     setRecitationEditing(r);
                     setRecitationFormOpen(true);
@@ -786,7 +799,7 @@ export function SessionDetailPage() {
       </PageCard>
 
       {/* Attendance */}
-      {manage && detail.attendance.length === 0 ? (
+      {runs && detail.attendance.length === 0 ? (
         <PageCard
           className={cn(status === "completed" && "border-gray-200/90 bg-[var(--color-surface)]/95")}
         >
@@ -804,10 +817,10 @@ export function SessionDetailPage() {
                 ? t("sessions.attendanceHelperCancelled")
                 : t("sessions.attendanceEmptyDescription")
             }
-            primaryAction={manage && status !== "cancelled" ? { label: t("users.tabsStudents"), to: `/rooms/${detail.room_id}` } : undefined}
+            primaryAction={runs && status !== "cancelled" ? { label: t("users.tabsStudents"), to: `/rooms/${detail.room_id}` } : undefined}
           />
         </PageCard>
-      ) : manage && detail.attendance.length > 0 ? (
+      ) : runs && detail.attendance.length > 0 ? (
         <PageCard
           className={cn(status === "completed" && "border-gray-200/90 bg-[var(--color-surface)]/95")}
         >

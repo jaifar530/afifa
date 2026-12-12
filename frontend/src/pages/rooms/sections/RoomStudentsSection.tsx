@@ -45,6 +45,9 @@ export function RoomStudentsSection({
   const { t } = useTranslation();
   const manage = canManage(user, room);
   const mayEnrollDirect = can(user, "enroll_direct");
+  // AF-019 phase 2: behind the admin's role switches for teachers.
+  const mayInvite = canOnRoom(user, "invite", room.teacher_id);
+  const mayDecide = canOnRoom(user, "enrollments_manage", room.teacher_id);
 
   return (
     <>
@@ -62,12 +65,14 @@ export function RoomStudentsSection({
           </div>
           {showActions && enrolledCount > 0 && !isArchived ? (
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="primary" onClick={() => onInviteOpen()}>
-                <span className="inline-flex items-center gap-2">
-                  <UserPlus className="h-4 w-4" />
-                  {t("invite.inviteStudents")}
-                </span>
-              </Button>
+              {mayInvite ? (
+                <Button type="button" variant="primary" onClick={() => onInviteOpen()}>
+                  <span className="inline-flex items-center gap-2">
+                    <UserPlus className="h-4 w-4" />
+                    {t("invite.inviteStudents")}
+                  </span>
+                </Button>
+              ) : null}
               {mayEnrollDirect && onEnrollOpen ? (
                 <Button
                   type="button"
@@ -88,7 +93,7 @@ export function RoomStudentsSection({
               title={t("enrollment.emptyStudentsTitle")}
               description={t("enrollment.emptyStudentsHint")}
               primaryAction={
-                !isArchived
+                !isArchived && mayInvite
                   ? { label: t("invite.inviteStudents"), onClick: () => onInviteOpen() }
                   : undefined
               }
@@ -105,7 +110,7 @@ export function RoomStudentsSection({
             <EnrolledStudentsList
               enrollments={enrollments}
               maxStudents={room.max_students}
-              canManage={manage}
+              canManage={manage && mayDecide}
               onRemove={(e) => onRemoveEnrollment(e)}
             />
           )
@@ -124,7 +129,7 @@ export function RoomStudentsSection({
           <h2 className="mb-4 text-lg font-semibold text-[var(--color-text)]">
             {t("enrollment.pendingSectionTitle")}
           </h2>
-          <PendingRequestsList roomId={room.id} onChanged={() => void onRefresh()} />
+          <PendingRequestsList roomId={room.id} onChanged={() => void onRefresh()} canDecide={mayDecide} />
         </PageCard>
       ) : null}
     </>

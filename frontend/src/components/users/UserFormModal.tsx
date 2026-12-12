@@ -8,7 +8,8 @@ import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Modal } from "../ui/Modal";
 import { FormSelect } from "../ui/select";
-import { useCreateUser, useUpdateUser } from "../../data/users";
+import { useChangeUserRole, useCreateUser, useUpdateUser } from "../../data/users";
+import { userFacingApiError } from "../../lib/api";
 import { registerErrorCode } from "../../lib/registerErrors";
 import {
   allPartsFilled,
@@ -28,11 +29,12 @@ import {
   type DemographicsValue,
 } from "./DemographicsFields";
 
-/** AF-019 (S10): role-change refusals from `PUT /api/users/{id}`. */
-const ROLE_CHANGE_ERROR_KEYS: Record<string, string> = {
+/** AF-019: role-change refusals from `PUT /api/admin/users/{id}/role`. */
+export const ROLE_CHANGE_ERROR_KEYS: Record<string, string> = {
   teacher_has_rooms: "users.roleChange.teacherHasRooms",
   own_role: "users.roleChange.ownRole",
   admin_role_locked: "users.roleChange.adminLocked",
+  invalid_role: "users.roleChange.invalidRole",
 };
 
 interface UserFormModalProps {
@@ -77,19 +79,13 @@ export function UserFormModal({
       onSaved();
       onClose();
     },
-    (message, err) => {
-      const code = registerErrorCode(err);
-      if (code === "has_enrollments") {
-        setConfirmDrop(true);
-        setError(null);
-        return;
-      }
-      const key = code ? ROLE_CHANGE_ERROR_KEYS[code] : undefined;
-      setError(key ? t(key) : message);
-    },
+    (message) => setError(message),
   );
+  // AF-019 phase 2: a role change goes through its own endpoint, before the
+  // other fields are saved.
+  const changeRoleMutation = useChangeUserRole();
 
-  const loading = createMutation.isPending || updateMutation.isPending;
+  const loading = createMutation.isPending || updateMutation.isPending || changeRoleMutation.isPending;
 
   useEffect(() => {
     if (!open) return;
@@ -118,7 +114,7 @@ export function UserFormModal({
     setNamePartErrors({});
   }, [open, mode, user]);
 
-  function submit(dropEnrollments: boolean) {
+  async function submit(dropEnrollments: boolean) {
     if (loading) return;
     setError(null);
     const demo = demographicsPayload(demographics, { omitEmpty: true });
@@ -152,13 +148,30 @@ export function UserFormModal({
       } else {
         setNamePartErrors({});
       }
+      if (role !== user.role && role !== "admin") {
+        try {
+          await changeRoleMutation.mutateAsync({
+            id: user.id,
+            role,
+            ...(dropEnrollments ? { drop_enrollments: true } : {}),
+          });
+        } catch (err) {
+          const code = registerErrorCode(err);
+          if (code === "has_enrollments") {
+            setConfirmDrop(true);
+            setError(null);
+            return;
+          }
+          const key = code ? ROLE_CHANGE_ERROR_KEYS[code] : undefined;
+          setError(key ? t(key) : userFacingApiError(err));
+          return;
+        }
+      }
       updateMutation.mutate({
         id: user.id,
         name: nameFromParts ? user.name : name.trim(),
         ...(partsToSend ? { name_parts: partsToSend } : {}),
         email: email.trim(),
-        role,
-        ...(dropEnrollments ? { drop_enrollments: true } : {}),
         ...demo,
       });
     }
@@ -167,7 +180,7 @@ export function UserFormModal({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setConfirmDrop(false);
-    submit(false);
+    void submit(false);
   }
 
   return (
@@ -270,7 +283,7 @@ export function UserFormModal({
             data-testid="drop-enrollments-confirm"
           >
             <p>{t("users.roleChange.hasEnrollments")}</p>
-            <Button type="button" variant="danger" size="sm" loading={loading} onClick={() => submit(true)}>
+            <Button type="button" variant="danger" size="sm" loading={loading} onClick={() => void submit(true)}>
               {t("users.roleChange.dropAndContinue")}
             </Button>
           </div>

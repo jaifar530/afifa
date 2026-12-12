@@ -218,6 +218,10 @@ export function RoomDetailPage() {
   }
 
   const showActions = room ? canManage(user, room) : false;
+  // AF-019 phase 2: parts of managing a halaqah behind the admin's role switches.
+  const mayArchive = room ? canOnRoom(user, "room_archive", room.teacher_id) : false;
+  const mayInvite = room ? canOnRoom(user, "invite", room.teacher_id) : false;
+  const maySchedule = room ? canOnRoom(user, "sessions_manage", room.teacher_id) : false;
   const enrolledCount = room?.enrolled_count ?? 0;
   const isArchived = room ? !room.is_active : false;
 
@@ -338,13 +342,15 @@ export function RoomDetailPage() {
                 <DropdownMenuSeparator />
                 {isArchived ? (
                   <>
-                    <DropdownMenuItem
-                      disabled={restoreLoading}
-                      onClick={() => void handleRestore()}
-                    >
-                      <RotateCcw className="size-4" />
-                      {t("common.restore")}
-                    </DropdownMenuItem>
+                    {mayArchive ? (
+                      <DropdownMenuItem
+                        disabled={restoreLoading}
+                        onClick={() => void handleRestore()}
+                      >
+                        <RotateCcw className="size-4" />
+                        {t("common.restore")}
+                      </DropdownMenuItem>
+                    ) : null}
                     {/* AF-019 (S5): deleting for good is for the admin only. */}
                     {mayPurge ? (
                       <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
@@ -353,12 +359,12 @@ export function RoomDetailPage() {
                       </DropdownMenuItem>
                     ) : null}
                   </>
-                ) : (
+                ) : mayArchive ? (
                   <DropdownMenuItem variant="destructive" onClick={() => setArchiveOpen(true)}>
                     <Archive className="size-4" />
                     {t("common.archive")}
                   </DropdownMenuItem>
-                )}
+                ) : null}
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}
@@ -402,7 +408,7 @@ export function RoomDetailPage() {
                     ? t("cockpit.resume")
                     : t("sessions.start")}
                 </Button>
-              ) : (
+              ) : maySchedule ? (
                 <Button
                   type="button"
                   variant="primary"
@@ -410,7 +416,7 @@ export function RoomDetailPage() {
                 >
                   {t("activation.schedule")}
                 </Button>
-              )}
+              ) : null}
               {primaryIsStart && nextSession && nextSession.status !== "in_progress" ? (
                 <WhatsAppReminderButton session={nextSession} room={room} size="default" />
               ) : null}
@@ -428,12 +434,14 @@ export function RoomDetailPage() {
                   {t("instant.start")}
                 </span>
               </Button>
-              <Button type="button" variant="secondary" onClick={() => setInviteOpen(true)}>
-                <span className="inline-flex items-center gap-2">
-                  <UserPlus className="size-4" />
-                  {t("invite.inviteStudents")}
-                </span>
-              </Button>
+              {mayInvite ? (
+                <Button type="button" variant="secondary" onClick={() => setInviteOpen(true)}>
+                  <span className="inline-flex items-center gap-2">
+                    <UserPlus className="size-4" />
+                    {t("invite.inviteStudents")}
+                  </span>
+                </Button>
+              ) : null}
             </div>
           ) : null}
           {instantError ? (
@@ -490,7 +498,7 @@ export function RoomDetailPage() {
             onLeaveRoom={() => setStudentConfirm("leave")}
             onCancelPendingRequest={() => setStudentConfirm("cancel")}
           />
-          {showActions ? <RoomInvitesCard room={room} onInviteOpen={() => setInviteOpen(true)} /> : null}
+          {showActions && mayInvite ? <RoomInvitesCard room={room} onInviteOpen={() => setInviteOpen(true)} /> : null}
           {showActions && user ? <RoomVenueCard room={room} userId={user.id} isArchived={isArchived} /> : null}
           {!isArchived ? (
           <div className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm">

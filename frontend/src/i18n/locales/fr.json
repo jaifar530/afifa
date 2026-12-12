@@ -458,7 +458,8 @@
       "dropAndContinue": "Supprimer ses inscriptions et changer le rôle",
       "teacherHasRooms": "Cette enseignante a des halaqat. Transférez-les à une autre enseignante ou supprimez-les d'abord.",
       "ownRole": "Vous ne pouvez pas changer le rôle de votre propre compte.",
-      "adminLocked": "Le rôle d'administration ne se change pas ici ; il est géré sur le serveur."
+      "adminLocked": "Le rôle d'administration ne se change pas ici ; il est géré sur le serveur.",
+      "invalidRole": "Seuls les rôles étudiante et enseignante sont disponibles ici."
     },
     "title": "Utilisateurs",
     "addUser": "Ajouter un utilisateur",
@@ -561,6 +562,32 @@
         "first_session_guide": "Guide première séance",
         "halaqah_invite": "Invitation halaqah",
         "new_signup_digest": "Résumé des inscriptions"
+      }
+    },
+    "notSignedIn": "Pas encore connectée",
+    "roleDialog": {
+      "title": "Changer le rôle",
+      "current": "{{name}} — rôle actuel : {{role}}",
+      "newRole": "Nouveau rôle",
+      "rules": "Un compte a un seul rôle. Une enseignante qui a des halaqat ne peut devenir étudiante qu'après leur transfert ; une étudiante inscrite perd ses inscriptions après confirmation.",
+      "submit": "Changer le rôle"
+    },
+    "staffInvite": {
+      "open": "Inviter une enseignante",
+      "title": "Inviter une enseignante",
+      "intro": "Le compte est créé à partir de l'adresse e-mail, sans mot de passe. L'enseignante se connecte avec le compte Google qui porte la même adresse.",
+      "emailLanguage": "Langue de l'e-mail d'invitation",
+      "submit": "Envoyer l'invitation",
+      "done": "Compte créé pour {{email}}.",
+      "emailSent": "L'e-mail d'invitation a été envoyé.",
+      "emailOff": "L'e-mail n'est pas configuré sur la plateforme, aucun message n'a été envoyé. Partagez-lui le lien de connexion.",
+      "linkLabel": "Lien de connexion",
+      "linkHint": "Elle se connecte avec Google en utilisant exactement cette adresse ; toute autre adresse n'atteint pas ce compte.",
+      "copy": "Copier le lien",
+      "exists": "Cette adresse a déjà un compte avec le rôle « {{role}} ».",
+      "changeRoleInstead": "Passer son rôle à enseignante",
+      "errors": {
+        "invalidEmail": "L'adresse e-mail n'est pas valide."
       }
     }
   },
@@ -851,7 +878,8 @@
     "languages_required": "Sélectionnez au moins une langue",
     "male_registration_closed": "L'inscription est réservée aux étudiantes",
     "invalid_language": "Langue invalide",
-    "invalid_university": "Université invalide"
+    "invalid_university": "Université invalide",
+    "permission_disabled": "L'administration a désactivé cette action."
   },
   "placeholder": {
     "calendar": "Calendrier"
@@ -1922,5 +1950,75 @@
     "saved": "Paramètres enregistrés",
     "loadError": "Impossible de charger les paramètres",
     "saveError": "Impossible d'enregistrer les paramètres"
+  },
+  "rolePermissions": {
+    "nav": "Permissions des rôles",
+    "title": "Permissions des rôles",
+    "subtitle": "Ce que les enseignantes peuvent faire. Désactiver un interrupteur s'applique à toutes les enseignantes à la fois et ne limite jamais l'administration ; les halaqat et séances existantes restent telles quelles.",
+    "loadError": "Impossible de charger les permissions des rôles",
+    "saved": "Permission enregistrée",
+    "confirmOn": "Activer « {{name}} » pour toutes les enseignantes ?",
+    "confirmOff": "Désactiver « {{name}} » ? {{effect}}",
+    "turnOn": "Activer",
+    "turnOff": "Désactiver",
+    "switches": {
+      "teacher_create_rooms": {
+        "label": "Créer des halaqat",
+        "off": "Les enseignantes ne peuvent plus créer de halaqah, y compris celle créée automatiquement pour une séance instantanée."
+      },
+      "teacher_public_rooms": {
+        "label": "Halaqat publiques",
+        "off": "Les enseignantes ne peuvent plus créer de halaqah publique ni rendre publique une halaqah privée. Les halaqat publiques le restent."
+      },
+      "teacher_invite_students": {
+        "label": "Inviter des étudiantes",
+        "off": "Les enseignantes ne peuvent plus créer de liens d'invitation ni envoyer d'invitations par e-mail. Les liens existants restent valides ; l'administration peut les renouveler ou les supprimer."
+      },
+      "teacher_manage_enrollments": {
+        "label": "Gérer les inscriptions",
+        "off": "Les enseignantes voient les demandes d'inscription mais ne peuvent ni les accepter, ni les refuser, ni retirer une étudiante."
+      },
+      "teacher_manage_sessions": {
+        "label": "Gérer les séances",
+        "off": "Les enseignantes ne peuvent plus créer, déplacer ni supprimer de séances ou de plannings. Elles peuvent toujours démarrer et terminer les séances prévues, et les séances instantanées dans leurs halaqat."
+      },
+      "teacher_archive_rooms": {
+        "label": "Archiver des halaqat",
+        "off": "Les enseignantes ne peuvent plus archiver ni restaurer une halaqah."
+      },
+      "supervisor_manage": {
+        "label": "Superviseurs de halaqat",
+        "off": "Cette option n'a pas encore d'effet."
+      }
+    }
+  },
+  "auditLog": {
+    "nav": "Journal d'audit",
+    "title": "Journal d'audit",
+    "subtitle": "Changements de rôle, invitations, réglages et suppressions, du plus récent au plus ancien, heure de Mascate.",
+    "filterLabel": "Type de changement",
+    "allActions": "Tous les changements",
+    "loadError": "Impossible de charger le journal",
+    "empty": "Aucun changement enregistré",
+    "by": "Par",
+    "cli": "Ligne de commande du serveur",
+    "actions": {
+      "role_changed": "Rôle modifié",
+      "staff_invited": "Enseignante invitée",
+      "setting_changed": "Réglage modifié",
+      "user_deleted": "Compte supprimé",
+      "user_email_changed": "E-mail modifié",
+      "room_purged": "Halaqah supprimée définitivement",
+      "admin_created": "Compte administrateur créé"
+    },
+    "details": {
+      "roleChanged": "De {{from}} à {{to}}",
+      "dropped": "Inscriptions retirées : {{n}}",
+      "settingOn": "« {{name}} » activé",
+      "settingOff": "« {{name}} » désactivé",
+      "emailChanged": "De {{from}} à {{to}}",
+      "emailSent": "E-mail d'invitation envoyé",
+      "emailNotSent": "Aucun e-mail envoyé"
+    }
   }
 }

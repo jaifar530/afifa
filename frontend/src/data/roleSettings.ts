@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// AF-019 phase 2: the admin's role switches (`GET/PUT /api/admin/role-settings`).
+
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../lib/api";
+import { adminKeys } from "../lib/queryKeys";
+import { useApiMutation } from "../lib/useApiMutation";
+
+/** The switches, in the server's order. `supervisor_manage` gates nothing until phase 5. */
+export const ROLE_SWITCH_KEYS = [
+  "teacher_create_rooms",
+  "teacher_public_rooms",
+  "teacher_invite_students",
+  "teacher_manage_enrollments",
+  "teacher_manage_sessions",
+  "teacher_archive_rooms",
+  "supervisor_manage",
+] as const;
+
+export type RoleSwitchKey = (typeof ROLE_SWITCH_KEYS)[number];
+
+export interface RoleSwitchState {
+  key: RoleSwitchKey;
+  enabled: boolean;
+  default: boolean;
+  /** The role it narrows: "teacher", or "supervisor" (no supervisors yet). */
+  applies_to: string;
+  updated_at: string | null;
+}
+
+export interface RoleSettingsResponse {
+  switches: RoleSwitchState[];
+}
+
+export function useRoleSettings() {
+  return useQuery({
+    queryKey: adminKeys.roleSettings(),
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<RoleSettingsResponse>("admin/role-settings", { signal });
+      return data;
+    },
+  });
+}
+
+export function useUpdateRoleSetting(
+  onSuccess?: (settings: RoleSettingsResponse) => void,
+  onError?: (message: string) => void,
+) {
+  return useApiMutation<RoleSettingsResponse, { key: RoleSwitchKey; enabled: boolean }>({
+    mutationFn: async (input) => {
+      const { data } = await api.put<RoleSettingsResponse>("admin/role-settings", input);
+      return data;
+    },
+    invalidates: [adminKeys.roleSettings(), adminKeys.auditLogAll()],
+    onSuccess: (settings) => onSuccess?.(settings),
+    onError: (message) => onError?.(message),
+  });
+}

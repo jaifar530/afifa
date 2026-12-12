@@ -51,6 +51,8 @@ export interface Entitlements {
 /** Full user row from admin APIs */
 export interface UserPublic extends User {
   created_at: string;
+  /** AF-019 phase 2: never signed in (staff invited by the admin until their first sign-in). */
+  never_signed_in?: boolean;
 }
 
 export interface UserStats {

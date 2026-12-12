@@ -25,7 +25,8 @@ export interface TeacherActionCardProps {
   /** Rooms list for resolving share link / name on session cockpit states. */
   rooms?: Room[];
   onInstantStart: () => void;
-  onInvite: (room: Room) => void;
+  /** AF-019 phase 2: absent when the admin turned invitations off (`invite`). */
+  onInvite?: (room: Room) => void;
   onSchedule: (room: Room) => void;
 }
 
@@ -172,9 +173,11 @@ export function TeacherActionCard({
           </div>
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
-          <Button type="button" variant="primary" size="lg" onClick={() => onInvite(state.room)}>
-            {t("invite.invite")}
-          </Button>
+          {onInvite ? (
+            <Button type="button" variant="primary" size="lg" onClick={() => onInvite(state.room)}>
+              {t("invite.invite")}
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="secondary"

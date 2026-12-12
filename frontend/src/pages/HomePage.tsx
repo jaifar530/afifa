@@ -18,6 +18,7 @@ import { GradeDistributionBar } from "../components/recitations/GradeDistributio
 import { SurahProgressRing } from "../components/recitations/SurahProgressRing";
 import { SurahProgressGrid } from "../components/recitations/SurahProgressGrid";
 import { intlLocaleForAppLanguage } from "../lib/intlLocale";
+import { can } from "../lib/permissions";
 import { riwayaBadgeClass } from "../lib/riwayaUi";
 import { PageShell } from "../components/layout/PageShell";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -141,6 +142,8 @@ function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
 }
 
 function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: string }) {
+  // AF-019 phase 2: no invitation buttons when the admin turned invitations off.
+  const mayInvite = can(user, "invite");
   const { t } = useTranslation();
   const navigate = useNavigate();
   const dateLine = useTodayDateLine();
@@ -313,7 +316,7 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
         loading={instantMutation.isPending}
         onClose={() => setPickerOpen(false)}
         onPick={(roomId) => startInstant(roomId)}
-        onNewHalaqah={() => startInstant(null, true)}
+        onNewHalaqah={can(user, "room_create") ? () => startInstant(null, true) : undefined}
       />
       {inviteRoom ? (
         <InviteStudentsModal open room={inviteRoom} onClose={() => setInviteRoom(null)} />
@@ -332,7 +335,7 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
           firstSessionDone={firstSessionDone}
           firstRoomId={rooms[0]?.id ?? null}
           onCreateFirstSession={() => setNewSessionMenuOpen(true)}
-          onInvite={openInviteForFirstRoom}
+          onInvite={mayInvite ? openInviteForFirstRoom : undefined}
           onCompleteFirstSession={handleInstantClick}
         />
       ) : null}
@@ -342,7 +345,7 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
         rooms={rooms}
         instantLoading={instantMutation.isPending}
         onInstantStart={handleInstantClick}
-        onInvite={(room) => setInviteRoom(room)}
+        onInvite={mayInvite ? (room) => setInviteRoom(room) : undefined}
         onSchedule={(room) => void navigate(`/rooms/${room.id}`)}
       />
       {!hideLiveNowCard ? <LiveNowDashboardCard /> : null}

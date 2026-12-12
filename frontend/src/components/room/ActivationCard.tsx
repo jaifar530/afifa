@@ -10,6 +10,7 @@ import { ShareButton } from "../share/ShareButton";
 import { SessionTimeDisplay } from "../time/SessionTimeDisplay";
 import { useStartSession } from "../../data/sessions";
 import { useAuthStore } from "../../stores/authStore";
+import { can } from "../../lib/permissions";
 import {
   formatRelativeTo,
   formatSessionTimeInviteLine,
@@ -167,7 +168,7 @@ export function ActivationCard({ room, onScheduleSession }: ActivationCardProps)
           {t("activation.counters", { sessions: completed, students: enrolled })}
         </span>
       </div>
-      <ShareButton targetType="halaqah" targetId={room.id} displayName={room.name} />
+      {can(user, "invite") ? <ShareButton targetType="halaqah" targetId={room.id} displayName={room.name} /> : null}
     </div>
   );
 }

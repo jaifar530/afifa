@@ -379,8 +379,8 @@ export function RoomsPage() {
             onJoin={joinsRooms ? handleJoin : undefined}
             joinLoadingId={joinLoading}
             onEdit={() => openEdit(r)}
-            onArchive={() => openArchive(r)}
-            onRestore={() => void restoreRoom(r)}
+            onArchive={canOnRoom(user, "room_archive", r.teacher_id) ? () => openArchive(r) : undefined}
+            onRestore={canOnRoom(user, "room_archive", r.teacher_id) ? () => void restoreRoom(r) : undefined}
             onDelete={can(user, "room_purge") ? () => openDelete(r) : undefined}
           />
         ))}

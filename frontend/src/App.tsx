@@ -22,6 +22,8 @@ import { InstanceInvitesPage } from "./pages/admin/InstanceInvitesPage";
 import { AdminDashboardPage } from "./pages/admin/AdminDashboardPage";
 import { AdminFunnelPage } from "./pages/admin/AdminFunnelPage";
 import { AdminSettingsPage } from "./pages/admin/AdminSettingsPage";
+import { RolePermissionsPage } from "./pages/admin/RolePermissionsPage";
+import { AuditLogPage } from "./pages/admin/AuditLogPage";
 import { UserDetailPage } from "./pages/users/UserDetailPage";
 import { RoomsPage } from "./pages/rooms/RoomsPage";
 import { ArchivedRoomsPage } from "./pages/rooms/ArchivedRoomsPage";
@@ -186,6 +188,22 @@ const router = createBrowserRouter([
         element: (
           <RequirePermission need="app_settings">
             <AdminSettingsPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "admin/roles",
+        element: (
+          <RequirePermission need="app_settings">
+            <RolePermissionsPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "admin/audit",
+        element: (
+          <RequirePermission need="users_manage">
+            <AuditLogPage />
           </RequirePermission>
         ),
       },

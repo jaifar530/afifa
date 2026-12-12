@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// AF-019 phase 2: «دعوة معلّمة». `POST /api/admin/staff` creates the account
+// by e-mail (no password); she signs in with Google using that address. The
+// invitation e-mail goes out only when mail is configured, so the dialog
+// always shows the sign-in link to share. An address that already has an
+// account (409 email_exists) is offered the role-change dialog instead.
+
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Check, Copy } from "lucide-react";
+import { Button } from "../ui/Button";
+import { Input } from "../ui/Input";
+import { Modal } from "../ui/Modal";
+import { FormSelect } from "../ui/select";
+import { useInviteStaff, type StaffInviteResult } from "../../data/users";
+import { registerErrorCode } from "../../lib/registerErrors";
+import { roleTranslationKey } from "../../lib/roleLabels";
+import type { User } from "../../types";
+import axios from "axios";
+
+export interface ExistingAccount {
+  id: string;
+  role: User["role"];
+  email: string;
+}
+
+interface StaffInviteModalProps {
+  open: boolean;
+  onClose: () => void;
+  /** The address already has an account: open the role-change dialog for it. */
+  onChangeRole: (account: ExistingAccount) => void;
+}
+
+const INVITE_ERROR_KEYS: Record<string, string> = {
+  invalid_email: "users.staffInvite.errors.invalidEmail",
+  invalid_name: "auth.errors.invalidName",
+  invalid_role: "users.roleChange.invalidRole",
+  admin_role_locked: "users.roleChange.adminLocked",
+};
+
+function existingAccount(err: unknown, email: string): ExistingAccount | null {
+  if (!axios.isAxiosError(err) || err.response?.status !== 409) return null;
+  const data = err.response.data as { id?: unknown; role?: unknown } | undefined;
+  if (typeof data?.id !== "string") return null;
+  const role = data.role === "teacher" || data.role === "admin" ? data.role : "student";
+  return { id: data.id, role, email };
+}
+
+export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteModalProps) {
+  const { t, i18n } = useTranslation();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [locale, setLocale] = useState("ar");
+  const [error, setError] = useState<string | null>(null);
+  const [existing, setExisting] = useState<ExistingAccount | null>(null);
+  const [result, setResult] = useState<StaffInviteResult | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const invite = useInviteStaff(
+    (r) => setResult(r),
+    (message, err) => {
+      const found = existingAccount(err, email.trim().toLowerCase());
+      if (found) {
+        setExisting(found);
+        setError(null);
+        return;
+      }
+      const code = registerErrorCode(err);
+      const key = code ? INVITE_ERROR_KEYS[code] : undefined;
+      setError(key ? t(key) : message);
+    },
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    setName("");
+    setEmail("");
+    setLocale(i18n.language === "en" ? "en" : "ar");
+    setError(null);
+    setExisting(null);
+    setResult(null);
+    setCopied(false);
+  }, [open, i18n.language]);
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (invite.isPending) return;
+    setError(null);
+    setExisting(null);
+    invite.mutate({ name: name.trim(), email: email.trim(), role: "teacher", locale });
+  }
+
+  async function copyLink() {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(result.sign_in_url);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title={t("users.staffInvite.title")}>
+      {result ? (
+        <div className="space-y-4" data-testid="staff-invite-done">
+          <p className="text-sm font-medium text-[var(--color-text)]" role="status">
+            {t("users.staffInvite.done", { email: result.user.email })}
+          </p>
+          <p className="text-sm text-[var(--color-text-muted)]">
+            {result.email_sent ? t("users.staffInvite.emailSent") : t("users.staffInvite.emailOff")}
+          </p>
+          <div>
+            <label htmlFor="staff-sign-in-link" className="mb-1.5 block text-sm font-medium text-[var(--color-text)]">
+              {t("users.staffInvite.linkLabel")}
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="staff-sign-in-link"
+                readOnly
+                dir="ltr"
+                value={result.sign_in_url}
+                className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-[var(--color-bg)] px-3 py-2 text-sm"
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <Button type="button" variant="outline" size="icon" aria-label={t("users.staffInvite.copy")} onClick={() => void copyLink()}>
+                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              </Button>
+            </div>
+            <p className="mt-2 text-xs text-[var(--color-text-muted)]">{t("users.staffInvite.linkHint")}</p>
+          </div>
+          <Button type="button" variant="primary" fullWidth onClick={onClose}>
+            {t("common.close")}
+          </Button>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="space-y-4">
+          <p className="text-sm text-[var(--color-text-muted)]">{t("users.staffInvite.intro")}</p>
+          <Input label={t("auth.name")} name="staff-name" value={name} onChange={(e) => setName(e.target.value)} required />
+          <Input
+            label={t("auth.email")}
+            name="staff-email"
+            type="email"
+            dir="ltr"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setExisting(null);
+            }}
+            required
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <span className="mb-1.5 block text-sm font-medium text-[var(--color-text)]">{t("users.roleField")}</span>
+              <p className="rounded-xl border border-gray-200 bg-[var(--color-bg)] px-3 py-2.5 text-sm">{t("auth.teacher")}</p>
+            </div>
+            <div>
+              <label htmlFor="staff-invite-locale" className="mb-1.5 block text-sm font-medium text-[var(--color-text)]">
+                {t("users.staffInvite.emailLanguage")}
+              </label>
+              <FormSelect
+                id="staff-invite-locale"
+                aria-label={t("users.staffInvite.emailLanguage")}
+                triggerClassName="w-full rounded-xl border border-gray-200 bg-[var(--color-surface)] py-2.5 text-start"
+                value={locale}
+                onValueChange={setLocale}
+                options={[
+                  { value: "ar", label: "العربية" },
+                  { value: "en", label: "English" },
+                ]}
+              />
+            </div>
+          </div>
+          {error ? (
+            <p className="text-sm text-red-600" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {existing ? (
+            <div
+              className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+              role="alert"
+              data-testid="staff-email-exists"
+            >
+              <p>{t("users.staffInvite.exists", { role: t(roleTranslationKey(existing.role)) })}</p>
+              {existing.role === "student" ? (
+                <Button type="button" variant="primary" size="sm" onClick={() => onChangeRole(existing)}>
+                  {t("users.staffInvite.changeRoleInstead")}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          <div className="flex flex-wrap gap-3 pt-2">
+            <Button type="button" variant="secondary" className="min-w-0 flex-1" onClick={onClose}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" variant="primary" className="min-w-0 flex-1" loading={invite.isPending}>
+              {t("users.staffInvite.submit")}
+            </Button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  );
+}

@@ -458,7 +458,8 @@
       "dropAndContinue": "Remove her enrolments and change the role",
       "teacherHasRooms": "This teacher has halaqat. Move them to another teacher or delete them first.",
       "ownRole": "You cannot change the role of your own account.",
-      "adminLocked": "The admin role is not changed here; it is managed on the server."
+      "adminLocked": "The admin role is not changed here; it is managed on the server.",
+      "invalidRole": "Only the student or teacher role is available here."
     },
     "title": "Users",
     "addUser": "Add user",
@@ -561,6 +562,32 @@
         "first_session_guide": "First session guide",
         "halaqah_invite": "Halaqah invite",
         "new_signup_digest": "New signup digest"
+      }
+    },
+    "notSignedIn": "Not signed in yet",
+    "roleDialog": {
+      "title": "Change role",
+      "current": "{{name}} — current role: {{role}}",
+      "newRole": "New role",
+      "rules": "An account has one role. A teacher with halaqat cannot become a student until her halaqat are moved; a student enrolled in halaqat loses those enrolments after you confirm.",
+      "submit": "Change role"
+    },
+    "staffInvite": {
+      "open": "Invite a teacher",
+      "title": "Invite a teacher",
+      "intro": "The account is created from the e-mail address, without a password. The teacher signs in with the Google account that has the same address.",
+      "emailLanguage": "Invitation e-mail language",
+      "submit": "Send invitation",
+      "done": "Account created for {{email}}.",
+      "emailSent": "The invitation e-mail has been sent.",
+      "emailOff": "E-mail is not set up on the platform, so no message was sent. Share the sign-in link with her.",
+      "linkLabel": "Sign-in link",
+      "linkHint": "She signs in with Google using this exact address; any other address does not reach this account.",
+      "copy": "Copy link",
+      "exists": "This e-mail already has an account with the role “{{role}}”.",
+      "changeRoleInstead": "Change her role to teacher",
+      "errors": {
+        "invalidEmail": "The e-mail address is not valid."
       }
     }
   },
@@ -851,7 +878,8 @@
     "languages_required": "Select at least one language",
     "male_registration_closed": "Registration is open to female students only",
     "invalid_language": "Invalid language",
-    "invalid_university": "Invalid university"
+    "invalid_university": "Invalid university",
+    "permission_disabled": "The administration has turned this action off."
   },
   "placeholder": {
     "calendar": "Calendar"
@@ -1922,5 +1950,75 @@
     "saved": "Settings saved",
     "loadError": "Could not load the settings",
     "saveError": "Could not save the settings"
+  },
+  "rolePermissions": {
+    "nav": "Role permissions",
+    "title": "Role permissions",
+    "subtitle": "What teachers are allowed to do. Turning a switch off applies to every teacher at once and never limits admins; existing halaqat and sessions stay as they are.",
+    "loadError": "Could not load role permissions",
+    "saved": "Permission saved",
+    "confirmOn": "Turn on “{{name}}” for every teacher?",
+    "confirmOff": "Turn off “{{name}}”? {{effect}}",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "switches": {
+      "teacher_create_rooms": {
+        "label": "Create halaqat",
+        "off": "Teachers can no longer create a halaqah, including the one created automatically for an instant session."
+      },
+      "teacher_public_rooms": {
+        "label": "Public halaqat",
+        "off": "Teachers can no longer create a public halaqah or make a private one public. Halaqat that are public stay public."
+      },
+      "teacher_invite_students": {
+        "label": "Invite students",
+        "off": "Teachers can no longer create invitation links or send e-mail invitations. Existing links keep working; admins can rotate or remove them."
+      },
+      "teacher_manage_enrollments": {
+        "label": "Manage enrolments",
+        "off": "Teachers still see enrolment requests but cannot approve, reject or remove a student."
+      },
+      "teacher_manage_sessions": {
+        "label": "Manage sessions",
+        "off": "Teachers can no longer create, move or delete sessions and schedules. They can still start and end planned sessions, and instant sessions in their halaqat."
+      },
+      "teacher_archive_rooms": {
+        "label": "Archive halaqat",
+        "off": "Teachers can no longer archive or restore a halaqah."
+      },
+      "supervisor_manage": {
+        "label": "Halaqah supervisors",
+        "off": "This option has no effect yet."
+      }
+    }
+  },
+  "auditLog": {
+    "nav": "Audit log",
+    "title": "Audit log",
+    "subtitle": "Role changes, invitations, settings and deletions, newest first, in Muscat time.",
+    "filterLabel": "Kind of change",
+    "allActions": "All changes",
+    "loadError": "Could not load the audit log",
+    "empty": "No changes recorded",
+    "by": "By",
+    "cli": "Server command line",
+    "actions": {
+      "role_changed": "Role changed",
+      "staff_invited": "Teacher invited",
+      "setting_changed": "Setting changed",
+      "user_deleted": "Account deleted",
+      "user_email_changed": "E-mail changed",
+      "room_purged": "Halaqah deleted permanently",
+      "admin_created": "Admin account created"
+    },
+    "details": {
+      "roleChanged": "From {{from}} to {{to}}",
+      "dropped": "Enrolments removed: {{n}}",
+      "settingOn": "“{{name}}” on",
+      "settingOff": "“{{name}}” off",
+      "emailChanged": "From {{from}} to {{to}}",
+      "emailSent": "Invitation e-mail sent",
+      "emailNotSent": "No e-mail sent"
+    }
   }
 }

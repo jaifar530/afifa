@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// AF-019 phase 2: «صلاحيات الأدوار», the admin's switches for teachers.
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+const KEYS = [
+  "teacher_create_rooms",
+  "teacher_public_rooms",
+  "teacher_invite_students",
+  "teacher_manage_enrollments",
+  "teacher_manage_sessions",
+  "teacher_archive_rooms",
+  "supervisor_manage",
+] as const;
+
+let stored: Record<string, boolean> = {};
+function body() {
+  return {
+    switches: KEYS.map((key) => ({
+      key,
+      enabled: stored[key] ?? true,
+      default: true,
+      applies_to: key === "supervisor_manage" ? "supervisor" : "teacher",
+      updated_at: null,
+    })),
+  };
+}
+const get = vi.fn<(url: string, opts?: unknown) => Promise<{ data: ReturnType<typeof body> }>>(async () => ({
+  data: body(),
+}));
+const put = vi.fn(async (url: string, input: { key: string; enabled: boolean }) => {
+  expect(url).toBe("admin/role-settings");
+  stored = { ...stored, [input.key]: input.enabled };
+  return { data: body() };
+});
+vi.mock("../../lib/api", () => ({
+  api: {
+    get: (url: string, opts?: unknown) => get(url, opts),
+    put: (url: string, input: { key: string; enabled: boolean }) => put(url, input),
+  },
+  userFacingApiError: () => "generic error",
+}));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, opts?: Record<string, string>) =>
+      opts ? `${key} ${Object.values(opts).join(" | ")}` : key,
+    i18n: { language: "ar" },
+  }),
+}));
+
+import { RolePermissionsSection } from "./RolePermissionsSection";
+
+function renderSection() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <RolePermissionsSection />
+    </QueryClientProvider>,
+  );
+}
+
+describe("RolePermissionsSection", () => {
+  beforeEach(() => {
+    stored = {};
+    get.mockClear();
+    put.mockClear();
+  });
+
+  it("shows the six teacher switches, all on by default, and not the supervisor one", async () => {
+    renderSection();
+    const first = await screen.findByTestId("role-switch-teacher_create_rooms");
+    expect(get).toHaveBeenCalledWith("admin/role-settings", expect.anything());
+    expect(first).toHaveAttribute("aria-checked", "true");
+    expect(screen.getAllByRole("switch")).toHaveLength(6);
+    for (const key of KEYS.slice(0, 6)) {
+      expect(screen.getByTestId(`role-switch-${key}`)).toHaveAttribute("aria-checked", "true");
+    }
+    expect(screen.queryByTestId("role-switch-supervisor_manage")).toBeNull();
+  });
+
+  it("says what turning a switch off does, asks first, then saves and shows it off", async () => {
+    renderSection();
+    const sw = await screen.findByTestId("role-switch-teacher_invite_students");
+    fireEvent.click(sw);
+
+    const confirm = screen.getByTestId("role-switch-confirm-teacher_invite_students");
+    expect(confirm).toHaveTextContent("rolePermissions.confirmOff");
+    expect(confirm).toHaveTextContent("rolePermissions.switches.teacher_invite_students.off");
+    expect(put).not.toHaveBeenCalled();
+
+    fireEvent.click(within(confirm).getByRole("button", { name: "rolePermissions.turnOff" }));
+    await waitFor(() => expect(sw).toHaveAttribute("aria-checked", "false"));
+    expect(put).toHaveBeenCalledWith("admin/role-settings", { key: "teacher_invite_students", enabled: false });
+    expect(screen.getByRole("status")).toHaveTextContent("rolePermissions.saved");
+    expect(screen.queryByTestId("role-switch-confirm-teacher_invite_students")).toBeNull();
+
+    // And on again.
+    fireEvent.click(sw);
+    const again = screen.getByTestId("role-switch-confirm-teacher_invite_students");
+    expect(again).toHaveTextContent("rolePermissions.confirmOn");
+    fireEvent.click(within(again).getByRole("button", { name: "rolePermissions.turnOn" }));
+    await waitFor(() => expect(sw).toHaveAttribute("aria-checked", "true"));
+    expect(put).toHaveBeenLastCalledWith("admin/role-settings", { key: "teacher_invite_students", enabled: true });
+  });
+
+  it("changes nothing when the admin cancels", async () => {
+    renderSection();
+    const sw = await screen.findByTestId("role-switch-teacher_archive_rooms");
+    fireEvent.click(sw);
+    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    expect(screen.queryByTestId("role-switch-confirm-teacher_archive_rooms")).toBeNull();
+    expect(put).not.toHaveBeenCalled();
+    expect(sw).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("shows an error when the switches cannot be loaded", async () => {
+    get.mockImplementationOnce(async () => {
+      throw new Error("down");
+    });
+    renderSection();
+    expect(await screen.findByRole("alert")).toHaveTextContent("rolePermissions.loadError");
+  });
+});

@@ -15,9 +15,14 @@ import {
 interface PendingRequestsListProps {
   roomId: string;
   onChanged: () => void;
+  /**
+   * AF-019 phase 2: approve and reject (`enrollments_manage`). Off when the
+   * admin turned `teacher_manage_enrollments` off: she still sees requests.
+   */
+  canDecide?: boolean;
 }
 
-export function PendingRequestsList({ roomId, onChanged }: PendingRequestsListProps) {
+export function PendingRequestsList({ roomId, onChanged, canDecide = true }: PendingRequestsListProps) {
   const { t } = useTranslation();
   const { full } = useLocaleDate();
   const [error, setError] = useState<string | null>(null);
@@ -85,26 +90,28 @@ export function PendingRequestsList({ roomId, onChanged }: PendingRequestsListPr
                 {t("enrollment.requestDate")}: {full(e.enrolled_at)}
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="primary"
-                loading={actionId === e.id}
-                disabled={actionId !== null && actionId !== e.id}
-                onClick={() => void approve(e.id)}
-              >
-                {t("enrollment.approveStudent")}
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                loading={actionId === e.id}
-                disabled={actionId !== null && actionId !== e.id}
-                onClick={() => void reject(e.id)}
-              >
-                {t("enrollment.rejectStudent")}
-              </Button>
-            </div>
+            {canDecide ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="primary"
+                  loading={actionId === e.id}
+                  disabled={actionId !== null && actionId !== e.id}
+                  onClick={() => void approve(e.id)}
+                >
+                  {t("enrollment.approveStudent")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  loading={actionId === e.id}
+                  disabled={actionId !== null && actionId !== e.id}
+                  onClick={() => void reject(e.id)}
+                >
+                  {t("enrollment.rejectStudent")}
+                </Button>
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>

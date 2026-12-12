@@ -208,7 +208,8 @@ export function useCreateSession(onSuccess?: (data: CreateSessionsResponse) => v
 export type InstantSessionResponse = {
   session_id: string;
   room_id: string;
-  share_token: string;
+  /** AF-019 phase 2: null when she may not invite (her switch is off). */
+  share_token: string | null;
 };
 
 export function useCreateInstantSession(

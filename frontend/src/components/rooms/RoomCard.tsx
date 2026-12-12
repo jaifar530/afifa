@@ -32,8 +32,9 @@ interface RoomCardProps {
   room: Room;
   canManage: boolean;
   onEdit: () => void;
-  onArchive: () => void;
-  onRestore: () => void;
+  /** AF-019 phase 2: absent when archiving is off for her (`room_archive`). */
+  onArchive?: () => void;
+  onRestore?: () => void;
   onDelete?: () => void;
   /** AF-019: `permissions` decides the join block (`room_join`). */
   user?: { id: string; permissions?: readonly string[] | null } | null;
@@ -184,16 +185,20 @@ export function RoomCard({
                 {t("common.edit")}
               </DropdownMenuItem>
               {room.is_active ? (
-                <DropdownMenuItem onClick={onArchive} className="cursor-pointer gap-2">
-                  <Archive className="h-4 w-4 shrink-0" aria-hidden />
-                  {t("common.archive")}
-                </DropdownMenuItem>
+                onArchive ? (
+                  <DropdownMenuItem onClick={onArchive} className="cursor-pointer gap-2">
+                    <Archive className="h-4 w-4 shrink-0" aria-hidden />
+                    {t("common.archive")}
+                  </DropdownMenuItem>
+                ) : null
               ) : (
                 <>
-                  <DropdownMenuItem onClick={onRestore} className="cursor-pointer gap-2">
-                    <RotateCcw className="h-4 w-4 shrink-0" aria-hidden />
-                    {t("common.restore")}
-                  </DropdownMenuItem>
+                  {onRestore ? (
+                    <DropdownMenuItem onClick={onRestore} className="cursor-pointer gap-2">
+                      <RotateCcw className="h-4 w-4 shrink-0" aria-hidden />
+                      {t("common.restore")}
+                    </DropdownMenuItem>
+                  ) : null}
                   {onDelete ? (
                     <DropdownMenuItem
                       variant="destructive"

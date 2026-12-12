@@ -154,7 +154,6 @@ interface UpdateUserInput {
   id: string;
   name: string;
   email: string;
-  role: "student" | "teacher" | "admin";
   gender?: "male" | "female" | null;
   birth_year?: number | null;
   country_code?: string | null;
@@ -165,8 +164,6 @@ interface UpdateUserInput {
     third_name: string;
     tribe_name: string;
   };
-  /** AF-019: remove a student's enrolments when she becomes a teacher. */
-  drop_enrollments?: boolean;
 }
 
 export function useUpdateUser(
@@ -179,15 +176,14 @@ export function useUpdateUser(
       api.request({
         method: "put",
         url: `users/${input.id}`,
+        // AF-019 phase 2: the role changes only through `useChangeUserRole`.
         data: {
           name: input.name,
           email: input.email,
-          role: input.role,
           gender: input.gender,
           birth_year: input.birth_year,
           country_code: input.country_code,
           ...(input.name_parts ? { name_parts: input.name_parts } : {}),
-          ...(input.drop_enrollments ? { drop_enrollments: true } : {}),
         },
       }),
     invalidates: [userKeys.lists(), userKeys.stats()],
@@ -195,6 +191,76 @@ export function useUpdateUser(
       await queryClient.invalidateQueries({ queryKey: userKeys.detail(vars.id) });
       onSuccess?.();
     },
+    onError: (message, error) => onError?.(message, error),
+  });
+}
+
+export interface ChangeRoleInput {
+  id: string;
+  role: "student" | "teacher";
+  /** Remove a student's pending and approved enrolments when she becomes a teacher. */
+  drop_enrollments?: boolean;
+}
+
+/**
+ * AF-019 phase 2: `PUT /api/admin/users/{id}/role`, the only way to change a
+ * role. Refusals come back as `{error, code}`: `has_enrollments` (ask, then
+ * resend with `drop_enrollments`), `teacher_has_rooms`, `own_role`,
+ * `admin_role_locked`, `invalid_role`.
+ */
+export function useChangeUserRole(
+  onSuccess?: (user: UserPublic) => void,
+  onError?: (message: string, error: unknown) => void,
+) {
+  const queryClient = useQueryClient();
+  return useApiMutation<UserPublic, ChangeRoleInput>({
+    mutationFn: async (input) => {
+      const { data } = await api.put<UserPublic>(`admin/users/${input.id}/role`, {
+        role: input.role,
+        ...(input.drop_enrollments ? { drop_enrollments: true } : {}),
+      });
+      return data;
+    },
+    invalidates: [userKeys.lists(), userKeys.stats()],
+    onSuccess: async (user, vars) => {
+      await queryClient.invalidateQueries({ queryKey: userKeys.detail(vars.id) });
+      onSuccess?.(user);
+    },
+    onError: (message, error) => onError?.(message, error),
+  });
+}
+
+export interface StaffInviteInput {
+  email: string;
+  name: string;
+  role: "teacher";
+  /** Language of the invitation e-mail. */
+  locale?: string;
+}
+
+export interface StaffInviteResult {
+  user: UserPublic;
+  /** The invitation e-mail was queued (mail is configured on the server). */
+  email_sent: boolean;
+  /** Where she signs in with Google; the admin can send it herself. */
+  sign_in_url: string;
+}
+
+/**
+ * AF-019 phase 2: `POST /api/admin/staff`. An address that already has an
+ * account answers `409 {code: "email_exists", id, role}`.
+ */
+export function useInviteStaff(
+  onSuccess?: (result: StaffInviteResult) => void,
+  onError?: (message: string, error: unknown) => void,
+) {
+  return useApiMutation<StaffInviteResult, StaffInviteInput>({
+    mutationFn: async (input) => {
+      const { data } = await api.post<StaffInviteResult>("admin/staff", input);
+      return data;
+    },
+    invalidates: [userKeys.lists(), userKeys.stats()],
+    onSuccess: (result) => onSuccess?.(result),
     onError: (message, error) => onError?.(message, error),
   });
 }

@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// AF-019 phase 2: «سجلّ التدقيق» (`/admin/audit`, admins only). Read only:
+// who changed a role, invited staff, switched a setting, deleted an account,
+// changed an e-mail or purged a halaqah, newest first, times in Muscat.
+
+import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
+import { PageShell } from "../../components/layout/PageShell";
+import { PageCard } from "../../components/layout/PageCard";
+import { Button } from "../../components/ui/Button";
+import { ListPagination } from "../../components/ui/ListPagination";
+import { FormSelect } from "../../components/ui/select";
+import { AUDIT_ACTIONS, useAuditLog, type AuditAction, type AuditEntry } from "../../data/auditLog";
+import { ROLE_SWITCH_KEYS } from "../../data/roleSettings";
+import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
+
+const AUDIT_TIME_ZONE = "Asia/Muscat";
+
+function roleWord(t: TFunction, role: unknown): string {
+  if (role === "teacher" || role === "student" || role === "admin") return t(`auth.${role}`);
+  return typeof role === "string" ? role : "";
+}
+
+function settingWord(t: TFunction, key: unknown): string {
+  if (typeof key !== "string") return "";
+  if (key === "male_registration_open") return t("adminSettings.maleSwitch");
+  if ((ROLE_SWITCH_KEYS as readonly string[]).includes(key)) return t(`rolePermissions.switches.${key}.label`);
+  return key;
+}
+
+/** One line in words for the details of an entry. */
+export function auditDetails(t: TFunction, e: AuditEntry): string {
+  const d = e.details ?? {};
+  switch (e.action) {
+    case "role_changed": {
+      const line = t("auditLog.details.roleChanged", { from: roleWord(t, d.from), to: roleWord(t, d.to) });
+      const dropped = typeof d.dropped_enrollments === "number" ? d.dropped_enrollments : 0;
+      return dropped > 0 ? `${line} · ${t("auditLog.details.dropped", { n: dropped })}` : line;
+    }
+    case "setting_changed":
+      return t(d.to ? "auditLog.details.settingOn" : "auditLog.details.settingOff", { name: settingWord(t, d.key) });
+    case "user_email_changed":
+      return t("auditLog.details.emailChanged", { from: String(d.from ?? ""), to: String(d.to ?? "") });
+    case "staff_invited":
+      return `${roleWord(t, d.role)} · ${t(d.email_sent ? "auditLog.details.emailSent" : "auditLog.details.emailNotSent")}`;
+    case "user_deleted":
+      return roleWord(t, d.role);
+    case "room_purged":
+      return typeof d.name === "string" ? d.name : "";
+    default:
+      return "";
+  }
+}
+
+function actionWord(t: TFunction, action: string): string {
+  return (AUDIT_ACTIONS as readonly string[]).includes(action) ? t(`auditLog.actions.${action}`) : action;
+}
+
+export function AuditLogPage() {
+  const { t, i18n } = useTranslation();
+  const [action, setAction] = useState<AuditAction | "">("");
+  const [page, setPage] = useState(1);
+  const query = useAuditLog(action, page);
+  const data = query.data;
+  const perPage = data?.per_page ?? 50;
+
+  const timeFormat = useMemo(
+    () =>
+      new Intl.DateTimeFormat(intlLocaleForAppLanguage(i18n.language), {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: AUDIT_TIME_ZONE,
+      }),
+    [i18n.language],
+  );
+
+  const options = [
+    { value: "all", label: t("auditLog.allActions") },
+    ...AUDIT_ACTIONS.map((a) => ({ value: a, label: t(`auditLog.actions.${a}`) })),
+  ];
+
+  return (
+    <PageShell
+      breadcrumb={[{ label: t("auditLog.title") }]}
+      title={t("auditLog.title")}
+      description={t("auditLog.subtitle")}
+    >
+      <PageCard>
+        <div className="max-w-xs">
+          <label htmlFor="audit-action-filter" className="mb-1.5 block text-sm font-medium text-[var(--color-text)]">
+            {t("auditLog.filterLabel")}
+          </label>
+          <FormSelect
+            id="audit-action-filter"
+            aria-label={t("auditLog.filterLabel")}
+            triggerClassName="w-full rounded-xl border border-gray-200 bg-[var(--color-surface)] py-2.5 text-start"
+            value={action || "all"}
+            onValueChange={(v) => {
+              setAction(v === "all" ? "" : (v as AuditAction));
+              setPage(1);
+            }}
+            options={options}
+          />
+        </div>
+      </PageCard>
+      <PageCard>
+        {query.isError ? (
+          <div>
+            <p className="text-sm text-red-600" role="alert">
+              {t("auditLog.loadError")}
+            </p>
+            <Button type="button" variant="outline" className="mt-3" onClick={() => void query.refetch()}>
+              {t("admin.dashboard.retry")}
+            </Button>
+          </div>
+        ) : query.isPending ? (
+          <div className="flex justify-center py-10">
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-[var(--color-primary)] border-t-transparent" />
+          </div>
+        ) : (data?.items.length ?? 0) === 0 ? (
+          <p className="py-6 text-center text-sm text-[var(--color-text-muted)]">{t("auditLog.empty")}</p>
+        ) : (
+          <ul className="divide-y divide-gray-100" data-testid="audit-log-list">
+            {data?.items.map((e) => {
+              const who = e.actor_email === "cli" && !e.actor_id ? t("auditLog.cli") : e.actor_name || e.actor_email;
+              const details = auditDetails(t, e);
+              return (
+                <li key={e.id} className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4" data-testid="audit-log-entry">
+                  <time dateTime={e.at} className="text-xs text-[var(--color-text-muted)] sm:text-sm">
+                    {timeFormat.format(new Date(e.at))}
+                  </time>
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-sm text-[var(--color-text)]">
+                      <span className="font-semibold">{actionWord(t, e.action)}</span>
+                      {e.target_label ? (
+                        <>
+                          {" · "}
+                          <bdi className="break-all">{e.target_label}</bdi>
+                        </>
+                      ) : null}
+                    </p>
+                    {details ? <p className="break-words text-sm text-[var(--color-text-muted)]">{details}</p> : null}
+                    <p className="text-xs text-[var(--color-text-muted)]">
+                      {t("auditLog.by")} <bdi className="break-all">{who}</bdi>
+                      {e.ip ? (
+                        <>
+                          {" · "}
+                          <bdi dir="ltr">{e.ip}</bdi>
+                        </>
+                      ) : null}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {data && data.total > perPage ? (
+          <ListPagination
+            className="mt-4"
+            total={data.total}
+            limit={perPage}
+            offset={(page - 1) * perPage}
+            onOffsetChange={(offset) => setPage(Math.floor(offset / perPage) + 1)}
+            disabled={query.isFetching}
+          />
+        ) : null}
+      </PageCard>
+    </PageShell>
+  );
+}

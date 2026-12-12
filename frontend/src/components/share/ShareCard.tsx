@@ -28,6 +28,7 @@ import {
 } from "../../lib/shareIntents";
 import { formatSessionTimeInviteLine } from "../../lib/sessionTime";
 import { useAuthStore } from "../../stores/authStore";
+import { can } from "../../lib/permissions";
 import { cn } from "@/lib/utils";
 
 const autoCreateInFlight = new Set<string>();
@@ -55,7 +56,16 @@ export interface ShareCardProps {
   className?: string;
 }
 
-export function ShareCard({
+/**
+ * AF-019 phase 2: nothing to share when the admin turned invitations off for
+ * her (`invite`): the server refuses to list or create the links.
+ */
+export function ShareCard(props: ShareCardProps) {
+  const user = useAuthStore((s) => s.user);
+  return can(user, "invite") ? <ShareCardBody {...props} /> : null;
+}
+
+function ShareCardBody({
   roomId,
   roomName,
   room,

@@ -533,6 +533,8 @@ function LiveSessionPageInner() {
   }, [sessionState.state.activeReciterId, sessionState.state.participants, t]);
 
   const isTeacher = sessionState.isTeacher;
+  // AF-019 phase 2: no invitation prompt when the admin turned invitations off.
+  const mayInvite = can(user, "invite");
   // AF-019 (S9): the admin listens only: no hand to raise.
   const canRaiseHand = !isTeacher && !sessionState.isObserver;
   // Teacher and students, without observers: "you are alone" ignores the admin.
@@ -1628,7 +1630,7 @@ function LiveSessionPageInner() {
           />
         ) : null}
 
-        {isTeacher && room && classParticipantCount <= 1 ? (
+        {isTeacher && room && mayInvite && classParticipantCount <= 1 ? (
           <AloneTeacherInviteBar onInvite={() => setInviteOpen(true)} />
         ) : null}
 
@@ -1730,6 +1732,7 @@ function LiveSessionPageInner() {
 
             {isTeacher &&
             room &&
+            mayInvite &&
             classParticipantCount <= 1 &&
             !inviteNudgeDismissed &&
             !liveTourOpen ? (

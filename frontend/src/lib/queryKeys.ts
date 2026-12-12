@@ -148,6 +148,11 @@ export const adminKeys = {
   dashboard: (days: number) => ["admin", "dashboard", days] as const,
   funnel: (days: number) => ["admin", "funnel", days] as const,
   settings: () => ["admin", "settings"] as const,
+  /** AF-019 phase 2: the role switches. */
+  roleSettings: () => ["admin", "role-settings"] as const,
+  /** AF-019 phase 2: one page of the audit log. */
+  auditLog: (params: { action: string; page: number }) => ["admin", "audit-log", params] as const,
+  auditLogAll: () => ["admin", "audit-log"] as const,
 };
 
 // ─── Google Calendar / Meet (AF-009) ────────────────────────────────────

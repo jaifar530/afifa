@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Pencil, Plus, Trash2, Users, Mars, Venus } from "lucide-react";
+import { Pencil, Plus, Trash2, UserPlus, Users, Mars, Venus } from "lucide-react";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import type { UserPublic } from "../../types";
@@ -18,6 +18,8 @@ import { PageShell } from "../../components/layout/PageShell";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { UserFormModal } from "../../components/users/UserFormModal";
 import { DeleteConfirmModal } from "../../components/users/DeleteConfirmModal";
+import { StaffInviteModal, type ExistingAccount } from "../../components/users/StaffInviteModal";
+import { RoleChangeModal, type RoleChangeTarget } from "../../components/users/RoleChangeModal";
 import { fullName, shortName } from "../../lib/personName";
 import { roleTranslationKey } from "../../lib/roleLabels";
 import {
@@ -60,6 +62,11 @@ export function UsersPage() {
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<UserPublic | null>(null);
+
+  // AF-019 phase 2: staff invitation, and the role dialog it offers for an
+  // address that already belongs to a student.
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [roleTarget, setRoleTarget] = useState<RoleChangeTarget | null>(null);
 
   useEffect(() => {
     setOffset(0);
@@ -108,6 +115,11 @@ export function UsersPage() {
     setDeleteOpen(true);
   }, []);
 
+  const offerRoleChange = useCallback((account: ExistingAccount) => {
+    setInviteOpen(false);
+    setRoleTarget({ id: account.id, label: account.email, role: account.role });
+  }, []);
+
   const hasFilters = useMemo(
     () => debouncedSearch.trim() !== "" || roleFilter !== "",
     [debouncedSearch, roleFilter],
@@ -132,6 +144,11 @@ export function UsersPage() {
             </Link>
             {fullName(row) !== shortName(row) ? (
               <div className="text-xs text-[var(--color-text-muted)]">{shortName(row)}</div>
+            ) : null}
+            {row.role !== "student" && row.never_signed_in ? (
+              <div className="mt-1">
+                <Badge variant="gray">{t("users.notSignedIn")}</Badge>
+              </div>
             ) : null}
           </div>
         ),
@@ -239,12 +256,20 @@ export function UsersPage() {
       ]}
       title={t("users.title")}
       actions={
-        <Button type="button" variant="primary" onClick={openCreate}>
-          <span className="inline-flex items-center gap-2">
-            <Plus className="h-4 w-4" />
-            {t("users.addUser")}
-          </span>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={() => setInviteOpen(true)}>
+            <span className="inline-flex items-center gap-2">
+              <UserPlus className="h-4 w-4" />
+              {t("users.staffInvite.open")}
+            </span>
+          </Button>
+          <Button type="button" variant="primary" onClick={openCreate}>
+            <span className="inline-flex items-center gap-2">
+              <Plus className="h-4 w-4" />
+              {t("users.addUser")}
+            </span>
+          </Button>
+        </div>
       }
     >
       <PageCard>
@@ -325,6 +350,15 @@ export function UsersPage() {
         onSaved={() => {
           // No-op: UserFormModal's mutation invalidates userKeys.lists() / .stats()
         }}
+      />
+
+      <StaffInviteModal open={inviteOpen} onClose={() => setInviteOpen(false)} onChangeRole={offerRoleChange} />
+
+      <RoleChangeModal
+        open={roleTarget !== null}
+        target={roleTarget}
+        suggestedRole="teacher"
+        onClose={() => setRoleTarget(null)}
       />
 
       <DeleteConfirmModal

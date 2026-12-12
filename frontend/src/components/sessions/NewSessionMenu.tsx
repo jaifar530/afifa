@@ -11,6 +11,8 @@ import { InstantHalaqahPickerModal } from "./InstantHalaqahPickerModal";
 import { SessionFormModal } from "./SessionFormModal";
 import { useRoomsList } from "../../data/rooms";
 import { useCreateInstantSession } from "../../data/sessions";
+import { can } from "../../lib/permissions";
+import { useAuthStore } from "../../stores/authStore";
 import { cn } from "@/lib/utils";
 
 export interface NewSessionMenuProps {
@@ -70,6 +72,10 @@ export function NewSessionMenu({
 }: NewSessionMenuProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
+  // AF-019 phase 2: the admin's role switches for teachers.
+  const maySchedule = can(user, "sessions_manage");
+  const mayCreateRoom = can(user, "room_create");
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -155,18 +161,22 @@ export function NewSessionMenu({
             description={t("newSession.nowDesc")}
             onSelect={handleInstantClick}
           />
-          <IntentCard
-            icon={CalendarClock}
-            title={t("newSession.later")}
-            description={t("newSession.laterDesc")}
-            onSelect={() => openLater(false)}
-          />
-          <IntentCard
-            icon={Repeat}
-            title={t("newSession.recurring")}
-            description={t("newSession.recurringDesc")}
-            onSelect={() => openLater(true)}
-          />
+          {maySchedule ? (
+            <>
+              <IntentCard
+                icon={CalendarClock}
+                title={t("newSession.later")}
+                description={t("newSession.laterDesc")}
+                onSelect={() => openLater(false)}
+              />
+              <IntentCard
+                icon={Repeat}
+                title={t("newSession.recurring")}
+                description={t("newSession.recurringDesc")}
+                onSelect={() => openLater(true)}
+              />
+            </>
+          ) : null}
         </div>
         {instantError ? (
           <p className="mt-4 text-center text-sm text-red-600" role="alert">
@@ -181,7 +191,7 @@ export function NewSessionMenu({
         loading={instantMutation.isPending}
         onClose={() => setPickerOpen(false)}
         onPick={(roomId) => startInstant(roomId)}
-        onNewHalaqah={() => startInstant(null, true)}
+        onNewHalaqah={mayCreateRoom ? () => startInstant(null, true) : undefined}
       />
 
       <SessionFormModal
