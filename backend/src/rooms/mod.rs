@@ -41,6 +41,11 @@ pub struct ParticipantState {
 /// AF-019 (S9): session role of someone who only listens (today the admin).
 /// Not counted against the room's seats, never the reciter, no raised hand.
 pub const OBSERVER_ROLE: &str = "observer";
+/// Session role of the halaqah's teacher in a live session (not the account
+/// role; `authz::LiveRole` decides who gets it).
+pub const TEACHER_ROLE: &str = "teacher";
+/// Session role of an approved student in a live session.
+pub const STUDENT_ROLE: &str = "student";
 
 pub struct RoomManager {
     sessions: RwLock<HashMap<Uuid, SessionState>>,
@@ -114,7 +119,7 @@ impl RoomManager {
 
         // Legacy hifz rooms were seeded as `board`. If the teacher is (re)joining an
         // otherwise empty live room, re-seed mushaf as the default surface.
-        if role == "teacher"
+        if role == TEACHER_ROLE
             && session.participants.is_empty()
             && session.content_mode == "board"
         {
@@ -124,7 +129,7 @@ impl RoomManager {
         session.last_activity = Utc::now();
 
         let joined_at = Utc::now();
-        let is_teacher = role == "teacher";
+        let is_teacher = role == TEACHER_ROLE;
         let is_muted = !is_teacher;
 
         session.participants.insert(

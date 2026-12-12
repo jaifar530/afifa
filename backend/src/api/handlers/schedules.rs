@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::api::extractors::AuthenticatedUser;
 use crate::api::AppState;
+use crate::authz::{self, Permission};
 use crate::timezone::{parse_tz, validate_iana_timezone};
 
 // ── Types ──
@@ -102,10 +103,6 @@ async fn room_teacher_id(pool: &PgPool, room_id: Uuid) -> Result<Option<Uuid>, S
     Ok(row.map(|r| r.0))
 }
 
-fn can_manage(auth: &AuthenticatedUser, teacher_id: Uuid) -> bool {
-    auth.role == "admin" || (auth.role == "teacher" && auth.id == teacher_id)
-}
-
 fn validate_day(d: i16) -> bool {
     (0..=6).contains(&d)
 }
@@ -166,23 +163,11 @@ pub async fn list_schedules(
     auth: AuthenticatedUser,
     Path(room_id): Path<Uuid>,
 ) -> Result<Json<Vec<SchedulePublic>>, StatusCode> {
-    let teacher_id = room_teacher_id(&state.db, room_id)
+    // The admin, the halaqah's teacher, an approved student.
+    let access = authz::room_relation(&state.db, auth.actor(), room_id)
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
-
-    if auth.role == "student" {
-        let enrolled: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM enrollments WHERE room_id = $1 AND student_id = $2 AND status = 'approved')",
-        )
-        .bind(room_id)
-        .bind(auth.id)
-        .fetch_one(&state.db)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        if !enrolled {
-            return Err(StatusCode::FORBIDDEN);
-        }
-    } else if auth.role == "teacher" && auth.id != teacher_id {
+    if !access.is_member() {
         return Err(StatusCode::FORBIDDEN);
     }
 
@@ -212,7 +197,7 @@ pub async fn create_schedule(
         .map_err(|s| json_err(s, "server_error"))?
         .ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
 
-    if !can_manage(&auth, teacher_id) {
+    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id) {
         return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
     }
 
@@ -263,7 +248,7 @@ pub async fn create_batch_schedules(
         .map_err(|s| json_err(s, "server_error"))?
         .ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
 
-    if !can_manage(&auth, teacher_id) {
+    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id) {
         return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
     }
 
@@ -335,7 +320,7 @@ pub async fn update_schedule(
         .map_err(|s| json_err(s, "server_error"))?
         .ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
 
-    if !can_manage(&auth, teacher_id) {
+    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id) {
         return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
     }
 
@@ -397,7 +382,7 @@ pub async fn delete_schedule(
         .map_err(|s| json_err(s, "server_error"))?
         .ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
 
-    if !can_manage(&auth, teacher_id) {
+    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id) {
         return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
     }
 
@@ -432,7 +417,7 @@ pub async fn generate_sessions(
         .map_err(|s| json_err(s, "server_error"))?
         .ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
 
-    if !can_manage(&auth, teacher_id) {
+    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id) {
         return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
     }
 
@@ -635,7 +620,7 @@ pub async fn generate_sessions(
             &state.db,
             "session_scheduled",
             Some(auth.id),
-            Some(auth.role.as_str()),
+            Some(auth.role.key()),
             serde_json::json!({
                 "session_id": first_session_id,
                 "room_id": req.room_id,

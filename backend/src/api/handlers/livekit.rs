@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::api::extractors::AuthenticatedUser;
 use crate::api::AppState;
+use crate::authz::{self, LiveRole};
 use crate::media::{LivekitClient, SessionRole};
 
 #[derive(Debug, Deserialize)]
@@ -25,7 +26,6 @@ pub struct TokenResponse {
 struct SessionAccessRow {
     id: Uuid,
     room_id: Uuid,
-    teacher_id: Uuid,
 }
 
 /// POST /api/livekit/token
@@ -44,7 +44,7 @@ pub async fn mint_token(
     .fetch_optional(&state.db)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .map(|(id, room_id, teacher_id)| SessionAccessRow { id, room_id, teacher_id })
+    .map(|(id, room_id, _teacher_id)| SessionAccessRow { id, room_id })
     .ok_or(StatusCode::NOT_FOUND)?;
 
     let session_role = determine_session_role(&state, &user, &session).await?;
@@ -69,35 +69,24 @@ async fn determine_session_role(
     user: &AuthenticatedUser,
     session: &SessionAccessRow,
 ) -> Result<SessionRole, StatusCode> {
-    if user.role == "admin" {
-        return Ok(SessionRole::Admin);
+    // AF-019: the room relation decides (authz::RoomAccess::live_media_role):
+    // the admin listens, the halaqah's teacher teaches, an approved
+    // enrolment gets the student grant.
+    let access = authz::room_relation(&state.db, user.actor(), session.room_id)
+        .await?
+        .ok_or(StatusCode::FORBIDDEN)?;
+
+    match access.live_media_role(user.actor()) {
+        Some(LiveRole::Observer) => Ok(SessionRole::Admin),
+        Some(LiveRole::Teacher) => Ok(SessionRole::Teacher),
+        Some(LiveRole::Student) => {
+            let is_active = state.rooms.is_active_reciter(session.id, user.id).await;
+            Ok(if is_active {
+                SessionRole::ActiveReciter
+            } else {
+                SessionRole::Student
+            })
+        }
+        None => Err(StatusCode::FORBIDDEN),
     }
-
-    if session.teacher_id == user.id {
-        return Ok(SessionRole::Teacher);
-    }
-
-    let enrolled: bool = sqlx::query_scalar(
-        "SELECT EXISTS(
-            SELECT 1 FROM enrollments
-            WHERE room_id = $1 AND student_id = $2 AND status = 'approved'
-        )",
-    )
-    .bind(session.room_id)
-    .bind(user.id)
-    .fetch_one(&state.db)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    if !enrolled {
-        return Err(StatusCode::FORBIDDEN);
-    }
-
-    let is_active = state.rooms.is_active_reciter(session.id, user.id).await;
-
-    Ok(if is_active {
-        SessionRole::ActiveReciter
-    } else {
-        SessionRole::Student
-    })
 }

@@ -18,6 +18,7 @@ use uuid::Uuid;
 use crate::api::ws::messages::{ClientMessage, ServerMessage};
 use crate::api::AppState;
 use crate::auth::jwt::verify_token;
+use crate::authz::{self, Actor, LiveRole, Role};
 
 #[derive(Deserialize)]
 pub struct WsTokenQuery {
@@ -28,7 +29,8 @@ struct SessionJoinMeta {
     room_id: Uuid,
     teacher_id: Uuid,
     user_name: String,
-    /// Participant role for `ParticipantInfo`: `"teacher"` | `"student"`.
+    /// Participant role for `ParticipantInfo`: `rooms::TEACHER_ROLE`,
+    /// `STUDENT_ROLE` or `OBSERVER_ROLE` (session roles, not account roles).
     participant_role: String,
     /// Whether to update `session_attendance` on join/leave.
     track_attendance: bool,
@@ -73,59 +75,21 @@ async fn load_session_join_meta(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .ok_or(StatusCode::UNAUTHORIZED)?;
+    let actor = Actor {
+        id: user_id,
+        role: Role::parse(&account_role).ok_or(StatusCode::UNAUTHORIZED)?,
+    };
 
-    if account_role == "admin" && user_id != teacher_id {
-        let name: String = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
-            .bind(user_id)
-            .fetch_optional(pool)
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-            .ok_or(StatusCode::NOT_FOUND)?;
-        // AF-019 (S9): the admin listens as an observer; the teacher's
-        // controls stay with the room's teacher.
-        return Ok(SessionJoinMeta {
-            room_id,
-            teacher_id,
-            user_name: name,
-            participant_role: crate::rooms::OBSERVER_ROLE.to_string(),
-            track_attendance: false,
-            max_students,
-            halaqah_type,
-        });
-    }
-
-    if user_id == teacher_id {
-        let name: String = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
-            .bind(user_id)
-            .fetch_optional(pool)
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-            .ok_or(StatusCode::NOT_FOUND)?;
-        return Ok(SessionJoinMeta {
-            room_id,
-            teacher_id,
-            user_name: name,
-            participant_role: "teacher".to_string(),
-            track_attendance: false,
-            max_students,
-            halaqah_type,
-        });
-    }
-
-    let enrolled: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM enrollments \
-         WHERE room_id = $1 AND student_id = $2 AND status = 'approved')",
-    )
-    .bind(room_id)
-    .bind(user_id)
-    .fetch_one(pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    if !enrolled || account_role != "student" {
+    // AF-019: the room relation decides. The admin listens as an observer
+    // (S9) unless the halaqah is her own; the halaqah's teacher teaches; an
+    // approved student is a student; anyone else is refused.
+    let joins_as = authz::room_relation(pool, actor, room_id)
+        .await?
+        .and_then(|access| access.live_ws_role(actor));
+    let Some(joins_as) = joins_as else {
         tracing::warn!(%user_id, %room_id, "user not enrolled");
         return Err(StatusCode::FORBIDDEN);
-    }
+    };
 
     let name: String = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
         .bind(user_id)
@@ -134,12 +98,17 @@ async fn load_session_join_meta(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .ok_or(StatusCode::NOT_FOUND)?;
 
+    let (participant_role, track_attendance) = match joins_as {
+        LiveRole::Observer => (crate::rooms::OBSERVER_ROLE, false),
+        LiveRole::Teacher => (crate::rooms::TEACHER_ROLE, false),
+        LiveRole::Student => (crate::rooms::STUDENT_ROLE, true),
+    };
     Ok(SessionJoinMeta {
         room_id,
         teacher_id,
         user_name: name,
-        participant_role: "student".to_string(),
-        track_attendance: true,
+        participant_role: participant_role.to_string(),
+        track_attendance,
         max_students,
         halaqah_type,
     })
@@ -302,14 +271,14 @@ async fn handle_socket(
                 user_id,
                 name: meta.user_name.clone(),
                 role: meta.participant_role.clone(),
-                is_muted: meta.participant_role != "teacher",
+                is_muted: meta.participant_role != crate::rooms::TEACHER_ROLE,
                 joined_at: chrono::Utc::now(),
             }),
         _ => crate::api::ws::messages::ParticipantInfo {
             user_id,
             name: meta.user_name.clone(),
             role: meta.participant_role.clone(),
-            is_muted: meta.participant_role != "teacher",
+            is_muted: meta.participant_role != crate::rooms::TEACHER_ROLE,
             joined_at: chrono::Utc::now(),
         },
     };

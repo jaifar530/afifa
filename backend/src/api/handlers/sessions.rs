@@ -21,6 +21,7 @@ use crate::api::types::{
     SessionLivePublicItem, SessionPublic, SessionStatsResponse,
 };
 use crate::api::AppState;
+use crate::authz::{self, Permission, Role};
 use crate::notifications::{enqueue, enqueue_session_summaries, format_session_time_dual, TemplateVars};
 use crate::services::ics::{build_session_ics, ics_calendar_response, SessionIcsInput};
 use crate::timezone::{default_timezone, parse_tz};
@@ -111,57 +112,6 @@ pub struct AttendanceItem {
 
 fn json_err(status: StatusCode, code: &'static str) -> (StatusCode, Json<serde_json::Value>) {
     (status, Json(json!({ "code": code })))
-}
-
-pub(crate) async fn can_access_room(
-    pool: &PgPool,
-    auth: &AuthenticatedUser,
-    room_id: Uuid,
-) -> Result<bool, StatusCode> {
-    match auth.role.as_str() {
-        "admin" => Ok(true),
-        "teacher" => {
-            let ok: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM rooms WHERE id = $1 AND teacher_id = $2)",
-            )
-            .bind(room_id)
-            .bind(auth.id)
-            .fetch_one(pool)
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            Ok(ok)
-        }
-        "student" => {
-            let ok: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM enrollments WHERE room_id = $1 AND student_id = $2 AND status = 'approved')",
-            )
-            .bind(room_id)
-            .bind(auth.id)
-            .fetch_one(pool)
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            Ok(ok)
-        }
-        _ => Err(StatusCode::FORBIDDEN),
-    }
-}
-
-async fn can_manage_room(pool: &PgPool, auth: &AuthenticatedUser, room_id: Uuid) -> Result<bool, StatusCode> {
-    if auth.role == "admin" {
-        return Ok(true);
-    }
-    if auth.role == "teacher" {
-        let ok: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM rooms WHERE id = $1 AND teacher_id = $2)",
-        )
-        .bind(room_id)
-        .bind(auth.id)
-        .fetch_one(pool)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        return Ok(ok);
-    }
-    Ok(false)
 }
 
 /// Returns true if another non-cancelled session overlaps [start, start + duration).
@@ -260,26 +210,6 @@ fn apply_venue_rules(state: &AppState, sessions: &mut [SessionPublic]) {
     }
 }
 
-fn apply_role_scope(qb: &mut QueryBuilder<'_, sqlx::Postgres>, auth: &AuthenticatedUser) -> Result<(), StatusCode> {
-    match auth.role.as_str() {
-        "admin" => Ok(()),
-        "teacher" => {
-            qb.push(" AND r.teacher_id = ");
-            qb.push_bind(auth.id);
-            Ok(())
-        }
-        "student" => {
-            qb.push(
-                " AND EXISTS (SELECT 1 FROM enrollments e WHERE e.room_id = s.room_id AND e.student_id = ",
-            );
-            qb.push_bind(auth.id);
-            qb.push(" AND e.status = 'approved')");
-            Ok(())
-        }
-        _ => Err(StatusCode::FORBIDDEN),
-    }
-}
-
 pub async fn list_sessions(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
@@ -291,7 +221,7 @@ pub async fn list_sessions(
     let mut qb_count = QueryBuilder::new(
         "SELECT COUNT(s.id)::bigint FROM sessions s INNER JOIN rooms r ON r.id = s.room_id WHERE 1=1",
     );
-    apply_role_scope(&mut qb_count, &auth)?;
+    authz::push_room_scope(&mut qb_count, auth.actor(), "r");
     push_session_list_filters(&mut qb_count, &params);
     let total: i64 = qb_count
         .build_query_scalar()
@@ -307,7 +237,7 @@ pub async fn list_sessions(
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE 1=1",
     );
-    apply_role_scope(&mut qb, &auth)?;
+    authz::push_room_scope(&mut qb, auth.actor(), "r");
     push_session_list_filters(&mut qb, &params);
     qb.push(" ORDER BY s.scheduled_at ASC");
     qb.push(" LIMIT ");
@@ -332,8 +262,8 @@ pub async fn session_stats(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
 ) -> Result<Json<SessionStatsResponse>, StatusCode> {
-    let (total, completed, scheduled, cancelled): (i64, i64, i64, i64) = match auth.role.as_str() {
-        "admin" => sqlx::query_as(
+    let (total, completed, scheduled, cancelled): (i64, i64, i64, i64) = match auth.role {
+        Role::Admin => sqlx::query_as(
             "SELECT COUNT(*)::bigint, \
              COUNT(*) FILTER (WHERE s.status::text = 'completed')::bigint, \
              COUNT(*) FILTER (WHERE s.status::text = 'scheduled')::bigint, \
@@ -345,7 +275,7 @@ pub async fn session_stats(
         .fetch_one(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
-        "teacher" => sqlx::query_as(
+        Role::Teacher => sqlx::query_as(
             "SELECT COUNT(*)::bigint, \
              COUNT(*) FILTER (WHERE s.status::text = 'completed')::bigint, \
              COUNT(*) FILTER (WHERE s.status::text = 'scheduled')::bigint, \
@@ -358,7 +288,7 @@ pub async fn session_stats(
         .fetch_one(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
-        "student" => sqlx::query_as(
+        Role::Student => sqlx::query_as(
             "SELECT COUNT(*)::bigint, \
              COUNT(*) FILTER (WHERE s.status::text = 'completed')::bigint, \
              COUNT(*) FILTER (WHERE s.status::text = 'scheduled')::bigint, \
@@ -372,14 +302,13 @@ pub async fn session_stats(
         .fetch_one(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
-        _ => return Err(StatusCode::FORBIDDEN),
     };
 
     let avg_attendance_pct: f64 = if completed == 0 {
         0.0
     } else {
-        let avg: Option<f64> = match auth.role.as_str() {
-            "admin" => sqlx::query_scalar(
+        let avg: Option<f64> = match auth.role {
+            Role::Admin => sqlx::query_scalar(
                 "SELECT AVG(sub.pct)::float8 FROM ( \
                     SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE \
                     (COUNT(*) FILTER (WHERE sa.attended))::float8 / COUNT(*)::float8 * 100 END AS pct \
@@ -393,7 +322,7 @@ pub async fn session_stats(
             .fetch_one(&state.db)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
-            "teacher" => sqlx::query_scalar(
+            Role::Teacher => sqlx::query_scalar(
                 "SELECT AVG(sub.pct)::float8 FROM ( \
                     SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE \
                     (COUNT(*) FILTER (WHERE sa.attended))::float8 / COUNT(*)::float8 * 100 END AS pct \
@@ -408,7 +337,7 @@ pub async fn session_stats(
             .fetch_one(&state.db)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
-            _ => Some(0.0),
+            Role::Student => Some(0.0),
         };
         avg.unwrap_or(0.0)
     };
@@ -427,7 +356,7 @@ pub async fn list_for_room(
     auth: AuthenticatedUser,
     Path(room_id): Path<Uuid>,
 ) -> Result<Json<Vec<SessionPublic>>, StatusCode> {
-    if !can_access_room(&state.db, &auth, room_id).await? {
+    if !authz::is_room_member(&state.db, auth.actor(), room_id).await? {
         return Err(StatusCode::FORBIDDEN);
     }
     let mut qb = QueryBuilder::new(
@@ -440,7 +369,7 @@ pub async fn list_for_room(
     );
     qb.push_bind(room_id);
     qb.push(" AND r.is_active = true");
-    apply_role_scope(&mut qb, &auth)?;
+    authz::push_room_scope(&mut qb, auth.actor(), "r");
     qb.push(" ORDER BY s.scheduled_at ASC");
     let mut rows = qb
         .build_query_as::<SessionPublic>()
@@ -465,7 +394,7 @@ pub async fn upcoming(
          AND s.scheduled_at > NOW() \
          AND r.is_active = true",
     );
-    apply_role_scope(&mut qb, &auth)?;
+    authz::push_room_scope(&mut qb, auth.actor(), "r");
     qb.push(" ORDER BY s.scheduled_at ASC LIMIT 5");
     let mut rows = qb
         .build_query_as::<SessionPublic>()
@@ -527,7 +456,7 @@ pub async fn get_session(
     let session = fetch_session_public(&state, id)
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    if !can_access_room(&state.db, &auth, session.room_id).await? {
+    if !authz::is_room_member(&state.db, auth.actor(), session.room_id).await? {
         return Err(StatusCode::FORBIDDEN);
     }
     let attendance: Vec<SessionAttendanceRow> = sqlx::query_as::<Postgres, SessionAttendanceRow>(&attendance_sql())
@@ -560,11 +489,14 @@ fn attendance_sql() -> String {
 /// AF-019 (S12): a student gets her own row only, never the class sheet with
 /// the teacher's notes about the others.
 fn attendance_for_viewer(mut rows: Vec<SessionAttendanceRow>, auth: &AuthenticatedUser) -> Vec<SessionAttendanceRow> {
-    if auth.role == "student" {
-        rows.retain(|row| row.student_id == auth.id);
-        for row in &mut rows {
-            row.student_full_name = row.student_name.clone();
+    match auth.role {
+        Role::Student => {
+            rows.retain(|row| row.student_id == auth.id);
+            for row in &mut rows {
+                row.student_full_name = row.student_name.clone();
+            }
         }
+        Role::Admin | Role::Teacher => {}
     }
     rows
 }
@@ -640,7 +572,7 @@ async fn emit_halaqah_created_and_share(
         &state.db,
         "halaqah_created",
         Some(auth.id),
-        Some(auth.role.as_str()),
+        Some(auth.role.key()),
         serde_json::json!({
             "room_id": room_id,
             "halaqah_type": "hifz",
@@ -657,7 +589,7 @@ async fn emit_halaqah_created_and_share(
                 &state.db,
                 "invite_link_created",
                 Some(auth.id),
-                Some(auth.role.as_str()),
+                Some(auth.role.key()),
                 serde_json::json!({ "room_id": room_id, "target_type": "halaqah" }),
             )
             .await;
@@ -703,13 +635,14 @@ pub async fn create_session(
             .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
         let (id, teacher_id, room_timezone) =
             room_row.ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
-        let allowed = auth.role == "admin" || (auth.role == "teacher" && auth.id == teacher_id);
+        let allowed = authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id);
         if !allowed {
             return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
         }
         (id, teacher_id, room_timezone)
     } else {
-        if auth.role != "teacher" {
+        // A teacher's session without a halaqah makes her own private one.
+        if !auth.can(Permission::SessionAutoRoom) {
             return Err(json_err(StatusCode::BAD_REQUEST, "room_required"));
         }
         let teacher_id = auth.id;
@@ -785,7 +718,7 @@ pub async fn create_session(
             &state.db,
             "session_scheduled",
             Some(auth.id),
-            Some(auth.role.as_str()),
+            Some(auth.role.key()),
             serde_json::json!({
                 "session_id": session_id,
                 "room_id": room_id,
@@ -914,7 +847,7 @@ pub async fn create_session(
         &state.db,
         "session_scheduled",
         Some(auth.id),
-        Some(auth.role.as_str()),
+        Some(auth.role.key()),
         serde_json::json!({
             "session_id": first_session_id,
             "room_id": room_id,
@@ -952,7 +885,7 @@ pub async fn delete_recurrence_group(
         return Err(json_err(StatusCode::NOT_FOUND, "not_found"));
     };
 
-    let allowed = auth.role == "admin" || (auth.role == "teacher" && auth.id == teacher_id);
+    let allowed = authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id);
     if !allowed {
         return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
     }
@@ -1005,10 +938,7 @@ pub async fn update_session(
     if session.status == "completed" {
         return Err((StatusCode::BAD_REQUEST, Json(json!({ "code": "session_completed" }))));
     }
-    if !can_manage_room(&state.db, &auth, session.room_id)
-        .await
-        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
-    {
+    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, session.teacher_id) {
         return Err((StatusCode::FORBIDDEN, Json(json!({ "code": "forbidden" }))));
     }
     let new_start = req.scheduled_at.unwrap_or(session.scheduled_at);
@@ -1111,7 +1041,7 @@ pub async fn update_session(
                 &state.db,
                 "session_started",
                 Some(auth.id),
-                Some(auth.role.as_str()),
+                Some(auth.role.key()),
                 serde_json::json!({
                     "session_id": id,
                     "room_id": session.room_id,
@@ -1170,7 +1100,7 @@ pub async fn update_session(
             &state.db,
             "session_completed",
             Some(auth.id),
-            Some(auth.role.as_str()),
+            Some(auth.role.key()),
             serde_json::json!({
                 "session_id": id,
                 "room_id": session.room_id,
@@ -1210,10 +1140,7 @@ pub async fn delete_session(
     if session.status.as_str() == "in_progress" {
         return Err((StatusCode::BAD_REQUEST, Json(json!({ "code": "session_delete_forbidden" }))));
     }
-    if !can_manage_room(&state.db, &auth, session.room_id)
-        .await
-        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
-    {
+    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, session.teacher_id) {
         return Err((StatusCode::FORBIDDEN, Json(json!({ "code": "forbidden" }))));
     }
     let mut tx = state
@@ -1245,10 +1172,7 @@ pub async fn update_attendance(
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
         .ok_or((StatusCode::NOT_FOUND, Json(json!({ "code": "not_found" }))))?;
-    if !can_manage_room(&state.db, &auth, session.room_id)
-        .await
-        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
-    {
+    if !authz::may_manage_room(auth.actor(), Permission::AttendanceEdit, session.teacher_id) {
         return Err((StatusCode::FORBIDDEN, Json(json!({ "code": "forbidden" }))));
     }
     for item in &req.attendance {
@@ -1388,7 +1312,7 @@ pub async fn session_ics(
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
 
-    if !can_access_room(&state.db, &auth, session.room_id).await? {
+    if !authz::is_room_member(&state.db, auth.actor(), session.room_id).await? {
         return Err(StatusCode::FORBIDDEN);
     }
 
@@ -1441,7 +1365,7 @@ pub async fn create_instant_session(
     auth: AuthenticatedUser,
     Json(req): Json<InstantSessionRequest>,
 ) -> Result<(StatusCode, Json<InstantSessionResponse>), (StatusCode, Json<serde_json::Value>)> {
-    if auth.role != "teacher" && auth.role != "admin" {
+    if !auth.can(Permission::SessionInstant) {
         return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
     }
 
@@ -1491,7 +1415,7 @@ pub async fn create_instant_session(
                 &state.db,
                 "invite_link_created",
                 Some(auth.id),
-                Some(auth.role.as_str()),
+                Some(auth.role.key()),
                 serde_json::json!({ "room_id": room_id, "target_type": "halaqah" }),
             )
             .await;
@@ -1518,7 +1442,7 @@ pub async fn create_instant_session(
         .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
         let (id, owner_id) =
             row.ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
-        if auth.role != "admin" && owner_id != teacher_id {
+        if !authz::may_manage_room(auth.actor(), Permission::SessionInstant, owner_id) {
             return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
         }
         id
@@ -1593,7 +1517,7 @@ pub async fn create_instant_session(
             &state.db,
             "halaqah_created",
             Some(auth.id),
-            Some(auth.role.as_str()),
+            Some(auth.role.key()),
             serde_json::json!({
                 "room_id": room_id,
                 "halaqah_type": "hifz",
@@ -1607,7 +1531,7 @@ pub async fn create_instant_session(
         &state.db,
         "session_started",
         Some(auth.id),
-        Some(auth.role.as_str()),
+        Some(auth.role.key()),
         serde_json::json!({
             "session_id": session_id,
             "room_id": room_id,
@@ -1627,7 +1551,7 @@ pub async fn create_instant_session(
             &state.db,
             "invite_link_created",
             Some(auth.id),
-            Some(auth.role.as_str()),
+            Some(auth.role.key()),
             serde_json::json!({ "room_id": room_id, "target_type": "halaqah" }),
         )
         .await;

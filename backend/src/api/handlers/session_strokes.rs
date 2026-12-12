@@ -14,7 +14,7 @@ use sqlx::Postgres;
 use uuid::Uuid;
 
 use crate::api::extractors::AuthenticatedUser;
-use crate::api::handlers::sessions::{can_access_room, fetch_session_public};
+use crate::api::handlers::sessions::fetch_session_public;
 use crate::api::types::SessionStrokePublic;
 use crate::api::AppState;
 
@@ -44,7 +44,7 @@ pub async fn list_session_strokes(
     let session = fetch_session_public(&state, session_id)
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    if !can_access_room(&state.db, &auth, session.room_id).await? {
+    if !crate::authz::is_room_member(&state.db, auth.actor(), session.room_id).await? {
         return Err(StatusCode::FORBIDDEN);
     }
 

@@ -20,6 +20,7 @@ use super::sync::{self, VENUE_LIVEKIT, VENUE_MEET};
 use super::{crypto, http_client};
 use crate::api::extractors::AuthenticatedUser;
 use crate::api::AppState;
+use crate::authz::{self, Permission};
 
 type ApiResult<T> = Result<T, (StatusCode, Json<Value>)>;
 
@@ -33,11 +34,13 @@ fn server_error<E: std::fmt::Display>(e: E) -> (StatusCode, Json<Value>) {
     err(StatusCode::INTERNAL_SERVER_ERROR, "server_error")
 }
 
-/// Teachers, and admins acting as teachers. Students get 403 in the MVP (D2).
-fn require_teacher(auth: &AuthenticatedUser) -> ApiResult<()> {
-    match auth.role.as_str() {
-        "teacher" | "admin" => Ok(()),
-        _ => Err(err(StatusCode::FORBIDDEN, "forbidden")),
+/// AF-019: `403 forbidden` unless the role has the permission
+/// (`CalendarConnect`: teachers and admins, not students (D2); `GoogleAdmin`).
+fn require(auth: &AuthenticatedUser, p: Permission) -> ApiResult<()> {
+    if auth.can(p) {
+        Ok(())
+    } else {
+        Err(err(StatusCode::FORBIDDEN, "forbidden"))
     }
 }
 
@@ -120,7 +123,7 @@ pub async fn calendar_status(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
 ) -> ApiResult<Json<CalendarStatusResponse>> {
-    require_teacher(&auth)?;
+    require(&auth, Permission::CalendarConnect)?;
     Ok(Json(status_for(&state, auth.id).await?))
 }
 
@@ -132,7 +135,7 @@ pub async fn connect_calendar(
     headers: HeaderMap,
     Json(req): Json<ConnectRequest>,
 ) -> ApiResult<Json<CalendarStatusResponse>> {
-    require_teacher(&auth)?;
+    require(&auth, Permission::CalendarConnect)?;
     let cfg = &state.config.google;
     if !cfg.calendar_ready() {
         return Err(err(StatusCode::CONFLICT, "google_calendar_disabled"));
@@ -241,7 +244,7 @@ pub async fn disconnect_calendar(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
 ) -> ApiResult<StatusCode> {
-    require_teacher(&auth)?;
+    require(&auth, Permission::CalendarConnect)?;
     let mut tx = state.db.begin().await.map_err(server_error)?;
     sync::queue_revocation_for_user(&mut tx, auth.id)
         .await
@@ -282,8 +285,7 @@ pub async fn set_room_venue(
     let Some(teacher_id) = teacher_id else {
         return Err(err(StatusCode::NOT_FOUND, "not_found"));
     };
-    let allowed = auth.role == "admin" || (auth.role == "teacher" && auth.id == teacher_id);
-    if !allowed {
+    if !authz::may_manage_room(auth.actor(), Permission::RoomEdit, teacher_id) {
         return Err(err(StatusCode::FORBIDDEN, "forbidden"));
     }
     if venue == VENUE_MEET {
@@ -354,8 +356,7 @@ pub async fn set_session_venue(
     let Some((room_id, teacher_id, status, room_venue)) = row else {
         return Err(err(StatusCode::NOT_FOUND, "not_found"));
     };
-    let allowed = auth.role == "admin" || (auth.role == "teacher" && auth.id == teacher_id);
-    if !allowed {
+    if !authz::may_manage_room(auth.actor(), Permission::SessionsManage, teacher_id) {
         return Err(err(StatusCode::FORBIDDEN, "forbidden"));
     }
     if status == "completed" {
@@ -453,8 +454,10 @@ pub async fn join_meet(
         return Err(err(StatusCode::NOT_FOUND, "not_found"));
     };
 
+    // The halaqah's teacher (whatever her role), the admin (listens), or an
+    // approved enrolment (authz::RoomAccess::live_media_role, same rule).
     let is_teacher = auth.id == row.teacher_id;
-    let is_admin = auth.role == "admin";
+    let is_admin = auth.can(Permission::LiveObserve);
     let is_student = if is_teacher || is_admin {
         false
     } else {
@@ -530,7 +533,7 @@ pub async fn join_meet(
                 &state.db,
                 "session_started",
                 Some(auth.id),
-                Some(auth.role.as_str()),
+                Some(auth.role.key()),
                 json!({ "session_id": session_id, "room_id": row.room_id, "venue": VENUE_MEET }),
             )
             .await;
@@ -572,13 +575,6 @@ pub async fn complete_stale_meet_sessions(state: &AppState) {
 
 // ───────────────────────── admin ─────────────────────────
 
-fn require_admin(auth: &AuthenticatedUser) -> ApiResult<()> {
-    if auth.role != "admin" {
-        return Err(err(StatusCode::FORBIDDEN, "forbidden"));
-    }
-    Ok(())
-}
-
 #[derive(Serialize, sqlx::FromRow)]
 pub struct FailedJob {
     pub id: Uuid,
@@ -614,7 +610,7 @@ pub async fn admin_google(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
 ) -> ApiResult<Json<AdminGoogleResponse>> {
-    require_admin(&auth)?;
+    require(&auth, Permission::GoogleAdmin)?;
     let cfg = &state.config.google;
     let mut missing = Vec::new();
     if cfg.calendar_enabled {
@@ -679,7 +675,7 @@ pub async fn admin_retry_job(
     auth: AuthenticatedUser,
     Path(job_id): Path<Uuid>,
 ) -> ApiResult<Json<Value>> {
-    require_admin(&auth)?;
+    require(&auth, Permission::GoogleAdmin)?;
     let r = sqlx::query(
         "UPDATE calendar_sync_jobs SET status = 'queued', attempts = 0, run_after = now(), \
          last_error = NULL, finished_at = NULL, locked_at = NULL \
