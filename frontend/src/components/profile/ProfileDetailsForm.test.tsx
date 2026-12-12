@@ -72,6 +72,16 @@ function validation(user: User, values: ProfileDetailsValues) {
   return renderHook(() => useProfileDetailsValidation(user, values)).result.current;
 }
 
+describe("ProfileDetailsForm phone example (AF-020)", () => {
+  it("shows the Omani 8-digit example, not the Saudi one", () => {
+    render(<Harness user={makeUser()} />);
+    const input = document.querySelector('input[name="phone"]') as HTMLInputElement;
+    expect(input.placeholder).toBe("91234567");
+    expect(input.maxLength).toBe(8);
+    expect(screen.getByText("+968")).toBeInTheDocument();
+  });
+});
+
 describe("ProfileDetailsForm gender (male switch)", () => {
   beforeEach(() => {
     maleOpen = false;

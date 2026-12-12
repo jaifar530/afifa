@@ -11,8 +11,32 @@
 /** The only country offered; shown read-only. */
 export const PROFILE_COUNTRY = "OM";
 
-/** Fixed phone prefix; the user types the 8 local digits. */
-export const PHONE_DIAL_CODE = "+968";
+/**
+ * Phone rule per allowed country: dial code, a clearly fake example for the
+ * placeholder, the number of local digits and the pattern they must match.
+ * The form's prefix, placeholder, length and validation all read this entry,
+ * so a country added later brings its own example and rule.
+ */
+export interface PhoneRule {
+  dialCode: string;
+  /** Fake example number shown as the placeholder. */
+  example: string;
+  digits: number;
+  pattern: RegExp;
+}
+
+export const PHONE_RULES: Record<string, PhoneRule> = {
+  // Oman mobile: 8 digits starting with 7 or 9.
+  OM: { dialCode: "+968", example: "91234567", digits: 8, pattern: /^[79]\d{7}$/ },
+};
+
+/** The phone rule for a country (the profile country by default). */
+export function phoneRule(country: string = PROFILE_COUNTRY): PhoneRule {
+  return PHONE_RULES[country] ?? PHONE_RULES[PROFILE_COUNTRY]!;
+}
+
+/** Fixed phone prefix; the user types the local digits. */
+export const PHONE_DIAL_CODE = phoneRule().dialCode;
 
 /** Spoken languages offered (ISO 639): Arabic, English, Swahili, Balochi. */
 export const OFFERED_LANGUAGE_CODES = ["ar", "en", "sw", "bal"] as const;
@@ -39,12 +63,12 @@ export function isUniversityCode(code: string | null | undefined): code is Unive
 
 /** 8 digits starting with 7 or 9 (Oman mobile ranges). */
 export function isValidOmanLocalPhone(local: string): boolean {
-  return /^[79]\d{7}$/.test(local);
+  return phoneRule("OM").pattern.test(local);
 }
 
 /** Digits only, at most 8: what the local phone field keeps of the typed text. */
 export function cleanOmanLocalPhone(raw: string): string {
-  return raw.replace(/\D/g, "").slice(0, 8);
+  return raw.replace(/\D/g, "").slice(0, phoneRule("OM").digits);
 }
 
 /**

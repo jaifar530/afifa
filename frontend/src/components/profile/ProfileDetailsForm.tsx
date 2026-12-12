@@ -7,6 +7,7 @@ import { getCountryName } from "../../data/countries";
 import { SPOKEN_LANGUAGE_CODES } from "../../data/languages";
 import {
   PHONE_DIAL_CODE,
+  phoneRule,
   cleanOmanLocalPhone,
   genderModeFor,
   type GenderMode,
@@ -166,10 +167,10 @@ export function ProfileDetailsForm({
             type="tel"
             inputMode="numeric"
             autoComplete="tel-national"
-            maxLength={8}
+            maxLength={phoneRule().digits}
             value={values.phoneLocal}
             onChange={(e) => patch({ phoneLocal: cleanOmanLocalPhone(e.target.value) })}
-            placeholder="9XXXXXXX"
+            placeholder={phoneRule().example}
             className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-start text-sm text-[var(--color-text)]"
           />
         </div>
