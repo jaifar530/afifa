@@ -130,7 +130,7 @@ export function RoomInvitesCard({ room, onInviteOpen }: RoomInvitesCardProps) {
           open={shareCardOpen}
           title={t("invite.shareCardTitle")}
           onClose={() => setShareCardOpen(false)}
-          contentClassName="max-h-[85vh] overflow-y-auto max-w-4xl sm:max-w-4xl"
+          contentClassName="max-w-4xl sm:max-w-4xl"
         >
           <ShareCard
             roomId={room.id}
