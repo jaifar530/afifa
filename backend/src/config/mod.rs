@@ -51,7 +51,60 @@ pub struct AppConfig {
     pub onboarding_emails_enabled: bool,
     /// Google Identity Services client ID for Sign in with Google (optional).
     pub google_client_id: Option<String>,
+    /// `REGISTRATION_ENABLED` (default true). When false, `POST /api/auth/register`
+    /// answers `503 registration_closed`.
+    pub registration_enabled: bool,
+    /// `REGISTRATION_MAX_PER_IP_PER_HOUR` (default 5, the value the production
+    /// image uses when the variable is unset). Every register attempt counts.
+    pub registration_max_per_ip_per_hour: u32,
+    /// `REGISTRATION_GLOBAL_MAX_PER_10_MIN` (default 50): circuit breaker on the
+    /// number of accounts created in the last 10 minutes.
+    pub registration_global_max_per_10_min: u32,
+    /// `TURNSTILE_SECRET_KEY` (optional). When set, register requires a valid
+    /// Cloudflare Turnstile token.
+    pub turnstile_secret_key: Option<String>,
+    /// `WEBSITE_ORIGINS`: comma-separated origins allowed to read the public
+    /// halaqat feed (`/api/public/halaqat`) from a browser.
+    pub website_origins: Vec<String>,
+    /// `RESEND_BASE_URL` (optional): Resend API base URL override.
+    pub resend_base_url: Option<String>,
+    /// `RESEND_RATE_LIMIT`: maximum Resend API requests per second (default 2).
+    pub resend_rate_limit: u32,
 }
+
+/// `true`/`yes`/`1` (any case, surrounding spaces ignored) mean on; anything
+/// else means off; an unset variable gives `default`. Same rule as the
+/// production image uses for `REGISTRATION_ENABLED`.
+pub fn env_flag(name: &str, default: bool) -> bool {
+    match std::env::var(name) {
+        Ok(v) => parse_flag(&v),
+        Err(_) => default,
+    }
+}
+
+pub fn parse_flag(value: &str) -> bool {
+    matches!(value.trim().to_ascii_lowercase().as_str(), "true" | "yes" | "1")
+}
+
+/// Unsigned integer from the environment; unset or unparsable gives `default`.
+fn env_u32(name: &str, default: u32) -> u32 {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .unwrap_or(default)
+}
+
+/// `WEBSITE_ORIGINS=https://a.example, https://b.example` → two origins.
+pub fn parse_website_origins(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+pub const DEFAULT_REGISTRATION_MAX_PER_IP_PER_HOUR: u32 = 5;
+pub const DEFAULT_REGISTRATION_GLOBAL_MAX_PER_10_MIN: u32 = 50;
+pub const DEFAULT_RESEND_RATE_LIMIT: u32 = 2;
 
 impl AppConfig {
     pub fn qf_auth_base_url(&self) -> String {
@@ -128,7 +181,102 @@ impl AppConfig {
                 .ok()
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty()),
+            registration_enabled: env_flag("REGISTRATION_ENABLED", true),
+            registration_max_per_ip_per_hour: env_u32(
+                "REGISTRATION_MAX_PER_IP_PER_HOUR",
+                DEFAULT_REGISTRATION_MAX_PER_IP_PER_HOUR,
+            ),
+            registration_global_max_per_10_min: env_u32(
+                "REGISTRATION_GLOBAL_MAX_PER_10_MIN",
+                DEFAULT_REGISTRATION_GLOBAL_MAX_PER_10_MIN,
+            ),
+            turnstile_secret_key: std::env::var("TURNSTILE_SECRET_KEY")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
+            website_origins: parse_website_origins(
+                &std::env::var("WEBSITE_ORIGINS").unwrap_or_default(),
+            ),
+            resend_base_url: std::env::var("RESEND_BASE_URL")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
+            resend_rate_limit: env_u32("RESEND_RATE_LIMIT", DEFAULT_RESEND_RATE_LIMIT).max(1),
         })
+    }
+
+    /// Config for unit tests: no environment, no `.env`, production defaults.
+    #[doc(hidden)]
+    pub fn for_tests() -> Self {
+        Self {
+            host: "127.0.0.1".into(),
+            port: 0,
+            database_url: "postgres://localhost/unused".into(),
+            jwt_secret: "test-secret-test-secret-test-secret-test-secret".into(),
+            recordings_path: "./data/recordings".into(),
+            qf_env: "prelive".into(),
+            qf_client_id: String::new(),
+            qf_client_secret: String::new(),
+            qf_audio_cdn_base_url: "https://audio.qurancdn.com".into(),
+            media_backend: MediaBackend::Livekit,
+            livekit: LivekitConfig {
+                url: "ws://localhost:7880".into(),
+                http_url: "http://localhost:7880".into(),
+                api_key: "devkey".into(),
+                api_secret: "secret".into(),
+            },
+            email_provider: "resend".into(),
+            resend_api_key: String::new(),
+            email_from_email: "no-reply@example.com".into(),
+            email_from_name: "عفيفة".into(),
+            app_base_url: "http://localhost:5173".into(),
+            public_base_url: "http://localhost:5173".into(),
+            app_display_tz: "Asia/Muscat".into(),
+            digest_send_hour: 6,
+            notifications_enabled: false,
+            onboarding_emails_enabled: false,
+            google_client_id: None,
+            registration_enabled: true,
+            registration_max_per_ip_per_hour: DEFAULT_REGISTRATION_MAX_PER_IP_PER_HOUR,
+            registration_global_max_per_10_min: DEFAULT_REGISTRATION_GLOBAL_MAX_PER_10_MIN,
+            turnstile_secret_key: None,
+            website_origins: Vec::new(),
+            resend_base_url: None,
+            resend_rate_limit: DEFAULT_RESEND_RATE_LIMIT,
+        }
+    }
+}
+
+#[cfg(test)]
+mod registration_config_tests {
+    use super::*;
+
+    #[test]
+    fn flag_parsing_matches_production() {
+        for on in ["true", "TRUE", " yes ", "1", "Yes"] {
+            assert!(parse_flag(on), "{on:?} should be on");
+        }
+        for off in ["false", "0", "no", "off", "", "enabled"] {
+            assert!(!parse_flag(off), "{off:?} should be off");
+        }
+    }
+
+    #[test]
+    fn website_origins_are_split_and_trimmed() {
+        assert_eq!(
+            parse_website_origins(" https://a.example, https://b.example/ ,,"),
+            vec!["https://a.example".to_string(), "https://b.example".to_string()]
+        );
+        assert!(parse_website_origins("").is_empty());
+    }
+
+    #[test]
+    fn defaults_match_the_production_image() {
+        assert_eq!(DEFAULT_REGISTRATION_MAX_PER_IP_PER_HOUR, 5);
+        assert_eq!(DEFAULT_REGISTRATION_GLOBAL_MAX_PER_10_MIN, 50);
+        let c = AppConfig::for_tests();
+        assert!(c.registration_enabled);
+        assert!(c.turnstile_secret_key.is_none());
     }
 }
 
@@ -137,6 +285,7 @@ mod config_tests {
     use std::path::Path;
 
     #[test]
+    #[ignore = "needs a developer backend/.env with NOTIFICATIONS_ENABLED=true"]
     fn dotenv_loads_notifications_enabled() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(".env");
         dotenvy::from_path_override(&path)

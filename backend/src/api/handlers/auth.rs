@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-use axum::{extract::State, http::StatusCode, Json};
+use axum::{
+    extract::State,
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    Json,
+};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::api::demographics::{validate_demographics, DemographicsInput};
-use crate::api::extractors::AuthenticatedUser;
+use crate::api::extractors::{AuthenticatedUser, ClientIp};
+use crate::display_name::validate_display_name;
+use crate::registration::{is_disposable_email, verify_turnstile, TurnstileOutcome};
 use crate::api::handlers::share::try_attribute_instance_registration;
 use crate::api::types::{MeResponse, UserResponse};
 use crate::api::user_response::load_user_response;
@@ -45,6 +52,12 @@ pub struct RegisterRequest {
     pub country_code: Option<String>,
     #[serde(default)]
     pub timezone: Option<String>,
+    /// Cloudflare Turnstile token (required when `TURNSTILE_SECRET_KEY` is set).
+    #[serde(default)]
+    pub turnstile_token: Option<String>,
+    /// Honeypot: a hidden form field people never fill in.
+    #[serde(default)]
+    pub website: Option<String>,
 }
 
 fn default_locale() -> String {
@@ -83,6 +96,45 @@ pub struct AuthErrorBody {
     pub error: &'static str,
 }
 
+/// Error with a JSON body `{"error": code}`. A bare status code converts to the
+/// matching generic code, as in production (`bad_request`, `conflict`, …).
+#[derive(Debug)]
+pub struct StatusError {
+    pub status: StatusCode,
+    pub error: &'static str,
+}
+
+impl StatusError {
+    pub fn new(status: StatusCode, error: &'static str) -> Self {
+        Self { status, error }
+    }
+}
+
+pub fn status_code_name(status: StatusCode) -> &'static str {
+    match status.as_u16() {
+        400 => "bad_request",
+        401 => "unauthorized",
+        403 => "forbidden",
+        404 => "not_found",
+        409 => "conflict",
+        429 => "too_many_requests",
+        503 => "service_unavailable",
+        _ => "server_error",
+    }
+}
+
+impl From<StatusCode> for StatusError {
+    fn from(status: StatusCode) -> Self {
+        Self::new(status, status_code_name(status))
+    }
+}
+
+impl IntoResponse for StatusError {
+    fn into_response(self) -> Response {
+        (self.status, Json(AuthErrorBody { error: self.error })).into_response()
+    }
+}
+
 #[derive(Serialize)]
 pub struct PublicConfigResponse {
     pub google_client_id: Option<String>,
@@ -94,22 +146,166 @@ pub async fn public_config(State(state): State<AppState>) -> Json<PublicConfigRe
     })
 }
 
+type ApiError = (StatusCode, Json<AuthErrorBody>);
+
+fn api_error(status: StatusCode, error: &'static str) -> ApiError {
+    (status, Json(AuthErrorBody { error }))
+}
+
+/// Body of the `201` answer to a filled honeypot: looks like success, creates nothing.
+#[derive(Serialize)]
+pub struct HoneypotAck {
+    pub ok: bool,
+}
+
+/// At most this many `welcome_verify` emails are queued per rolling hour, so a
+/// burst of fake sign-ups cannot use up the email provider's quota.
+pub const WELCOME_VERIFY_HOURLY_CAP: i64 = 100;
+
+/// Sign-up controls shared by password registration and first-time Google
+/// sign-up: switch, global circuit breaker, then the per-address limit.
+/// Production answers `503 registration_closed` for the first two and
+/// `429 too_many_registrations` for the third.
+pub(crate) async fn check_signup_gates(
+    state: &AppState,
+    ip: std::net::IpAddr,
+) -> Result<(), ApiError> {
+    if !state.config.registration_enabled {
+        return Err(api_error(StatusCode::SERVICE_UNAVAILABLE, "registration_closed"));
+    }
+
+    let max = i64::from(state.config.registration_global_max_per_10_min);
+    match sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*)::bigint FROM users WHERE created_at > NOW() - INTERVAL '10 minutes'",
+    )
+    .fetch_one(&state.db)
+    .await
+    {
+        Ok(count) if count >= max => {
+            tracing::warn!(count, max, "registration circuit breaker tripped");
+            return Err(api_error(StatusCode::SERVICE_UNAVAILABLE, "registration_closed"));
+        }
+        Ok(_) => {}
+        Err(e) => tracing::error!(error = %e, "registration circuit breaker count failed"),
+    }
+
+    if !state.registration_limiter.allow(ip) {
+        tracing::warn!(
+            %ip,
+            limit = state.config.registration_max_per_ip_per_hour,
+            "registration per-ip limit exceeded"
+        );
+        return Err(api_error(StatusCode::TOO_MANY_REQUESTS, "too_many_registrations"));
+    }
+    Ok(())
+}
+
+/// Queues the verification email unless the hourly cap is reached.
+async fn enqueue_welcome_verify(
+    state: &AppState,
+    user_id: Uuid,
+    name: &str,
+    email: &str,
+    locale: &str,
+) -> Result<bool, sqlx::Error> {
+    let sent_last_hour: i64 = match sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM notifications \
+         WHERE template_key = 'welcome_verify' AND created_at > NOW() - INTERVAL '1 hour'",
+    )
+    .fetch_one(&state.db)
+    .await
+    {
+        Ok(n) => n,
+        Err(e) => {
+            tracing::error!(error = %e, user_id = %user_id, "welcome_verify cap check failed; not enqueueing");
+            return Ok(false);
+        }
+    };
+    if sent_last_hour >= WELCOME_VERIFY_HOURLY_CAP {
+        tracing::warn!(user_id = %user_id, sent_last_hour, "welcome_verify send cap exceeded; not enqueueing");
+        return Ok(false);
+    }
+
+    let verify_token = create_verification_token(&state.db, user_id).await?;
+    let verify_url = format!(
+        "{}/verify-email/{verify_token}",
+        state.config.app_base_url.trim_end_matches('/')
+    );
+    let vars = TemplateVars::new()
+        .with("name", name)
+        .with("verify_url", verify_url);
+    enqueue(
+        &state.db,
+        &state.config,
+        "welcome_verify",
+        locale,
+        email,
+        Some(user_id),
+        vars,
+    )
+    .await?;
+    Ok(true)
+}
+
+/// `POST /api/auth/register`. Checks, in the same order as production:
+/// switch and circuit breaker (503), per-address limit (429), honeypot (201,
+/// nothing created), Turnstile (400/503), role/email/password (400
+/// `bad_request`), name (400 `invalid_name`), disposable domain (400
+/// `email_domain_not_allowed`), duplicate email (409 `conflict`).
 pub async fn register(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     Json(req): Json<RegisterRequest>,
-) -> Result<Json<AuthResponse>, StatusCode> {
+) -> Result<Response, ApiError> {
+    check_signup_gates(&state, ip).await?;
+
+    if req.website.as_deref().is_some_and(|w| !w.trim().is_empty()) {
+        tracing::warn!(%ip, "registration honeypot filled");
+        return Ok((StatusCode::CREATED, Json(HoneypotAck { ok: true })).into_response());
+    }
+
+    if let Some(secret) = state.config.turnstile_secret_key.as_deref() {
+        match verify_turnstile(
+            &state.http,
+            &state.turnstile_verify_url,
+            secret,
+            req.turnstile_token.as_deref(),
+            ip,
+        )
+        .await
+        {
+            TurnstileOutcome::Passed => {}
+            TurnstileOutcome::Failed => {
+                return Err(api_error(StatusCode::BAD_REQUEST, "captcha_failed"))
+            }
+            TurnstileOutcome::Unavailable => {
+                return Err(api_error(StatusCode::SERVICE_UNAVAILABLE, "captcha_unavailable"))
+            }
+        }
+    }
+
+    let bad_request = || api_error(StatusCode::BAD_REQUEST, "bad_request");
+    let server_error = || api_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error");
+
     let role = match req.role.as_str() {
         "student" | "teacher" => req.role.as_str(),
-        _ => return Err(StatusCode::BAD_REQUEST),
+        _ => return Err(bad_request()),
     };
 
     let email = req.email.trim().to_lowercase();
     if email.is_empty() {
-        return Err(StatusCode::BAD_REQUEST);
+        return Err(bad_request());
     }
 
     if req.password.len() < 8 {
-        return Err(StatusCode::BAD_REQUEST);
+        return Err(bad_request());
+    }
+
+    let name = validate_display_name(&req.name)
+        .map_err(|code| api_error(StatusCode::BAD_REQUEST, code))?;
+
+    if is_disposable_email(&email) {
+        return Err(api_error(StatusCode::BAD_REQUEST, "email_domain_not_allowed"));
     }
 
     let demo = validate_demographics(&DemographicsInput {
@@ -117,9 +313,9 @@ pub async fn register(
         birth_year: req.birth_year,
         country_code: req.country_code.clone(),
     })
-    .map_err(|_| StatusCode::BAD_REQUEST)?;
+    .map_err(|_| bad_request())?;
 
-    let hash = password::hash_password(&req.password).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let hash = password::hash_password(&req.password).map_err(|_| server_error())?;
     let user_id = Uuid::new_v4();
     let locale = normalize_locale(&req.locale);
     let timezone = optional_valid_timezone(req.timezone.as_deref());
@@ -130,7 +326,7 @@ pub async fn register(
          VALUES ($1, $2, $3, $4, $5::user_role, $6, $7, $8, $9, $9, $10)",
     )
     .bind(user_id)
-    .bind(&req.name)
+    .bind(&name)
     .bind(&email)
     .bind(&hash)
     .bind(role)
@@ -141,41 +337,20 @@ pub async fn register(
     .bind(&timezone)
     .execute(&state.db)
     .await
-    .map_err(|_| StatusCode::CONFLICT)?;
+    .map_err(|_| api_error(StatusCode::CONFLICT, "conflict"))?;
 
     try_attribute_instance_registration(&state.db, req.share_token.as_deref()).await;
 
-    let verify_token = create_verification_token(&state.db, user_id)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    let verify_url = format!(
-        "{}/verify-email/{verify_token}",
-        state.config.app_base_url.trim_end_matches('/')
-    );
-    let vars = TemplateVars::new()
-        .with("name", req.name.trim())
-        .with("verify_url", verify_url);
-    if let Err(e) = enqueue(
-        &state.db,
-        &state.config,
-        "welcome_verify",
-        locale,
-        &email,
-        Some(user_id),
-        vars,
-    )
-    .await
-    {
+    if let Err(e) = enqueue_welcome_verify(&state, user_id, &name, &email, locale).await {
         tracing::error!(error = %e, user_id = %user_id, "failed to enqueue welcome email");
     }
 
     let token = jwt::create_token(user_id, role, &state.config.jwt_secret)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        .map_err(|_| server_error())?;
 
     let user = load_user_response(&state.db, user_id)
         .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        .map_err(|_| server_error())?;
 
     crate::services::product_events::track(
         &state.db,
@@ -190,7 +365,8 @@ pub async fn register(
         token,
         user,
         is_new: None,
-    }))
+    })
+    .into_response())
 }
 
 pub async fn login(
@@ -670,11 +846,13 @@ pub async fn update_profile(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Json(req): Json<UpdateProfileRequest>,
-) -> Result<Json<UserResponse>, StatusCode> {
-    let name = req.name.trim();
+) -> Result<Json<UserResponse>, StatusError> {
+    let name = validate_display_name(&req.name)
+        .map_err(|code| StatusError::new(StatusCode::BAD_REQUEST, code))?;
+    let name = name.as_str();
     let email = req.email.trim().to_lowercase();
-    if name.is_empty() || email.is_empty() {
-        return Err(StatusCode::BAD_REQUEST);
+    if email.is_empty() {
+        return Err(StatusCode::BAD_REQUEST.into());
     }
 
     let timezone = match req.timezone.as_deref() {
@@ -694,7 +872,7 @@ pub async fn update_profile(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         if exists {
-            return Err(StatusCode::CONFLICT);
+            return Err(StatusCode::CONFLICT.into());
         }
     }
 
@@ -714,7 +892,7 @@ pub async fn update_profile(
     load_user_response(&state.db, auth.id)
         .await
         .map(Json)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR.into())
 }
 
 #[derive(Deserialize)]
@@ -735,11 +913,10 @@ pub async fn update_auth_profile(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Json(req): Json<UpdateAuthProfileRequest>,
-) -> Result<Json<UserResponse>, StatusCode> {
-    let name = req.name.trim();
-    if name.is_empty() {
-        return Err(StatusCode::BAD_REQUEST);
-    }
+) -> Result<Json<UserResponse>, StatusError> {
+    let name = validate_display_name(&req.name)
+        .map_err(|code| StatusError::new(StatusCode::BAD_REQUEST, code))?;
+    let name = name.as_str();
 
     let demo = validate_demographics(&DemographicsInput {
         gender: req.gender,
@@ -772,7 +949,7 @@ pub async fn update_auth_profile(
     load_user_response(&state.db, auth.id)
         .await
         .map(Json)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR.into())
 }
 
 #[derive(Deserialize)]
@@ -923,33 +1100,15 @@ pub async fn resend_verification(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    let verify_token = create_verification_token(&state.db, auth.id)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let queued = match enqueue_welcome_verify(&state, auth.id, &auth.name, &row.1, &row.2).await {
+        Ok(queued) => queued,
+        Err(e) => {
+            tracing::error!(error = %e, user_id = %auth.id, "failed to enqueue verification email");
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    };
 
-    let verify_url = format!(
-        "{}/verify-email/{verify_token}",
-        state.config.app_base_url.trim_end_matches('/')
-    );
-    let vars = TemplateVars::new()
-        .with("name", auth.name.clone())
-        .with("verify_url", verify_url);
-    if let Err(e) = enqueue(
-        &state.db,
-        &state.config,
-        "welcome_verify",
-        &row.2,
-        &row.1,
-        Some(auth.id),
-        vars,
-    )
-    .await
-    {
-        tracing::error!(error = %e, user_id = %auth.id, "failed to enqueue verification email");
-        return Err(StatusCode::INTERNAL_SERVER_ERROR);
-    }
-
-    Ok(Json(ResendVerificationResponse { ok: true, queued: true }))
+    Ok(Json(ResendVerificationResponse { ok: true, queued }))
 }
 
 #[derive(Deserialize)]

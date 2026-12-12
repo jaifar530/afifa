@@ -1596,6 +1596,7 @@ mod share_teaser_tests {
     }
 
     #[tokio::test]
+    #[ignore = "needs the upstream author's local database fixtures (room 3b711707-…)"]
     async fn halaqah_teaser_row_decodes_from_db() {
         let pool = test_pool().await;
         let room_id = Uuid::parse_str("3b711707-58fa-4617-9690-bcc06baf37b9").unwrap();
@@ -1621,6 +1622,7 @@ mod share_teaser_tests {
     }
 
     #[tokio::test]
+    #[ignore = "needs the upstream author's local database fixtures (share token uMy3o36…)"]
     async fn share_link_returning_decodes_for_halaqah_token() {
         use crate::models::share_link::ShareLink;
 
