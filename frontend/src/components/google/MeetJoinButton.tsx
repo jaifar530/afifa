@@ -60,8 +60,8 @@ export function MeetJoinButton({
   const [error, setError] = useState<string | null>(null);
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
 
-  // `null` means the API says the link is not created yet; `undefined` means this
-  // list does not carry the link, so the click asks the API.
+  // The session lists and detail that feed this button select `meet_url`, so `null`
+  // means the link is not created yet. A missing field just makes the click ask the API.
   const linkPending = session.meet_url === null;
 
   const handleClick = async () => {
@@ -95,7 +95,8 @@ export function MeetJoinButton({
     }
   };
 
-  const showPending = busy || pending || linkPending;
+  // Once a link was opened (or returned), the pending note no longer applies.
+  const showPending = !fallbackUrl && (busy || pending || linkPending);
 
   return (
     <div className={cn("flex flex-col gap-1.5", fullWidth && "w-full", wrapperClassName)}>
