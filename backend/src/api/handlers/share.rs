@@ -29,7 +29,7 @@ const TOKEN_ALPHABET: &[u8] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
 const TOKEN_LEN: usize = 24;
 
-const INSTANCE_APP_NAME: &str = "المقرأة";
+const INSTANCE_APP_NAME: &str = "عفيفة";
 const INSTANCE_TAGLINE: &str = "منصة تعليم القرآن الكريم";
 
 #[derive(Serialize)]

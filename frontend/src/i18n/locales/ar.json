@@ -14,7 +14,7 @@
     "inactive": "غير نشطة",
     "actions": "إجراءات",
     "comingSoon": "سيتوفر قريبًا",
-    "appName": "المَقْرَأَة",
+    "appName": "عفيفة",
     "closeMenu": "إغلاق القائمة",
     "openMenu": "القائمة",
     "close": "إغلاق",
@@ -146,7 +146,7 @@
     "liveBadge": "مباشر",
     "pendingRequests": "طلبات قيد الانتظار",
     "pendingIndicator": "طلبات انضمام قيد الانتظار",
-    "instanceInvites": "دعوة إلى المقرأة"
+    "instanceInvites": "دعوة إلى عفيفة"
   },
   "roomDetail": {
     "studentsEmptyTitle": "لا يوجد طلاب بعد",
@@ -159,8 +159,8 @@
     "recitationsEmptyDescriptionStudent": "ستظهر تلاواتك هنا فور تقييمها من المعلّم."
   },
   "livePage": {
-    "subtitle": "حصص مباشرة عامة على المَقْرَأَة الآن. ابحث عن حلقة للاستماع أو الانضمام.",
-    "publicHeaderTitle": "حصص عامة على منصة المَقْرَأَة",
+    "subtitle": "حصص مباشرة عامة على عفيفة الآن. ابحث عن حلقة للاستماع أو الانضمام.",
+    "publicHeaderTitle": "حصص عامة على منصة عفيفة",
     "publicHeaderDescription": "هذه حصص في حلقات عامة. للانضمام قد تحتاج إلى التسجيل أولًا، أو يمكنك الاستماع فقط.",
     "imminentBadge": "حصتك على وشك أن تبدأ",
     "startNow": "ابدأ الآن",
@@ -279,7 +279,7 @@
     "moreStats": "المزيد من الإحصاءات",
     "createHalaqah": "إنشاء حلقة",
     "streakTitle": "السلسلة",
-    "maqraaStreak": "المَقْرَأَة",
+    "maqraaStreak": "عفيفة",
     "teacherDashboard": "لوحة المعلّم",
     "myRooms": "حلقاتي",
     "myStudents": "طلابي",
@@ -1345,7 +1345,7 @@
     "whatsapp": "واتساب",
     "email": "بريد إلكتروني",
     "nativeShare": "مشاركة…",
-    "inviteMessage": "انضمّ إلى حلقتي «{{name}}» على المقرأة:",
+    "inviteMessage": "انضمّ إلى حلقتي «{{name}}» على عفيفة:",
     "advanced": "خيارات متقدمة",
     "expiry": "تاريخ الانتهاء",
     "maxUses": "الحد الأقصى للاستخدام",
@@ -1374,10 +1374,10 @@
     "qrOnly": "QR فقط",
     "inviteByEmail": "دعوة بالبريد",
     "stats": "{{joined}}/{{max}} انضمّوا · {{visits}} زيارة للرابط",
-    "inviteMessageDated": "انضمّ إلى حلقة {{name}} ({{type}} · {{riwaya}}) على منصة المقرأة. الحصة الأولى {{date}}."
+    "inviteMessageDated": "انضمّ إلى حلقة {{name}} ({{type}} · {{riwaya}}) على منصة عفيفة. الحصة الأولى {{date}}."
   },
   "instanceInvite": {
-    "title": "دعوة إلى المقرأة",
+    "title": "دعوة إلى عفيفة",
     "subtitle": "شارك رابطًا لدعوة معلّمين وطلاب جدد للمنصّة.",
     "generate": "إنشاء رابط دعوة",
     "opens": "مرات الفتح",
@@ -1397,7 +1397,7 @@
     "linkCopied": "تم نسخ الرابط",
     "shareWhatsapp": "مشاركة عبر واتساب",
     "howItWorks": "يفتح الطالب الرابط، ينشئ حسابه أو يسجّل دخوله، وينضم إلى الحلقة مباشرة.",
-    "whatsappMessage": "السلام عليكم ورحمة الله وبركاته،\nندعوك للانضمام إلى حلقة «{{halaqahName}}» في منصة المقرأة.\n{{nextSessionLine}}للانضمام اضغط على الرابط:\n{{link}}",
+    "whatsappMessage": "السلام عليكم ورحمة الله وبركاته،\nندعوك للانضمام إلى حلقة «{{halaqahName}}» في منصة عفيفة.\n{{nextSessionLine}}للانضمام اضغط على الرابط:\n{{link}}",
     "whatsappNextSession": "الحصة القادمة: {{date}}\n",
     "invitesCardTitle": "الدعوات",
     "joinsViaLink": "انضم عبر الرابط: {{count}}",
@@ -1585,10 +1585,10 @@
     "counters": "{{sessions}} حصص مكتملة · {{students}} طلاب"
   },
   "demo": {
-    "entryTitle": "كيف تعمل المقرأة",
+    "entryTitle": "كيف تعمل عفيفة",
     "entrySubtitle": "جولة قصيرة في الحصة المباشرة — الأدوات والمايك وتصحيح المصحف",
     "entryCta": "ابدأ الجولة",
-    "stripTitle": "كيف تعمل المقرأة",
+    "stripTitle": "كيف تعمل عفيفة",
     "stripText": "جولة قصيرة في الحصة المباشرة",
     "stripCta": "ابدأ الجولة",
     "stripDismiss": "إخفاء",
@@ -1605,7 +1605,7 @@
     "step2": "اختر نوع الخطأ وأضف تعليقك إن شئت.",
     "step3": "وصل التصحيح إلى أنس فورًا — دون مقاطعة تلاوته. جرّب الآن وضع «أحسنت» على كلمة أخرى.",
     "studentViewTitle": "ما يراه أنس الآن",
-    "finaleTitle": "هكذا تحفظ المقرأة تقدم طلابك",
+    "finaleTitle": "هكذا تحفظ عفيفة تقدم طلابك",
     "finaleSummary": "تلاوة واحدة · الفاتحة ١–٧ · تصحيحان",
     "finaleCta": "أنشئ حلقتك الآن",
     "backHome": "العودة للرئيسية",

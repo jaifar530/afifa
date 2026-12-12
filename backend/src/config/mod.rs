@@ -105,7 +105,7 @@ impl AppConfig {
             email_from_email: std::env::var("EMAIL_FROM_EMAIL")
                 .unwrap_or_else(|_| "no-reply@maqraa.org".into()),
             email_from_name: std::env::var("EMAIL_FROM_NAME")
-                .unwrap_or_else(|_| "المقرأة".into()),
+                .unwrap_or_else(|_| "عفيفة".into()),
             app_base_url: std::env::var("APP_BASE_URL")
                 .unwrap_or_else(|_| "http://localhost:5173".into()),
             public_base_url: std::env::var("PUBLIC_BASE_URL").unwrap_or_else(|_| {

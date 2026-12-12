@@ -20,7 +20,7 @@ use crate::api::handlers::share_card::{
 use crate::api::AppState;
 use crate::timezone::{default_timezone, tz_city_label};
 
-const SITE_NAME: &str = "المقرأة";
+const SITE_NAME: &str = "عفيفة";
 const SHARE_LOGO_PATH: &str = "/logo-icon.svg";
 
 fn share_logo_url(base: &str) -> String {
@@ -191,9 +191,9 @@ fn t(lang: &str, key: &str) -> &'static str {
         ("fr", "teaser.invalid") => "Ce lien n'est plus valide",
         (_, "teaser.invalid") => "هذا الرابط لم يعد صالحًا",
 
-        ("en", "teaser.go_home") => "Go to Al-Maqraa",
-        ("fr", "teaser.go_home") => "Aller à Al-Maqraa",
-        (_, "teaser.go_home") => "الذهاب إلى المقرأة",
+        ("en", "teaser.go_home") => "Go to Afifa",
+        ("fr", "teaser.go_home") => "Aller à Afifa",
+        (_, "teaser.go_home") => "الذهاب إلى عفيفة",
 
         ("en", "teaser.session_at") => "Session time",
         ("fr", "teaser.session_at") => "Heure de la séance",

@@ -107,9 +107,9 @@ fn cta_fallback_copy(locale: &str) -> &'static str {
 
 fn footer_copy(locale: &str) -> &'static str {
     match locale {
-        "ar" => "المقرأة — منصة تعليم القرآن مفتوحة المصدر",
-        "fr" => "Al-Maqraa — plateforme éducative coranique open source",
-        _ => "Al-Maqraa — open-source Quran education",
+        "ar" => "عفيفة — منصة تعليم القرآن مفتوحة المصدر",
+        "fr" => "Afifa — plateforme éducative coranique open source",
+        _ => "Afifa — open-source Quran education",
     }
 }
 
@@ -179,7 +179,7 @@ fn email_layout(
          style=\"max-width:560px;background:#FFFFFF;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,0.06);padding:32px 28px;direction:{dir};\">\
          <tr><td style=\"text-align:center;padding-bottom:24px;\">\
          <a href=\"{website_url}\" style=\"text-decoration:none;\">\
-         <img src=\"{logo_url}\" alt=\"Al-Maqraa\" width=\"180\" \
+         <img src=\"{logo_url}\" alt=\"Afifa\" width=\"180\" \
          style=\"display:block;margin:0 auto;max-width:180px;height:auto;border:0;\" />\
          </a></td></tr>\
          <tr><td dir=\"{dir}\" style=\"direction:{dir};text-align:{text_align};\">\
@@ -219,9 +219,9 @@ fn render_custom_message(locale: &str, vars: &TemplateVars, sub: &dyn Fn(&str) -
         .filter(|s| !s.is_empty())
         .map(|s| sub(s))
         .unwrap_or_else(|| match locale {
-            "ar" => "رسالة من المقرأة".to_string(),
-            "fr" => "Message d'Al-Maqraa".to_string(),
-            _ => "Message from Al-Maqraa".to_string(),
+            "ar" => "رسالة من عفيفة".to_string(),
+            "fr" => "Message d'Afifa".to_string(),
+            _ => "Message from Afifa".to_string(),
         });
     let message = vars.values.get("message").cloned().unwrap_or_default();
 
@@ -254,23 +254,23 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "welcome_verify" => {
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
-                    "مرحبًا بك في المقرأة — فعِّل بريدك الإلكتروني",
+                    "مرحبًا بك في عفيفة — فعِّل بريدك الإلكتروني",
                     "مرحبًا {{name}}",
-                    "أهلًا بك في المقرأة. لتفعيل حسابك، يُرجى تأكيد بريدك الإلكتروني بالضغط على الزر أدناه.",
+                    "أهلًا بك في عفيفة. لتفعيل حسابك، يُرجى تأكيد بريدك الإلكتروني بالضغط على الزر أدناه.",
                     "هذا الرابط صالح لمدة ٢٤ ساعة. إن لم تنشئ هذا الحساب فتجاهل هذه الرسالة.",
                     "تفعيل البريد الإلكتروني",
                 ),
                 "fr" => (
-                    "Bienvenue sur Al-Maqraa — vérifiez votre e-mail",
+                    "Bienvenue sur Afifa — vérifiez votre e-mail",
                     "Bienvenue, {{name}}",
-                    "Bienvenue sur Al-Maqraa. Pour activer votre compte, veuillez confirmer votre e-mail à l'aide du bouton ci-dessous.",
+                    "Bienvenue sur Afifa. Pour activer votre compte, veuillez confirmer votre e-mail à l'aide du bouton ci-dessous.",
                     "Ce lien est valable 24 heures. Si vous n'êtes pas à l'origine de cette inscription, ignorez cet e-mail.",
                     "Vérifier l'e-mail",
                 ),
                 _ => (
-                    "Welcome to Al-Maqraa — verify your email",
+                    "Welcome to Afifa — verify your email",
                     "Welcome, {{name}}",
-                    "Welcome to Al-Maqraa. To activate your account, please confirm your email using the button below.",
+                    "Welcome to Afifa. To activate your account, please confirm your email using the button below.",
                     "This link is valid for 24 hours. If you didn't create this account, you can ignore this email.",
                     "Verify email",
                 ),
@@ -687,19 +687,19 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "profile_completion_reminder" => {
             let (subject, heading, p1, cta_label) = match locale {
                 "ar" => (
-                    "أكمل ملفك الشخصي في المقرأة",
+                    "أكمل ملفك الشخصي في عفيفة",
                     "مرحبًا {{name}}",
                     "لم تُكمل بيانات ملفك الشخصي بعد. إكمالها يستغرق أقل من دقيقة ويساعدنا على تحسين تجربتك.",
                     "إكمال الملف",
                 ),
                 "fr" => (
-                    "Complétez votre profil Al-Maqraa",
+                    "Complétez votre profil Afifa",
                     "Bonjour {{name}}",
                     "Vous n'avez pas encore terminé votre profil. Cela prend moins d'une minute et améliore votre expérience.",
                     "Compléter le profil",
                 ),
                 _ => (
-                    "Complete your Al-Maqraa profile",
+                    "Complete your Afifa profile",
                     "Hello {{name}}",
                     "You haven't finished setting up your profile yet. It takes less than a minute and helps us improve your experience.",
                     "Complete profile",
@@ -822,19 +822,19 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             let (subject, line, note, cta_label) = match locale {
                 "ar" => (
                     "دعوة للانضمام إلى حلقة «{{halaqah_name}}»",
-                    "يدعوك {{teacher_name}} للانضمام إلى حلقة «{{halaqah_name}}» على المقرأة.",
+                    "يدعوك {{teacher_name}} للانضمام إلى حلقة «{{halaqah_name}}» على عفيفة.",
                     "إذا لم يكن لديك حساب، يمكنك إنشاؤه بهذا البريد نفسه.",
                     "الانضمام إلى الحلقة",
                 ),
                 "fr" => (
                     "Invitation à rejoindre « {{halaqah_name}} »",
-                    "{{teacher_name}} vous invite à rejoindre « {{halaqah_name}} » sur Al-Maqraa.",
+                    "{{teacher_name}} vous invite à rejoindre « {{halaqah_name}} » sur Afifa.",
                     "Si vous n'avez pas de compte, créez-en un avec ce même e-mail.",
                     "Rejoindre le cercle",
                 ),
                 _ => (
                     "Invitation to join \"{{halaqah_name}}\"",
-                    "{{teacher_name}} invites you to join \"{{halaqah_name}}\" on Al-Maqraa.",
+                    "{{teacher_name}} invites you to join \"{{halaqah_name}}\" on Afifa.",
                     "If you don't have an account, create one with this same email.",
                     "Join the circle",
                 ),
