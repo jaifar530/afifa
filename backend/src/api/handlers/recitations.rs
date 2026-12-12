@@ -225,7 +225,7 @@ pub async fn list_recitations(
     if let Some(sid) = params.student_id {
         match auth.role {
             Role::Student if sid != auth.id => return Err(StatusCode::FORBIDDEN),
-            Role::Student | Role::Admin | Role::Teacher => {}
+            Role::Student | Role::Admin | Role::Supervisor | Role::Teacher => {}
         }
     }
 
@@ -283,9 +283,9 @@ pub async fn get_recitation(
     let rec = fetch_recitation_public(&state.db, id)
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    if !authz::sees_graded_record(auth.actor(), rec.student_id, rec.teacher_id) {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    // AF-019 phase 4: a supervisor by her scope (404 outside it).
+    authz::check_record_view(&state.db, auth.actor(), rec.student_id, rec.room_id, rec.teacher_id)
+        .await?;
     Ok(Json(rec))
 }
 
@@ -339,9 +339,8 @@ pub async fn create_recitation(
 
     // AF-019 (S3): a teacher records only in her own halaqah, for a student
     // approved in it; without a halaqah, only for one of her own students.
-    if !authz::may_record_for(&state.db, auth.actor(), req.student_id, room_id).await? {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    // A supervisor records only in her own halaqah (404 outside her scope).
+    authz::check_record_for(&state.db, auth.actor(), req.student_id, room_id).await?;
 
     let rec_riwaya: String = if let Some(ref r) = req.riwaya {
         parse_riwaya(r).ok_or(StatusCode::BAD_REQUEST)?.to_string()
@@ -496,9 +495,7 @@ pub async fn update_recitation(
     let existing = fetch_recitation_public(&state.db, id)
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    if !authz::may_write_record(auth.actor(), existing.teacher_id) {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    authz::check_record_write(&state.db, auth.actor(), existing.room_id, existing.teacher_id).await?;
     let surah = req.surah.unwrap_or(existing.surah);
     let ayah_start = req.ayah_start.unwrap_or(existing.ayah_start);
     let ayah_end = req.ayah_end.unwrap_or(existing.ayah_end);
@@ -554,9 +551,7 @@ pub async fn delete_recitation(
     let existing = fetch_recitation_public(&state.db, id)
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    if !authz::may_write_record(auth.actor(), existing.teacher_id) {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    authz::check_record_write(&state.db, auth.actor(), existing.room_id, existing.teacher_id).await?;
     sqlx::query("DELETE FROM recitations WHERE id = $1")
         .bind(id)
         .execute(&state.db)
@@ -592,10 +587,13 @@ async fn require_session_teacher_or_admin(
         .map(|(tid,)| tid)
         .ok_or((StatusCode::NOT_FOUND, Json(json!({ "code": "not_found" }))))?;
 
-    if authz::may_manage_room(auth.actor(), Permission::RecordsWrite, teacher_id) {
-        return Ok(());
-    }
-    Err((StatusCode::FORBIDDEN, Json(json!({ "code": "forbidden" }))))
+    authz::check_room(pool, auth.actor(), Permission::RecordsWrite, teacher_id)
+        .await
+        .map_err(|r| match r {
+            // Unchanged body of the plain refusal.
+            authz::Refused::Disabled => (StatusCode::FORBIDDEN, Json(json!({ "code": "forbidden" }))),
+            other => other.json(),
+        })
 }
 
 pub async fn reorder_session_plans(
@@ -690,14 +688,12 @@ async fn fetch_plan_for_transition(
     Ok(rec)
 }
 
-fn require_recitation_teacher_or_admin_for_plan(
+async fn require_recitation_teacher_or_admin_for_plan(
+    pool: &PgPool,
     auth: &AuthenticatedUser,
     rec: &RecitationPublic,
 ) -> Result<(), StatusCode> {
-    if authz::may_write_record(auth.actor(), rec.teacher_id) {
-        return Ok(());
-    }
-    Err(StatusCode::FORBIDDEN)
+    authz::check_record_write(pool, auth.actor(), rec.room_id, rec.teacher_id).await
 }
 
 async fn broadcast_plan_status(
@@ -733,7 +729,7 @@ pub async fn start_plan(
     Path(id): Path<Uuid>,
 ) -> Result<Json<RecitationPublic>, StatusCode> {
     let rec = fetch_plan_for_transition(&state.db, id).await?;
-    require_recitation_teacher_or_admin_for_plan(&auth, &rec)?;
+    require_recitation_teacher_or_admin_for_plan(&state.db, &auth, &rec).await?;
     let session_id = rec.session_id.ok_or(StatusCode::BAD_REQUEST)?;
     let student_id = rec.student_id.ok_or(StatusCode::BAD_REQUEST)?;
     let room_req = room_requester_id(&rec)?;
@@ -801,7 +797,7 @@ pub async fn pause_plan(
     Path(id): Path<Uuid>,
 ) -> Result<Json<RecitationPublic>, StatusCode> {
     let rec = fetch_plan_for_transition(&state.db, id).await?;
-    require_recitation_teacher_or_admin_for_plan(&auth, &rec)?;
+    require_recitation_teacher_or_admin_for_plan(&state.db, &auth, &rec).await?;
     let session_id = rec.session_id.ok_or(StatusCode::BAD_REQUEST)?;
     let room_req = room_requester_id(&rec)?;
 
@@ -836,7 +832,7 @@ pub async fn skip_plan(
     Path(id): Path<Uuid>,
 ) -> Result<Json<RecitationPublic>, StatusCode> {
     let rec = fetch_plan_for_transition(&state.db, id).await?;
-    require_recitation_teacher_or_admin_for_plan(&auth, &rec)?;
+    require_recitation_teacher_or_admin_for_plan(&state.db, &auth, &rec).await?;
     let session_id = rec.session_id.ok_or(StatusCode::BAD_REQUEST)?;
     let room_req = room_requester_id(&rec)?;
 
@@ -882,7 +878,7 @@ pub async fn reopen_plan(
     Json(req): Json<ReopenPlanRequest>,
 ) -> Result<Json<RecitationPublic>, StatusCode> {
     let rec = fetch_plan_for_transition(&state.db, id).await?;
-    require_recitation_teacher_or_admin_for_plan(&auth, &rec)?;
+    require_recitation_teacher_or_admin_for_plan(&state.db, &auth, &rec).await?;
     let session_id = rec.session_id.ok_or(StatusCode::BAD_REQUEST)?;
 
     if !allowed_plan_transition(rec.plan_status.as_deref(), "planned") {
@@ -928,7 +924,7 @@ pub async fn complete_plan(
     Json(req): Json<CompletePlanRequest>,
 ) -> Result<Json<RecitationPublic>, StatusCode> {
     let rec = fetch_plan_for_transition(&state.db, id).await?;
-    require_recitation_teacher_or_admin_for_plan(&auth, &rec)?;
+    require_recitation_teacher_or_admin_for_plan(&state.db, &auth, &rec).await?;
     let session_id = rec.session_id.ok_or(StatusCode::BAD_REQUEST)?;
     let room_req = room_requester_id(&rec)?;
 
@@ -987,22 +983,15 @@ pub async fn complete_plan(
     Ok(Json(updated))
 }
 
-async fn top_surahs(
-    pool: &PgPool,
-    teacher_id: Option<Uuid>,
-    student_id: Option<Uuid>,
-) -> Result<Vec<SurahCount>, StatusCode> {
+/// The most recited surahs in the actor's feed ([`authz::push_graded_scope`]:
+/// all for the admin, graded by her for a teacher, her own for a student,
+/// her scope for a supervisor), active halaqat only.
+async fn top_surahs(pool: &PgPool, actor: authz::Actor) -> Result<Vec<SurahCount>, StatusCode> {
     let mut qb = QueryBuilder::new(
         "SELECT rec.surah, COUNT(*)::bigint AS count FROM recitations rec \
          INNER JOIN rooms r ON r.id = rec.room_id WHERE r.is_active = true",
     );
-    if let Some(t) = teacher_id {
-        qb.push(" AND rec.teacher_id = ");
-        qb.push_bind(t);
-    } else if let Some(s) = student_id {
-        qb.push(" AND rec.student_id = ");
-        qb.push_bind(s);
-    }
+    authz::push_graded_scope(&mut qb, actor, "rec");
     qb.push(" GROUP BY rec.surah ORDER BY COUNT(*) DESC LIMIT 10");
     let rows: Vec<(i32, i64)> = qb
         .build_query_as::<(i32, i64)>()
@@ -1052,6 +1041,25 @@ pub async fn stats(
             .fetch_one(&state.db)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+            // AF-019 phase 4 (study 6.4): the records of the active halaqat
+            // in her scope.
+            Role::Supervisor => sqlx::query_as(&format!(
+                "SELECT \
+                 COUNT(*)::bigint, \
+                 COUNT(*) FILTER (WHERE rec.grade = 'excellent')::bigint, \
+                 COUNT(*) FILTER (WHERE rec.grade = 'good')::bigint, \
+                 COUNT(*) FILTER (WHERE rec.grade = 'needs_work')::bigint, \
+                 COUNT(*) FILTER (WHERE rec.grade = 'weak')::bigint, \
+                 COUNT(*) FILTER (WHERE rec.created_at >= NOW() - INTERVAL '7 days')::bigint \
+                 FROM recitations rec \
+                 INNER JOIN rooms r ON r.id = rec.room_id \
+                 WHERE r.is_active = true AND {}",
+                authz::supervisor_scope_sql("r.teacher_id", "$1")
+            ))
+            .bind(auth.id)
+            .fetch_one(&state.db)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
             Role::Student => sqlx::query_as(
                 "SELECT \
                  COUNT(*)::bigint, \
@@ -1069,12 +1077,7 @@ pub async fn stats(
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
         };
-    let (by_teacher, by_student) = match auth.role {
-        Role::Admin => (None, None),
-        Role::Teacher => (Some(auth.id), None),
-        Role::Student => (None, Some(auth.id)),
-    };
-    let by_surah = top_surahs(&state.db, by_teacher, by_student).await?;
+    let by_surah = top_surahs(&state.db, auth.actor()).await?;
     Ok(Json(RecitationStatsResponse {
         total,
         by_grade: GradeCounts {
@@ -1093,9 +1096,9 @@ pub async fn list_by_student(
     auth: AuthenticatedUser,
     Path(student_id): Path<Uuid>,
 ) -> Result<Json<Vec<RecitationPublic>>, StatusCode> {
-    if !authz::student_relation(&state.db, auth.actor(), student_id).await?.sees_records() {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    authz::student_relation(&state.db, auth.actor(), student_id)
+        .await?
+        .require_records(auth.role)?;
     let mut qb = QueryBuilder::new(
         "SELECT rec.id, rec.student_id, u.name AS student_name, rec.room_id, rm.name AS room_name, \
          rec.session_id, rec.surah, rec.ayah_start, rec.ayah_end, rec.grade::text AS grade, \
@@ -1125,13 +1128,13 @@ pub async fn student_progress(
     auth: AuthenticatedUser,
     Path(student_id): Path<Uuid>,
 ) -> Result<Json<StudentProgressResponse>, StatusCode> {
-    if !authz::student_relation(&state.db, auth.actor(), student_id).await?.sees_records() {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    authz::student_relation(&state.db, auth.actor(), student_id)
+        .await?
+        .require_records(auth.role)?;
     // AF-019 (S4): a teacher counts only the records of her own halaqat (and
     // the records without a halaqah that she graded). NULL: no narrowing.
-    let viewer = authz::record_scope_teacher(auth.actor());
-    let scope = authz::record_scope_sql("", "$2");
+    let viewer = authz::record_scope_param(auth.actor());
+    let scope = authz::record_scope_sql(auth.actor(), "recitations.", "$2");
     let student_name: String = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
         .bind(student_id)
         .fetch_optional(&state.db)

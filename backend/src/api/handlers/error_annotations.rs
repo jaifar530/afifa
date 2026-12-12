@@ -142,10 +142,15 @@ pub async fn create_annotation(
         return Err(StatusCode::NOT_FOUND);
     };
     // The grader (or the admin); a record with no grader may be annotated
-    // by any teacher, as before (study 2.4, "minor gap", left for later).
-    if row_teacher_id.is_some() && !authz::may_write_record(auth.actor(), row_teacher_id) {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    // by any teacher, as before (study 2.4, "minor gap", left for later),
+    // and by a supervisor only in her own halaqah (phase 4). 404 outside a
+    // supervisor's scope.
+    let room_id: Option<Uuid> = sqlx::query_scalar("SELECT room_id FROM recitations WHERE id = $1")
+        .bind(req.recitation_id)
+        .fetch_one(&state.db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    authz::check_annotate(&state.db, auth.actor(), room_id, row_teacher_id).await?;
 
     let input = CreateAnnotationInput {
         recitation_id: req.recitation_id,
@@ -258,7 +263,16 @@ pub async fn delete_annotation(
         return Err(StatusCode::NOT_FOUND);
     };
     if !authz::may_write_record(auth.actor(), teacher_id) {
-        return Err(StatusCode::FORBIDDEN);
+        // 403, or 404 outside a supervisor's scope.
+        let room_id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT rec.room_id FROM error_annotations e              INNER JOIN recitations rec ON rec.id = e.recitation_id WHERE e.id = $1",
+        )
+        .bind(id)
+            .fetch_optional(&state.db)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .flatten();
+        authz::check_record_write(&state.db, auth.actor(), room_id, teacher_id).await?;
     }
     let n = delete_annotation_row(&state.db, id)
         .await

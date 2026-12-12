@@ -281,15 +281,17 @@ fn is_valid_target_type(target_type: &str) -> bool {
     )
 }
 
-/// A refused link or invitation: the unchanged `not_owner` answer, or
+/// A refused link or invitation: the unchanged `not_owner` answer,
 /// `permission_disabled` when the teacher's `teacher_invite_students` switch
-/// is off (AF-019 phase 2).
-fn not_owner_or_disabled(d: authz::Denial) -> (StatusCode, Json<ApiMessage>) {
-    let (message, code) = match d {
-        authz::Denial::Forbidden => ("غير مصرح", "not_owner"),
-        authz::Denial::Disabled => (authz::PERMISSION_DISABLED_MESSAGE, authz::PERMISSION_DISABLED),
+/// is off (AF-019 phase 2), `not_found` outside a supervisor's scope (phase 4).
+fn not_owner_or_disabled(r: authz::Refused) -> (StatusCode, Json<ApiMessage>) {
+    let (message, code) = match r {
+        authz::Refused::Disabled => (authz::PERMISSION_DISABLED_MESSAGE, authz::PERMISSION_DISABLED),
+        authz::Refused::Status(StatusCode::FORBIDDEN) => ("غير مصرح", "not_owner"),
+        authz::Refused::Status(StatusCode::NOT_FOUND) => ("غير موجود", "not_found"),
+        authz::Refused::Status(_) => return server_error(),
     };
-    (StatusCode::FORBIDDEN, Json(ApiMessage { message, code }))
+    (r.status(), Json(ApiMessage { message, code }))
 }
 
 fn server_error() -> (StatusCode, Json<ApiMessage>) {
@@ -407,7 +409,9 @@ async fn authorize_create(
         ));
     };
 
-    authz::check_room(auth.actor(), Permission::Invite, teacher_id).map_err(not_owner_or_disabled)?;
+    authz::check_room(db, auth.actor(), Permission::Invite, teacher_id)
+        .await
+        .map_err(not_owner_or_disabled)?;
 
     Ok(())
 }
@@ -651,7 +655,7 @@ pub async fn revoke_link(
     if !auth.can(Permission::ShareLinksAll)
         && authz::check(auth.actor(), Permission::Invite) == Err(authz::Denial::Disabled)
     {
-        return Err(not_owner_or_disabled(authz::Denial::Disabled));
+        return Err(not_owner_or_disabled(authz::Refused::Disabled));
     }
 
     sqlx::query(
@@ -741,7 +745,9 @@ async fn authorize_room_invites(
         ));
     };
 
-    authz::check_room(auth.actor(), Permission::Invite, teacher_id).map_err(not_owner_or_disabled)?;
+    authz::check_room(db, auth.actor(), Permission::Invite, teacher_id)
+        .await
+        .map_err(not_owner_or_disabled)?;
 
     let teacher_name: String = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
         .bind(teacher_id)

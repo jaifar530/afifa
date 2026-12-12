@@ -9,6 +9,10 @@
 //! `permission_disabled`, and only for someone the action would otherwise be
 //! open to (the halaqah's own teacher): another teacher learns nothing about
 //! the switches.
+//!
+//! Phase 4: an object outside a supervisor's scope is [`Denial::Hidden`],
+//! answered `404` (study 6.3: she cannot learn that it exists). Teachers and
+//! students keep their `403`.
 
 use axum::{
     http::StatusCode,
@@ -30,6 +34,8 @@ pub enum Denial {
     Forbidden,
     /// An admin switch turned it off for this role.
     Disabled,
+    /// Outside a supervisor's scope: answered as if it did not exist (404).
+    Hidden,
 }
 
 impl Denial {
@@ -38,6 +44,15 @@ impl Denial {
         match self {
             Denial::Forbidden => "forbidden",
             Denial::Disabled => PERMISSION_DISABLED,
+            Denial::Hidden => "not_found",
+        }
+    }
+
+    /// `403`, or `404` for [`Denial::Hidden`].
+    pub fn status(self) -> StatusCode {
+        match self {
+            Denial::Forbidden | Denial::Disabled => StatusCode::FORBIDDEN,
+            Denial::Hidden => StatusCode::NOT_FOUND,
         }
     }
 
@@ -48,6 +63,7 @@ impl Denial {
         match self {
             Denial::Forbidden => json!({ "code": "forbidden" }),
             Denial::Disabled => disabled_body(),
+            Denial::Hidden => json!({ "code": "not_found" }),
         }
     }
 }
@@ -81,7 +97,46 @@ impl From<Denial> for Refused {
         match d {
             Denial::Forbidden => Refused::Status(StatusCode::FORBIDDEN),
             Denial::Disabled => Refused::Disabled,
+            Denial::Hidden => Refused::Status(StatusCode::NOT_FOUND),
         }
+    }
+}
+
+impl Refused {
+    /// The bare status (a switch refusal is a `403`), for handlers whose
+    /// answer was a bare status before phase 2.
+    pub fn status(self) -> StatusCode {
+        match self {
+            Refused::Status(status) => status,
+            Refused::Disabled => StatusCode::FORBIDDEN,
+        }
+    }
+
+    /// The `{"code": …}` body of the sessions and schedules handlers:
+    /// `forbidden`, `not_found`, `server_error`, or the switch refusal.
+    pub fn json(self) -> (StatusCode, Json<Value>) {
+        match self {
+            Refused::Disabled => (StatusCode::FORBIDDEN, Json(disabled_body())),
+            Refused::Status(status) => (status, Json(json!({ "code": status_code(status) }))),
+        }
+    }
+
+    /// The code of a refusal (`forbidden`, `not_found`, `server_error`,
+    /// `permission_disabled`), for handlers with their own body shape.
+    pub fn code(self) -> &'static str {
+        match self {
+            Refused::Disabled => PERMISSION_DISABLED,
+            Refused::Status(status) => status_code(status),
+        }
+    }
+}
+
+fn status_code(status: StatusCode) -> &'static str {
+    match status {
+        StatusCode::NOT_FOUND => "not_found",
+        StatusCode::FORBIDDEN => "forbidden",
+        StatusCode::INTERNAL_SERVER_ERROR => "server_error",
+        _ => "error",
     }
 }
 
@@ -113,6 +168,13 @@ mod tests {
             Refused::Status(StatusCode::FORBIDDEN)
         );
         assert_eq!(Refused::from(Denial::Disabled), Refused::Disabled);
+        assert_eq!(Refused::from(Denial::Hidden), Refused::Status(StatusCode::NOT_FOUND));
+        assert_eq!(Denial::Hidden.status(), StatusCode::NOT_FOUND);
+        assert_eq!(Denial::Disabled.status(), StatusCode::FORBIDDEN);
+        assert_eq!(Refused::Status(StatusCode::NOT_FOUND).json().1 .0, json!({ "code": "not_found" }));
+        assert_eq!(Refused::Status(StatusCode::FORBIDDEN).json().1 .0, json!({ "code": "forbidden" }));
+        assert_eq!(Refused::Disabled.json().1 .0["code"], json!("permission_disabled"));
+        assert_eq!(Refused::Disabled.status(), StatusCode::FORBIDDEN);
         assert_eq!(
             Refused::Disabled.into_response().status(),
             StatusCode::FORBIDDEN

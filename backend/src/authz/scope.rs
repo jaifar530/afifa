@@ -7,12 +7,19 @@
 //! "Students of a teacher" exists once, as [`students_of_teachers_sql`]:
 //! approved enrolments in halaqat of those teachers. Groups of students (later)
 //! change that function and [`push_room_scope`], nothing else.
+//!
+//! The supervisor's scope (phase 4, study 6.3) is one SQL fragment,
+//! [`supervisor_scope_sql`]: "teacher `$T` is the actor herself, or a teacher
+//! the admin assigned to her". It is read from `teacher_supervision` on every
+//! request (no cache), so moving a teacher to another supervisor takes effect
+//! on the next call. Out of her scope is 404 for one object
+//! ([`Denial::Hidden`]) and an empty list for lists.
 
 use axum::http::StatusCode;
 use sqlx::{PgPool, Postgres, QueryBuilder};
 use uuid::Uuid;
 
-use super::{allows, check, check_role, Actor, Denial, Permission, Role, RoleSettings};
+use super::{allows, check_role, Actor, Denial, Permission, Refused, Role, RoleSettings};
 
 /// `enrollments.status` (CHECK: pending, approved, rejected).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,14 +45,110 @@ impl EnrollmentStatus {
 pub enum RoomRelation {
     /// Every halaqah.
     Admin,
-    /// A teacher's own halaqah (`rooms.teacher_id`).
+    /// Her own halaqah (`rooms.teacher_id`): a teacher's, or a supervisor's
+    /// who teaches it (study D3).
     Owner,
+    /// A halaqah of a teacher the admin assigned to this supervisor.
+    Supervisor,
     /// A student with an enrolment row in it.
     Student(EnrollmentStatus),
     /// A student without an enrolment, in a public halaqah.
     PublicVisitor,
-    /// Nothing: another teacher's halaqah, or a private one the student is not in.
+    /// Nothing: another teacher's halaqah, outside a supervisor's scope, or a
+    /// private one the student is not in.
     None,
+}
+
+/// The room-scoped permissions a supervisor uses on her teachers' halaqat.
+/// Phase 4 is view only; phase 5 adds the organising actions behind
+/// `supervisor_manage` here.
+fn supervisor_uses(p: Permission) -> bool {
+    matches!(p, Permission::EnrollmentsView)
+}
+
+/// Out of scope: a supervisor gets [`Denial::Hidden`] (404, study 6.3); the
+/// other roles keep the [`Denial::Forbidden`] they had in phase 1.
+pub fn hidden_or_forbidden(role: Role) -> Denial {
+    match role {
+        Role::Supervisor => Denial::Hidden,
+        Role::Admin | Role::Teacher | Role::Student => Denial::Forbidden,
+    }
+}
+
+impl RoomRelation {
+    /// May someone with this relation (and this role and these switches) do
+    /// `p` on the halaqah? The admin and the halaqah's own teacher as the
+    /// role and the switches allow; a supervisor on her teacher's halaqah only
+    /// what she uses there ([`supervisor_uses`]); nobody else. Out of scope is
+    /// [`hidden_or_forbidden`].
+    pub fn check_role(self, role: Role, settings: &RoleSettings, p: Permission) -> Result<(), Denial> {
+        match self {
+            RoomRelation::Admin | RoomRelation::Owner => check_role(role, p, settings),
+            RoomRelation::Supervisor => {
+                if supervisor_uses(p) {
+                    check_role(role, p, settings)
+                } else {
+                    Err(Denial::Forbidden)
+                }
+            }
+            RoomRelation::Student(_) | RoomRelation::PublicVisitor => Err(Denial::Forbidden),
+            RoomRelation::None => Err(hidden_or_forbidden(role)),
+        }
+    }
+
+    /// [`Self::check_role`] for the actor.
+    pub fn check(self, actor: Actor, p: Permission) -> Result<(), Denial> {
+        self.check_role(actor.role, &actor.settings, p)
+    }
+
+    /// Sees the halaqah's sessions, schedules, drawings, enrolments and
+    /// records: everyone but the outsiders (and a student whose request is
+    /// not approved).
+    pub fn sees_inside(self) -> bool {
+        matches!(
+            self,
+            RoomRelation::Admin
+                | RoomRelation::Owner
+                | RoomRelation::Supervisor
+                | RoomRelation::Student(EnrollmentStatus::Approved)
+        )
+    }
+}
+
+/// The relation of an actor to a halaqah of teacher `teacher_id`, from the
+/// facts about it. Pure; [`room_relation`] and [`teacher_relation`] read the
+/// facts.
+fn relation_of(
+    actor: Actor,
+    teacher_id: Uuid,
+    supervises: bool,
+    is_public: bool,
+    own_enrollment: Option<EnrollmentStatus>,
+) -> RoomRelation {
+    match actor.role {
+        Role::Admin => RoomRelation::Admin,
+        Role::Teacher => {
+            if actor.id == teacher_id {
+                RoomRelation::Owner
+            } else {
+                RoomRelation::None
+            }
+        }
+        Role::Supervisor => {
+            if actor.id == teacher_id {
+                RoomRelation::Owner
+            } else if supervises {
+                RoomRelation::Supervisor
+            } else {
+                RoomRelation::None
+            }
+        }
+        Role::Student => match own_enrollment {
+            Some(status) => RoomRelation::Student(status),
+            None if is_public => RoomRelation::PublicVisitor,
+            None => RoomRelation::None,
+        },
+    }
 }
 
 /// The relation and the facts about the halaqah it was decided on.
@@ -75,31 +178,18 @@ pub enum LiveRole {
 
 impl RoomAccess {
     /// The pure half of [`room_relation`], for handlers that already read the
-    /// halaqah's row.
+    /// halaqah's row. `supervises`: the actor is a supervisor and the
+    /// halaqah's teacher is assigned to her ([`supervises`]).
     pub fn new(
         actor: Actor,
         teacher_id: Uuid,
         is_public: bool,
         is_active: bool,
         own_enrollment: Option<EnrollmentStatus>,
+        supervises: bool,
     ) -> RoomAccess {
-        let relation = match actor.role {
-            Role::Admin => RoomRelation::Admin,
-            Role::Teacher => {
-                if actor.id == teacher_id {
-                    RoomRelation::Owner
-                } else {
-                    RoomRelation::None
-                }
-            }
-            Role::Student => match own_enrollment {
-                Some(status) => RoomRelation::Student(status),
-                None if is_public => RoomRelation::PublicVisitor,
-                None => RoomRelation::None,
-            },
-        };
         RoomAccess {
-            relation,
+            relation: relation_of(actor, teacher_id, supervises, is_public, own_enrollment),
             role: actor.role,
             teacher_id,
             is_public,
@@ -109,39 +199,56 @@ impl RoomAccess {
         }
     }
 
-    /// May the actor do `p` on this halaqah? The role must allow it, and she
-    /// must be the admin or the halaqah's teacher.
+    /// May the actor do `p` on this halaqah? See [`RoomRelation::check_role`].
     pub fn may(&self, p: Permission) -> bool {
         self.check(p).is_ok()
     }
 
-    /// [`Self::may`] with the reason: [`Denial::Forbidden`] when she is not
-    /// the admin or the halaqah's teacher (whatever the switches), else what
-    /// [`check`] says for the role and the switches.
+    /// [`Self::may`] with the reason: [`Denial::Forbidden`] when she has no
+    /// right on this halaqah (whatever the switches), [`Denial::Hidden`] when
+    /// it is outside a supervisor's scope, else what [`check`] says for the
+    /// role and the switches.
     pub fn check(&self, p: Permission) -> Result<(), Denial> {
-        if !matches!(self.relation, RoomRelation::Admin | RoomRelation::Owner) {
-            return Err(Denial::Forbidden);
-        }
-        check_role(self.role, p, &self.settings)
+        self.relation.check_role(self.role, &self.settings, p)
     }
 
     /// Sees the halaqah's sessions, schedules and drawings: the admin, the
-    /// teacher, an approved student.
+    /// teacher, her supervisor, an approved student.
     pub fn is_member(&self) -> bool {
-        matches!(
-            self.relation,
-            RoomRelation::Admin
-                | RoomRelation::Owner
-                | RoomRelation::Student(EnrollmentStatus::Approved)
-        )
+        self.relation.sees_inside()
     }
 
-    /// `GET /api/rooms/{id}`: another teacher's halaqah is 404 (phase 0, S2);
-    /// a student needs an active halaqah that is public or where she has a
-    /// pending or approved enrolment (403 otherwise).
+    /// `Ok` for a member ([`Self::is_member`]), else `404` outside a
+    /// supervisor's scope and `403` for everyone else (as before).
+    pub fn require_member(&self) -> Result<(), StatusCode> {
+        if self.is_member() {
+            Ok(())
+        } else {
+            Err(self.refusal())
+        }
+    }
+
+    /// The status of a refusal on this halaqah: `404` when it is outside a
+    /// supervisor's scope, `403` otherwise (the halaqah is visible, or the
+    /// actor is not a supervisor).
+    pub fn refusal(&self) -> StatusCode {
+        match self.relation {
+            RoomRelation::None => hidden_or_forbidden(self.role).status(),
+            RoomRelation::Admin
+            | RoomRelation::Owner
+            | RoomRelation::Supervisor
+            | RoomRelation::Student(_)
+            | RoomRelation::PublicVisitor => StatusCode::FORBIDDEN,
+        }
+    }
+
+    /// `GET /api/rooms/{id}`: another teacher's halaqah is 404 (phase 0, S2),
+    /// so is a halaqah outside a supervisor's scope; a student needs an
+    /// active halaqah that is public or where she has a pending or approved
+    /// enrolment (403 otherwise).
     pub fn check_view(&self) -> Result<(), StatusCode> {
         match self.relation {
-            RoomRelation::Admin | RoomRelation::Owner => Ok(()),
+            RoomRelation::Admin | RoomRelation::Owner | RoomRelation::Supervisor => Ok(()),
             RoomRelation::Student(status) => {
                 if !self.is_active {
                     return Err(StatusCode::FORBIDDEN);
@@ -164,25 +271,30 @@ impl RoomAccess {
             }
             RoomRelation::None => match self.role {
                 Role::Student => Err(StatusCode::FORBIDDEN),
-                Role::Teacher | Role::Admin => Err(StatusCode::NOT_FOUND),
+                Role::Teacher | Role::Supervisor | Role::Admin => Err(StatusCode::NOT_FOUND),
             },
         }
     }
 
     /// The invitation token goes to those who may invite with it (not to a
-    /// teacher whose `teacher_invite_students` switch is off) and to approved
+    /// teacher whose `teacher_invite_students` switch is off; not to a
+    /// supervisor on her teacher's halaqah until phase 5) and to approved
     /// students (it is also the live room code).
     pub fn sees_share_token(&self) -> bool {
         match self.relation {
-            RoomRelation::Admin | RoomRelation::Owner => self.may(Permission::Invite),
+            RoomRelation::Admin | RoomRelation::Owner | RoomRelation::Supervisor => {
+                self.may(Permission::Invite)
+            }
             RoomRelation::Student(status) => status == EnrollmentStatus::Approved,
             RoomRelation::PublicVisitor | RoomRelation::None => false,
         }
     }
 
     /// Joining the live-session WebSocket: the admin observes (unless the
-    /// halaqah is her own), the halaqah's teacher teaches, an approved student
-    /// is a student. `None` answers 403.
+    /// halaqah is her own), the halaqah's teacher teaches (a supervisor too,
+    /// in her own halaqah), an approved student is a student. `None` is
+    /// refused with [`Self::refusal`]. A supervisor listening to her
+    /// teacher's session comes in phase 5.
     pub fn live_ws_role(&self, actor: Actor) -> Option<LiveRole> {
         let s = actor.settings;
         if allows(actor.role, Permission::LiveObserve, &s) && actor.id != self.teacher_id {
@@ -223,24 +335,27 @@ pub async fn room_relation(
     actor: Actor,
     room_id: Uuid,
 ) -> Result<Option<RoomAccess>, StatusCode> {
-    let row: Option<(Uuid, bool, bool, Option<String>)> = sqlx::query_as(
+    let row: Option<(Uuid, bool, bool, Option<String>, bool)> = sqlx::query_as(&format!(
         "SELECT r.teacher_id, r.is_public, r.is_active, \
-         (SELECT e.status FROM enrollments e WHERE e.room_id = r.id AND e.student_id = $2 LIMIT 1) \
+         (SELECT e.status FROM enrollments e WHERE e.room_id = r.id AND e.student_id = $2 LIMIT 1), \
+         {} \
          FROM rooms r WHERE r.id = $1",
-    )
+        supervised_by_sql("r.teacher_id", "$2")
+    ))
     .bind(room_id)
     .bind(actor.id)
     .fetch_optional(db)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(row.map(|(teacher_id, is_public, is_active, status)| {
+    Ok(row.map(|(teacher_id, is_public, is_active, status, supervised)| {
         let own = status.as_deref().and_then(EnrollmentStatus::parse);
-        RoomAccess::new(actor, teacher_id, is_public, is_active, own)
+        let supervises = actor.role == Role::Supervisor && supervised;
+        RoomAccess::new(actor, teacher_id, is_public, is_active, own, supervises)
     }))
 }
 
-/// `404` when the halaqah does not exist, `403` unless the actor
-/// [`RoomAccess::may`] do `p` on it.
+/// `404` when the halaqah does not exist (or is outside a supervisor's
+/// scope), `403` unless the actor [`RoomAccess::may`] do `p` on it.
 pub async fn require_room(
     db: &PgPool,
     actor: Actor,
@@ -250,56 +365,151 @@ pub async fn require_room(
     let access = room_relation(db, actor, room_id)
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    if access.may(p) {
-        Ok(access)
-    } else {
-        Err(StatusCode::FORBIDDEN)
+    access.check(p).map_err(Denial::status)?;
+    Ok(access)
+}
+
+/// Is teacher `teacher_id` assigned to supervisor `actor`? Always false for
+/// the other roles (no query).
+pub async fn supervises(db: &PgPool, actor: Actor, teacher_id: Uuid) -> Result<bool, StatusCode> {
+    match actor.role {
+        Role::Supervisor => sqlx::query_scalar(&format!("SELECT {}", supervised_by_sql("$1", "$2")))
+            .bind(teacher_id)
+            .bind(actor.id)
+            .fetch_one(db)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR),
+        Role::Admin | Role::Teacher | Role::Student => Ok(false),
     }
 }
 
-/// [`RoomAccess::may`] for a handler that already read the halaqah's
-/// teacher (inside its own transaction or query).
-pub fn may_manage_room(actor: Actor, p: Permission, room_teacher_id: Uuid) -> bool {
-    check_room(actor, p, room_teacher_id).is_ok()
+/// The actor's relation to the halaqat of teacher `teacher_id` (no enrolment
+/// facts: a student is [`RoomRelation::None`], which refuses everything a
+/// teacher-side check asks). A query only for a supervisor.
+pub async fn teacher_relation(
+    db: &PgPool,
+    actor: Actor,
+    teacher_id: Uuid,
+) -> Result<RoomRelation, StatusCode> {
+    let supervised = supervises(db, actor, teacher_id).await?;
+    Ok(relation_of(actor, teacher_id, supervised, false, None))
 }
 
-/// [`may_manage_room`] with the reason: [`Denial::Forbidden`] unless she is
-/// the admin or the halaqah's teacher (the switches are not revealed to
-/// anyone else), then [`check`]: [`Denial::Disabled`] when only a switch
-/// refuses.
-pub fn check_room(actor: Actor, p: Permission, room_teacher_id: Uuid) -> Result<(), Denial> {
-    let related = match actor.role {
-        Role::Admin => true,
-        Role::Teacher => actor.id == room_teacher_id,
-        Role::Student => false,
-    };
-    if !related {
-        return Err(Denial::Forbidden);
+/// May the actor do `p` on a halaqah of `room_teacher_id`? The halaqah's
+/// teacher and the admin as the role and switches allow; a supervisor on her
+/// teacher's halaqah what she uses there (view only in phase 4). Refusals:
+/// `403` (or `permission_disabled` when only a switch refuses), `404` outside
+/// a supervisor's scope, `500` on a database error.
+pub async fn check_room(
+    db: &PgPool,
+    actor: Actor,
+    p: Permission,
+    room_teacher_id: Uuid,
+) -> Result<(), Refused> {
+    let relation = teacher_relation(db, actor, room_teacher_id).await?;
+    relation.check(actor, p)?;
+    Ok(())
+}
+
+/// `POST /api/rooms` by someone who creates only for herself, with a
+/// `teacher_id`: her own id passes; another teacher's is ignored for a
+/// teacher (as before phase 1) and refused for a supervisor until phase 5
+/// lets her create for her teachers (403 for her teacher, 404 outside her
+/// scope).
+pub async fn check_foreign_teacher_id(
+    db: &PgPool,
+    actor: Actor,
+    teacher_id: Uuid,
+) -> Result<(), Refused> {
+    if teacher_id == actor.id {
+        return Ok(());
     }
-    check(actor, p)
+    match actor.role {
+        Role::Supervisor => check_room(db, actor, Permission::RoomAssignTeacher, teacher_id).await,
+        Role::Admin | Role::Teacher | Role::Student => Ok(()),
+    }
 }
 
-/// [`RoomAccess::is_member`] by id. A halaqah that does not exist: the admin
-/// passes (her list is simply empty), everyone else does not; as before.
-pub async fn is_room_member(db: &PgPool, actor: Actor, room_id: Uuid) -> Result<bool, StatusCode> {
-    Ok(match room_relation(db, actor, room_id).await? {
-        Some(access) => access.is_member(),
+/// [`RoomAccess::require_member`] by id. A halaqah that does not exist: the
+/// admin passes (her list is simply empty), a supervisor gets 404, everyone
+/// else 403; as before.
+pub async fn require_member(db: &PgPool, actor: Actor, room_id: Uuid) -> Result<(), StatusCode> {
+    match room_relation(db, actor, room_id).await? {
+        Some(access) => access.require_member(),
         None => match actor.role {
-            Role::Admin => true,
-            Role::Teacher | Role::Student => false,
+            Role::Admin => Ok(()),
+            Role::Supervisor => Err(StatusCode::NOT_FOUND),
+            Role::Teacher | Role::Student => Err(StatusCode::FORBIDDEN),
         },
-    })
+    }
+}
+
+/// "Teacher `t_col` is assigned to supervisor `param`".
+fn supervised_by_sql(t_col: &str, param: &str) -> String {
+    assert_qualified(t_col);
+    format!(
+        "EXISTS (SELECT 1 FROM teacher_supervision ts WHERE ts.teacher_id = {t_col} AND ts.supervisor_id = {param})"
+    )
+}
+
+/// The teacher column of a supervisor scope must name its table (or be a
+/// placeholder): inside the `EXISTS` an unqualified `teacher_id` binds to
+/// `ts.teacher_id`, and the scope turns always true.
+fn assert_qualified(t_col: &str) {
+    debug_assert!(
+        t_col.contains('.') || t_col.starts_with('$'),
+        "unqualified teacher column in a supervisor scope: {t_col}"
+    );
+}
+
+/// Study 6.3: "teacher `t_col` is in the scope of supervisor `param`": the
+/// supervisor herself (her own halaqat), or a teacher assigned to her.
+pub fn supervisor_scope_sql(t_col: &str, param: &str) -> String {
+    format!("({t_col} = {param} OR {})", supervised_by_sql(t_col, param))
+}
+
+/// Pushes "teacher `t_col` is in the actor's scope" (no leading `AND`): the
+/// admin `TRUE`, a teacher herself, a supervisor [`supervisor_scope_sql`], a
+/// student `FALSE` (no teacher is in a student's scope).
+pub fn push_teacher_in_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, t_col: &str) {
+    match actor.role {
+        Role::Admin => {
+            qb.push("TRUE");
+        }
+        Role::Teacher => {
+            qb.push(format!("{t_col} = "));
+            qb.push_bind(actor.id);
+        }
+        Role::Supervisor => {
+            assert_qualified(t_col);
+            qb.push(format!("({t_col} = "));
+            qb.push_bind(actor.id);
+            qb.push(format!(
+                " OR EXISTS (SELECT 1 FROM teacher_supervision ts WHERE ts.teacher_id = {t_col} AND ts.supervisor_id = "
+            ));
+            qb.push_bind(actor.id);
+            qb.push("))");
+        }
+        Role::Student => {
+            qb.push("FALSE");
+        }
+    }
 }
 
 /// Limits a query on halaqat (alias `room_alias`, or a table joined to it) to
-/// those the actor belongs to: all for the admin, her own for a teacher, the
-/// approved ones for a student. Sessions and their figures use it.
+/// those the actor belongs to: all for the admin, her own for a teacher, her
+/// own and her teachers' for a supervisor, the approved ones for a student.
+/// Sessions and their figures use it.
 pub fn push_room_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, room_alias: &str) {
     match actor.role {
         Role::Admin => {}
         Role::Teacher => {
             qb.push(format!(" AND {room_alias}.teacher_id = "));
             qb.push_bind(actor.id);
+        }
+        Role::Supervisor => {
+            qb.push(" AND ");
+            push_teacher_in_scope(qb, actor, &format!("{room_alias}.teacher_id"));
         }
         Role::Student => {
             qb.push(format!(
@@ -316,10 +526,7 @@ pub fn push_room_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, room_a
 pub fn push_room_list_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, room_alias: &str) {
     match actor.role {
         Role::Admin => {}
-        Role::Teacher => {
-            qb.push(format!(" AND {room_alias}.teacher_id = "));
-            qb.push_bind(actor.id);
-        }
+        Role::Teacher | Role::Supervisor => push_room_scope(qb, actor, room_alias),
         Role::Student => {
             qb.push(format!(
                 " AND ({room_alias}.is_public = true OR EXISTS (SELECT 1 FROM enrollments e \
@@ -333,7 +540,8 @@ pub fn push_room_list_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, r
 }
 
 /// Feeds of records (recitation list, statistics, annotations): all for the
-/// admin, the records she graded for a teacher, her own for a student.
+/// admin, the records she graded for a teacher, her own for a student, and
+/// for a supervisor the records in her scope ([`push_record_scope`]).
 /// Narrower than [`push_record_scope`] for a teacher, as before phase 1.
 pub fn push_graded_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, rec_alias: &str) {
     match actor.role {
@@ -342,6 +550,7 @@ pub fn push_graded_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, rec_
             qb.push(format!(" AND {rec_alias}.teacher_id = "));
             qb.push_bind(actor.id);
         }
+        Role::Supervisor => push_record_scope(qb, actor, rec_alias),
         Role::Student => {
             qb.push(format!(" AND {rec_alias}.student_id = "));
             qb.push_bind(actor.id);
@@ -350,72 +559,210 @@ pub fn push_graded_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, rec_
 }
 
 /// A student's records seen by someone allowed to see that student (phase 0,
-/// S4): a teacher sees the records of her own halaqat and the records without
-/// a halaqah that she graded, never those of another teacher's halaqah.
+/// S4; study 5.2): the record's halaqah is in scope, or it has no halaqah and
+/// its grader is in scope. For a teacher, her own halaqat and what she graded
+/// without one, never another teacher's halaqah; for a supervisor, the same
+/// over her own and her teachers' halaqat.
 pub fn push_record_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, rec_alias: &str) {
-    match record_scope_teacher(actor) {
-        None => {}
-        Some(teacher) => {
+    match actor.role {
+        Role::Admin | Role::Student => {}
+        Role::Teacher => {
             qb.push(format!(
                 " AND ({rec_alias}.room_id IN (SELECT id FROM rooms WHERE teacher_id = "
             ));
-            qb.push_bind(teacher);
+            qb.push_bind(actor.id);
             qb.push(format!(
                 ") OR ({rec_alias}.room_id IS NULL AND {rec_alias}.teacher_id = "
             ));
-            qb.push_bind(teacher);
+            qb.push_bind(actor.id);
+            qb.push("))");
+        }
+        Role::Supervisor => {
+            qb.push(format!(
+                " AND ({rec_alias}.room_id IN (SELECT sr.id FROM rooms sr WHERE "
+            ));
+            push_teacher_in_scope(qb, actor, "sr.teacher_id");
+            qb.push(format!(") OR ({rec_alias}.room_id IS NULL AND "));
+            push_teacher_in_scope(qb, actor, &format!("{rec_alias}.teacher_id"));
             qb.push("))");
         }
     }
 }
 
-/// One record as the feeds see it ([`push_graded_scope`]): the admin, the
-/// teacher who graded it, the student it belongs to.
-pub fn sees_graded_record(actor: Actor, student_id: Option<Uuid>, grader_id: Option<Uuid>) -> bool {
-    match actor.role {
+/// Edit or delete a record, step its plan, delete its annotations: the admin,
+/// or the teacher who graded it (a supervisor too, for what she graded in her
+/// own halaqah; she never grades in her teachers' halaqat).
+pub fn may_write_record(actor: Actor, grader_id: Option<Uuid>) -> bool {
+    allows(actor.role, Permission::RecordsWrite, &actor.settings)
+        && match actor.role {
+            Role::Admin => true,
+            Role::Teacher | Role::Supervisor => grader_id == Some(actor.id),
+            Role::Student => false,
+        }
+}
+
+/// Is a record in a supervisor's scope? Its halaqah's teacher is, or it has
+/// no halaqah and its grader is.
+async fn record_in_supervisor_scope(
+    db: &PgPool,
+    actor: Actor,
+    room_id: Option<Uuid>,
+    grader_id: Option<Uuid>,
+) -> Result<bool, StatusCode> {
+    match (room_id, grader_id) {
+        (Some(room), _) => sqlx::query_scalar(&format!(
+            "SELECT EXISTS (SELECT 1 FROM rooms r WHERE r.id = $1 AND {})",
+            supervisor_scope_sql("r.teacher_id", "$2")
+        ))
+        .bind(room)
+        .bind(actor.id)
+        .fetch_one(db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR),
+        (None, Some(grader)) => Ok(grader == actor.id || supervises(db, actor, grader).await?),
+        (None, None) => Ok(false),
+    }
+}
+
+/// One record, read (`GET /api/recitations/{id}`): the admin; the teacher who
+/// graded it; the student it belongs to (403 for anyone else, as before);
+/// a supervisor when the record is in her scope (404 otherwise).
+pub async fn check_record_view(
+    db: &PgPool,
+    actor: Actor,
+    student_id: Option<Uuid>,
+    room_id: Option<Uuid>,
+    grader_id: Option<Uuid>,
+) -> Result<(), StatusCode> {
+    let ok = match actor.role {
         Role::Admin => true,
         Role::Teacher => grader_id == Some(actor.id),
         Role::Student => student_id == Some(actor.id),
+        Role::Supervisor => {
+            if record_in_supervisor_scope(db, actor, room_id, grader_id).await? {
+                true
+            } else {
+                return Err(StatusCode::NOT_FOUND);
+            }
+        }
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(StatusCode::FORBIDDEN)
     }
 }
 
-/// Edit or delete a record, step its plan, delete its annotations: the admin,
-/// or the teacher who graded it.
-pub fn may_write_record(actor: Actor, grader_id: Option<Uuid>) -> bool {
-    allows(actor.role, Permission::RecordsWrite, &actor.settings) && match actor.role {
-        Role::Admin => true,
-        Role::Teacher => grader_id == Some(actor.id),
+/// One record, changed ([`may_write_record`]); a refusal is `403`, or `404`
+/// when the record is outside a supervisor's scope.
+pub async fn check_record_write(
+    db: &PgPool,
+    actor: Actor,
+    room_id: Option<Uuid>,
+    grader_id: Option<Uuid>,
+) -> Result<(), StatusCode> {
+    if may_write_record(actor, grader_id) {
+        return Ok(());
+    }
+    Err(record_refusal(db, actor, room_id, grader_id).await?)
+}
+
+/// `403`, or `404` for a supervisor when the record is outside her scope.
+async fn record_refusal(
+    db: &PgPool,
+    actor: Actor,
+    room_id: Option<Uuid>,
+    grader_id: Option<Uuid>,
+) -> Result<StatusCode, StatusCode> {
+    let hidden = match actor.role {
+        Role::Supervisor => !record_in_supervisor_scope(db, actor, room_id, grader_id).await?,
+        Role::Admin | Role::Teacher | Role::Student => false,
+    };
+    Ok(if hidden {
+        StatusCode::NOT_FOUND
+    } else {
+        StatusCode::FORBIDDEN
+    })
+}
+
+/// Annotate a record (the caller already holds `RecordsWrite`): its grader or
+/// the admin. A record with no grader may be annotated by any teacher, as
+/// before (study 2.4, "minor gap"); a supervisor only in her own halaqah,
+/// since she never annotates in her teachers' halaqat.
+pub async fn check_annotate(
+    db: &PgPool,
+    actor: Actor,
+    room_id: Option<Uuid>,
+    grader_id: Option<Uuid>,
+) -> Result<(), StatusCode> {
+    if grader_id.is_some() {
+        return check_record_write(db, actor, room_id, grader_id).await;
+    }
+    let ok = match actor.role {
+        Role::Admin | Role::Teacher => true,
         Role::Student => false,
+        Role::Supervisor => match room_id {
+            Some(room) => room_relation(db, actor, room)
+                .await?
+                .is_some_and(|a| a.relation == RoomRelation::Owner),
+            None => false,
+        },
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(record_refusal(db, actor, room_id, grader_id).await?)
     }
 }
 
-/// The teacher whose halaqat bound [`push_record_scope`], or None when
-/// nothing is narrowed (the admin; the student herself, already checked by
-/// [`student_relation`]). Bind it where [`record_scope_sql`] is used.
-pub fn record_scope_teacher(actor: Actor) -> Option<Uuid> {
+/// The id bound where [`record_scope_sql`] is used: the actor whose scope
+/// narrows the records, or None when nothing is narrowed (the admin; the
+/// student herself, already checked by [`student_relation`]).
+pub fn record_scope_param(actor: Actor) -> Option<Uuid> {
     match actor.role {
-        Role::Teacher => Some(actor.id),
+        Role::Teacher | Role::Supervisor => Some(actor.id),
         Role::Admin | Role::Student => None,
     }
 }
 
 /// [`push_record_scope`] for plain SQL: `param` is the placeholder bound to
-/// [`record_scope_teacher`] (NULL: no narrowing), `prefix` the table alias
-/// with its dot, or "".
-pub fn record_scope_sql(prefix: &str, param: &str) -> String {
-    format!(
-        "({param}::uuid IS NULL OR {prefix}room_id IN (SELECT id FROM rooms WHERE teacher_id = {param}) \
-         OR ({prefix}room_id IS NULL AND {prefix}teacher_id = {param}))"
-    )
+/// [`record_scope_param`] (NULL: no narrowing), `prefix` the table alias
+/// (or table name) with its dot. It may be "" only for the teacher's and
+/// the admin's form; the supervisor's needs it (see [`assert_qualified`]).
+pub fn record_scope_sql(actor: Actor, prefix: &str, param: &str) -> String {
+    match actor.role {
+        Role::Admin | Role::Teacher | Role::Student => format!(
+            "({param}::uuid IS NULL OR {prefix}room_id IN (SELECT id FROM rooms WHERE teacher_id = {param}) \
+             OR ({prefix}room_id IS NULL AND {prefix}teacher_id = {param}))"
+        ),
+        Role::Supervisor => format!(
+            "({param}::uuid IS NULL OR {prefix}room_id IN (SELECT sr.id FROM rooms sr WHERE {}) \
+             OR ({prefix}room_id IS NULL AND {}))",
+            supervisor_scope_sql("sr.teacher_id", param),
+            supervisor_scope_sql(&format!("{prefix}teacher_id"), param)
+        ),
+    }
 }
 
 /// "Student `student_col` is a student of a teacher in `teachers`": an
 /// approved enrolment in one of their halaqat. `teachers` is an SQL list
 /// (a placeholder, or a subquery returning teacher ids).
 pub fn students_of_teachers_sql(student_col: &str, teachers: &str) -> String {
+    students_where_teacher(student_col, &format!("r.teacher_id IN ({teachers})"))
+}
+
+/// "Student `student_col` is in supervisor `param`'s scope": a student of
+/// the supervisor herself or of one of her teachers ([`supervisor_scope_sql`]).
+pub fn students_in_scope_sql(student_col: &str, param: &str) -> String {
+    students_where_teacher(student_col, &supervisor_scope_sql("r.teacher_id", param))
+}
+
+/// The one definition of "students of a teacher": approved enrolments in
+/// halaqat (`r`) whose teacher matches `teacher_pred`.
+fn students_where_teacher(student_col: &str, teacher_pred: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM enrollments e INNER JOIN rooms r ON r.id = e.room_id \
-         WHERE e.student_id = {student_col} AND e.status = 'approved' AND r.teacher_id IN ({teachers}))"
+         WHERE e.student_id = {student_col} AND e.status = 'approved' AND {teacher_pred})"
     )
 }
 
@@ -427,6 +774,9 @@ pub enum StudentRelation {
     Myself,
     /// One of the teacher's students ([`students_of_teachers_sql`]).
     HerTeacher,
+    /// A student of the supervisor or of one of her teachers
+    /// ([`students_in_scope_sql`]).
+    HerSupervisor,
     None,
 }
 
@@ -435,8 +785,21 @@ impl StudentRelation {
     /// [`push_record_scope`]).
     pub fn sees_records(self) -> bool {
         match self {
-            StudentRelation::Admin | StudentRelation::Myself | StudentRelation::HerTeacher => true,
+            StudentRelation::Admin
+            | StudentRelation::Myself
+            | StudentRelation::HerTeacher
+            | StudentRelation::HerSupervisor => true,
             StudentRelation::None => false,
+        }
+    }
+
+    /// `Ok` when she [`Self::sees_records`]; else `404` for a supervisor and
+    /// `403` for the others (as before).
+    pub fn require_records(self, role: Role) -> Result<(), StatusCode> {
+        if self.sees_records() {
+            Ok(())
+        } else {
+            Err(hidden_or_forbidden(role).status())
         }
     }
 }
@@ -446,6 +809,14 @@ pub async fn student_relation(
     actor: Actor,
     student_id: Uuid,
 ) -> Result<StudentRelation, StatusCode> {
+    let in_scope = |sql: String| async move {
+        sqlx::query_scalar::<_, bool>(&format!("SELECT {sql}"))
+            .bind(student_id)
+            .bind(actor.id)
+            .fetch_one(db)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+    };
     match actor.role {
         Role::Admin => Ok(StudentRelation::Admin),
         Role::Student => Ok(if actor.id == student_id {
@@ -453,26 +824,23 @@ pub async fn student_relation(
         } else {
             StudentRelation::None
         }),
-        Role::Teacher => {
-            let ok: bool =
-                sqlx::query_scalar(&format!("SELECT {}", students_of_teachers_sql("$1", "$2")))
-                    .bind(student_id)
-                    .bind(actor.id)
-                    .fetch_one(db)
-                    .await
-                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            Ok(if ok {
-                StudentRelation::HerTeacher
-            } else {
-                StudentRelation::None
-            })
-        }
+        Role::Teacher => Ok(if in_scope(students_of_teachers_sql("$1", "$2")).await? {
+            StudentRelation::HerTeacher
+        } else {
+            StudentRelation::None
+        }),
+        Role::Supervisor => Ok(if in_scope(students_in_scope_sql("$1", "$2")).await? {
+            StudentRelation::HerSupervisor
+        } else {
+            StudentRelation::None
+        }),
     }
 }
 
 /// May the actor record a recitation for this student (phase 0, S3)? The
-/// admin anywhere; a teacher in her own halaqah for a student approved in it,
-/// or without a halaqah for one of her own students.
+/// admin anywhere; a teacher (or a supervisor, study D3) in her own halaqah
+/// for a student approved in it, or without a halaqah for one of her own
+/// students. A supervisor never grades in her teachers' halaqat.
 pub async fn may_record_for(
     db: &PgPool,
     actor: Actor,
@@ -485,7 +853,7 @@ pub async fn may_record_for(
     match actor.role {
         Role::Admin => Ok(true),
         Role::Student => Ok(false),
-        Role::Teacher => {
+        Role::Teacher | Role::Supervisor => {
             let her_students = format!("SELECT {}", students_of_teachers_sql("$1", "$2"));
             let q = match room_id {
                 Some(rid) => sqlx::query_scalar(
@@ -504,6 +872,33 @@ pub async fn may_record_for(
     }
 }
 
+/// [`may_record_for`] with the refusal: `403`, or for a supervisor `404` when
+/// the halaqah (or, without one, the student) is outside her scope.
+pub async fn check_record_for(
+    db: &PgPool,
+    actor: Actor,
+    student_id: Uuid,
+    room_id: Option<Uuid>,
+) -> Result<(), StatusCode> {
+    if may_record_for(db, actor, student_id, room_id).await? {
+        return Ok(());
+    }
+    let hidden = match actor.role {
+        Role::Supervisor => match room_id {
+            Some(room) => room_relation(db, actor, room)
+                .await?
+                .is_none_or(|a| a.relation == RoomRelation::None),
+            None => !student_relation(db, actor, student_id).await?.sees_records(),
+        },
+        Role::Admin | Role::Teacher | Role::Student => false,
+    };
+    Err(if hidden {
+        StatusCode::NOT_FOUND
+    } else {
+        StatusCode::FORBIDDEN
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -518,43 +913,45 @@ mod tests {
     const OWNER: Uuid = Uuid::from_u128(1);
     const OTHER: Uuid = Uuid::from_u128(2);
 
+    fn access(role: Role, teacher: Uuid, public: bool, own: Option<EnrollmentStatus>) -> RoomAccess {
+        RoomAccess::new(actor(role), teacher, public, true, own, false)
+    }
+
     #[test]
     fn relation_by_role() {
-        let a = RoomAccess::new(actor(Role::Admin), OTHER, false, true, None);
+        let a = access(Role::Admin, OTHER, false, None);
         assert_eq!(a.relation, RoomRelation::Admin);
-        let t = RoomAccess::new(actor(Role::Teacher), OWNER, false, true, None);
+        let t = access(Role::Teacher, OWNER, false, None);
         assert_eq!(t.relation, RoomRelation::Owner);
-        let t = RoomAccess::new(
-            actor(Role::Teacher),
-            OTHER,
-            true,
-            true,
-            Some(EnrollmentStatus::Approved),
-        );
+        let t = access(Role::Teacher, OTHER, true, Some(EnrollmentStatus::Approved));
         assert_eq!(
             t.relation,
             RoomRelation::None,
             "a teacher is never a student of a halaqah"
         );
-        let s = RoomAccess::new(
-            actor(Role::Student),
-            OTHER,
-            false,
-            true,
-            Some(EnrollmentStatus::Pending),
-        );
+        // `supervises` means nothing for a teacher.
+        let t = RoomAccess::new(actor(Role::Teacher), OTHER, false, true, None, true);
+        assert_eq!(t.relation, RoomRelation::None);
+        let s = access(Role::Student, OTHER, false, Some(EnrollmentStatus::Pending));
         assert_eq!(s.relation, RoomRelation::Student(EnrollmentStatus::Pending));
-        let s = RoomAccess::new(actor(Role::Student), OTHER, true, true, None);
+        let s = access(Role::Student, OTHER, true, None);
         assert_eq!(s.relation, RoomRelation::PublicVisitor);
-        let s = RoomAccess::new(actor(Role::Student), OTHER, false, true, None);
+        let s = access(Role::Student, OTHER, false, None);
         assert_eq!(s.relation, RoomRelation::None);
+        // The supervisor: her own halaqah, her teacher's, anyone else's.
+        let sup = access(Role::Supervisor, OWNER, false, None);
+        assert_eq!(sup.relation, RoomRelation::Owner);
+        let sup = RoomAccess::new(actor(Role::Supervisor), OTHER, false, true, None, true);
+        assert_eq!(sup.relation, RoomRelation::Supervisor);
+        let sup = access(Role::Supervisor, OTHER, true, Some(EnrollmentStatus::Approved));
+        assert_eq!(sup.relation, RoomRelation::None);
     }
 
     /// `ScopeAll` (what the website sees) is exactly the `Admin` relation.
     #[test]
     fn scope_all_is_the_admin_relation() {
         for role in Role::ALL {
-            let access = RoomAccess::new(actor(role), OTHER, false, true, None);
+            let access = RoomAccess::new(actor(role), OTHER, false, true, None, true);
             assert_eq!(
                 allows(role, Permission::ScopeAll, &RoleSettings::default()),
                 access.relation == RoomRelation::Admin,
@@ -567,7 +964,7 @@ mod tests {
     fn view_rule() {
         use EnrollmentStatus::*;
         let view = |role, teacher, public, active, own| {
-            RoomAccess::new(actor(role), teacher, public, active, own).check_view()
+            RoomAccess::new(actor(role), teacher, public, active, own, false).check_view()
         };
         assert_eq!(view(Role::Admin, OTHER, false, false, None), Ok(()));
         assert_eq!(view(Role::Teacher, OWNER, false, false, None), Ok(()));
@@ -600,41 +997,79 @@ mod tests {
             view(Role::Student, OTHER, false, true, None),
             Err(StatusCode::FORBIDDEN)
         );
+        // Supervisor: her own and her teachers' halaqat, archived too; 404
+        // for anything else, public or not.
+        assert_eq!(view(Role::Supervisor, OWNER, false, false, None), Ok(()));
+        let sup = RoomAccess::new(actor(Role::Supervisor), OTHER, false, false, None, true);
+        assert_eq!(sup.check_view(), Ok(()));
+        assert_eq!(
+            view(Role::Supervisor, OTHER, true, true, None),
+            Err(StatusCode::NOT_FOUND)
+        );
     }
 
     #[test]
     fn manage_needs_role_and_relation() {
         for p in Permission::ALL {
-            let admin = RoomAccess::new(actor(Role::Admin), OTHER, false, true, None);
+            let admin = access(Role::Admin, OTHER, false, None);
             assert_eq!(
                 admin.may(p),
                 allows(Role::Admin, p, &RoleSettings::default()),
                 "{p:?}"
             );
-            let own = RoomAccess::new(actor(Role::Teacher), OWNER, false, true, None);
+            let own = access(Role::Teacher, OWNER, false, None);
             assert_eq!(
                 own.may(p),
                 allows(Role::Teacher, p, &RoleSettings::default()),
                 "{p:?}"
             );
-            let other = RoomAccess::new(actor(Role::Teacher), OTHER, false, true, None);
+            let other = access(Role::Teacher, OTHER, false, None);
             assert!(!other.may(p), "{p:?}");
-            let student = RoomAccess::new(
-                actor(Role::Student),
-                OTHER,
-                true,
-                true,
-                Some(EnrollmentStatus::Approved),
-            );
+            let student = access(Role::Student, OTHER, true, Some(EnrollmentStatus::Approved));
             assert!(!student.may(p), "{p:?}");
+            // The supervisor on her own halaqah acts as its teacher.
+            let sup_own = access(Role::Supervisor, OWNER, false, None);
             assert_eq!(
-                may_manage_room(actor(Role::Teacher), p, OWNER),
-                own.may(p),
+                sup_own.may(p),
+                allows(Role::Supervisor, p, &RoleSettings::default()),
                 "{p:?}"
             );
-            assert!(!may_manage_room(actor(Role::Teacher), p, OTHER), "{p:?}");
-            assert!(!may_manage_room(actor(Role::Student), p, OWNER), "{p:?}");
         }
+    }
+
+    /// Phase 4: on her teacher's halaqah a supervisor only sees. Every manage
+    /// permission is `Forbidden` (403: the halaqah is visible to her);
+    /// outside her scope everything is `Hidden` (404).
+    #[test]
+    fn supervisor_sees_her_teachers_halaqat_only() {
+        let sup = actor(Role::Supervisor);
+        let theirs = RoomAccess::new(sup, OTHER, false, true, None, true);
+        let outside = RoomAccess::new(sup, OTHER, true, true, None, false);
+        for p in Permission::ALL {
+            let want = if p == Permission::EnrollmentsView {
+                Ok(())
+            } else {
+                Err(Denial::Forbidden)
+            };
+            assert_eq!(theirs.check(p), want, "{p:?}");
+            assert_eq!(outside.check(p), Err(Denial::Hidden), "{p:?}");
+        }
+        assert!(theirs.is_member());
+        assert!(!outside.is_member());
+        assert_eq!(theirs.require_member(), Ok(()));
+        assert_eq!(outside.require_member(), Err(StatusCode::NOT_FOUND));
+        assert!(!theirs.sees_share_token(), "inviting is phase 5");
+        assert_eq!(theirs.live_ws_role(sup), None, "listening is phase 5");
+        assert_eq!(theirs.refusal(), StatusCode::FORBIDDEN);
+        assert_eq!(outside.refusal(), StatusCode::NOT_FOUND);
+        // A teacher keeps her 403 outside.
+        let t = access(Role::Teacher, OTHER, false, None);
+        assert_eq!(t.check(Permission::RoomEdit), Err(Denial::Forbidden));
+        assert_eq!(t.require_member(), Err(StatusCode::FORBIDDEN));
+        // Her own halaqah: teacher in the live session, token for inviting.
+        let own = access(Role::Supervisor, OWNER, false, None);
+        assert_eq!(own.live_ws_role(sup), Some(LiveRole::Teacher));
+        assert!(own.sees_share_token());
     }
 
     /// A switch refuses the halaqah's own teacher with `Disabled`; anyone
@@ -644,29 +1079,28 @@ mod tests {
         let mut off = RoleSettings::ALL_ON;
         off.teacher_invite_students = false;
         let t = Actor { settings: off, ..actor(Role::Teacher) };
-        assert_eq!(check_room(t, Permission::Invite, OWNER), Err(Denial::Disabled));
-        assert_eq!(check_room(t, Permission::Invite, OTHER), Err(Denial::Forbidden));
-        assert_eq!(check_room(t, Permission::RoomEdit, OWNER), Ok(()));
-        assert!(!may_manage_room(t, Permission::Invite, OWNER));
-        let own = RoomAccess::new(t, OWNER, false, true, None);
+        let rel = |teacher| relation_of(t, teacher, false, false, None);
+        assert_eq!(rel(OWNER).check(t, Permission::Invite), Err(Denial::Disabled));
+        assert_eq!(rel(OTHER).check(t, Permission::Invite), Err(Denial::Forbidden));
+        assert_eq!(rel(OWNER).check(t, Permission::RoomEdit), Ok(()));
+        let own = RoomAccess::new(t, OWNER, false, true, None, false);
         assert_eq!(own.check(Permission::Invite), Err(Denial::Disabled));
         assert!(!own.sees_share_token());
-        let on = RoomAccess::new(actor(Role::Teacher), OWNER, false, true, None);
+        let on = access(Role::Teacher, OWNER, false, None);
         assert!(on.sees_share_token());
         let a = Actor { settings: off, ..actor(Role::Admin) };
-        assert_eq!(check_room(a, Permission::Invite, OTHER), Ok(()));
-        assert!(RoomAccess::new(a, OTHER, false, true, None).sees_share_token());
+        assert_eq!(relation_of(a, OTHER, false, false, None).check(a, Permission::Invite), Ok(()));
+        assert!(RoomAccess::new(a, OTHER, false, true, None, false).sees_share_token());
+        // The teacher switches bind a supervisor on her own halaqah.
+        let s = Actor { settings: off, ..actor(Role::Supervisor) };
+        assert_eq!(relation_of(s, OWNER, false, false, None).check(s, Permission::Invite), Err(Denial::Disabled));
     }
 
     #[test]
     fn live_roles() {
         use EnrollmentStatus::*;
-        let ws = |role, teacher, own| {
-            RoomAccess::new(actor(role), teacher, false, true, own).live_ws_role(actor(role))
-        };
-        let media = |role, teacher, own| {
-            RoomAccess::new(actor(role), teacher, false, true, own).live_media_role(actor(role))
-        };
+        let ws = |role, teacher, own| access(role, teacher, false, own).live_ws_role(actor(role));
+        let media = |role, teacher, own| access(role, teacher, false, own).live_media_role(actor(role));
         assert_eq!(ws(Role::Admin, OTHER, None), Some(LiveRole::Observer));
         assert_eq!(ws(Role::Admin, OWNER, None), Some(LiveRole::Teacher));
         assert_eq!(ws(Role::Teacher, OWNER, None), Some(LiveRole::Teacher));
@@ -676,6 +1110,8 @@ mod tests {
             Some(LiveRole::Student)
         );
         assert_eq!(ws(Role::Student, OTHER, Some(Pending)), None);
+        assert_eq!(ws(Role::Supervisor, OWNER, None), Some(LiveRole::Teacher));
+        assert_eq!(ws(Role::Supervisor, OTHER, None), None);
         assert_eq!(media(Role::Admin, OWNER, None), Some(LiveRole::Observer));
         assert_eq!(media(Role::Teacher, OWNER, None), Some(LiveRole::Teacher));
         assert_eq!(
@@ -687,6 +1123,8 @@ mod tests {
             Some(LiveRole::Student)
         );
         assert_eq!(media(Role::Student, OTHER, Some(Rejected)), None);
+        assert_eq!(media(Role::Supervisor, OWNER, None), Some(LiveRole::Teacher));
+        assert_eq!(media(Role::Supervisor, OTHER, None), None);
     }
 
     #[test]
@@ -706,6 +1144,41 @@ mod tests {
         let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("");
         push_record_scope(&mut qb, actor(Role::Admin), "rec");
         assert_eq!(qb.sql(), "");
-        assert_eq!(record_scope_teacher(actor(Role::Student)), None);
+        assert_eq!(record_scope_param(actor(Role::Student)), None);
+        assert_eq!(record_scope_param(actor(Role::Supervisor)), Some(OWNER));
+        // The supervisor: the 6.3 fragment.
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("");
+        push_room_scope(&mut qb, actor(Role::Supervisor), "r");
+        assert_eq!(
+            qb.sql(),
+            " AND (r.teacher_id = $1 OR EXISTS (SELECT 1 FROM teacher_supervision ts \
+             WHERE ts.teacher_id = r.teacher_id AND ts.supervisor_id = $2))"
+        );
+        assert_eq!(
+            supervisor_scope_sql("r.teacher_id", "$2"),
+            "(r.teacher_id = $2 OR EXISTS (SELECT 1 FROM teacher_supervision ts \
+             WHERE ts.teacher_id = r.teacher_id AND ts.supervisor_id = $2))"
+        );
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("");
+        push_graded_scope(&mut qb, actor(Role::Supervisor), "rec");
+        assert!(qb.sql().starts_with(" AND (rec.room_id IN (SELECT sr.id FROM rooms sr WHERE (sr.teacher_id = $1"));
+        assert!(qb.sql().contains("OR (rec.room_id IS NULL AND (rec.teacher_id = $3"));
+        // Plain SQL for the teacher is unchanged.
+        assert_eq!(
+            record_scope_sql(actor(Role::Teacher), "", "$2"),
+            "($2::uuid IS NULL OR room_id IN (SELECT id FROM rooms WHERE teacher_id = $2) \
+             OR (room_id IS NULL AND teacher_id = $2))"
+        );
+        let sql = record_scope_sql(actor(Role::Supervisor), "recitations.", "$2");
+        assert!(sql.contains("ts.teacher_id = recitations.teacher_id"), "{sql}");
+        assert!(students_in_scope_sql("u.id", "$1").contains("ts.supervisor_id = $1"));
+    }
+
+    /// An unqualified `teacher_id` would bind to `ts.teacher_id` inside the
+    /// EXISTS and let a supervisor see every record.
+    #[test]
+    #[should_panic(expected = "unqualified teacher column")]
+    fn supervisor_scope_needs_a_qualified_column() {
+        let _ = record_scope_sql(actor(Role::Supervisor), "", "$2");
     }
 }

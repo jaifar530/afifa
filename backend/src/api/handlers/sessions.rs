@@ -21,7 +21,7 @@ use crate::api::types::{
     SessionLivePublicItem, SessionPublic, SessionStatsResponse,
 };
 use crate::api::AppState;
-use crate::authz::{self, Permission, Role};
+use crate::authz::{self, Permission, Refused, Role};
 use crate::notifications::{enqueue, enqueue_session_summaries, format_session_time_dual, TemplateVars};
 use crate::services::ics::{build_session_ics, ics_calendar_response, SessionIcsInput};
 use crate::timezone::{default_timezone, parse_tz};
@@ -114,10 +114,11 @@ fn json_err(status: StatusCode, code: &'static str) -> (StatusCode, Json<serde_j
     (status, Json(json!({ "code": code })))
 }
 
-/// A refused session change: the unchanged `{"code": "forbidden"}`, or the
-/// `permission_disabled` body when the teacher's switch is off (AF-019 phase 2).
-fn denied(d: authz::Denial) -> (StatusCode, Json<serde_json::Value>) {
-    (StatusCode::FORBIDDEN, Json(d.json_body()))
+/// A refused session change: the unchanged `{"code": "forbidden"}`, the
+/// `permission_disabled` body when the teacher's switch is off (AF-019 phase
+/// 2), or `404 {"code": "not_found"}` outside a supervisor's scope (phase 4).
+fn denied(r: impl Into<Refused>) -> (StatusCode, Json<serde_json::Value>) {
+    r.into().json()
 }
 
 /// Returns true if another non-cancelled session overlaps [start, start + duration).
@@ -294,6 +295,21 @@ pub async fn session_stats(
         .fetch_one(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        // AF-019 phase 4 (study 6.4): the teacher's figures over her scope.
+        Role::Supervisor => sqlx::query_as(&format!(
+            "SELECT COUNT(*)::bigint, \
+             COUNT(*) FILTER (WHERE s.status::text = 'completed')::bigint, \
+             COUNT(*) FILTER (WHERE s.status::text = 'scheduled')::bigint, \
+             COUNT(*) FILTER (WHERE s.status::text = 'cancelled')::bigint \
+             FROM sessions s \
+             INNER JOIN rooms r ON r.id = s.room_id \
+             WHERE {} AND r.is_active = true",
+            authz::supervisor_scope_sql("r.teacher_id", "$1")
+        ))
+        .bind(auth.id)
+        .fetch_one(&state.db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
         Role::Student => sqlx::query_as(
             "SELECT COUNT(*)::bigint, \
              COUNT(*) FILTER (WHERE s.status::text = 'completed')::bigint, \
@@ -343,6 +359,22 @@ pub async fn session_stats(
             .fetch_one(&state.db)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+            Role::Supervisor => sqlx::query_scalar(&format!(
+                "SELECT AVG(sub.pct)::float8 FROM ( \
+                    SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE \
+                    (COUNT(*) FILTER (WHERE sa.attended))::float8 / COUNT(*)::float8 * 100 END AS pct \
+                    FROM session_attendance sa \
+                    INNER JOIN sessions s ON s.id = sa.session_id \
+                    INNER JOIN rooms r ON r.id = s.room_id \
+                    WHERE s.status::text = 'completed' AND {} AND r.is_active = true \
+                    GROUP BY sa.session_id \
+                ) sub",
+                authz::supervisor_scope_sql("r.teacher_id", "$1")
+            ))
+            .bind(auth.id)
+            .fetch_one(&state.db)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
             Role::Student => Some(0.0),
         };
         avg.unwrap_or(0.0)
@@ -362,9 +394,7 @@ pub async fn list_for_room(
     auth: AuthenticatedUser,
     Path(room_id): Path<Uuid>,
 ) -> Result<Json<Vec<SessionPublic>>, StatusCode> {
-    if !authz::is_room_member(&state.db, auth.actor(), room_id).await? {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    authz::require_member(&state.db, auth.actor(), room_id).await?;
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
@@ -462,9 +492,7 @@ pub async fn get_session(
     let session = fetch_session_public(&state, id)
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    if !authz::is_room_member(&state.db, auth.actor(), session.room_id).await? {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    authz::require_member(&state.db, auth.actor(), session.room_id).await?;
     let attendance: Vec<SessionAttendanceRow> = sqlx::query_as::<Postgres, SessionAttendanceRow>(&attendance_sql())
     .bind(id)
     .fetch_all(&state.db)
@@ -502,7 +530,9 @@ fn attendance_for_viewer(mut rows: Vec<SessionAttendanceRow>, auth: &Authenticat
                 row.student_full_name = row.student_name.clone();
             }
         }
-        Role::Admin | Role::Teacher => {}
+        // The supervisor reads the whole sheet of a halaqah in her scope
+        // (study 6.2; AF-017 full names: "a supervisor in scope").
+        Role::Admin | Role::Supervisor | Role::Teacher => {}
     }
     rows
 }
@@ -646,7 +676,9 @@ pub async fn create_session(
             .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
         let (id, teacher_id, room_timezone) =
             room_row.ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
-        authz::check_room(auth.actor(), Permission::SessionsManage, teacher_id).map_err(denied)?;
+        authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, teacher_id)
+            .await
+            .map_err(denied)?;
         (id, teacher_id, room_timezone)
     } else {
         // A teacher's session without a halaqah makes her own private one
@@ -655,7 +687,7 @@ pub async fn create_session(
         match authz::check(auth.actor(), Permission::SessionAutoRoom) {
             Ok(()) => {}
             Err(authz::Denial::Disabled) => return Err(denied(authz::Denial::Disabled)),
-            Err(authz::Denial::Forbidden) => {
+            Err(authz::Denial::Forbidden | authz::Denial::Hidden) => {
                 return Err(json_err(StatusCode::BAD_REQUEST, "room_required"))
             }
         }
@@ -899,7 +931,9 @@ pub async fn delete_recurrence_group(
         return Err(json_err(StatusCode::NOT_FOUND, "not_found"));
     };
 
-    authz::check_room(auth.actor(), Permission::SessionsManage, teacher_id).map_err(denied)?;
+    authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, teacher_id)
+        .await
+        .map_err(denied)?;
 
     let mut tx = state
         .db
@@ -962,14 +996,19 @@ pub async fn update_session(
     if session.status == "completed" {
         return Err((StatusCode::BAD_REQUEST, Json(json!({ "code": "session_completed" }))));
     }
-    match authz::check_room(auth.actor(), Permission::SessionsManage, session.teacher_id) {
-        Ok(()) => {}
+    if let Err(refused) =
+        authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, session.teacher_id).await
+    {
         // AF-019 phase 2: with `teacher_manage_sessions` off she still starts
         // and ends the sessions planned for her (status only, nothing moved).
-        Err(authz::Denial::Disabled)
-            if is_start_or_end_only(&req)
-                && authz::may_manage_room(auth.actor(), Permission::SessionRun, session.teacher_id) => {}
-        Err(d) => return Err(denied(d)),
+        let start_or_end = refused == Refused::Disabled
+            && is_start_or_end_only(&req)
+            && authz::check_room(&state.db, auth.actor(), Permission::SessionRun, session.teacher_id)
+                .await
+                .is_ok();
+        if !start_or_end {
+            return Err(denied(refused));
+        }
     }
     let new_start = req.scheduled_at.unwrap_or(session.scheduled_at);
     let new_duration = req.duration_minutes.unwrap_or(session.duration_minutes);
@@ -1170,7 +1209,9 @@ pub async fn delete_session(
     if session.status.as_str() == "in_progress" {
         return Err((StatusCode::BAD_REQUEST, Json(json!({ "code": "session_delete_forbidden" }))));
     }
-    authz::check_room(auth.actor(), Permission::SessionsManage, session.teacher_id).map_err(denied)?;
+    authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, session.teacher_id)
+        .await
+        .map_err(denied)?;
     let mut tx = state
         .db
         .begin()
@@ -1200,9 +1241,9 @@ pub async fn update_attendance(
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
         .ok_or((StatusCode::NOT_FOUND, Json(json!({ "code": "not_found" }))))?;
-    if !authz::may_manage_room(auth.actor(), Permission::AttendanceEdit, session.teacher_id) {
-        return Err((StatusCode::FORBIDDEN, Json(json!({ "code": "forbidden" }))));
-    }
+    authz::check_room(&state.db, auth.actor(), Permission::AttendanceEdit, session.teacher_id)
+        .await
+        .map_err(denied)?;
     for item in &req.attendance {
         let n = sqlx::query(
             "UPDATE session_attendance SET attended = $1, attendance_note = $2, \
@@ -1340,9 +1381,7 @@ pub async fn session_ics(
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
 
-    if !authz::is_room_member(&state.db, auth.actor(), session.room_id).await? {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    authz::require_member(&state.db, auth.actor(), session.room_id).await?;
 
     let teacher_name: String = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
         .bind(session.teacher_id)
@@ -1431,6 +1470,22 @@ pub async fn create_instant_session(
     let duration = 60i32;
     let now = Utc::now();
 
+    // AF-019 phase 4: a named halaqah is checked before her live session is
+    // reused, so a halaqah she may not manage is refused (a supervisor: 403
+    // on her teachers', 404 outside her scope) instead of answering with her
+    // own live session.
+    if let Some(rid) = req.room_id {
+        let owner_id: Uuid = sqlx::query_scalar("SELECT teacher_id FROM rooms WHERE id = $1 AND is_active = true")
+            .bind(rid)
+            .fetch_optional(&state.db)
+            .await
+            .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?
+            .ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
+        authz::check_room(&state.db, auth.actor(), Permission::SessionInstant, owner_id)
+            .await
+            .map_err(|r| json_err(r.status(), r.code()))?;
+    }
+
     let mut tx = state
         .db
         .begin()
@@ -1486,9 +1541,9 @@ pub async fn create_instant_session(
         .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
         let (id, owner_id) =
             row.ok_or_else(|| json_err(StatusCode::NOT_FOUND, "not_found"))?;
-        if !authz::may_manage_room(auth.actor(), Permission::SessionInstant, owner_id) {
-            return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
-        }
+        authz::check_room(&state.db, auth.actor(), Permission::SessionInstant, owner_id)
+            .await
+            .map_err(|r| json_err(r.status(), r.code()))?;
         id
     } else if req.create_new {
         // AF-019 phase 2: a new halaqah needs her `teacher_create_rooms` switch.

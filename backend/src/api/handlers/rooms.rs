@@ -182,6 +182,16 @@ fn parse_halaqah_type(s: &str) -> Result<&str, StatusCode> {
 }
 
 /// The admin picks a halaqah's teacher among the teaching roles (study 6.4).
+/// The account role of a halaqah's teacher (`teacher`, or `supervisor` for a
+/// supervisor who teaches), for the entitlements seam.
+async fn teacher_role_key(state: &AppState, id: Uuid) -> Result<String, StatusCode> {
+    sqlx::query_scalar("SELECT role::text FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_one(&state.db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
 async fn is_valid_teacher(state: &AppState, id: Uuid) -> Result<bool, StatusCode> {
     let ok: bool = sqlx::query_scalar(&format!(
         "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND role IN {})",
@@ -240,6 +250,30 @@ pub async fn room_stats(
                 archived_count: row.4,
             }))
         }
+        Role::Supervisor => {
+            // Her own halaqat and her teachers' (study 6.3).
+            let scope = authz::supervisor_scope_sql("rm.teacher_id", "$1");
+            let rscope = authz::supervisor_scope_sql("r.teacher_id", "$1");
+            let row: (i64, i64, i64, i64, i64) = sqlx::query_as(&format!(
+                "SELECT (SELECT COUNT(*)::bigint FROM rooms rm WHERE {scope}),
+                        (SELECT COUNT(*)::bigint FROM rooms rm WHERE {scope} AND rm.is_active),
+                        (SELECT COUNT(*)::bigint FROM rooms rm WHERE {scope} AND NOT rm.is_active),
+                        (SELECT COUNT(*)::bigint FROM enrollments e INNER JOIN rooms r ON r.id = e.room_id \
+                         WHERE {rscope} AND e.status = 'pending'),
+                        (SELECT COUNT(*)::bigint FROM rooms rm WHERE {scope} AND rm.is_active = false)"
+            ))
+            .bind(auth.id)
+            .fetch_one(&state.db)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            Ok(Json(RoomStatsResponse {
+                total: row.0,
+                active: row.1,
+                inactive: row.2,
+                pending_count_total: row.3,
+                archived_count: row.4,
+            }))
+        }
         Role::Student => {
             let total: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM rooms WHERE is_active = true")
                 .fetch_one(&state.db)
@@ -262,8 +296,9 @@ pub async fn list_teachers(
 ) -> Result<Json<Vec<TeacherOption>>, StatusCode> {
     authz::require(auth.actor(), Permission::RoomAssignTeacher)?;
 
+    // AF-019 phase 4: the role says which of them are supervisors who teach.
     let teachers = sqlx::query_as::<_, TeacherOption>(&format!(
-        "SELECT id, name FROM users WHERE role IN {} ORDER BY name ASC",
+        "SELECT id, name, role::text AS role FROM users WHERE role IN {} ORDER BY name ASC",
         authz::TEACHING_ROLES_SQL
     ))
     .fetch_all(&state.db)
@@ -309,7 +344,7 @@ fn push_room_list_filters(
     // The student's own enrolment filter (`e_my` is joined for students only).
     let student_filter = match auth.role {
         Role::Student => params.my_status.as_ref(),
-        Role::Admin | Role::Teacher => None,
+        Role::Admin | Role::Supervisor | Role::Teacher => None,
     };
     if let Some(ms) = student_filter {
         match ms.trim() {
@@ -360,7 +395,7 @@ pub async fn list_rooms(
             b.push(" WHERE 1=1");
             b
         }
-        Role::Admin | Role::Teacher => QueryBuilder::new(
+        Role::Admin | Role::Supervisor | Role::Teacher => QueryBuilder::new(
             "SELECT COUNT(r.id)::bigint FROM rooms r INNER JOIN users u ON u.id = r.teacher_id WHERE 1=1",
         ),
     };
@@ -392,7 +427,7 @@ pub async fn list_rooms(
             b.push(" WHERE 1=1");
             b
         }
-        Role::Admin | Role::Teacher => QueryBuilder::new(
+        Role::Admin | Role::Supervisor | Role::Teacher => QueryBuilder::new(
             "SELECT r.id, r.name, r.teacher_id, u.name AS teacher_name, r.max_students, r.is_active, r.created_at, \
              r.riwaya::text AS riwaya, r.halaqah_type::text AS halaqah_type, \
              COALESCE((SELECT COUNT(*)::bigint FROM enrollments e WHERE e.room_id = r.id AND e.status = 'approved'), 0) AS enrolled_count, \
@@ -455,7 +490,7 @@ pub async fn get_room(
         .bind(auth.id)
         .fetch_optional(&state.db)
         .await,
-        Role::Admin | Role::Teacher => sqlx::query_as::<_, RoomPublic>(
+        Role::Admin | Role::Supervisor | Role::Teacher => sqlx::query_as::<_, RoomPublic>(
             "SELECT r.id, r.name, r.teacher_id, u.name AS teacher_name, r.max_students, r.is_active, r.created_at, \
              r.riwaya::text AS riwaya, r.halaqah_type::text AS halaqah_type, \
              COALESCE((SELECT COUNT(*)::bigint FROM enrollments e WHERE e.room_id = r.id AND e.status = 'approved'), 0) AS enrolled_count, \
@@ -478,10 +513,19 @@ pub async fn get_room(
     .ok_or(StatusCode::NOT_FOUND)?;
 
     // AF-019: the room relation decides. Another teacher's halaqah answers
-    // 404 (S2); a student needs an active halaqah that is public or where she
-    // has a pending or approved enrolment. `my_status` is the student's row.
+    // 404 (S2), and so does one outside a supervisor's scope (phase 4); a
+    // student needs an active halaqah that is public or where she has a
+    // pending or approved enrolment. `my_status` is the student's row.
     let own = room.my_status.as_deref().and_then(authz::EnrollmentStatus::parse);
-    let access = RoomAccess::new(auth.actor(), room.teacher_id, room.is_public, room.is_active, own);
+    let supervises = authz::supervises(&state.db, auth.actor(), room.teacher_id).await?;
+    let access = RoomAccess::new(
+        auth.actor(),
+        room.teacher_id,
+        room.is_public,
+        room.is_active,
+        own,
+        supervises,
+    );
     access.check_view()?;
 
     let mut room = enrich_room_detail(&state.db, room).await?;
@@ -515,7 +559,9 @@ pub async fn create_room(
     }
 
     // The admin chooses the teacher; a teacher creates for herself (a
-    // teacher_id in her request is ignored).
+    // teacher_id in her request is ignored). AF-019 phase 4: a supervisor
+    // creates for herself too; a halaqah for one of her teachers comes in
+    // phase 5, so another `teacher_id` is refused (403) rather than ignored.
     let teacher_id = if auth.can(Permission::RoomAssignTeacher) {
         let tid = req.teacher_id.ok_or(StatusCode::BAD_REQUEST)?;
         if !is_valid_teacher(&state, tid).await? {
@@ -523,6 +569,9 @@ pub async fn create_room(
         }
         tid
     } else {
+        if let Some(tid) = req.teacher_id {
+            authz::check_foreign_teacher_id(&state.db, auth.actor(), tid).await?;
+        }
         auth.id
     };
 
@@ -559,7 +608,8 @@ pub async fn create_room(
         .entitlements
         .resolve(&EntitlementContext {
             user_id: teacher_id,
-            role: "teacher".to_string(),
+            // AF-019 phase 4 (study 6.4): the halaqah teacher's real role.
+            role: teacher_role_key(&state, teacher_id).await?,
         })
         .await;
 
@@ -672,16 +722,18 @@ pub async fn update_room(
     .ok_or(StatusCode::NOT_FOUND)?;
 
     let actor = auth.actor();
-    if !authz::may_manage_room(actor, Permission::RoomEdit, existing.teacher_id) {
-        return Err(StatusCode::FORBIDDEN.into());
-    }
+    // A bare 403 as before (also when a switch refuses); 404 outside a
+    // supervisor's scope (phase 4).
+    authz::check_room(&state.db, actor, Permission::RoomEdit, existing.teacher_id)
+        .await
+        .map_err(|r| Refused::Status(r.status()))?;
     // Parts of an edit behind their own switch (AF-019 phase 2): archive or
     // restore, and making a private halaqah public.
     if req.is_active.is_some_and(|a| a != existing.is_active) {
-        authz::check_room(actor, Permission::RoomArchive, existing.teacher_id)?;
+        authz::check_room(&state.db, actor, Permission::RoomArchive, existing.teacher_id).await?;
     }
     if req.is_public == Some(true) && !existing.is_public {
-        authz::check_room(actor, Permission::RoomMakePublic, existing.teacher_id)?;
+        authz::check_room(&state.db, actor, Permission::RoomMakePublic, existing.teacher_id).await?;
     }
 
     if req.name.is_none()
@@ -719,7 +771,7 @@ pub async fn update_room(
             .entitlements
             .resolve(&EntitlementContext {
                 user_id: existing.teacher_id,
-                role: "teacher".to_string(),
+                role: teacher_role_key(&state, existing.teacher_id).await?,
             })
             .await;
         if let Some(limit) = ent.quota("max_students_per_halaqah") {
@@ -895,7 +947,7 @@ pub async fn delete_room(
         return Err(StatusCode::NOT_FOUND.into());
     };
 
-    authz::check_room(auth.actor(), Permission::RoomArchive, teacher_id)?;
+    authz::check_room(&state.db, auth.actor(), Permission::RoomArchive, teacher_id).await?;
 
     if !was_active {
         return Ok(StatusCode::NO_CONTENT);
@@ -1062,14 +1114,15 @@ pub async fn complete_room_setup(
         ));
     };
 
-    if !authz::may_manage_room(auth.actor(), Permission::RoomEdit, teacher_id) {
-        return Err((
-            StatusCode::FORBIDDEN,
-            Json(SetupErrorBody {
-                code: "forbidden",
-                message: "forbidden",
-            }),
-        ));
+    if let Err(refused) =
+        authz::check_room(&state.db, auth.actor(), Permission::RoomEdit, teacher_id).await
+    {
+        let (code, message) = match refused.status() {
+            StatusCode::NOT_FOUND => ("not_found", "room not found"),
+            StatusCode::FORBIDDEN => ("forbidden", "forbidden"),
+            _ => ("server_error", "server error"),
+        };
+        return Err((refused.status(), Json(SetupErrorBody { code, message })));
     }
 
     if let Some(at) = existing {
@@ -1178,9 +1231,10 @@ pub async fn student_memory(
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let teacher_id = teacher_id.ok_or(StatusCode::NOT_FOUND)?;
-    if !authz::may_manage_room(auth.actor(), Permission::EnrollmentsView, teacher_id) {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    // Her supervisor sees it too (phase 4); 404 outside a supervisor's scope.
+    authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsView, teacher_id)
+        .await
+        .map_err(Refused::status)?;
 
     let rows: Vec<StudentMemoryDbRow> = sqlx::query_as(
         "SELECT e.student_id, u.name AS student_name, \

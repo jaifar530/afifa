@@ -903,6 +903,49 @@ pub async fn whats_new(
             .unwrap_or(0);
             (r, e, s, p)
         }
+        // The teacher's figures over her scope (her own halaqat and her
+        // teachers').
+        Role::Supervisor => {
+            let actor = auth.actor();
+            let rscope = crate::authz::supervisor_scope_sql("r.teacher_id", "$1");
+            let r: i64 = sqlx::query_scalar(&format!(
+                "SELECT COUNT(*)::bigint FROM recitations WHERE {} AND created_at > $2",
+                crate::authz::record_scope_sql(actor, "recitations.", "$1")
+            ))
+            .bind(auth.id)
+            .bind(since)
+            .fetch_one(&state.db)
+            .await
+            .unwrap_or(0);
+            let e: i64 = sqlx::query_scalar(&format!(
+                "SELECT COUNT(*)::bigint FROM enrollments e JOIN rooms r ON r.id = e.room_id \
+                 WHERE {rscope} AND e.enrolled_at > $2 AND e.status = 'approved'"
+            ))
+            .bind(auth.id)
+            .bind(since)
+            .fetch_one(&state.db)
+            .await
+            .unwrap_or(0);
+            let s: i64 = sqlx::query_scalar(&format!(
+                "SELECT COUNT(*)::bigint FROM sessions WHERE room_id IN (SELECT r.id FROM rooms r WHERE {rscope}) \
+                 AND status::text = 'completed' AND scheduled_at > $2"
+            ))
+            .bind(auth.id)
+            .bind(since)
+            .fetch_one(&state.db)
+            .await
+            .unwrap_or(0);
+            let p: i64 = sqlx::query_scalar(&format!(
+                "SELECT COUNT(*)::bigint FROM enrollments e JOIN rooms r ON r.id = e.room_id \
+                 WHERE {rscope} AND e.enrolled_at > $2 AND e.status = 'pending'"
+            ))
+            .bind(auth.id)
+            .bind(since)
+            .fetch_one(&state.db)
+            .await
+            .unwrap_or(0);
+            (r, e, s, p)
+        }
         Role::Student => {
             let r: i64 = sqlx::query_scalar(
                 "SELECT COUNT(*)::bigint FROM recitations WHERE student_id = $1 AND created_at > $2",

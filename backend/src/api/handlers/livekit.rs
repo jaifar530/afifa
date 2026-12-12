@@ -87,6 +87,8 @@ async fn determine_session_role(
                 SessionRole::Student
             })
         }
-        None => Err(StatusCode::FORBIDDEN),
+        // 403, or 404 outside a supervisor's scope (her teacher's session:
+        // listening comes in phase 5, so 403).
+        None => Err(access.refusal()),
     }
 }

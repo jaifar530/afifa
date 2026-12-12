@@ -78,6 +78,19 @@ pub async fn list_students(
                 .fetch_all(&state.db)
                 .await
             }
+            // AF-019 phase 4: a supervisor lists her own students and her
+            // teachers' (study 6.3).
+            Role::Supervisor => {
+                sqlx::query_as::<_, StudentOption>(&format!(
+                    "SELECT u.id, u.name FROM users u \
+                     WHERE u.role = 'student'::user_role AND {} \
+                     ORDER BY u.name ASC",
+                    authz::students_in_scope_sql("u.id", "$1")
+                ))
+                .bind(auth.id)
+                .fetch_all(&state.db)
+                .await
+            }
             // Refused above (StudentsList).
             Role::Student => return Err(StatusCode::FORBIDDEN),
         }
@@ -130,9 +143,11 @@ pub async fn list_enrollments(
         return Err(StatusCode::NOT_FOUND);
     };
 
-    if !authz::may_manage_room(auth.actor(), Permission::EnrollmentsView, teacher_id) {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    // AF-019 phase 4: her supervisor sees the lists; outside a supervisor's
+    // scope 404.
+    authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsView, teacher_id)
+        .await
+        .map_err(Refused::status)?;
 
     let rows = sqlx::query_as::<_, EnrollmentPublic>(
         "SELECT e.id, e.student_id, u.name AS student_name, e.enrolled_at \
@@ -229,15 +244,21 @@ pub async fn create_enrollment(
         ));
     };
 
-    if !authz::may_manage_room(auth.actor(), Permission::EnrollDirect, teacher_id) {
+    if let Err(refused) =
+        authz::check_room(&state.db, auth.actor(), Permission::EnrollDirect, teacher_id).await
+    {
         let _ = tx.rollback().await;
-        return Err((
-            StatusCode::FORBIDDEN,
-            Json(ApiMessage {
-                message: "غير مصرح",
-                code: "forbidden",
-            }),
-        ));
+        return Err(match refused {
+            // Unchanged body of the plain refusal.
+            Refused::Status(StatusCode::FORBIDDEN) | Refused::Disabled => (
+                StatusCode::FORBIDDEN,
+                Json(ApiMessage {
+                    message: "غير مصرح",
+                    code: "forbidden",
+                }),
+            ),
+            other => refused_msg(other),
+        });
     }
 
     let count: i64 = sqlx::query_scalar(
@@ -393,7 +414,7 @@ pub async fn delete_enrollment(
     };
 
     // AF-019 phase 2: `403 permission_disabled` when her switch is off.
-    authz::check_room(auth.actor(), Permission::EnrollmentsManage, teacher_id)?;
+    authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsManage, teacher_id).await?;
 
     let enrolled: Option<(Uuid, String, String, String, String)> = sqlx::query_as(
         "SELECT e.student_id, u.name, u.email, u.preferred_language, r.name \
@@ -469,14 +490,17 @@ pub async fn delete_enrollment(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// A refused approval or rejection: the unchanged `forbidden` message, or
-/// `permission_disabled` when the teacher's switch is off (AF-019 phase 2).
-fn denied_msg(d: authz::Denial) -> (StatusCode, Json<ApiMessage>) {
-    let message = match d {
-        authz::Denial::Forbidden => "غير مصرح",
-        authz::Denial::Disabled => authz::PERMISSION_DISABLED_MESSAGE,
+/// A refused approval or rejection: the unchanged `forbidden` message,
+/// `permission_disabled` when the teacher's switch is off (AF-019 phase 2),
+/// `not_found` outside a supervisor's scope (phase 4).
+fn refused_msg(r: Refused) -> (StatusCode, Json<ApiMessage>) {
+    let message = match r {
+        Refused::Disabled => authz::PERMISSION_DISABLED_MESSAGE,
+        Refused::Status(StatusCode::NOT_FOUND) => "غير موجود",
+        Refused::Status(StatusCode::FORBIDDEN) => "غير مصرح",
+        Refused::Status(_) => return server_error_msg(),
     };
-    (StatusCode::FORBIDDEN, Json(ApiMessage { message, code: d.code() }))
+    (r.status(), Json(ApiMessage { message, code: r.code() }))
 }
 
 fn server_error_msg() -> (StatusCode, Json<ApiMessage>) {
@@ -839,9 +863,11 @@ pub async fn list_pending_enrollments(
         return Err(StatusCode::NOT_FOUND);
     };
 
-    if !authz::may_manage_room(auth.actor(), Permission::EnrollmentsView, teacher_id) {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    // AF-019 phase 4: her supervisor sees the lists; outside a supervisor's
+    // scope 404.
+    authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsView, teacher_id)
+        .await
+        .map_err(Refused::status)?;
 
     let rows = sqlx::query_as::<_, EnrollmentWithStatus>(
         "SELECT e.id, e.student_id, u.name AS student_name, e.enrolled_at, e.status \
@@ -878,8 +904,9 @@ pub async fn approve_enrollment(
         ));
     };
 
-    authz::check_room(auth.actor(), Permission::EnrollmentsManage, teacher_id)
-        .map_err(denied_msg)?;
+    authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsManage, teacher_id)
+        .await
+        .map_err(refused_msg)?;
 
     let current: Option<(String, Uuid, String)> = sqlx::query_as(
         "SELECT status, student_id, enrolled_via FROM enrollments WHERE id = $1 AND room_id = $2",
@@ -1037,8 +1064,9 @@ pub async fn reject_enrollment(
         ));
     };
 
-    authz::check_room(auth.actor(), Permission::EnrollmentsManage, teacher_id)
-        .map_err(denied_msg)?;
+    authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsManage, teacher_id)
+        .await
+        .map_err(refused_msg)?;
 
     let current: Option<(String,)> = sqlx::query_as(
         "SELECT status FROM enrollments WHERE id = $1 AND room_id = $2",

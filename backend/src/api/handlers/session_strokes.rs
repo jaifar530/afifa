@@ -44,9 +44,7 @@ pub async fn list_session_strokes(
     let session = fetch_session_public(&state, session_id)
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    if !crate::authz::is_room_member(&state.db, auth.actor(), session.room_id).await? {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    crate::authz::require_member(&state.db, auth.actor(), session.room_id).await?;
 
     let page_filter = parse_page_filter(query.page.as_deref())?;
 

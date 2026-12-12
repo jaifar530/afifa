@@ -285,8 +285,18 @@ pub async fn set_room_venue(
     let Some(teacher_id) = teacher_id else {
         return Err(err(StatusCode::NOT_FOUND, "not_found"));
     };
-    if !authz::may_manage_room(auth.actor(), Permission::RoomEdit, teacher_id) {
-        return Err(err(StatusCode::FORBIDDEN, "forbidden"));
+    // 403 (a switch cannot refuse an edit), or 404 outside a supervisor's
+    // scope.
+    if let Err(refused) =
+        authz::check_room(&state.db, auth.actor(), Permission::RoomEdit, teacher_id).await
+    {
+        return Err(match refused {
+            authz::Refused::Status(StatusCode::NOT_FOUND) => err(StatusCode::NOT_FOUND, "not_found"),
+            authz::Refused::Status(StatusCode::INTERNAL_SERVER_ERROR) => {
+                err(StatusCode::INTERNAL_SERVER_ERROR, "server_error")
+            }
+            authz::Refused::Status(_) | authz::Refused::Disabled => err(StatusCode::FORBIDDEN, "forbidden"),
+        });
     }
     if venue == VENUE_MEET {
         if !state.config.google.meet_ready() {
@@ -357,12 +367,18 @@ pub async fn set_session_venue(
         return Err(err(StatusCode::NOT_FOUND, "not_found"));
     };
     // AF-019 phase 2: `permission_disabled` when her switch is off.
-    match authz::check_room(auth.actor(), Permission::SessionsManage, teacher_id) {
+    match authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, teacher_id).await {
         Ok(()) => {}
-        Err(authz::Denial::Forbidden) => return Err(err(StatusCode::FORBIDDEN, "forbidden")),
-        Err(authz::Denial::Disabled) => {
+        Err(authz::Refused::Disabled) => {
             return Err((StatusCode::FORBIDDEN, Json(authz::refusal::disabled_body())))
         }
+        Err(authz::Refused::Status(StatusCode::NOT_FOUND)) => {
+            return Err(err(StatusCode::NOT_FOUND, "not_found"))
+        }
+        Err(authz::Refused::Status(StatusCode::INTERNAL_SERVER_ERROR)) => {
+            return Err(err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))
+        }
+        Err(authz::Refused::Status(_)) => return Err(err(StatusCode::FORBIDDEN, "forbidden")),
     }
     if status == "completed" {
         return Err(err(StatusCode::BAD_REQUEST, "session_completed"));
@@ -475,7 +491,16 @@ pub async fn join_meet(
         .await
         .map_err(server_error)?;
         if !enrolled {
-            return Err(err(StatusCode::FORBIDDEN, "forbidden"));
+            // 403, or 404 outside a supervisor's scope (her teacher's
+            // session: joining comes with listening in phase 5, so 403).
+            let refusal = authz::room_relation(&state.db, auth.actor(), row.room_id)
+                .await
+                .map_err(|s| err(s, "server_error"))?
+                .map_or(StatusCode::FORBIDDEN, |a| a.refusal());
+            return Err(match refusal {
+                StatusCode::NOT_FOUND => err(StatusCode::NOT_FOUND, "not_found"),
+                _ => err(StatusCode::FORBIDDEN, "forbidden"),
+            });
         }
         true
     };
