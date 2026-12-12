@@ -639,15 +639,20 @@ impl CalendarSync {
         let Some(key) = self.cfg.token_key else {
             return Ok(0);
         };
-        let rows: Vec<(Uuid, Vec<u8>, i32)> = sqlx::query_as(
-            "SELECT id, refresh_token_enc, attempts FROM google_token_revocations \
+        let rows: Vec<(Uuid, Option<Uuid>, Vec<u8>, i32)> = sqlx::query_as(
+            "SELECT id, user_id, refresh_token_enc, attempts FROM google_token_revocations \
              WHERE run_after <= now() ORDER BY created_at LIMIT 20",
         )
         .fetch_all(&self.db)
         .await?;
         let mut revoked = 0;
-        for (id, blob, attempts) in rows {
-            let token = match crypto::decrypt_str(&key, &blob) {
+        for (id, owner, blob, attempts) in rows {
+            // The token was encrypted for its owner (associated data).
+            let decrypted = match owner {
+                Some(owner) => crypto::decrypt_str(&key, owner, &blob),
+                None => Err(crypto::CryptoError::Decrypt),
+            };
+            let token = match decrypted {
                 Ok(t) => t,
                 Err(_) => {
                     tracing::warn!(revocation = %id, "cannot decrypt a token queued for revocation; dropped");
@@ -1747,7 +1752,7 @@ impl<'a> Ctx<'a> {
             }
         }
         let key = self.sync.cfg.token_key.ok_or(SyncError::Crypto)?;
-        let refresh = crypto::decrypt_str(&key, &self.refresh_token_enc).map_err(|_| SyncError::Crypto)?;
+        let refresh = crypto::decrypt_str(&key, self.organizer, &self.refresh_token_enc).map_err(|_| SyncError::Crypto)?;
         let res = oauth::refresh_access_token(&self.sync.http, &self.sync.cfg, &refresh).await?;
         let ttl = res.expires_in.clamp(60, 3600) as u64;
         self.sync.tokens.lock().expect("token cache").insert(
@@ -1756,7 +1761,7 @@ impl<'a> Ctx<'a> {
         );
         // Google may rotate the refresh token.
         if let Some(new_refresh) = res.refresh_token.as_deref().filter(|t| *t != refresh) {
-            if let Ok(blob) = crypto::encrypt_str(&key, new_refresh) {
+            if let Ok(blob) = crypto::encrypt_str(&key, self.organizer, new_refresh) {
                 sqlx::query("UPDATE google_credentials SET refresh_token_enc = $2 WHERE user_id = $1")
                     .bind(self.organizer)
                     .bind(&blob)

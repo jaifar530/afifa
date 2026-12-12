@@ -176,7 +176,7 @@ pub async fn connect_calendar(
     let mut tx = state.db.begin().await.map_err(server_error)?;
     match tokens.refresh_token.as_deref() {
         Some(refresh) => {
-            let blob = crypto::encrypt_str(&key, refresh).map_err(server_error)?;
+            let blob = crypto::encrypt_str(&key, auth.id, refresh).map_err(server_error)?;
             sqlx::query(
                 "INSERT INTO google_credentials \
                    (user_id, google_sub, google_email, refresh_token_enc, key_version, scopes, status) \

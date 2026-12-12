@@ -653,7 +653,8 @@ async fn connect_checks_header_role_and_scope_and_stores_an_encrypted_token() {
     assert_eq!(email.as_deref(), Some("teacher.google@example.com"));
     assert!(!String::from_utf8_lossy(&blob).contains(REFRESH_TOKEN), "token must be encrypted");
     let key = h.cfg.google.token_key.unwrap();
-    assert_eq!(maqraa::google::crypto::decrypt_str(&key, &blob).unwrap(), REFRESH_TOKEN);
+    assert_eq!(maqraa::google::crypto::decrypt_str(&key, teacher, &blob).unwrap(), REFRESH_TOKEN);
+    assert!(maqraa::google::crypto::decrypt_str(&key, student, &blob).is_err(), "the blob is bound to its owner");
     let grants: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM google_calendar_grants")
         .fetch_one(&h.pool)
         .await
@@ -1624,5 +1625,37 @@ async fn a_conference_link_that_is_not_google_meet_is_never_stored() {
     assert_eq!(body["error"], "meet_link_pending");
     let ev = h.fake.by_unit(&format!("session:{sid}")).unwrap();
     assert!(!ev["description"].as_str().unwrap_or("").contains("evil"), "foreign link put into the description");
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn a_token_copied_to_another_teachers_row_is_refused() {
+    let Some(h) = harness().await else { return };
+    let (owner, _) = h.user("teacher", "Owner").await;
+    let (other, _) = h.user("teacher", "Other").await;
+    h.connect(owner).await;
+    // Someone with database access copies the owner's encrypted token onto another teacher.
+    sqlx::query(
+        "INSERT INTO google_credentials (user_id, refresh_token_enc, key_version, scopes, status) \
+         SELECT $2, refresh_token_enc, key_version, scopes, 'active' FROM google_credentials WHERE user_id = $1",
+    )
+    .bind(owner)
+    .bind(other)
+    .execute(&h.pool)
+    .await
+    .unwrap();
+    let room = h.room(other, "حلقة").await;
+    let tok = h.token(other, "teacher");
+    create_session(&h, &tok, room, next_weekday_at(Weekday::Mon, 18)).await;
+    h.drain().await;
+    let (status, err): (String, Option<String>) =
+        sqlx::query_as("SELECT status, last_error FROM google_credentials WHERE user_id = $1")
+            .bind(other)
+            .fetch_one(&h.pool)
+            .await
+            .unwrap();
+    assert_eq!(status, "error");
+    assert_eq!(err.as_deref(), Some("token_key_mismatch"));
+    assert!(h.calendar_requests().await.is_empty(), "no Calendar call with a moved token");
     h.finish().await;
 }
