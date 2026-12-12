@@ -147,6 +147,7 @@ export const adminKeys = {
   all: ["admin"] as const,
   dashboard: (days: number) => ["admin", "dashboard", days] as const,
   funnel: (days: number) => ["admin", "funnel", days] as const,
+  settings: () => ["admin", "settings"] as const,
 };
 
 // ─── Google Calendar / Meet (AF-009) ────────────────────────────────────

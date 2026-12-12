@@ -12,6 +12,7 @@ import {
   Filter,
   Home,
   Link2,
+  Settings,
   Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -100,6 +101,7 @@ export function AppSidebar({
       analytics: p.startsWith("/admin/dashboard"),
       funnel: p.startsWith("/admin/funnel"),
       invites: p.startsWith("/admin/invites"),
+      settings: p.startsWith("/admin/settings"),
       rooms: p.startsWith("/rooms"),
       sessions: p === "/calendar",
       recitations: p === "/recitations",
@@ -142,6 +144,12 @@ export function AppSidebar({
       label: t("nav.instanceInvites"),
       icon: Link2,
       active: navActive.invites,
+    },
+    {
+      to: "/admin/settings",
+      label: t("adminSettings.nav"),
+      icon: Settings,
+      active: navActive.settings,
     },
   ];
 
