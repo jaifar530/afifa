@@ -110,14 +110,14 @@ const SCOPE_ALLOWED: &[(&str, &str, &str)] = &[
     ("api/handlers/rooms.rs", "list_rooms", "push_room_list_filters calls authz::push_room_list_scope"),
     ("api/handlers/recitations.rs", "list_recitations", "push_recitation_list_filters calls authz::push_graded_scope"),
     ("api/handlers/recitations.rs", "reorder_session_plans", "require_session_teacher_or_admin calls authz::may_manage_room"),
-    // Per-role figures: each arm of the `match` on Role reads its own rows
-    // (study 6.4: a supervisor gets the teacher arm over her scope, phase 4).
-    ("api/handlers/rooms.rs", "room_stats", "per-role figures (match on Role)"),
-    ("api/handlers/recitations.rs", "stats", "per-role figures (match on Role)"),
-    ("api/handlers/auth.rs", "whats_new", "per-role figures (match on Role)"),
+    // (Phase 4: room_stats, stats and whats_new now call authz:: in their
+    // supervisor arm, so they no longer need an entry.)
+    // AF-019 phase 4, supervision: the teacher ids come from a scoped query.
+    ("api/handlers/supervision.rs", "card_select", "SELECT text only; callers add push_teachers_scope (authz::push_teacher_in_scope)"),
+    ("api/handlers/supervision.rs", "totals_of", "helper; list_teachers passes the ids it read under authz::push_teacher_in_scope"),
+    ("api/handlers/supervision.rs", "get_teacher", "card_in_scope checks the teacher first (404 out of scope)"),
     // Helpers whose callers check with authz first.
     ("api/handlers/recitations.rs", "fetch_recitation_public", "helper; callers check the record"),
-    ("api/handlers/recitations.rs", "top_surahs", "helper; the caller passes the role's scope"),
     ("api/handlers/error_annotations_db.rs", "fetch_recitation_context", "helper; create_annotation checks the grader"),
     ("api/handlers/schedules.rs", "room_teacher_id", "helper; callers check the teacher with authz::may_manage_room"),
     ("api/handlers/share.rs", "room_teacher_id", "helper; the caller checks the teacher with authz::may_manage_room"),
@@ -136,7 +136,6 @@ const SCOPE_ALLOWED: &[(&str, &str, &str)] = &[
     // Admin only, checked by the handler's own require (UsersManage / AdminDashboard).
     ("api/handlers/admin/queries.rs", "*", "admin dashboard queries; the handler requires AdminDashboard"),
     ("api/handlers/users.rs", "delete_user", "counts the target's halaqat; requires UsersManage"),
-    ("api/handlers/users.rs", "check_role_change", "counts the target's halaqat; requires UsersManage"),
 ];
 
 /// Files whose functions answer requests.

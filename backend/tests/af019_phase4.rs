@@ -286,9 +286,22 @@ impl Fx {
         self.req_token(method, uri, body, &self.token(who)).await
     }
 
-    async fn req_token(&self, method: Method, uri: &str, body: Option<Value>, token: &str) -> Reply {
+    async fn req_token(
+        &self,
+        method: Method,
+        uri: &str,
+        body: Option<Value>,
+        token: &str,
+    ) -> Reply {
         let bearer = format!("Bearer {token}");
-        call(&self.app, method, uri, body, &[("authorization", &bearer), ("x-real-ip", "10.40.40.40")]).await
+        call(
+            &self.app,
+            method,
+            uri,
+            body,
+            &[("authorization", &bearer), ("x-real-ip", "10.40.40.40")],
+        )
+        .await
     }
 
     async fn get(&self, uri: &str, who: Who) -> Reply {
@@ -486,12 +499,18 @@ impl Failures {
 
     fn eq<T: PartialEq + std::fmt::Debug>(&mut self, who: Who, what: &str, got: T, want: T) {
         if got != want {
-            self.0.push(format!("{who:?} {what}: got {got:?}, want {want:?}"));
+            self.0
+                .push(format!("{who:?} {what}: got {got:?}, want {want:?}"));
         }
     }
 
     fn check(self) {
-        assert!(self.0.is_empty(), "{} mismatch(es):\n{}", self.0.len(), self.0.join("\n"));
+        assert!(
+            self.0.is_empty(),
+            "{} mismatch(es):\n{}",
+            self.0.len(),
+            self.0.join("\n")
+        );
     }
 }
 
@@ -843,12 +862,16 @@ async fn t_scope4_supervision_figures() {
     assert_eq!(r.json["totals"]["rooms"], json!(2), "{}", r.json);
     assert_eq!(r.json["totals"]["students"], json!(2), "{}", r.json);
 
-    let r = f.get(&format!("/api/supervision/teachers/{}", f.t1), S1).await;
+    let r = f
+        .get(&format!("/api/supervision/teachers/{}", f.t1), S1)
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["id"], json!(f.t1.to_string()));
     assert_eq!(ids_of(&r.json["rooms"], "id"), s(&[f.r1]), "{}", r.json);
 
-    let r = f.get(&format!("/api/supervision/teachers/{}/students", f.t1), S1).await;
+    let r = f
+        .get(&format!("/api/supervision/teachers/{}/students", f.t1), S1)
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(ids_of(&r.json, "id"), s(&[f.st1]), "{}", r.json);
     let st1 = &r.json.as_array().unwrap()[0];
@@ -861,9 +884,17 @@ async fn t_scope4_supervision_figures() {
     assert!(st1["last_recitation_at"].is_string(), "{st1}");
     assert_eq!(st1["attendance_rate"], json!(100.0), "{st1}");
     // Through T3, S2 sees St1 with R3 only.
-    let r = f.get(&format!("/api/supervision/teachers/{}/students", f.t3), S2).await;
+    let r = f
+        .get(&format!("/api/supervision/teachers/{}/students", f.t3), S2)
+        .await;
     assert_eq!(ids_of(&r.json, "id"), s(&[f.st1, f.st3]), "{}", r.json);
-    let st1 = r.json.as_array().unwrap().iter().find(|x| x["id"] == json!(f.st1.to_string())).unwrap();
+    let st1 = r
+        .json
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["id"] == json!(f.st1.to_string()))
+        .unwrap();
     assert_eq!(ids_of(&st1["rooms"], "id"), s(&[f.r3]), "{st1}");
 }
 
@@ -875,8 +906,13 @@ async fn t_scope4_read_only_details() {
     let r = f.get(&format!("/api/rooms/{}", f.r1), S1).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert!(r.json["share_token"].is_null(), "{}", r.json);
+    share_link(&f.pool, f.rs, f.s1).await;
     let r = f.get(&format!("/api/rooms/{}", f.rs), S1).await;
-    assert!(r.json["share_token"].is_string(), "her own halaqah: {}", r.json);
+    assert!(
+        r.json["share_token"].is_string(),
+        "her own halaqah: {}",
+        r.json
+    );
     let r = f.get(&format!("/api/sessions/{}", f.c1), S1).await;
     let row = &r.json["attendance"][0];
     assert_eq!(row["attendance_note"], json!("note"), "{row}");
@@ -956,7 +992,11 @@ async fn t_esc_4_assignment_is_admin_only() {
         (St1, f.t4, Some(f.s1)),
     ] {
         let r = f
-            .put(&format!("/api/admin/supervision/{teacher}"), json!({ "supervisor_id": sup }), who)
+            .put(
+                &format!("/api/admin/supervision/{teacher}"),
+                json!({ "supervisor_id": sup }),
+                who,
+            )
             .await;
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{who:?}: {}", r.text);
         let r = f.get("/api/admin/supervision", who).await;
@@ -1093,21 +1133,41 @@ async fn t_scope4_teacher_switches_bind_her_own_halaqah() {
         let f = &f;
         async move {
             let r = f
-                .put("/api/admin/role-settings", json!({ "key": key, "enabled": on }), A)
+                .put(
+                    "/api/admin/role-settings",
+                    json!({ "key": key, "enabled": on }),
+                    A,
+                )
                 .await;
             assert_eq!(r.status, StatusCode::OK, "{}", r.text);
         }
     };
     set("teacher_create_rooms", false).await;
-    let r = f.req(Method::POST, "/api/rooms", Some(json!({ "name": "blocked" })), S1).await;
+    let r = f
+        .req(
+            Method::POST,
+            "/api/rooms",
+            Some(json!({ "name": "blocked" })),
+            S1,
+        )
+        .await;
     let refused = (r.status, code(&r));
     set("teacher_create_rooms", true).await;
-    assert_eq!(refused, (StatusCode::FORBIDDEN, "permission_disabled".to_string()));
+    assert_eq!(
+        refused,
+        (StatusCode::FORBIDDEN, "permission_disabled".to_string())
+    );
 
     set("supervisor_manage", false).await;
     let r = f.get(&format!("/api/rooms/{}", f.r1), S1).await;
     let seen = r.status;
-    let r = f.put(&format!("/api/rooms/{}", f.rs), json!({ "name": "P4 RS" }), S1).await;
+    let r = f
+        .put(
+            &format!("/api/rooms/{}", f.rs),
+            json!({ "name": "P4 RS" }),
+            S1,
+        )
+        .await;
     let own = r.status;
     set("supervisor_manage", true).await;
     assert_eq!(seen, StatusCode::OK);
@@ -1160,7 +1220,11 @@ async fn t_scope4_me_permissions_and_supervisor() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["role"], json!("supervisor"));
     assert_eq!(names(&r.json["permissions"]), want);
-    assert!(r.json.get("supervisor").is_none(), "only a teacher has it: {}", r.json);
+    assert!(
+        r.json.get("supervisor").is_none(),
+        "only a teacher has it: {}",
+        r.json
+    );
 
     let r = f.get("/api/auth/me", A).await;
     assert!(names(&r.json["permissions"]).contains(&"supervision_view".to_string()));
@@ -1175,16 +1239,32 @@ async fn t_scope4_me_permissions_and_supervisor() {
         .await
         .unwrap();
     let r = f.get("/api/auth/me", T1).await;
-    assert_eq!(r.json["supervisor"], json!({ "id": f.s1.to_string(), "name": s1_name }));
+    assert_eq!(
+        r.json["supervisor"],
+        json!({ "id": f.s1.to_string(), "name": s1_name })
+    );
     let r = f.get("/api/auth/me", T4).await;
-    assert!(r.json.get("supervisor").is_some_and(Value::is_null), "{}", r.json);
+    assert!(
+        r.json.get("supervisor").is_some_and(Value::is_null),
+        "{}",
+        r.json
+    );
     let r = f.get("/api/auth/me", St1).await;
     assert!(r.json.get("supervisor").is_none(), "{}", r.json);
     // The admin's view of a teacher's account carries the same.
     let r = f.get(&format!("/api/users/{}", f.t1), A).await;
-    assert_eq!(r.json["supervisor"]["id"], json!(f.s1.to_string()), "{}", r.json);
+    assert_eq!(
+        r.json["supervisor"]["id"],
+        json!(f.s1.to_string()),
+        "{}",
+        r.json
+    );
     let r = f.get(&format!("/api/users/{}", f.t4), A).await;
-    assert!(r.json.get("supervisor").is_some_and(Value::is_null), "{}", r.json);
+    assert!(
+        r.json.get("supervisor").is_some_and(Value::is_null),
+        "{}",
+        r.json
+    );
 }
 
 /// User counts and dashboard totals: supervisors are their own number; the
@@ -1192,14 +1272,19 @@ async fn t_scope4_me_permissions_and_supervisor() {
 #[tokio::test]
 async fn t_scope4_counts_and_filter() {
     let Some(f) = Fx::new().await else { return };
-    let supervisors: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM users WHERE role = 'supervisor'")
-        .fetch_one(&f.pool)
-        .await
-        .unwrap();
+    let supervisors: i64 =
+        sqlx::query_scalar("SELECT COUNT(*)::bigint FROM users WHERE role = 'supervisor'")
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
     let r = f.get("/api/users/stats", A).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert!(r.json["supervisors"].as_i64().unwrap() >= 2, "{}", r.json);
-    assert!(r.json["supervisors"].as_i64().unwrap() <= supervisors + 50, "{}", r.json);
+    assert!(
+        r.json["supervisors"].as_i64().unwrap() <= supervisors + 50,
+        "{}",
+        r.json
+    );
     let r = f.get("/api/admin/dashboard", A).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     let totals = r.json.get("totals").unwrap_or(&r.json);
@@ -1207,12 +1292,33 @@ async fn t_scope4_counts_and_filter() {
     let r = f.get("/api/users?role=supervisor&limit=100", A).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     let items = r.json["items"].as_array().cloned().unwrap_or_default();
-    assert!(items.iter().all(|u| u["role"] == json!("supervisor")), "{}", r.json);
+    assert!(
+        items.iter().all(|u| u["role"] == json!("supervisor")),
+        "{}",
+        r.json
+    );
     // The admin's teacher picker marks the supervisors who teach.
     let r = f.get("/api/teachers", A).await;
-    let s1 = r.json.as_array().unwrap().iter().find(|t| t["id"] == json!(f.s1.to_string())).cloned();
-    assert_eq!(s1.map(|t| t["role"].clone()), Some(json!("supervisor")), "{}", r.json);
-    let t1 = r.json.as_array().unwrap().iter().find(|t| t["id"] == json!(f.t1.to_string())).cloned();
+    let s1 = r
+        .json
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == json!(f.s1.to_string()))
+        .cloned();
+    assert_eq!(
+        s1.map(|t| t["role"].clone()),
+        Some(json!("supervisor")),
+        "{}",
+        r.json
+    );
+    let t1 = r
+        .json
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == json!(f.t1.to_string()))
+        .cloned();
     assert_eq!(t1.map(|t| t["role"].clone()), Some(json!("teacher")));
 }
 
@@ -1244,12 +1350,23 @@ async fn t_assign_board() {
     let r = f.get("/api/admin/supervision", A).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     let sups = r.json["supervisors"].as_array().unwrap();
-    let s1 = sups.iter().find(|x| x["id"] == json!(f.s1.to_string())).unwrap();
+    let s1 = sups
+        .iter()
+        .find(|x| x["id"] == json!(f.s1.to_string()))
+        .unwrap();
     assert_eq!(ids_of(&s1["teachers"], "id"), s(&[f.t1, f.t2]), "{s1}");
-    let t1 = s1["teachers"].as_array().unwrap().iter().find(|t| t["id"] == json!(f.t1.to_string())).unwrap();
+    let t1 = s1["teachers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == json!(f.t1.to_string()))
+        .unwrap();
     assert_eq!(t1["rooms_count"], json!(1), "{t1}");
     assert_eq!(t1["students_count"], json!(1), "{t1}");
-    let s2 = sups.iter().find(|x| x["id"] == json!(f.s2.to_string())).unwrap();
+    let s2 = sups
+        .iter()
+        .find(|x| x["id"] == json!(f.s2.to_string()))
+        .unwrap();
     assert_eq!(ids_of(&s2["teachers"], "id"), s(&[f.t3]), "{s2}");
     let unassigned = ids_of(&r.json["unassigned"], "id");
     assert!(unassigned.contains(&f.t4.to_string()), "{}", r.json);
@@ -1282,33 +1399,92 @@ async fn t_assign_put_and_audit() {
     assert_eq!(r.status, StatusCode::OK, "nothing to remove: {}", r.text);
 
     let rows = audit_rows(&f.pool, f.t4).await;
-    let got: Vec<(&str, Value)> = rows.iter().map(|r| (r.action.as_str(), r.details.clone())).collect();
+    let got: Vec<(&str, Value)> = rows
+        .iter()
+        .map(|r| (r.action.as_str(), r.details.clone()))
+        .collect();
     assert_eq!(
         got,
         vec![
-            ("supervisor_assigned", json!({ "from": null, "to": f.s1.to_string() })),
-            ("supervisor_changed", json!({ "from": f.s1.to_string(), "to": f.s2.to_string() })),
-            ("supervisor_unassigned", json!({ "from": f.s2.to_string(), "to": null })),
+            (
+                "supervisor_assigned",
+                json!({ "from": null, "to": f.s1.to_string() })
+            ),
+            (
+                "supervisor_changed",
+                json!({ "from": f.s1.to_string(), "to": f.s2.to_string() })
+            ),
+            (
+                "supervisor_unassigned",
+                json!({ "from": f.s2.to_string(), "to": null })
+            ),
         ]
     );
-    assert!(rows.iter().all(|r| r.actor_id == Some(f.a) && r.target_id == Some(f.t4)));
+    assert!(rows
+        .iter()
+        .all(|r| r.actor_id == Some(f.a) && r.target_id == Some(f.t4)));
 
     // Role integrity: the left side a teacher, the right side a supervisor.
     let cases = [
-        (f.t4, json!({ "supervisor_id": f.t1 }), 400, "not_a_supervisor"),
-        (f.t4, json!({ "supervisor_id": f.st1 }), 400, "not_a_supervisor"),
-        (f.t4, json!({ "supervisor_id": f.a }), 400, "not_a_supervisor"),
-        (f.t4, json!({ "supervisor_id": Uuid::new_v4() }), 400, "not_a_supervisor"),
-        (f.st1, json!({ "supervisor_id": f.s1 }), 400, "not_a_teacher"),
+        (
+            f.t4,
+            json!({ "supervisor_id": f.t1 }),
+            400,
+            "not_a_supervisor",
+        ),
+        (
+            f.t4,
+            json!({ "supervisor_id": f.st1 }),
+            400,
+            "not_a_supervisor",
+        ),
+        (
+            f.t4,
+            json!({ "supervisor_id": f.a }),
+            400,
+            "not_a_supervisor",
+        ),
+        (
+            f.t4,
+            json!({ "supervisor_id": Uuid::new_v4() }),
+            400,
+            "not_a_supervisor",
+        ),
+        (
+            f.st1,
+            json!({ "supervisor_id": f.s1 }),
+            400,
+            "not_a_teacher",
+        ),
         (f.s2, json!({ "supervisor_id": f.s1 }), 400, "not_a_teacher"),
         (f.s1, json!({ "supervisor_id": f.s1 }), 400, "not_a_teacher"),
-        (Uuid::new_v4(), json!({ "supervisor_id": f.s1 }), 404, "not_found"),
+        (
+            Uuid::new_v4(),
+            json!({ "supervisor_id": f.s1 }),
+            404,
+            "not_found",
+        ),
     ];
     for (teacher, body, status, want) in cases {
-        let r = f.put(&format!("/api/admin/supervision/{teacher}"), body.clone(), A).await;
-        assert_eq!((r.status.as_u16(), code(&r)), (status, want.to_string()), "{teacher} {body}: {}", r.text);
+        let r = f
+            .put(
+                &format!("/api/admin/supervision/{teacher}"),
+                body.clone(),
+                A,
+            )
+            .await;
+        assert_eq!(
+            (r.status.as_u16(), code(&r)),
+            (status, want.to_string()),
+            "{teacher} {body}: {}",
+            r.text
+        );
     }
-    assert_eq!(audit_rows(&f.pool, f.t4).await.len(), 3, "refusals write nothing");
+    assert_eq!(
+        audit_rows(&f.pool, f.t4).await.len(),
+        3,
+        "refusals write nothing"
+    );
     assert_eq!(audit_rows(&f.pool, f.st1).await.len(), 0);
 }
 
@@ -1385,10 +1561,20 @@ async fn t_role_change_with_a_supervisor() {
         .await
         .unwrap();
     assert_eq!(rooms, 1);
-    let actions: Vec<String> = audit_rows(&f.pool, f.t1).await.into_iter().map(|r| r.action).collect();
+    let actions: Vec<String> = audit_rows(&f.pool, f.t1)
+        .await
+        .into_iter()
+        .map(|r| r.action)
+        .collect();
     assert_eq!(actions, vec!["supervisor_unassigned", "role_changed"]);
     // ...and as a supervisor who teaches, she still teaches R1.
-    let r = f.put(&format!("/api/rooms/{}", f.r1), json!({ "name": "P4 R1" }), T1).await;
+    let r = f
+        .put(
+            &format!("/api/rooms/{}", f.r1),
+            json!({ "name": "P4 R1" }),
+            T1,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
 
     // supervisor → teacher with teachers: 409 with the count.
@@ -1399,35 +1585,77 @@ async fn t_role_change_with_a_supervisor() {
     // reassign_to must be another supervisor.
     for bad in [f.s1, f.t2, f.st1, Uuid::new_v4()] {
         let r = put_role(&f, f.s1, json!({ "role": "teacher", "reassign_to": bad })).await;
-        assert_eq!((r.status, code(&r)), (StatusCode::BAD_REQUEST, "invalid_reassign".into()), "{bad}: {}", r.text);
+        assert_eq!(
+            (r.status, code(&r)),
+            (StatusCode::BAD_REQUEST, "invalid_reassign".into()),
+            "{bad}: {}",
+            r.text
+        );
     }
     let r = put_role(&f, f.s1, json!({ "role": "teacher", "reassign_to": f.s2 })).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(supervisor_of(&f.pool, f.t2).await, Some(f.s2));
-    let role_row = audit_rows(&f.pool, f.s1).await.into_iter().find(|r| r.action == "role_changed").unwrap();
-    assert_eq!(role_row.details["reassigned_to"], json!(f.s2.to_string()), "{:?}", role_row);
+    let role_row = audit_rows(&f.pool, f.s1)
+        .await
+        .into_iter()
+        .find(|r| r.action == "role_changed")
+        .unwrap();
+    assert_eq!(
+        role_row.details["reassigned_to"],
+        json!(f.s2.to_string()),
+        "{:?}",
+        role_row
+    );
     assert_eq!(role_row.details["teachers"], json!(1), "{:?}", role_row);
-    let moved: Vec<String> = audit_rows(&f.pool, f.t2).await.into_iter().map(|r| r.action).collect();
+    let moved: Vec<String> = audit_rows(&f.pool, f.t2)
+        .await
+        .into_iter()
+        .map(|r| r.action)
+        .collect();
     assert_eq!(moved, vec!["supervisor_changed"]);
     // S1 (now a teacher) still owns RS: → student is refused.
     let r = put_role(&f, f.s1, json!({ "role": "student" })).await;
-    assert_eq!((r.status, code(&r)), (StatusCode::CONFLICT, "teacher_has_rooms".into()), "{}", r.text);
+    assert_eq!(
+        (r.status, code(&r)),
+        (StatusCode::CONFLICT, "teacher_has_rooms".into()),
+        "{}",
+        r.text
+    );
 
     // supervisor → student: her teachers first, then her halaqat.
     let r = put_role(&f, f.s2, json!({ "role": "student" })).await;
-    assert_eq!((r.status, code(&r)), (StatusCode::CONFLICT, "supervisor_has_teachers".into()), "{}", r.text);
+    assert_eq!(
+        (r.status, code(&r)),
+        (StatusCode::CONFLICT, "supervisor_has_teachers".into()),
+        "{}",
+        r.text
+    );
     assert_eq!(r.json["count"], json!(2));
     let r = put_role(&f, f.s2, json!({ "role": "student", "unassign": true })).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(supervisor_of(&f.pool, f.t2).await, None);
     assert_eq!(supervisor_of(&f.pool, f.t3).await, None);
-    let unassigned: Vec<String> = audit_rows(&f.pool, f.t3).await.into_iter().map(|r| r.action).collect();
+    let unassigned: Vec<String> = audit_rows(&f.pool, f.t3)
+        .await
+        .into_iter()
+        .map(|r| r.action)
+        .collect();
     assert_eq!(unassigned, vec!["supervisor_unassigned"]);
 
     // student → supervisor: her enrolments first.
     let r = put_role(&f, f.st4, json!({ "role": "supervisor" })).await;
-    assert_eq!((r.status, code(&r)), (StatusCode::CONFLICT, "has_enrollments".into()), "{}", r.text);
-    let r = put_role(&f, f.st4, json!({ "role": "supervisor", "drop_enrollments": true })).await;
+    assert_eq!(
+        (r.status, code(&r)),
+        (StatusCode::CONFLICT, "has_enrollments".into()),
+        "{}",
+        r.text
+    );
+    let r = put_role(
+        &f,
+        f.st4,
+        json!({ "role": "supervisor", "drop_enrollments": true }),
+    )
+    .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(role_of(&f.pool, f.st4).await, "supervisor");
 
@@ -1435,7 +1663,10 @@ async fn t_role_change_with_a_supervisor() {
     let r = put_role(&f, f.a, json!({ "role": "supervisor" })).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
     let r = put_role(&f, f.st4, json!({ "role": "admin" })).await;
-    assert_eq!((r.status, code(&r)), (StatusCode::FORBIDDEN, "admin_role_locked".into()));
+    assert_eq!(
+        (r.status, code(&r)),
+        (StatusCode::FORBIDDEN, "admin_role_locked".into())
+    );
     // A refused change writes nothing.
     let before = audit_rows(&f.pool, f.t3).await.len();
     let r = put_role(&f, f.t3, json!({ "role": "student" })).await;
@@ -1446,13 +1677,20 @@ async fn t_role_change_with_a_supervisor() {
 /// Staff invitation: `role: supervisor`, and a teacher with her supervisor.
 #[tokio::test]
 async fn t_staff_invitation_with_supervisor() {
-    let Some(pool) = test_pool().await else { return };
+    let Some(pool) = test_pool().await else {
+        return;
+    };
     let mut cfg = default_config();
     cfg.notifications_enabled = true;
     let f = Fx::on(pool, cfg).await;
     let email = unique_email("p4sup");
     let r = f
-        .req(Method::POST, "/api/admin/staff", Some(json!({ "email": email, "name": "مشرفة", "role": "supervisor" })), A)
+        .req(
+            Method::POST,
+            "/api/admin/staff",
+            Some(json!({ "email": email, "name": "مشرفة", "role": "supervisor" })),
+            A,
+        )
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
     assert_eq!(r.json["user"]["role"], json!("supervisor"));
@@ -1477,25 +1715,38 @@ async fn t_staff_invitation_with_supervisor() {
         .req(
             Method::POST,
             "/api/admin/staff",
-            Some(json!({ "email": email, "name": "أميرة", "role": "teacher", "supervisor_id": sup })),
+            Some(
+                json!({ "email": email, "name": "أميرة", "role": "teacher", "supervisor_id": sup }),
+            ),
             A,
         )
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
     let teacher: Uuid = r.json["user"]["id"].as_str().unwrap().parse().unwrap();
     assert_eq!(supervisor_of(&f.pool, teacher).await, Some(sup));
-    let actions: Vec<String> = audit_rows(&f.pool, teacher).await.into_iter().map(|r| r.action).collect();
+    let actions: Vec<String> = audit_rows(&f.pool, teacher)
+        .await
+        .into_iter()
+        .map(|r| r.action)
+        .collect();
     assert_eq!(actions, vec!["staff_invited", "supervisor_assigned"]);
     let rows = audit_rows(&f.pool, teacher).await;
     assert_eq!(rows[0].details["supervisor_id"], json!(sup.to_string()));
 
     for body in [
-        json!({ "email": unique_email("p4b1"), "name": "x", "role": "teacher", "supervisor_id": f.t1 }),
-        json!({ "email": unique_email("p4b2"), "name": "x", "role": "teacher", "supervisor_id": Uuid::new_v4() }),
-        json!({ "email": unique_email("p4b3"), "name": "x", "role": "supervisor", "supervisor_id": sup }),
+        json!({ "email": unique_email("p4b1"), "name": "Staff Name", "role": "teacher", "supervisor_id": f.t1 }),
+        json!({ "email": unique_email("p4b2"), "name": "Staff Name", "role": "teacher", "supervisor_id": Uuid::new_v4() }),
+        json!({ "email": unique_email("p4b3"), "name": "Staff Name", "role": "supervisor", "supervisor_id": sup }),
     ] {
-        let r = f.req(Method::POST, "/api/admin/staff", Some(body.clone()), A).await;
-        assert_eq!((r.status, code(&r)), (StatusCode::BAD_REQUEST, "invalid_supervisor".into()), "{body}: {}", r.text);
+        let r = f
+            .req(Method::POST, "/api/admin/staff", Some(body.clone()), A)
+            .await;
+        assert_eq!(
+            (r.status, code(&r)),
+            (StatusCode::BAD_REQUEST, "invalid_supervisor".into()),
+            "{body}: {}",
+            r.text
+        );
         let n: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM users WHERE email = $1")
             .bind(body["email"].as_str().unwrap())
             .fetch_one(&f.pool)
@@ -1509,7 +1760,11 @@ async fn t_staff_invitation_with_supervisor() {
 
 /// Opens the live-session WebSocket on a real server; returns the HTTP status
 /// of the upgrade and, on 101, the first text frame.
-fn ws_join(addr: std::net::SocketAddr, session: Uuid, token: &str) -> (u16, Option<Value>, TcpStream) {
+fn ws_join(
+    addr: std::net::SocketAddr,
+    session: Uuid,
+    token: &str,
+) -> (u16, Option<Value>, TcpStream) {
     let mut s = TcpStream::connect(addr).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let req = format!(
@@ -1526,7 +1781,11 @@ fn ws_join(addr: std::net::SocketAddr, session: Uuid, token: &str) -> (u16, Opti
         head.push(b[0]);
     }
     let head = String::from_utf8_lossy(&head).into_owned();
-    let code: u16 = head.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
+    let code: u16 = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(0);
     if code != 101 {
         return (code, None, s);
     }
@@ -1587,15 +1846,24 @@ async fn serve(f: &Fx) -> std::net::SocketAddr {
     let addr = listener.local_addr().unwrap();
     let router = maqraa::api::router::build_router(f.st.clone());
     tokio::spawn(async move {
-        axum::serve(listener, router.into_make_service_with_connect_info::<std::net::SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
     addr
 }
 
-async fn join(addr: std::net::SocketAddr, session: Uuid, token: String) -> (u16, Option<Value>, TcpStream) {
-    tokio::task::spawn_blocking(move || ws_join(addr, session, &token)).await.unwrap()
+async fn join(
+    addr: std::net::SocketAddr,
+    session: Uuid,
+    token: String,
+) -> (u16, Option<Value>, TcpStream) {
+    tokio::task::spawn_blocking(move || ws_join(addr, session, &token))
+        .await
+        .unwrap()
 }
 
 /// The live-session WebSocket for supervisors: her own halaqah as its
@@ -1638,7 +1906,12 @@ async fn t_stale_role_change_reaches_rest_and_websocket() {
     let rest = |path: String| {
         let token = token.clone();
         let f = &f;
-        async move { f.req_token(Method::GET, &path, None, &token).await.status.as_u16() }
+        async move {
+            f.req_token(Method::GET, &path, None, &token)
+                .await
+                .status
+                .as_u16()
+        }
     };
     // As a supervisor.
     assert_eq!(rest("/api/supervision/teachers".into()).await, 200);
@@ -1654,12 +1927,22 @@ async fn t_stale_role_change_reaches_rest_and_websocket() {
     assert_eq!(rest(format!("/api/rooms/{}", f.r2)).await, 200);
     let (got, state, mut sock) = join(addr, f.l2, token.clone()).await;
     assert_eq!(got, 101);
-    assert_eq!(own_role(state.as_ref().unwrap(), x).as_deref(), Some("student"));
+    assert_eq!(
+        own_role(state.as_ref().unwrap(), x).as_deref(),
+        Some("student")
+    );
 
     // → supervisor again: the change closes her open socket.
-    let r = put_role(&f, x, json!({ "role": "supervisor", "drop_enrollments": true })).await;
+    let r = put_role(
+        &f,
+        x,
+        json!({ "role": "supervisor", "drop_enrollments": true }),
+    )
+    .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    let closed = tokio::task::spawn_blocking(move || closed_by_server(&mut sock)).await.unwrap();
+    let closed = tokio::task::spawn_blocking(move || closed_by_server(&mut sock))
+        .await
+        .unwrap();
     assert!(closed, "the role change closes her live-session socket");
     assert_eq!(join(addr, f.l2, token.clone()).await.0, 404);
     assert_eq!(rest("/api/supervision/teachers".into()).await, 200);

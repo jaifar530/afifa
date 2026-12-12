@@ -10,16 +10,23 @@
 //! audit row: `supervisor_assigned`, `supervisor_changed` or
 //! `supervisor_unassigned`, with `{from, to}`. The role endpoint and the staff
 //! invitation use the same helpers.
+//!
+//! **Her view** (`SupervisionView`): `GET /api/supervision/teachers` (hers;
+//! the admin all, or `?supervisor_id=`), `GET /api/supervision/teachers/{id}`
+//! and `.../students`: the figures of study 6.2 and the students' contact
+//! details. A teacher outside her scope answers 404. Scope is read from
+//! `teacher_supervision` on every request.
 
 use std::net::IpAddr;
 
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     Json,
 };
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::api::coded_error::CodedError;
@@ -337,6 +344,364 @@ pub async fn board(
         supervisors,
         unassigned,
     }))
+}
+
+// ------------------------------------------------------------- her view
+
+/// One teacher with the figures of study 6.2.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct TeacherCard {
+    pub id: Uuid,
+    pub name: String,
+    pub full_name: String,
+    pub email: String,
+    pub phone: Option<String>,
+    pub country_code: Option<String>,
+    pub qiraat_taught: Vec<String>,
+    pub last_seen_at: Option<DateTime<Utc>>,
+    pub calendar_connected: bool,
+    #[serde(skip)]
+    pub supervisor_id: Option<Uuid>,
+    #[serde(skip)]
+    pub supervisor_name: Option<String>,
+    #[sqlx(skip)]
+    pub supervisor: Option<SupervisorRef>,
+    /// Active halaqat.
+    pub rooms_count: i64,
+    /// Distinct students with an approved enrolment in her active halaqat.
+    pub students_count: i64,
+    /// Requests waiting in her active halaqat.
+    pub pending_count: i64,
+    /// Completed sessions in the last 30 days.
+    pub sessions_held_30d: i64,
+    /// Cancelled sessions in the last 30 days.
+    pub sessions_cancelled_30d: i64,
+    /// Average share of students present (percent, one decimal) over the
+    /// completed sessions of the last 30 days; null without any.
+    pub attendance_rate_30d: Option<f64>,
+    /// The last completed session.
+    pub last_session_at: Option<DateTime<Utc>>,
+    /// The next planned session.
+    pub next_session_at: Option<DateTime<Utc>>,
+}
+
+fn card_select() -> String {
+    format!(
+        "SELECT u.id, u.name, {full} AS full_name, u.email, u.phone, u.country_code, u.qiraat_taught, u.last_seen_at, \
+         EXISTS (SELECT 1 FROM google_credentials g WHERE g.user_id = u.id AND g.status = 'active') AS calendar_connected, \
+         ts.supervisor_id, su.name AS supervisor_name, \
+         (SELECT COUNT(*)::bigint FROM rooms r WHERE r.teacher_id = u.id AND r.is_active) AS rooms_count, \
+         (SELECT COUNT(DISTINCT e.student_id)::bigint FROM enrollments e INNER JOIN rooms r ON r.id = e.room_id \
+          WHERE r.teacher_id = u.id AND r.is_active AND e.status = 'approved') AS students_count, \
+         (SELECT COUNT(*)::bigint FROM enrollments e INNER JOIN rooms r ON r.id = e.room_id \
+          WHERE r.teacher_id = u.id AND r.is_active AND e.status = 'pending') AS pending_count, \
+         (SELECT COUNT(*)::bigint FROM sessions s INNER JOIN rooms r ON r.id = s.room_id \
+          WHERE r.teacher_id = u.id AND s.status::text = 'completed' AND s.scheduled_at >= now() - interval '30 days') \
+          AS sessions_held_30d, \
+         (SELECT COUNT(*)::bigint FROM sessions s INNER JOIN rooms r ON r.id = s.room_id \
+          WHERE r.teacher_id = u.id AND s.status::text = 'cancelled' AND s.scheduled_at >= now() - interval '30 days') \
+          AS sessions_cancelled_30d, \
+         (SELECT ROUND(AVG(x.pct)::numeric, 1)::float8 FROM ( \
+            SELECT COUNT(*) FILTER (WHERE sa.attended)::float8 / COUNT(*)::float8 * 100 AS pct \
+            FROM session_attendance sa INNER JOIN sessions s ON s.id = sa.session_id \
+            INNER JOIN rooms r ON r.id = s.room_id \
+            WHERE r.teacher_id = u.id AND s.status::text = 'completed' \
+              AND s.scheduled_at >= now() - interval '30 days' \
+            GROUP BY sa.session_id) x) AS attendance_rate_30d, \
+         (SELECT MAX(s.scheduled_at) FROM sessions s INNER JOIN rooms r ON r.id = s.room_id \
+          WHERE r.teacher_id = u.id AND s.status::text = 'completed') AS last_session_at, \
+         (SELECT MIN(s.scheduled_at) FROM sessions s INNER JOIN rooms r ON r.id = s.room_id \
+          WHERE r.teacher_id = u.id AND s.status::text = 'scheduled' AND s.scheduled_at >= now()) AS next_session_at \
+         FROM users u \
+         LEFT JOIN teacher_supervision ts ON ts.teacher_id = u.id \
+         LEFT JOIN users su ON su.id = ts.supervisor_id \
+         WHERE u.role = 'teacher'::user_role",
+        full = crate::name_parts::sql_full_name("u.")
+    )
+}
+
+fn finish(mut cards: Vec<TeacherCard>) -> Vec<TeacherCard> {
+    for c in &mut cards {
+        c.supervisor = match (c.supervisor_id, c.supervisor_name.take()) {
+            (Some(id), Some(name)) => Some(SupervisorRef { id, name }),
+            _ => None,
+        };
+    }
+    cards
+}
+
+/// Pushes "teacher `u.id` is one the actor sees here": all for the admin
+/// (narrowed by `?supervisor_id=`), hers for a supervisor.
+fn push_teachers_scope(
+    qb: &mut QueryBuilder<'_, Postgres>,
+    actor: authz::Actor,
+    supervisor_id: Option<Uuid>,
+) -> Result<(), StatusCode> {
+    match actor.role {
+        Role::Admin => {
+            if let Some(sup) = supervisor_id {
+                qb.push(" AND ts.supervisor_id = ");
+                qb.push_bind(sup);
+            }
+        }
+        Role::Supervisor => {
+            qb.push(" AND ts.supervisor_id = ");
+            qb.push_bind(actor.id);
+        }
+        // Refused by `SupervisionView` before.
+        Role::Teacher | Role::Student => return Err(StatusCode::FORBIDDEN),
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct TeachersQuery {
+    /// Admin only: the teachers of this supervisor.
+    pub supervisor_id: Option<Uuid>,
+}
+
+/// Her teachers taken together (the home page).
+#[derive(Serialize)]
+pub struct TeachersTotals {
+    pub teachers: i64,
+    /// Active halaqat of these teachers.
+    pub rooms: i64,
+    /// Distinct students approved in them.
+    pub students: i64,
+    /// Requests waiting in them.
+    pub pending: i64,
+    /// Sessions (not cancelled) from today to six days on.
+    pub sessions_week: i64,
+}
+
+#[derive(Serialize)]
+pub struct TeachersResponse {
+    pub teachers: Vec<TeacherCard>,
+    pub totals: TeachersTotals,
+}
+
+/// `GET /api/supervision/teachers`.
+pub async fn list_teachers(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Query(params): Query<TeachersQuery>,
+) -> Result<Json<TeachersResponse>, StatusCode> {
+    authz::require(auth.actor(), Permission::SupervisionView)?;
+    let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(card_select());
+    push_teachers_scope(&mut qb, auth.actor(), params.supervisor_id)?;
+    qb.push(" ORDER BY u.name, u.id");
+    let cards = qb
+        .build_query_as::<TeacherCard>()
+        .fetch_all(&state.db)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "supervision teachers");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+    let cards = finish(cards);
+    let ids: Vec<Uuid> = cards.iter().map(|c| c.id).collect();
+    let totals = totals_of(&state.db, &ids).await?;
+    Ok(Json(TeachersResponse {
+        teachers: cards,
+        totals,
+    }))
+}
+
+async fn totals_of(db: &PgPool, teachers: &[Uuid]) -> Result<TeachersTotals, StatusCode> {
+    let row: (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT \
+         (SELECT COUNT(*)::bigint FROM rooms r WHERE r.teacher_id = ANY($1) AND r.is_active), \
+         (SELECT COUNT(DISTINCT e.student_id)::bigint FROM enrollments e INNER JOIN rooms r ON r.id = e.room_id \
+          WHERE r.teacher_id = ANY($1) AND r.is_active AND e.status = 'approved'), \
+         (SELECT COUNT(*)::bigint FROM enrollments e INNER JOIN rooms r ON r.id = e.room_id \
+          WHERE r.teacher_id = ANY($1) AND r.is_active AND e.status = 'pending'), \
+         (SELECT COUNT(*)::bigint FROM sessions s INNER JOIN rooms r ON r.id = s.room_id \
+          WHERE r.teacher_id = ANY($1) AND r.is_active AND s.status::text <> 'cancelled' \
+            AND s.scheduled_at >= date_trunc('day', now()) \
+            AND s.scheduled_at < date_trunc('day', now()) + interval '7 days')",
+    )
+    .bind(teachers)
+    .fetch_one(db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(TeachersTotals {
+        teachers: teachers.len() as i64,
+        rooms: row.0,
+        students: row.1,
+        pending: row.2,
+        sessions_week: row.3,
+    })
+}
+
+/// One teacher the actor sees, or 404 (not a teacher, or not hers).
+async fn card_in_scope(
+    db: &PgPool,
+    auth: &AuthenticatedUser,
+    teacher_id: Uuid,
+) -> Result<TeacherCard, StatusCode> {
+    authz::require(auth.actor(), Permission::SupervisionView)?;
+    let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(card_select());
+    qb.push(" AND u.id = ");
+    qb.push_bind(teacher_id);
+    push_teachers_scope(&mut qb, auth.actor(), None)?;
+    let card = qb
+        .build_query_as::<TeacherCard>()
+        .fetch_optional(db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    Ok(finish(vec![card]).remove(0))
+}
+
+/// One of her halaqat in the teacher detail.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct TeacherRoom {
+    pub id: Uuid,
+    pub name: String,
+    pub is_active: bool,
+    pub is_public: bool,
+    pub halaqah_type: String,
+    pub riwaya: String,
+    pub max_students: i32,
+    pub enrolled_count: i64,
+    pub pending_count: i64,
+    pub created_at: DateTime<Utc>,
+    pub next_session_at: Option<DateTime<Utc>>,
+    pub last_session_at: Option<DateTime<Utc>>,
+}
+
+/// A recent or upcoming session in the teacher detail.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct TeacherSession {
+    pub id: Uuid,
+    pub room_id: Uuid,
+    pub room_name: String,
+    pub title: Option<String>,
+    pub scheduled_at: DateTime<Utc>,
+    pub duration_minutes: i32,
+    pub status: String,
+    /// Attendance rows marked present, and all rows.
+    pub attended_count: i64,
+    pub attendance_count: i64,
+}
+
+#[derive(Serialize)]
+pub struct TeacherDetail {
+    #[serde(flatten)]
+    pub card: TeacherCard,
+    pub rooms: Vec<TeacherRoom>,
+    /// Sessions of the last 30 days and the next 30, newest first.
+    pub sessions: Vec<TeacherSession>,
+}
+
+/// `GET /api/supervision/teachers/{id}`.
+pub async fn get_teacher(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Path(teacher_id): Path<Uuid>,
+) -> Result<Json<TeacherDetail>, StatusCode> {
+    let card = card_in_scope(&state.db, &auth, teacher_id).await?;
+    let rooms: Vec<TeacherRoom> = sqlx::query_as(
+        "SELECT r.id, r.name, r.is_active, r.is_public, r.halaqah_type::text AS halaqah_type, r.riwaya::text AS riwaya, \
+         r.max_students, \
+         (SELECT COUNT(*)::bigint FROM enrollments e WHERE e.room_id = r.id AND e.status = 'approved') AS enrolled_count, \
+         (SELECT COUNT(*)::bigint FROM enrollments e WHERE e.room_id = r.id AND e.status = 'pending') AS pending_count, \
+         r.created_at, \
+         (SELECT MIN(s.scheduled_at) FROM sessions s WHERE s.room_id = r.id AND s.status::text = 'scheduled' \
+          AND s.scheduled_at >= now()) AS next_session_at, \
+         (SELECT MAX(s.scheduled_at) FROM sessions s WHERE s.room_id = r.id AND s.status::text = 'completed') \
+          AS last_session_at \
+         FROM rooms r WHERE r.teacher_id = $1 ORDER BY r.is_active DESC, r.created_at DESC",
+    )
+    .bind(teacher_id)
+    .fetch_all(&state.db)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "supervision teacher rooms");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+    let sessions: Vec<TeacherSession> = sqlx::query_as(
+        "SELECT s.id, s.room_id, r.name AS room_name, s.title, s.scheduled_at, s.duration_minutes, \
+         s.status::text AS status, \
+         (SELECT COUNT(*)::bigint FROM session_attendance sa WHERE sa.session_id = s.id AND sa.attended) AS attended_count, \
+         (SELECT COUNT(*)::bigint FROM session_attendance sa WHERE sa.session_id = s.id) AS attendance_count \
+         FROM sessions s INNER JOIN rooms r ON r.id = s.room_id \
+         WHERE r.teacher_id = $1 \
+           AND s.scheduled_at >= now() - interval '30 days' AND s.scheduled_at < now() + interval '30 days' \
+         ORDER BY s.scheduled_at DESC LIMIT 100",
+    )
+    .bind(teacher_id)
+    .fetch_all(&state.db)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "supervision teacher sessions");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+    Ok(Json(TeacherDetail {
+        card,
+        rooms,
+        sessions,
+    }))
+}
+
+/// A student of the teacher, with her contact details (study 6.2, D12).
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct TeacherStudent {
+    pub id: Uuid,
+    pub name: String,
+    pub full_name: String,
+    pub email: String,
+    pub phone: Option<String>,
+    pub country_code: Option<String>,
+    pub country: Option<String>,
+    /// The teacher's halaqat she is approved in: `[{id, name, since}]`.
+    pub rooms: serde_json::Value,
+    /// Her first approved enrolment with this teacher.
+    pub since: Option<DateTime<Utc>>,
+    /// Share of the completed sessions of these halaqat she attended
+    /// (percent, one decimal); null without any.
+    pub attendance_rate: Option<f64>,
+    /// Her last record in this teacher's halaqat (or without a halaqah,
+    /// graded by this teacher).
+    pub last_recitation_at: Option<DateTime<Utc>>,
+}
+
+/// `GET /api/supervision/teachers/{id}/students`.
+pub async fn teacher_students(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Path(teacher_id): Path<Uuid>,
+) -> Result<Json<Vec<TeacherStudent>>, StatusCode> {
+    card_in_scope(&state.db, &auth, teacher_id).await?;
+    let rows: Vec<TeacherStudent> = sqlx::query_as(&format!(
+        "SELECT u.id, u.name, {full} AS full_name, u.email, u.phone, u.country_code, u.country, \
+         (SELECT COALESCE(json_agg(json_build_object('id', r.id, 'name', r.name, 'since', e.enrolled_at) \
+                                   ORDER BY e.enrolled_at), '[]'::json) \
+          FROM enrollments e INNER JOIN rooms r ON r.id = e.room_id \
+          WHERE e.student_id = u.id AND r.teacher_id = $1 AND e.status = 'approved') AS rooms, \
+         (SELECT MIN(e.enrolled_at) FROM enrollments e INNER JOIN rooms r ON r.id = e.room_id \
+          WHERE e.student_id = u.id AND r.teacher_id = $1 AND e.status = 'approved') AS since, \
+         (SELECT ROUND((COUNT(*) FILTER (WHERE sa.attended)::numeric / NULLIF(COUNT(*), 0)::numeric) * 100, 1)::float8 \
+          FROM session_attendance sa INNER JOIN sessions s ON s.id = sa.session_id \
+          INNER JOIN rooms r ON r.id = s.room_id \
+          WHERE sa.student_id = u.id AND r.teacher_id = $1 AND s.status::text = 'completed') AS attendance_rate, \
+         (SELECT MAX(rec.created_at) FROM recitations rec \
+          WHERE rec.student_id = u.id AND (rec.room_id IN (SELECT r.id FROM rooms r WHERE r.teacher_id = $1) \
+                OR (rec.room_id IS NULL AND rec.teacher_id = $1))) AS last_recitation_at \
+         FROM users u \
+         WHERE u.role = 'student'::user_role AND {of_teacher} \
+         ORDER BY u.name, u.id",
+        full = crate::name_parts::sql_full_name("u."),
+        of_teacher = authz::students_of_teachers_sql("u.id", "$1"),
+    ))
+    .bind(teacher_id)
+    .fetch_all(&state.db)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "supervision teacher students");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+    Ok(Json(rows))
 }
 
 #[cfg(test)]

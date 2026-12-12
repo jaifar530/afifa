@@ -103,11 +103,23 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/admin/staff", post(handlers::staff::invite_staff))
         .route("/api/admin/users/{id}/role", put(handlers::users::change_role))
-        // AF-019 phase 4: supervisor assignment.
+        // AF-019 phase 4: supervision.
         .route("/api/admin/supervision", get(handlers::supervision::board))
         .route(
             "/api/admin/supervision/{teacher_id}",
             put(handlers::supervision::assign),
+        )
+        .route(
+            "/api/supervision/teachers",
+            get(handlers::supervision::list_teachers),
+        )
+        .route(
+            "/api/supervision/teachers/{teacher_id}",
+            get(handlers::supervision::get_teacher),
+        )
+        .route(
+            "/api/supervision/teachers/{teacher_id}/students",
+            get(handlers::supervision::teacher_students),
         )
         .route(
             "/api/product-events",
