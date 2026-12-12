@@ -23,7 +23,7 @@ impl std::str::FromStr for MediaBackend {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct LivekitConfig {
     /// WebSocket URL clients use to connect — e.g. `ws://localhost:7880`.
     pub url: String,
@@ -31,4 +31,16 @@ pub struct LivekitConfig {
     pub http_url: String,
     pub api_key: String,
     pub api_secret: String,
+}
+
+/// Never prints the API secret.
+impl std::fmt::Debug for LivekitConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LivekitConfig")
+            .field("url", &self.url)
+            .field("http_url", &self.http_url)
+            .field("api_key", &self.api_key)
+            .field("api_secret_set", &!self.api_secret.is_empty())
+            .finish()
+    }
 }

@@ -19,7 +19,9 @@ fn load_dotenv() {
     }
 }
 
-#[derive(Debug, Clone)]
+/// Settings from the environment. `Debug` is written by hand below so that
+/// secrets never reach a log line.
+#[derive(Clone)]
 pub struct AppConfig {
     pub host: String,
     pub port: u16,
@@ -78,6 +80,71 @@ pub struct AppConfig {
     /// `PASSWORD_LOGIN_ROLES` (default `admin`): roles that may sign in with a
     /// password; everyone else signs in with Google.
     pub password_login_roles: Vec<String>,
+}
+
+/// `"<set>"` or `"<empty>"`: what `Debug` prints instead of a secret.
+fn secret_state(value: &str) -> &'static str {
+    if value.is_empty() {
+        "<empty>"
+    } else {
+        "<set>"
+    }
+}
+
+/// The database URL with its password replaced, for `Debug`.
+pub fn mask_database_url(raw: &str) -> String {
+    match reqwest::Url::parse(raw) {
+        Ok(mut url) => {
+            if url.password().is_some() {
+                let _ = url.set_password(Some("***"));
+            }
+            url.to_string()
+        }
+        // Not a URL (a key=value string, say): print nothing of it.
+        Err(_) => secret_state(raw).to_string(),
+    }
+}
+
+impl std::fmt::Debug for AppConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppConfig")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("database_url", &mask_database_url(&self.database_url))
+            .field("jwt_secret", &secret_state(&self.jwt_secret))
+            .field("recordings_path", &self.recordings_path)
+            .field("qf_env", &self.qf_env)
+            .field("qf_client_id", &self.qf_client_id)
+            .field("qf_client_secret", &secret_state(&self.qf_client_secret))
+            .field("qf_audio_cdn_base_url", &self.qf_audio_cdn_base_url)
+            .field("media_backend", &self.media_backend)
+            .field("livekit", &self.livekit)
+            .field("email_provider", &self.email_provider)
+            .field("resend_api_key", &secret_state(&self.resend_api_key))
+            .field("email_from_email", &self.email_from_email)
+            .field("email_from_name", &self.email_from_name)
+            .field("app_base_url", &self.app_base_url)
+            .field("public_base_url", &self.public_base_url)
+            .field("app_display_tz", &self.app_display_tz)
+            .field("digest_send_hour", &self.digest_send_hour)
+            .field("notifications_enabled", &self.notifications_enabled)
+            .field("onboarding_emails_enabled", &self.onboarding_emails_enabled)
+            .field("google_client_id", &self.google_client_id)
+            .field("google", &self.google)
+            .field("registration_enabled", &self.registration_enabled)
+            .field("registration_max_per_ip_per_hour", &self.registration_max_per_ip_per_hour)
+            .field("registration_global_max_per_10_min", &self.registration_global_max_per_10_min)
+            .field(
+                "turnstile_secret_key",
+                &secret_state(self.turnstile_secret_key.as_deref().unwrap_or("")),
+            )
+            .field("website_origins", &self.website_origins)
+            .field("resend_base_url", &self.resend_base_url)
+            .field("resend_rate_limit", &self.resend_rate_limit)
+            .field("password_registration_enabled", &self.password_registration_enabled)
+            .field("password_login_roles", &self.password_login_roles)
+            .finish()
+    }
 }
 
 /// `true`/`yes`/`1` (any case, surrounding spaces ignored) mean on; anything
@@ -355,6 +422,34 @@ mod registration_config_tests {
         assert_eq!(c.password_login_mode(), "staff_only");
         c.password_login_roles = parse_password_login_roles(Some("student,teacher,admin"));
         assert_eq!(c.password_login_mode(), "all");
+    }
+
+    #[test]
+    fn debug_output_masks_every_secret() {
+        let mut c = AppConfig::for_tests();
+        c.database_url = "postgres://maqraa:db-password-123@db:5432/maqraa".into();
+        c.jwt_secret = "jwt-secret-value-123".into();
+        c.resend_api_key = "re_resend-key-123".into();
+        c.turnstile_secret_key = Some("turnstile-secret-123".into());
+        c.qf_client_secret = "qf-secret-123".into();
+        c.livekit.api_secret = "livekit-secret-123".into();
+        c.google.client_secret = Some("google-secret-123".into());
+        let out = format!("{c:?}");
+        for secret in [
+            "db-password-123",
+            "jwt-secret-value-123",
+            "re_resend-key-123",
+            "turnstile-secret-123",
+            "qf-secret-123",
+            "livekit-secret-123",
+            "google-secret-123",
+        ] {
+            assert!(!out.contains(secret), "{secret} printed in {out}");
+        }
+        assert!(out.contains("postgres://maqraa:***@db:5432/maqraa"), "{out}");
+        assert!(out.contains("jwt_secret: \"<set>\""), "{out}");
+        assert_eq!(mask_database_url("host=db password=x"), "<set>");
+        assert_eq!(mask_database_url("postgres://db/maqraa"), "postgres://db/maqraa");
     }
 
     #[test]
