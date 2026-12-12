@@ -157,6 +157,18 @@ async fn can_access_student(
     Ok(false)
 }
 
+/// AF-019 (S4): the teacher whose halaqat bound the records shown, or None
+/// when nothing is narrowed (the admin, the student herself). A teacher sees a
+/// student's records from her own halaqat and the records without a halaqah
+/// that she graded, never those from another teacher's halaqah.
+fn record_scope_teacher(auth: &AuthenticatedUser) -> Option<Uuid> {
+    if auth.role == "admin" || auth.role == "student" {
+        None
+    } else {
+        Some(auth.id)
+    }
+}
+
 fn parse_turn_type(s: &str) -> Result<&str, StatusCode> {
     match s.trim() {
         "dars" | "tathbit" | "muraja" => Ok(s.trim()),
@@ -396,6 +408,32 @@ pub async fn create_recitation(
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         if !exists {
             return Err(StatusCode::NOT_FOUND);
+        }
+    }
+
+    // AF-019 (S3): a teacher records only in her own halaqah, for a student
+    // approved in it; without a halaqah, only for one of her own students.
+    if auth.role != "admin" {
+        let allowed: bool = match room_id {
+            Some(rid) => sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM rooms r INNER JOIN enrollments e ON e.room_id = r.id \
+                 WHERE r.id = $1 AND r.teacher_id = $2 AND e.student_id = $3 AND e.status = 'approved')",
+            )
+            .bind(rid)
+            .bind(auth.id)
+            .bind(req.student_id),
+            None => sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM rooms r INNER JOIN enrollments e ON e.room_id = r.id \
+                 WHERE r.teacher_id = $1 AND e.student_id = $2 AND e.status = 'approved')",
+            )
+            .bind(auth.id)
+            .bind(req.student_id),
+        }
+        .fetch_one(&state.db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if !allowed {
+            return Err(StatusCode::FORBIDDEN);
         }
     }
 
@@ -1187,6 +1225,14 @@ pub async fn list_by_student(
          WHERE rec.student_id = ",
     );
     qb.push_bind(student_id);
+    // AF-019 (S4): same narrowing as the progress page.
+    if let Some(teacher) = record_scope_teacher(&auth) {
+        qb.push(" AND (rec.room_id IN (SELECT id FROM rooms WHERE teacher_id = ");
+        qb.push_bind(teacher);
+        qb.push(") OR (rec.room_id IS NULL AND rec.teacher_id = ");
+        qb.push_bind(teacher);
+        qb.push("))");
+    }
     qb.push(" ORDER BY rec.created_at DESC");
     let rows = qb
         .build_query_as::<RecitationPublic>()
@@ -1204,6 +1250,9 @@ pub async fn student_progress(
     if !can_access_student(&state.db, &auth, student_id).await? {
         return Err(StatusCode::FORBIDDEN);
     }
+    // AF-019 (S4): a teacher counts only the records of her own halaqat (and
+    // the records without a halaqah that she graded). NULL: no narrowing.
+    let viewer = record_scope_teacher(&auth);
     let student_name: String = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
         .bind(student_id)
         .fetch_optional(&state.db)
@@ -1211,15 +1260,17 @@ pub async fn student_progress(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .ok_or(StatusCode::NOT_FOUND)?;
     let total_recitations: i64 =
-        sqlx::query_scalar("SELECT COUNT(*)::bigint FROM recitations WHERE student_id = $1")
+        sqlx::query_scalar("SELECT COUNT(*)::bigint FROM recitations WHERE student_id = $1 AND ($2::uuid IS NULL OR room_id IN (SELECT id FROM rooms WHERE teacher_id = $2) OR (room_id IS NULL AND teacher_id = $2))")
             .bind(student_id)
+            .bind(viewer)
             .fetch_one(&state.db)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let rows: Vec<(i32, Option<String>)> = sqlx::query_as(
-        "SELECT surah, grade::text FROM recitations WHERE student_id = $1",
+        "SELECT surah, grade::text FROM recitations WHERE student_id = $1 AND ($2::uuid IS NULL OR room_id IN (SELECT id FROM rooms WHERE teacher_id = $2) OR (room_id IS NULL AND teacher_id = $2))",
     )
     .bind(student_id)
+            .bind(viewer)
     .fetch_all(&state.db)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -1252,31 +1303,35 @@ pub async fn student_progress(
          COUNT(*) FILTER (WHERE grade = 'good')::bigint, \
          COUNT(*) FILTER (WHERE grade = 'needs_work')::bigint, \
          COUNT(*) FILTER (WHERE grade = 'weak')::bigint \
-         FROM recitations WHERE student_id = $1",
+         FROM recitations WHERE student_id = $1 AND ($2::uuid IS NULL OR room_id IN (SELECT id FROM rooms WHERE teacher_id = $2) OR (room_id IS NULL AND teacher_id = $2))",
     )
     .bind(student_id)
+            .bind(viewer)
     .fetch_one(&state.db)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let recent_recitations: i64 =
         sqlx::query_scalar(
-            "SELECT COUNT(*)::bigint FROM recitations WHERE student_id = $1 AND created_at >= NOW() - INTERVAL '7 days'",
+            "SELECT COUNT(*)::bigint FROM recitations WHERE student_id = $1 AND ($2::uuid IS NULL OR room_id IN (SELECT id FROM rooms WHERE teacher_id = $2) OR (room_id IS NULL AND teacher_id = $2)) AND created_at >= NOW() - INTERVAL '7 days'",
         )
         .bind(student_id)
+            .bind(viewer)
         .fetch_one(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let last_recitation_date: Option<DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT MAX(created_at) FROM recitations WHERE student_id = $1",
+        "SELECT MAX(created_at) FROM recitations WHERE student_id = $1 AND ($2::uuid IS NULL OR room_id IN (SELECT id FROM rooms WHERE teacher_id = $2) OR (room_id IS NULL AND teacher_id = $2))",
     )
     .bind(student_id)
+            .bind(viewer)
     .fetch_one(&state.db)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let date_rows: Vec<NaiveDate> = sqlx::query_scalar(
-        "SELECT DISTINCT (created_at AT TIME ZONE 'UTC')::date FROM recitations WHERE student_id = $1",
+        "SELECT DISTINCT (created_at AT TIME ZONE 'UTC')::date FROM recitations WHERE student_id = $1 AND ($2::uuid IS NULL OR room_id IN (SELECT id FROM rooms WHERE teacher_id = $2) OR (room_id IS NULL AND teacher_id = $2))",
     )
     .bind(student_id)
+            .bind(viewer)
     .fetch_all(&state.db)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
