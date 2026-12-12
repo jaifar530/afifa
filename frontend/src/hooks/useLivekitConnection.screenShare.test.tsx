@@ -10,35 +10,52 @@ type Handler = (...args: unknown[]) => void;
 const rooms: FakeRoom[] = [];
 let nextSources: number[] = [];
 
+type FakeTrack = { source: string; stop: () => void; isMuted: boolean };
+type FakePub = { track: FakeTrack; isMuted: boolean; mute: () => Promise<void>; unmute: () => Promise<void> };
+let nextScreenTracks: () => FakeTrack[] = () => [{ source: "screen_share", stop: vi.fn(), isMuted: false }];
+
 class FakeRoom {
   handlers = new Map<string, Handler[]>();
   state = "connected";
   canPlaybackAudio = true;
   remoteParticipants = new Map();
-  screenPub: { track: { stop: () => void } } | undefined;
+  pubs = new Map<string, FakePub>();
+  get screenPub() {
+    return this.pubs.get("screen_share");
+  }
   localParticipant = {
     identity: "teacher",
     permissions: { canPublish: true, canPublishSources: nextSources },
     isMicrophoneEnabled: false,
     get isScreenShareEnabled() {
-      return !!owner().screenPub;
+      return !!owner().pubs.get("screen_share");
     },
-    getTrackPublication: (source: string) =>
-      source === "screen_share" ? owner().screenPub : undefined,
+    getTrackPublication: (source: string) => owner().pubs.get(source),
     setMicrophoneEnabled: vi.fn(async () => undefined),
-    createScreenTracks: vi.fn(async () => [{ source: "screen_share", stop: vi.fn(), isMuted: false }]),
-    publishTrack: vi.fn(async (track: { stop: () => void }) => {
-      owner().screenPub = { track };
-      owner().emit("localTrackPublished", { source: "screen_share" });
+    createScreenTracks: vi.fn(async (_opts?: unknown) => nextScreenTracks()),
+    publishTrack: vi.fn(async (track: FakeTrack) => {
+      const pub: FakePub = {
+        track,
+        isMuted: false,
+        mute: vi.fn(async () => {
+          pub.isMuted = true;
+        }),
+        unmute: vi.fn(async () => {
+          pub.isMuted = false;
+        }),
+      };
+      owner().pubs.set(track.source, pub);
+      owner().emit("localTrackPublished", { source: track.source });
+      return pub;
     }),
-    unpublishTrack: vi.fn(async () => {
-      owner().screenPub = undefined;
-      owner().emit("localTrackUnpublished", { source: "screen_share" });
+    unpublishTrack: vi.fn(async (track: FakeTrack) => {
+      owner().pubs.delete(track.source);
+      owner().emit("localTrackUnpublished", { source: track.source });
     }),
     setScreenShareEnabled: vi.fn(async (enabled: boolean) => {
-      if (!enabled && owner().screenPub) {
-        owner().screenPub = undefined;
-        owner().emit("localTrackUnpublished", { source: "screen_share" });
+      if (enabled) return;
+      for (const src of ["screen_share", "screen_share_audio"]) {
+        if (owner().pubs.delete(src)) owner().emit("localTrackUnpublished", { source: src });
       }
     }),
   };
@@ -76,7 +93,7 @@ vi.mock("@/lib/api", () => ({
   api: { post: vi.fn(async () => ({ data: { token: "t", ws_url: "ws://x", room: "r", identity: "i" } })) },
 }));
 
-import { RemoteVideoTrack } from "livekit-client";
+import { RemoteAudioTrack, RemoteVideoTrack } from "livekit-client";
 import { classifyScreenShareError, useLivekitConnection } from "./useLivekitConnection";
 
 function remoteScreenTrack(sid: string) {
@@ -102,6 +119,8 @@ describe("useLivekitConnection screen sharing", () => {
   beforeEach(() => {
     rooms.length = 0;
     nextSources = [];
+    nextScreenTracks = () => [{ source: "screen_share", stop: vi.fn(), isMuted: false }];
+    sessionStorage.clear();
     Object.defineProperty(navigator, "mediaDevices", {
       value: { getDisplayMedia: vi.fn() },
       configurable: true,
@@ -182,6 +201,100 @@ describe("useLivekitConnection screen sharing", () => {
     const hook = renderHook(() => useLivekitConnection({ sessionId: "s2" }));
     await waitFor(() => expect(hook.result.current.status).toBe("connected"));
     expect(hook.result.current.canShareScreen).toBe(false);
+  });
+});
+
+function withAudio() {
+  nextScreenTracks = () => [
+    { source: "screen_share", stop: vi.fn(), isMuted: false },
+    { source: "screen_share_audio", stop: vi.fn(), isMuted: false },
+  ];
+}
+
+function remoteAudioTrack(sid: string) {
+  const track = Object.create(RemoteAudioTrack.prototype) as RemoteAudioTrack;
+  Object.defineProperty(track, "kind", { value: "audio" });
+  Object.defineProperty(track, "sid", { value: sid });
+  Object.defineProperty(track, "attach", { value: () => document.createElement("audio") });
+  Object.defineProperty(track, "detach", { value: () => [] });
+  return track;
+}
+
+describe("useLivekitConnection screen sound", () => {
+  beforeEach(() => {
+    rooms.length = 0;
+    nextSources = [];
+    nextScreenTracks = () => [{ source: "screen_share", stop: vi.fn(), isMuted: false }];
+    sessionStorage.clear();
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: { getDisplayMedia: vi.fn() },
+      configurable: true,
+    });
+  });
+  afterEach(() => {
+    vi.clearAllMocks();
+    document.querySelectorAll("audio").forEach((el) => el.remove());
+  });
+
+  it("asks the browser for sound and publishes it unmuted by default", async () => {
+    withAudio();
+    const { result } = await connected();
+    expect(result.current.screenShareAudioEnabled).toBe(true);
+    await act(() => result.current.startScreenShare());
+    const opts = current.localParticipant.createScreenTracks.mock.calls[0][0] as Record<string, unknown>;
+    expect(opts.audio).toBeTruthy();
+    expect(opts.systemAudio).toBe("include");
+    expect(result.current.screenShareHasAudio).toBe(true);
+    expect(current.pubs.get("screen_share_audio")?.isMuted).toBe(false);
+  });
+
+  it("mutes and unmutes the screen sound without restarting the share", async () => {
+    withAudio();
+    const { result } = await connected();
+    await act(() => result.current.startScreenShare());
+    await act(() => result.current.setScreenShareAudioEnabled(false));
+    expect(current.pubs.get("screen_share_audio")?.isMuted).toBe(true);
+    expect(result.current.isScreenSharing).toBe(true);
+    expect(current.localParticipant.createScreenTracks).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem("afifa.screenShareAudio")).toBe("off");
+    await act(() => result.current.setScreenShareAudioEnabled(true));
+    expect(current.pubs.get("screen_share_audio")?.isMuted).toBe(false);
+  });
+
+  it("remembers an off choice for the next share in this session", async () => {
+    withAudio();
+    sessionStorage.setItem("afifa.screenShareAudio", "off");
+    const { result } = await connected();
+    expect(result.current.screenShareAudioEnabled).toBe(false);
+    await act(() => result.current.startScreenShare());
+    expect(current.pubs.get("screen_share_audio")?.isMuted).toBe(true);
+  });
+
+  it("reports a share without sound", async () => {
+    const { result } = await connected();
+    await act(() => result.current.startScreenShare());
+    expect(result.current.isScreenSharing).toBe(true);
+    expect(result.current.screenShareHasAudio).toBe(false);
+  });
+
+  it("plays the teacher's screen sound for viewers, who can mute it apart from the mic", async () => {
+    const { result } = await connected();
+    act(() => {
+      current.emit("trackSubscribed", remoteAudioTrack("MIC"), { source: "microphone", kind: "audio", trackSid: "MIC" }, student);
+      current.emit("trackSubscribed", remoteAudioTrack("SA"), { source: "screen_share_audio", kind: "audio", trackSid: "SA" }, student);
+    });
+    expect(result.current.remoteScreenShareHasAudio).toBe(true);
+    const els = Array.from(document.querySelectorAll("audio"));
+    expect(els).toHaveLength(2);
+    const screenEl = els.find((el) => el.dataset.screenShareAudio === "true")!;
+    const micEl = els.find((el) => el !== screenEl)!;
+    act(() => result.current.setRemoteScreenShareAudioMuted(true));
+    expect(screenEl.muted).toBe(true);
+    expect(micEl.muted).toBe(false);
+    act(() => {
+      current.emit("trackUnsubscribed", remoteAudioTrack("SA"), { source: "screen_share_audio", kind: "audio", trackSid: "SA" });
+    });
+    expect(result.current.remoteScreenShareHasAudio).toBe(false);
   });
 });
 
