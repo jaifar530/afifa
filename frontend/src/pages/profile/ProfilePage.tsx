@@ -22,11 +22,16 @@ import { normalizeUserFromApi, profileDetailsPayload } from "../../lib/profileDe
 import { TimezoneSelect } from "../../components/time/TimezoneSelect";
 import { GoogleCalendarCard } from "../../components/google/GoogleCalendarCard";
 import { detectBrowserTimezone } from "../../lib/sessionTime";
+import { passwordLoginAllowed, usePublicConfig } from "../../lib/publicConfig";
 
 export function ProfilePage() {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
+  const publicConfig = usePublicConfig();
+  // Only roles that sign in with a password get a password section; everyone
+  // else signs in with Google, and the backend refuses to set one for them.
+  const showPasswordSection = passwordLoginAllowed(publicConfig, user?.role);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -248,12 +253,13 @@ export function ProfilePage() {
         </form>
       </PageCard>
 
-      <PageCard>
-        <h2 className="mb-4 text-lg font-semibold text-[var(--color-text)]">
-          {user.has_password ? t("profile.passwordSection") : t("settings.setPassword")}
-        </h2>
-        {!user.has_password ? (
-          <p className="mb-4 text-sm text-[var(--color-text-muted)]">{t("settings.setPasswordHint")}</p>
+      {showPasswordSection ? (
+        <PageCard>
+          <h2 className="mb-4 text-lg font-semibold text-[var(--color-text)]">
+            {user.has_password ? t("profile.passwordSection") : t("settings.setPassword")}
+          </h2>
+          {!user.has_password ? (
+            <p className="mb-4 text-sm text-[var(--color-text-muted)]">{t("settings.setPasswordHint")}</p>
         ) : null}
         <form onSubmit={handlePassword} className="space-y-4">
           {user.has_password ? (
@@ -305,6 +311,7 @@ export function ProfilePage() {
           </Button>
         </form>
       </PageCard>
+      ) : null}
 
       {user.role === "teacher" || user.role === "admin" ? <GoogleCalendarCard email={user.email} /> : null}
     </PageShell>

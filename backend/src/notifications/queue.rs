@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::config::AppConfig;
 
 use super::preferences::{apply_footer, category_for_template, settings_url, Category};
-use super::templates::{render, TemplateVars};
+use super::templates::{render, TemplateVars, EMAIL_VERIFIED_VAR};
 
-/// One statement, so it works on any executor (pool or open transaction): the row is
-/// inserted only if the recipient has not switched the email's category off.
-/// `category.column()` is a fixed column name, never user input.
+/// One statement: the row is inserted only if the recipient has not switched the
+/// email's category off (AF-013). `category.column()` is a fixed column name,
+/// never user input.
 fn insert_sql(category: Option<Category>) -> String {
     let base = "INSERT INTO notifications \
          (template_key, locale, recipient_email, recipient_user_id, subject, body_html, body_text, \
@@ -27,20 +27,37 @@ fn insert_sql(category: Option<Category>) -> String {
     }
 }
 
-pub async fn enqueue_in_tx<'e, E>(
-    executor: E,
+/// Records whether the recipient's address is verified. Templates leave the
+/// (unverified, user-typed) name out of emails to unverified addresses, so a
+/// sign-up made with someone else's address cannot put text in their inbox.
+pub fn stamp_email_verified(vars: TemplateVars, verified: bool) -> TemplateVars {
+    vars.with(EMAIL_VERIFIED_VAR, if verified { "true" } else { "false" })
+}
+
+async fn recipient_verified(
+    conn: &mut PgConnection,
+    recipient_user_id: Option<Uuid>,
+) -> Result<Option<bool>, sqlx::Error> {
+    let Some(id) = recipient_user_id else {
+        return Ok(None);
+    };
+    sqlx::query_scalar("SELECT email_verified_at IS NOT NULL FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+}
+
+pub async fn enqueue_in_tx(
+    conn: &mut PgConnection,
     config: &AppConfig,
     template_key: &str,
     locale: &str,
     recipient_email: &str,
     recipient_user_id: Option<Uuid>,
     vars: TemplateVars,
-) -> Result<(), sqlx::Error>
-where
-    E: sqlx::Executor<'e, Database = sqlx::Postgres>,
-{
+) -> Result<(), sqlx::Error> {
     enqueue_with_attachment_in_tx(
-        executor,
+        conn,
         config,
         template_key,
         locale,
@@ -53,22 +70,26 @@ where
     .await
 }
 
-pub async fn enqueue_with_attachment_in_tx<'e, E>(
-    executor: E,
+#[allow(clippy::too_many_arguments)]
+pub async fn enqueue_with_attachment_in_tx(
+    conn: &mut PgConnection,
     config: &AppConfig,
     template_key: &str,
     locale: &str,
     recipient_email: &str,
     recipient_user_id: Option<Uuid>,
-    vars: TemplateVars,
+    mut vars: TemplateVars,
     attachment_filename: Option<&str>,
     attachment_content: Option<&[u8]>,
-) -> Result<(), sqlx::Error>
-where
-    E: sqlx::Executor<'e, Database = sqlx::Postgres>,
-{
+) -> Result<(), sqlx::Error> {
     if !config.notifications_enabled {
         return Ok(());
+    }
+
+    if !vars.values.contains_key(EMAIL_VERIFIED_VAR) {
+        if let Some(verified) = recipient_verified(&mut *conn, recipient_user_id).await? {
+            vars = stamp_email_verified(vars, verified);
+        }
     }
 
     let rendered = render(template_key, locale, &vars);
@@ -95,7 +116,7 @@ where
         .bind(&body_text)
         .bind(attachment_filename)
         .bind(attachment_content)
-        .execute(executor)
+        .execute(&mut *conn)
         .await?;
 
     if result.rows_affected() == 0 {
@@ -138,6 +159,7 @@ pub async fn enqueue(
     .await
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn enqueue_with_attachment(
     pool: &PgPool,
     config: &AppConfig,
@@ -158,8 +180,9 @@ pub async fn enqueue_with_attachment(
         return Ok(());
     }
 
+    let mut conn = pool.acquire().await?;
     enqueue_with_attachment_in_tx(
-        pool,
+        &mut conn,
         config,
         template_key,
         locale,
@@ -184,18 +207,16 @@ mod tests {
         assert!(sql.contains("np.user_id = $4"));
     }
 
-    /// Needs a database with the migrations applied (DATABASE_URL in backend/.env).
-    /// Skips with a note when none is configured.
+    /// Needs a throwaway database in `TEST_DATABASE_URL` (migrated here); skips without one.
     #[tokio::test]
     async fn enqueue_respects_preferences() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".env");
-        dotenvy::from_path_override(&path).ok();
-        let Ok(url) = std::env::var("DATABASE_URL") else {
-            eprintln!("skipped: no DATABASE_URL");
+        let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
+            eprintln!("TEST_DATABASE_URL not set: skipping enqueue_respects_preferences");
             return;
         };
         let pool = PgPool::connect(&url).await.expect("db connect");
-        let mut config = AppConfig::load().expect("config");
+        sqlx::migrate!("./migrations").run(&pool).await.expect("migrate");
+        let mut config = AppConfig::for_tests();
         config.notifications_enabled = true;
 
         let uid = Uuid::new_v4();
@@ -272,7 +293,7 @@ mod tests {
 
         // Inside a transaction (scheduler path) the filter works the same.
         let mut tx = pool.begin().await.unwrap();
-        enqueue_in_tx(&mut *tx, &config, "session_reminder", "ar", &email, Some(uid), vars()).await.unwrap();
+        enqueue_in_tx(&mut tx, &config, "session_reminder", "ar", &email, Some(uid), vars()).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(count("session_reminder").await, 1);
 

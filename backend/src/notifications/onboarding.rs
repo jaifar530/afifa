@@ -17,6 +17,7 @@ use crate::api::AppState;
 use crate::config::AppConfig;
 
 use super::format::format_session_time;
+use super::job_over_cap;
 use super::queue::enqueue_with_attachment;
 use super::templates::TemplateVars;
 use crate::timezone::{default_timezone, tz_city_label};
@@ -180,6 +181,7 @@ async fn process_setup_incomplete(pool: &PgPool, config: &AppConfig) -> Result<(
              WHERE r.is_active = true \
                AND r.setup_completed_at IS NULL \
                AND u.email IS NOT NULL AND u.email <> '' \
+               AND u.email_verified_at IS NOT NULL \
                AND r.created_at < NOW() - INTERVAL '{interval}' \
                AND NOT EXISTS ( \
                    SELECT 1 FROM onboarding_emails oe \
@@ -189,6 +191,9 @@ async fn process_setup_incomplete(pool: &PgPool, config: &AppConfig) -> Result<(
         .fetch_all(pool)
         .await?;
 
+        if job_over_cap("setup_incomplete", rows.len()) {
+            continue;
+        }
         for row in rows {
             if !claim_send(pool, row.room_id, "setup_incomplete", seq).await? {
                 continue;
@@ -237,6 +242,7 @@ async fn process_share_nudge(
              WHERE r.is_active = true \
                AND r.setup_completed_at IS NOT NULL \
                AND u.email IS NOT NULL AND u.email <> '' \
+               AND u.email_verified_at IS NOT NULL \
                AND r.setup_completed_at < NOW() - INTERVAL '{interval}' \
                AND COALESCE((SELECT COUNT(*)::bigint FROM enrollments e \
                              WHERE e.room_id = r.id AND e.status = 'approved'), 0) = 0 \
@@ -248,6 +254,9 @@ async fn process_share_nudge(
         .fetch_all(pool)
         .await?;
 
+        if job_over_cap("share_nudge", rows.len()) {
+            continue;
+        }
         for row in rows {
             if !claim_send(pool, row.room_id, "share_nudge", seq).await? {
                 continue;

@@ -81,10 +81,18 @@ impl LivekitClient {
         let room = Self::room_name_for_session(session_id);
         let identity = user_id.to_string();
 
+        // Granting publish rights makes the participant the active reciter:
+        // microphone only, the same as a reciter's token.
+        let can_publish_sources = if can_publish {
+            SessionRole::ActiveReciter.publish_source_ids()
+        } else {
+            Vec::new()
+        };
         let permission = ParticipantPermission {
             can_subscribe: true,
             can_publish,
             can_publish_data: true,
+            can_publish_sources,
             ..Default::default()
         };
 

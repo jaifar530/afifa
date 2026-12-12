@@ -137,6 +137,8 @@ pub struct RoomPublic {
     /// AF-009: where sessions happen, `livekit` (default) or `google_meet`.
     #[sqlx(default)]
     pub venue: Option<String>,
+    /// Shown in the public halaqat feed (`/api/public/halaqat`) when also public.
+    pub website_listed: bool,
     /// Next (or latest) scheduled session — populated on GET detail.
     #[sqlx(skip)]
     pub first_session: Option<RoomFirstSession>,

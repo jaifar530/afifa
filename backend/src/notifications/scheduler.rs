@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::config::AppConfig;
 
 use super::format::{format_count, format_session_time, format_session_time_dual, role_label};
+use super::job_over_cap;
 use super::queue::enqueue_in_tx;
 use super::templates::TemplateVars;
 use crate::timezone::default_timezone;
@@ -70,6 +71,7 @@ JOIN rooms r ON r.id = s.room_id \
 JOIN enrollments e ON e.room_id = s.room_id AND e.status = 'approved' \
 JOIN users u ON u.id = e.student_id \
 WHERE s.status = 'scheduled' \
+  AND u.email_verified_at IS NOT NULL \
   AND s.scheduled_at > now() + interval '1 hour' \
   AND s.scheduled_at <= now() + interval '24 hours' \
   AND NOT EXISTS ( \
@@ -86,6 +88,7 @@ FROM sessions s \
 JOIN rooms r ON r.id = s.room_id \
 JOIN users u ON u.id = r.teacher_id \
 WHERE s.status = 'scheduled' \
+  AND u.email_verified_at IS NOT NULL \
   AND s.scheduled_at > now() + interval '1 hour' \
   AND s.scheduled_at <= now() + interval '24 hours' \
   AND NOT EXISTS ( \
@@ -103,6 +106,7 @@ JOIN rooms r ON r.id = s.room_id \
 JOIN enrollments e ON e.room_id = s.room_id AND e.status = 'approved' \
 JOIN users u ON u.id = e.student_id \
 WHERE s.status = 'scheduled' \
+  AND u.email_verified_at IS NOT NULL \
   AND s.scheduled_at > now() \
   AND s.scheduled_at <= now() + interval '1 hour' \
   AND NOT EXISTS ( \
@@ -119,6 +123,7 @@ FROM sessions s \
 JOIN rooms r ON r.id = s.room_id \
 JOIN users u ON u.id = r.teacher_id \
 WHERE s.status = 'scheduled' \
+  AND u.email_verified_at IS NOT NULL \
   AND s.scheduled_at > now() \
   AND s.scheduled_at <= now() + interval '1 hour' \
   AND NOT EXISTS ( \
@@ -136,6 +141,7 @@ FROM sessions s \
 JOIN rooms r ON r.id = s.room_id \
 JOIN users u ON u.id = r.teacher_id \
 WHERE s.status = 'scheduled' \
+  AND u.email_verified_at IS NOT NULL \
   AND s.scheduled_at > now() \
   AND s.scheduled_at <= now() + interval '2 hours' \
   AND EXISTS ( \
@@ -180,49 +186,45 @@ async fn run_tick(pool: &PgPool, config: &AppConfig) -> Result<(), sqlx::Error> 
         return Ok(());
     }
 
-    for row in sqlx::query_as::<_, ReminderRow>(REMINDER_STUDENTS_24H)
-        .fetch_all(pool)
-        .await?
-    {
-        send_reminder(pool, config, row, "24h").await?;
-    }
-    for row in sqlx::query_as::<_, ReminderRow>(REMINDER_TEACHER_24H)
-        .fetch_all(pool)
-        .await?
-    {
-        send_reminder(pool, config, row, "24h").await?;
-    }
-    for row in sqlx::query_as::<_, ReminderRow>(REMINDER_STUDENTS_1H)
-        .fetch_all(pool)
-        .await?
-    {
-        send_reminder(pool, config, row, "1h").await?;
-    }
-    for row in sqlx::query_as::<_, ReminderRow>(REMINDER_TEACHER_1H)
-        .fetch_all(pool)
-        .await?
-    {
-        send_reminder(pool, config, row, "1h").await?;
+    for (job, sql, kind) in [
+        ("session_reminder_24h_students", REMINDER_STUDENTS_24H, "24h"),
+        ("session_reminder_24h_teachers", REMINDER_TEACHER_24H, "24h"),
+        ("session_reminder_1h_students", REMINDER_STUDENTS_1H, "1h"),
+        ("session_reminder_1h_teachers", REMINDER_TEACHER_1H, "1h"),
+    ] {
+        let rows = sqlx::query_as::<_, ReminderRow>(sql).fetch_all(pool).await?;
+        if job_over_cap(job, rows.len()) {
+            continue;
+        }
+        for row in rows {
+            send_reminder(pool, config, row, kind).await?;
+        }
     }
 
-    for row in sqlx::query_as::<_, TeacherNudgeRow>(REMINDER_TEACHER_NUDGE_2H)
+    let nudges = sqlx::query_as::<_, TeacherNudgeRow>(REMINDER_TEACHER_NUDGE_2H)
         .fetch_all(pool)
-        .await?
-    {
-        send_teacher_nudge(pool, config, row).await?;
+        .await?;
+    if !job_over_cap("teacher_session_nudge", nudges.len()) {
+        for row in nudges {
+            send_teacher_nudge(pool, config, row).await?;
+        }
     }
 
-    for row in sqlx::query_as::<_, ProfileNudgeRow>(
+    // Only verified addresses get reminders and nudges (as in production).
+    let profile_nudges = sqlx::query_as::<_, ProfileNudgeRow>(
         "SELECT id, name, email, preferred_language \
          FROM users \
          WHERE profile_completion_pending = true \
            AND created_at < now() - interval '24 hours' \
-           AND profile_nudge_sent_at IS NULL",
+           AND profile_nudge_sent_at IS NULL \
+           AND email_verified_at IS NOT NULL",
     )
     .fetch_all(pool)
-    .await?
-    {
-        send_profile_nudge(pool, config, row).await?;
+    .await?;
+    if !job_over_cap("profile_completion_reminder", profile_nudges.len()) {
+        for row in profile_nudges {
+            send_profile_nudge(pool, config, row).await?;
+        }
     }
 
     run_signup_digest_sweep(pool, config).await?;
@@ -263,7 +265,7 @@ async fn send_reminder(
     }
 
     enqueue_in_tx(
-        &mut *tx,
+        &mut tx,
         config,
         "session_reminder",
         &row.preferred_language,
@@ -317,7 +319,7 @@ async fn send_teacher_nudge(
     }
 
     enqueue_in_tx(
-        &mut *tx,
+        &mut tx,
         config,
         "teacher_session_nudge",
         &row.preferred_language,
@@ -353,7 +355,7 @@ async fn send_profile_nudge(
         .with("app_url", format!("{base}/profile/complete"));
 
     enqueue_in_tx(
-        &mut *tx,
+        &mut tx,
         config,
         "profile_completion_reminder",
         &row.preferred_language,
@@ -412,6 +414,10 @@ async fn run_signup_digest_sweep(pool: &PgPool, config: &AppConfig) -> Result<()
     .fetch_all(pool)
     .await?;
 
+    if job_over_cap("new_signup_digest", admins.len()) {
+        return Ok(());
+    }
+
     let mut tx: Transaction<'_, Postgres> = pool.begin().await?;
 
     if !signups.is_empty() {
@@ -425,7 +431,7 @@ async fn run_signup_digest_sweep(pool: &PgPool, config: &AppConfig) -> Result<()
                 .with("app_url", format!("{base}/users"))
                 .with_list_lines(list_lines);
             enqueue_in_tx(
-                &mut *tx,
+                &mut tx,
                 config,
                 "new_signup_digest",
                 locale,

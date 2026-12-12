@@ -2,21 +2,48 @@
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
 use axum::{
+    http::{header, HeaderValue, Method},
     routing::{delete, get, post, put},
     Router,
 };
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 
 use super::handlers;
 use super::ws;
 use super::AppState;
 
+/// CORS for the public halaqat feed: only the origins in `WEBSITE_ORIGINS`,
+/// read-only. Invalid origin strings are skipped.
+pub fn website_cors(origins: &[String]) -> CorsLayer {
+    let list: Vec<HeaderValue> = origins
+        .iter()
+        .filter_map(|o| HeaderValue::from_str(o).ok())
+        .collect();
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::list(list))
+        .allow_methods([Method::GET, Method::OPTIONS])
+        .vary([header::ORIGIN])
+}
+
 pub fn build_router(state: AppState) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
         .allow_headers(Any);
+
+    // The public feed has its own CORS policy, so it is a separate router.
+    let website = Router::new()
+        .route(
+            "/api/public/halaqat",
+            get(handlers::public_halaqat::list_public_halaqat),
+        )
+        .route(
+            "/api/public/halaqat/{id}",
+            get(handlers::public_halaqat::get_public_halaqah),
+        )
+        .with_state(state.clone())
+        .layer(website_cors(&state.config.website_origins));
 
     Router::new()
         .route(
@@ -277,6 +304,10 @@ pub fn build_router(state: AppState) -> Router {
             get(handlers::rooms::student_memory),
         )
         .route(
+            "/api/admin/rooms/{id}/website-listing",
+            put(handlers::public_halaqat::set_website_listing),
+        )
+        .route(
             "/api/ws/session/{session_id}",
             get(ws::signaling::ws_session_handler),
         )
@@ -308,5 +339,6 @@ pub fn build_router(state: AppState) -> Router {
         .merge(crate::google::routes())
         .with_state(state)
         .layer(cors)
+        .merge(website)
         .layer(TraceLayer::new_for_http())
 }

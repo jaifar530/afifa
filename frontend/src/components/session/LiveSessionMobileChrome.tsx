@@ -94,7 +94,6 @@ export interface LiveSessionMobileBottomBarProps {
 
 export function LiveSessionMobileBottomBar({
   isTeacher,
-  isActiveReciter: _isActiveReciter = false,
   canPublishAudio = false,
   livekitConnected = false,
   livekitStatus = "idle",

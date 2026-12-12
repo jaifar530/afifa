@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import axios from "axios";
 import { renderGoogleButton } from "../../lib/googleAuth";
+import { googleErrorKey } from "../../lib/registerErrors";
 import { finishAuthNavigation } from "../../lib/safeNext";
 import { useAuthStore } from "../../stores/authStore";
 
@@ -57,7 +58,7 @@ export function GoogleSignInButton({
           });
           return;
         }
-        setError(t("auth.errors.invalidGoogleToken"));
+        setError(t(googleErrorKey(code)));
       }
     })();
   };

@@ -1,0 +1,46 @@
+# Gateways for contract.sh. X-Real-IP from the client is passed through on purpose.
+{
+	admin off
+}
+
+:8091 {
+	handle_path /closed/* {
+		reverse_proxy oracle-closed:3000
+	}
+	handle_path /lowglobal/* {
+		reverse_proxy oracle-lowglobal:3000
+	}
+	handle_path /captcha-pass/* {
+		reverse_proxy oracle-captcha-pass:3000
+	}
+	handle_path /captcha-fail/* {
+		reverse_proxy oracle-captcha-fail:3000
+	}
+	handle_path /captcha-down/* {
+		reverse_proxy oracle-captcha-down:3000
+	}
+	handle {
+		reverse_proxy oracle:3000
+	}
+}
+
+:8094 {
+	handle_path /closed/* {
+		reverse_proxy fork-closed:3000
+	}
+	handle_path /lowglobal/* {
+		reverse_proxy fork-lowglobal:3000
+	}
+	handle_path /captcha-pass/* {
+		reverse_proxy fork-captcha-pass:3000
+	}
+	handle_path /captcha-fail/* {
+		reverse_proxy fork-captcha-fail:3000
+	}
+	handle_path /captcha-down/* {
+		reverse_proxy fork-captcha-down:3000
+	}
+	handle {
+		reverse_proxy fork:3000
+	}
+}

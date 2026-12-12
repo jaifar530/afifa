@@ -173,7 +173,15 @@
       "captchaFailed": "We couldn't verify you're human. Please try again.",
       "captchaUnavailable": "Verification service unavailable. Please try again later.",
       "invalidName": "Invalid name: 2–60 characters, no links or email addresses.",
-      "emailDomainNotAllowed": "Temporary email addresses are not allowed."
+      "emailDomainNotAllowed": "Temporary email addresses are not allowed.",
+      "registrationPasswordDisabled": "Sign-up with e-mail and password is off. Use the Google button to create your account.",
+      "adminPasswordOnly": "Admin accounts do not sign in with Google. Use your e-mail and password.",
+      "tooManyAttempts": "Too many sign-in attempts. Wait 15 minutes and try again.",
+      "useGoogleLoginStaff": "This page is for staff only. Teachers and students sign in with Google."
+    },
+    "googleUnavailable": "Sign-in is not available yet. Please try again later.",
+    "staffLogin": {
+      "title": "Staff sign-in"
     }
   },
   "nav": {

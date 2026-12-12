@@ -10,7 +10,21 @@ export const REGISTER_ERROR_KEYS: Record<string, string> = {
   captcha_unavailable: "auth.errors.captchaUnavailable",
   invalid_name: "auth.errors.invalidName",
   email_domain_not_allowed: "auth.errors.emailDomainNotAllowed",
+  registration_password_disabled: "auth.errors.registrationPasswordDisabled",
 };
+
+/** Error codes from Google sign-in (`POST /auth/google`). */
+export const GOOGLE_ERROR_KEYS: Record<string, string> = {
+  admin_password_only: "auth.errors.adminPasswordOnly",
+  registration_closed: "auth.errors.registrationClosed",
+  too_many_registrations: "auth.errors.tooManyRegistrations",
+  email_domain_not_allowed: "auth.errors.emailDomainNotAllowed",
+};
+
+/** Translation key for a Google sign-in error; falls back to the generic one. */
+export function googleErrorKey(code: string | undefined | null): string {
+  return (code && GOOGLE_ERROR_KEYS[code]) || "auth.errors.invalidGoogleToken";
+}
 
 /** The backend error code of a failed request, if it sent one. */
 export function registerErrorCode(err: unknown): string | undefined {

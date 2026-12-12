@@ -52,3 +52,19 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
         })
     }
 }
+
+/// Client address for sign-up limits: a valid `X-Real-IP` header (Caddy sets it
+/// in production), otherwise the TCP peer from connect info.
+pub struct ClientIp(pub std::net::IpAddr);
+
+impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        let peer = parts
+            .extensions
+            .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+            .map(|c| c.0);
+        Ok(ClientIp(crate::registration::client_ip(&parts.headers, peer)))
+    }
+}

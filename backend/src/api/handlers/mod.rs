@@ -10,6 +10,7 @@ pub mod livekit;
 pub mod notification_prefs;
 pub mod product_events;
 pub mod profile;
+pub mod public_halaqat;
 pub mod recitations;
 pub mod rooms;
 pub mod schedules;

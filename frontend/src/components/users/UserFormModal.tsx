@@ -138,7 +138,11 @@ export function UserFormModal({
             options={[
               { value: "student", label: t("auth.student") },
               { value: "teacher", label: t("auth.teacher") },
-              { value: "admin", label: t("auth.admin") },
+              // Admins are created on the server (create-admin), not here; an
+              // existing admin keeps the option so the form shows their role.
+              ...(mode === "edit" && user?.role === "admin"
+                ? [{ value: "admin", label: t("auth.admin") }]
+                : []),
             ]}
           />
         </div>

@@ -17,6 +17,8 @@ use crate::api::types::{Paginated, UserAdminDetail, UserPublic, UserStatsRespons
 use crate::api::user_response::load_user_admin_detail;
 use crate::api::AppState;
 use crate::auth::password;
+use crate::api::handlers::auth::StatusError;
+use crate::display_name::validate_display_name;
 use crate::notifications::{enqueue, render, TemplateVars};
 
 #[derive(Deserialize)]
@@ -239,6 +241,11 @@ pub async fn create_user(
     require_admin(&auth)?;
 
     let role = validate_role_str(&req.role)?;
+    // Admins are created only with the `create-admin` command (AF-012): they
+    // sign in with a password, never through Google.
+    if role == "admin" {
+        return Err(StatusCode::FORBIDDEN);
+    }
     let email = req.email.trim().to_lowercase();
     if email.is_empty() || req.name.trim().is_empty() {
         return Err(StatusCode::BAD_REQUEST);
@@ -294,8 +301,17 @@ pub async fn update_user(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateUserRequest>,
-) -> Result<Json<UserPublic>, StatusCode> {
+) -> Result<Json<UserPublic>, StatusError> {
     require_admin(&auth)?;
+
+    // Same name rules as sign-up (production checks the name first).
+    let checked_name = match req.name.as_deref() {
+        Some(n) => Some(
+            validate_display_name(n)
+                .map_err(|code| StatusError::new(StatusCode::BAD_REQUEST, code))?,
+        ),
+        None => None,
+    };
 
     let existing = sqlx::query_as::<_, UserPublic>(
         "SELECT id, name, email, role::text AS role, created_at, gender, country_code \
@@ -309,7 +325,7 @@ pub async fn update_user(
 
     let has_demo = req.gender.is_some() || req.birth_year.is_some() || req.country_code.is_some();
     if req.name.is_none() && req.email.is_none() && req.role.is_none() && !has_demo {
-        return Err(StatusCode::BAD_REQUEST);
+        return Err(StatusCode::BAD_REQUEST.into());
     }
 
     let demo = validate_demographics(&DemographicsInput {
@@ -318,7 +334,7 @@ pub async fn update_user(
         country_code: req.country_code.clone(),
     })?;
 
-    let name = req.name.map(|n| n.trim().to_string()).unwrap_or(existing.name.clone());
+    let name = checked_name.unwrap_or(existing.name.clone());
     let email = req
         .email
         .map(|e| e.trim().to_lowercase())
@@ -328,9 +344,13 @@ pub async fn update_user(
     } else {
         existing.role.clone()
     };
+    // Nobody becomes an admin through the API; admins come from `create-admin`.
+    if role_str == "admin" && existing.role != "admin" {
+        return Err(StatusCode::FORBIDDEN.into());
+    }
 
     if name.is_empty() || email.is_empty() {
-        return Err(StatusCode::BAD_REQUEST);
+        return Err(StatusCode::BAD_REQUEST.into());
     }
 
     if email != existing.email {
@@ -343,7 +363,7 @@ pub async fn update_user(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         if exists {
-            return Err(StatusCode::CONFLICT);
+            return Err(StatusCode::CONFLICT.into());
         }
     }
 

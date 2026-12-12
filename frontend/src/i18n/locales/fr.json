@@ -173,7 +173,15 @@
       "captchaFailed": "La vérification anti-robot a échoué. Veuillez réessayer.",
       "captchaUnavailable": "Service de vérification indisponible. Réessayez plus tard.",
       "invalidName": "Nom invalide : 2 à 60 caractères, sans lien ni adresse e-mail.",
-      "emailDomainNotAllowed": "Les adresses e-mail temporaires ne sont pas acceptées."
+      "emailDomainNotAllowed": "Les adresses e-mail temporaires ne sont pas acceptées.",
+      "registrationPasswordDisabled": "L'inscription par e-mail et mot de passe est désactivée. Utilisez le bouton Google pour créer votre compte.",
+      "adminPasswordOnly": "Les comptes d'administration ne se connectent pas avec Google. Utilisez votre e-mail et votre mot de passe.",
+      "tooManyAttempts": "Trop de tentatives de connexion. Attendez 15 minutes puis réessayez.",
+      "useGoogleLoginStaff": "Cette page est réservée à l'administration. Les enseignants et les élèves se connectent avec Google."
+    },
+    "googleUnavailable": "La connexion n'est pas encore disponible. Veuillez réessayer plus tard.",
+    "staffLogin": {
+      "title": "Connexion administration"
     }
   },
   "nav": {

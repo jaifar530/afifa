@@ -128,6 +128,12 @@ pub async fn serve(app: Router, host: &str, port: u16) -> Result<()> {
         addr
     );
     let listener = tokio::net::TcpListener::bind(&addr).await?;
-    axum::serve(listener, app).await?;
+    // Connect info gives handlers the TCP peer address (used for the sign-up
+    // limit when no valid X-Real-IP header is present).
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }
