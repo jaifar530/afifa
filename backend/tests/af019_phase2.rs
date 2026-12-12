@@ -1487,10 +1487,11 @@ async fn t_inv_1_invitation_email_when_mail_is_on() {
     assert!(body.contains("/login"), "{body}");
 }
 
-/// The phase-0 invitation caps still hold (S6).
+/// The phase-0 invitation caps still hold (S6), at the e-mail addendum's
+/// numbers. Mail is configured: only e-mails actually sent count.
 #[tokio::test]
 async fn t_inv_2_invitation_caps_still_hold() {
-    let Some(f) = Fx::new().await else { return };
+    let Some(f) = Fx::with_config(mail_on()).await else { return };
     with_switches(&f.pool, || async {
         let t = f.user("teacher").await;
         let r = room(&f.pool, t, "Caps").await;
@@ -1502,7 +1503,7 @@ async fn t_inv_2_invitation_caps_still_hold() {
         sqlx::query(
             "INSERT INTO share_links (token, target_type, target_id, created_by, email_bound, max_uses) \
              SELECT 'p2q' || md5(random()::text || g::text), 'invite', $1, $2, 'old' || g || '@example.com', 1 \
-             FROM generate_series(1, 100) g",
+             FROM generate_series(1, 40) g",
         )
         .bind(r)
         .bind(t)
@@ -1512,6 +1513,265 @@ async fn t_inv_2_invitation_caps_still_hold() {
         let res = f.post(t, &uri, json!({ "emails": [unique_email("over")] })).await;
         assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS, "{}", res.text);
         assert_eq!(code(&res), "invite_quota");
+    })
+    .await;
+}
+
+// ------------------------------------------------- T-INV-3 (e-mail addendum)
+//
+// Production sends e-mail through Resend: 100 a day for the whole account.
+// Invitation e-mails (room invitations, re-sends, staff invitations) are
+// capped at 40 per sender and 60 for the whole platform per 24 hours, so at
+// least 40 a day stay free for verification, password reset and
+// notifications. Only e-mails actually sent count.
+
+fn mail_on() -> maqraa::config::AppConfig {
+    let mut cfg = default_config();
+    cfg.notifications_enabled = true;
+    cfg
+}
+
+fn addresses(tag: &str, n: usize) -> Vec<String> {
+    (0..n)
+        .map(|i| format!("{tag}{i}-{}@example.com", Uuid::new_v4().simple()))
+        .collect()
+}
+
+async fn invite_rows(pool: &PgPool, sender: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM share_links WHERE created_by = $1 AND target_type = 'invite'",
+    )
+    .bind(sender)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Invitation e-mails queued to these addresses (any template).
+async fn mails_to(pool: &PgPool, to: &[String]) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM notifications WHERE recipient_email = ANY($1)")
+        .bind(to)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn users_with_email(pool: &PgPool, email: &str) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE lower(email) = lower($1)")
+        .bind(email)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Sends `n` room invitations from `who` and expects them through.
+async fn send_ok(f: &Fx, who: Uuid, room: Uuid, tag: &str, n: usize) -> Vec<Value> {
+    let to = addresses(tag, n);
+    let r = f
+        .post(who, &format!("/api/rooms/{room}/invites"), json!({ "emails": to }))
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{tag}: {}", r.text);
+    assert_eq!(mails_to(&f.pool, &to).await, n as i64, "{tag}: one e-mail each");
+    r.json.as_array().unwrap().clone()
+}
+
+/// Sends `n` room invitations from `who`, expects `429 <code>` and checks
+/// that nothing was sent: no link, no e-mail.
+async fn send_refused(f: &Fx, who: Uuid, room: Uuid, tag: &str, n: usize, want: &str) {
+    let to = addresses(tag, n);
+    let before = invite_rows(&f.pool, who).await;
+    let r = f
+        .post(who, &format!("/api/rooms/{room}/invites"), json!({ "emails": to }))
+        .await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{tag}: {}", r.text);
+    assert_eq!(code(&r), want, "{tag}");
+    assert!(
+        r.json["message"].as_str().is_some_and(|m| !m.is_empty()),
+        "{tag}: a message comes with the code: {}",
+        r.text
+    );
+    assert_eq!(invite_rows(&f.pool, who).await, before, "{tag}: no link created");
+    assert_eq!(mails_to(&f.pool, &to).await, 0, "{tag}: nothing sent");
+}
+
+async fn invite_staff(f: &Fx, email: &str) -> Reply {
+    f.post(
+        f.admin,
+        "/api/admin/staff",
+        json!({ "email": email, "name": "Staff Cap", "role": "teacher" }),
+    )
+    .await
+}
+
+async fn staff_refused(f: &Fx, tag: &str, want: &str) {
+    let email = unique_email(tag);
+    let r = invite_staff(f, &email).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{tag}: {}", r.text);
+    assert_eq!(code(&r), want, "{tag}");
+    assert_eq!(users_with_email(&f.pool, &email).await, 0, "{tag}: no account created");
+    assert_eq!(mails_to(&f.pool, &[email]).await, 0, "{tag}: nothing sent");
+}
+
+/// Per sender: 40 invitation e-mails in 24 hours. A request that would pass
+/// 40 is refused whole; the 41st e-mail is refused; a re-send counts.
+#[tokio::test]
+async fn t_inv_3_sender_cap_is_40() {
+    let Some(f) = Fx::with_config(mail_on()).await else { return };
+    with_switches(&f.pool, || async {
+        let t = f.user("teacher").await;
+        let r = room(&f.pool, t, "Sender cap").await;
+        send_ok(&f, t, r, "a", 30).await;
+        let sent = send_ok(&f, t, r, "b", 9).await;
+        assert_eq!(invite_rows(&f.pool, t).await, 39);
+
+        // Two more would make 41: refused whole, nothing half-sent.
+        send_refused(&f, t, r, "c", 2, "invite_quota").await;
+        // The 40th goes through; the 41st is refused.
+        send_ok(&f, t, r, "d", 1).await;
+        send_refused(&f, t, r, "e", 1, "invite_quota").await;
+
+        // A re-send is an e-mail too: refused, and nothing queued.
+        let link = sent[0]["id"].as_str().unwrap();
+        let to = sent[0]["email"].as_str().unwrap().to_string();
+        let res = f.post(t, &format!("/api/share-links/{link}/resend"), json!({})).await;
+        assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS, "{}", res.text);
+        assert_eq!(code(&res), "invite_quota");
+        assert_eq!(mails_to(&f.pool, &[to]).await, 1, "only the first e-mail");
+    })
+    .await;
+}
+
+/// Platform-wide: 60 invitation e-mails in 24 hours across all senders.
+/// Over it: `429 invite_quota_site`, nothing sent, for room invitations,
+/// re-sends and staff invitations alike.
+#[tokio::test]
+async fn t_inv_3_site_cap_is_60_across_senders() {
+    let Some(f) = Fx::with_config(mail_on()).await else { return };
+    with_switches(&f.pool, || async {
+        let a = f.user("teacher").await;
+        let b = f.user("teacher").await;
+        let c = f.user("teacher").await;
+        let (ra, rb, rc) = (
+            room(&f.pool, a, "Site A").await,
+            room(&f.pool, b, "Site B").await,
+            room(&f.pool, c, "Site C").await,
+        );
+        send_ok(&f, a, ra, "sa", 30).await;
+        send_ok(&f, a, ra, "sb", 10).await;
+        let from_b = send_ok(&f, b, rb, "sc", 19).await;
+
+        // 59 sent on the platform: C (nothing sent yet) cannot send 2.
+        send_refused(&f, c, rc, "sd", 2, "invite_quota_site").await;
+        send_ok(&f, c, rc, "se", 1).await;
+
+        // 60: B still has 21 of her own, but the platform has none left.
+        send_refused(&f, b, rb, "sf", 1, "invite_quota_site").await;
+        let link = from_b[0]["id"].as_str().unwrap();
+        let res = f.post(b, &format!("/api/share-links/{link}/resend"), json!({})).await;
+        assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS, "{}", res.text);
+        assert_eq!(code(&res), "invite_quota_site");
+        staff_refused(&f, "site-staff", "invite_quota_site").await;
+    })
+    .await;
+}
+
+/// A staff invitation e-mail counts against the admin's own cap and the
+/// platform's. The per-sender count is read from the database (links and
+/// the audit log), so it holds after a restart; the platform count is kept
+/// in memory and starts again from zero.
+#[tokio::test]
+async fn t_inv_3_staff_invitation_counts_against_both() {
+    let Some(f) = Fx::with_config(mail_on()).await else { return };
+    with_switches(&f.pool, || async {
+        let t = f.user("teacher").await;
+        let r = room(&f.pool, t, "Staff counts").await;
+
+        // The admin sends 39 room invitations and one staff invitation: 40.
+        send_ok(&f, f.admin, r, "ad", 30).await;
+        send_ok(&f, f.admin, r, "ae", 9).await;
+        let email = unique_email("staff-40th");
+        let res = invite_staff(&f, &email).await;
+        assert_eq!(res.status, StatusCode::CREATED, "{}", res.text);
+        assert_eq!(res.json["email_sent"], json!(true));
+        assert_eq!(mails_to(&f.pool, &[email]).await, 1);
+
+        // Her own cap is used up, for both kinds.
+        staff_refused(&f, "staff-41st", "invite_quota").await;
+        send_refused(&f, f.admin, r, "af", 1, "invite_quota").await;
+
+        // The platform: 40 so far. The teacher sends 20 (60), then nobody can.
+        send_ok(&f, t, r, "ag", 20).await;
+        send_refused(&f, t, r, "ah", 1, "invite_quota_site").await;
+
+        // After a restart (a new process state on the same database) the
+        // admin's own count still holds; the platform count is back to zero.
+        let restarted = app(state_with_google(f.pool.clone(), f.cfg.clone()));
+        let email = unique_email("after-restart");
+        let res = call(
+            &restarted,
+            Method::POST,
+            "/api/admin/staff",
+            Some(json!({ "email": email, "name": "After Restart", "role": "teacher" })),
+            &[("authorization", &f.token(f.admin))],
+        )
+        .await;
+        assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS, "{}", res.text);
+        assert_eq!(code(&res), "invite_quota");
+        let to = addresses("ai", 1);
+        let res = call(
+            &restarted,
+            Method::POST,
+            &format!("/api/rooms/{r}/invites"),
+            Some(json!({ "emails": to })),
+            &[("authorization", &f.token(t))],
+        )
+        .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    })
+    .await;
+}
+
+/// With mail not configured nothing counts: no cap refuses, and the staff
+/// invitation still answers with the sign-in link to share by hand. The
+/// 30-addresses-per-request cap stays.
+#[tokio::test]
+async fn t_inv_3_mail_off_nothing_counts() {
+    let Some(f) = Fx::new().await else { return };
+    assert!(!f.cfg.notifications_enabled);
+    with_switches(&f.pool, || async {
+        let t = f.user("teacher").await;
+        let r = room(&f.pool, t, "Mail off").await;
+        let uri = format!("/api/rooms/{r}/invites");
+        let mut all = Vec::new();
+        let mut first = None;
+        // 120 links: past 40, past 60 and past the old 100.
+        for batch in 0..4 {
+            let to = addresses(&format!("off{batch}-"), 30);
+            let res = f.post(t, &uri, json!({ "emails": to })).await;
+            assert_eq!(res.status, StatusCode::OK, "batch {batch}: {}", res.text);
+            first.get_or_insert_with(|| res.json[0]["id"].as_str().unwrap().to_string());
+            all.extend(to);
+        }
+        assert_eq!(invite_rows(&f.pool, t).await, 120, "links are still made");
+        let link = first.unwrap();
+        let res = f.post(t, &format!("/api/share-links/{link}/resend"), json!({})).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+        let res = f.post(t, &uri, json!({ "emails": addresses("off-many", 31) })).await;
+        assert_eq!(res.status, StatusCode::BAD_REQUEST, "{}", res.text);
+        assert_eq!(code(&res), "too_many_invites");
+
+        for i in 0..3 {
+            let email = unique_email(&format!("off-staff{i}"));
+            let res = invite_staff(&f, &email).await;
+            assert_eq!(res.status, StatusCode::CREATED, "{}", res.text);
+            assert_eq!(res.json["email_sent"], json!(false));
+            assert_eq!(
+                res.json["sign_in_url"],
+                json!(format!("{}/login", f.cfg.app_base_url.trim_end_matches('/')))
+            );
+            all.push(email);
+        }
+        assert_eq!(mails_to(&f.pool, &all).await, 0, "no e-mail with mail off");
     })
     .await;
 }

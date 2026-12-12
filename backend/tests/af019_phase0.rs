@@ -355,10 +355,13 @@ async fn invite_links_by(pool: &PgPool, by: Uuid) -> i64 {
         .unwrap()
 }
 
-/// S6: at most 30 addresses per request and 100 invitation e-mails per sender a day.
+/// S6: at most 30 addresses per request and 40 invitation e-mails per sender a day.
 #[tokio::test]
 async fn s6_invitation_emails_are_capped() {
-    let Some(w) = World::new().await else { return };
+    let Some(mut w) = World::new().await else { return };
+    // E-mail addendum: only e-mails actually sent count, so mail is configured here.
+    w.cfg.notifications_enabled = true;
+    w.app = app(state_with_google(w.pool.clone(), w.cfg.clone()));
     let t1 = w.auth(w.t1, "teacher");
     let uri = format!("/api/rooms/{}/invites", w.r1);
 
@@ -373,23 +376,23 @@ async fn s6_invitation_emails_are_capped() {
     let r = w.send(Method::POST, &uri, json!({"emails": thirty}), &t1).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
 
-    // 95 sent in the last day: 10 more would pass 100.
+    // 35 sent in the last day: 10 more would pass 40.
     sqlx::query(
         "INSERT INTO share_links (token, target_type, target_id, created_by, email_bound, max_uses) \
          SELECT 'q' || md5(random()::text || g::text), 'invite', $1, $2, 'old' || g || '@example.com', 1 \
-         FROM generate_series(1, 65) g",
+         FROM generate_series(1, 5) g",
     )
     .bind(w.r1)
     .bind(w.t1)
     .execute(&w.pool)
     .await
     .unwrap();
-    assert_eq!(invite_links_by(&w.pool, w.t1).await, 95);
+    assert_eq!(invite_links_by(&w.pool, w.t1).await, 35);
     let ten: Vec<String> = (0..10).map(|i| format!("over{i}-{}@example.com", Uuid::new_v4().simple())).collect();
     let r = w.send(Method::POST, &uri, json!({"emails": ten}), &t1).await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{}", r.text);
     assert_eq!(r.json["code"], json!("invite_quota"));
-    assert_eq!(invite_links_by(&w.pool, w.t1).await, 95);
+    assert_eq!(invite_links_by(&w.pool, w.t1).await, 35);
 
     // Five more still fit; then a resend is over the quota too.
     let five: Vec<String> = (0..5).map(|i| format!("last{i}-{}@example.com", Uuid::new_v4().simple())).collect();
