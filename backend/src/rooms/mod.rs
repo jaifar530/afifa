@@ -580,6 +580,37 @@ impl RoomManager {
         Ok(())
     }
 
+    /// Is the user still a participant of the session? The socket loop stops
+    /// reading her messages once she is not (AF-019 phase 4, T-STALE).
+    pub async fn has_participant(&self, session_id: Uuid, user_id: Uuid) -> bool {
+        let guard = self.sessions.read().await;
+        guard
+            .get(&session_id)
+            .is_some_and(|s| s.participants.contains_key(&user_id))
+    }
+
+    /// AF-019 phase 4 (T-STALE): after a change of her role, closes every
+    /// live-session socket of the user: a close frame is sent and she leaves
+    /// the session at once (no more broadcasts, no seat, no raised hand). Her
+    /// next join reads the new role from the database. Returns how many
+    /// sessions she was in.
+    pub async fn disconnect_user(&self, user_id: Uuid) -> usize {
+        let senders: Vec<(Uuid, mpsc::UnboundedSender<Message>)> = {
+            let guard = self.sessions.read().await;
+            guard
+                .iter()
+                .filter_map(|(sid, s)| s.participants.get(&user_id).map(|p| (*sid, p.tx.clone())))
+                .collect()
+        };
+        for (session_id, tx) in &senders {
+            let _ = tx.send(Message::Close(None));
+            self.leave_session(*session_id, user_id).await;
+            let left = ServerMessage::UserLeft { user_id };
+            self.broadcast(*session_id, &left, Some(user_id)).await;
+        }
+        senders.len()
+    }
+
     /// Broadcast `session-ended`, drop all senders, remove session.
     pub async fn close_session(&self, session_id: Uuid) {
         let mut guard = self.sessions.write().await;

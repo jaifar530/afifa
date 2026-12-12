@@ -87,12 +87,15 @@ async fn load_session_join_meta(
     // AF-019: the room relation decides. The admin listens as an observer
     // (S9) unless the halaqah is her own; the halaqah's teacher teaches; an
     // approved student is a student; anyone else is refused.
-    let joins_as = authz::room_relation(pool, actor, room_id)
+    // Phase 4: a supervisor teaches in her own halaqah; her teachers'
+    // sessions are refused (403) until she may listen (phase 5); outside her
+    // scope 404.
+    let access = authz::room_relation(pool, actor, room_id)
         .await?
-        .and_then(|access| access.live_ws_role(actor));
-    let Some(joins_as) = joins_as else {
+        .ok_or(StatusCode::FORBIDDEN)?;
+    let Some(joins_as) = access.live_ws_role(actor) else {
         tracing::warn!(%user_id, %room_id, "user not enrolled");
-        return Err(StatusCode::FORBIDDEN);
+        return Err(access.refusal());
     };
 
     let name: String = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
@@ -302,6 +305,11 @@ async fn handle_socket(
 
     let teacher_id = meta.teacher_id;
     while let Some(result) = stream.next().await {
+        // AF-019 phase 4 (T-STALE): a role change removed her from the
+        // session (`RoomManager::disconnect_user`); stop reading at once.
+        if !state.rooms.has_participant(session_id, user_id).await {
+            break;
+        }
         match result {
             Ok(Message::Text(text)) => {
                 let msg = match serde_json::from_str::<ClientMessage>(&text) {

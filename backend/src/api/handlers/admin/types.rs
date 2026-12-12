@@ -23,6 +23,8 @@ pub struct DashboardTotals {
     pub users: i64,
     pub students: i64,
     pub teachers: i64,
+    /// AF-019 phase 4: its own number (study 6.4).
+    pub supervisors: i64,
     pub admins: i64,
     pub rooms: i64,
     pub rooms_active: i64,

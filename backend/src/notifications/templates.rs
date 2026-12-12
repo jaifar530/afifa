@@ -429,25 +429,39 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "staff_invite" => {
             // AF-019 phase 2: the admin added this address as staff. No name
             // in it: the address was typed by the admin and is not verified.
+            // Phase 4: `staff_role` = `supervisor` names that role.
+            let supervisor = vars.values.get("staff_role").map(String::as_str) == Some("supervisor");
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
                     "أضافتكِ إدارة عفيفة إلى المنصة",
                     "السلام عليكم ورحمة الله",
-                    "أضافتكِ إدارة عفيفة إلى منصة تعليم القرآن الكريم بصفة أميرة حلقة.",
+                    if supervisor {
+                        "أضافتكِ إدارة عفيفة إلى منصة تعليم القرآن الكريم بصفة مشرفة، تتابعين فيها أميرات الحلقات اللاتي تُسندهنّ الإدارة إليكِ وطالباتهنّ."
+                    } else {
+                        "أضافتكِ إدارة عفيفة إلى منصة تعليم القرآن الكريم بصفة أميرة حلقة."
+                    },
                     "لتسجيل الدخول اضغطي الزر أدناه واختاري حساب Google بالبريد الذي وصلتكِ عليه هذه الرسالة. إن لم تتوقعي هذه الرسالة فتجاهليها.",
                     "تسجيل الدخول",
                 ),
                 "fr" => (
                     "Vous avez été ajoutée à Afifa",
                     "Assalamou alaykoum",
-                    "L'administration d'Afifa vous a ajoutée à la plateforme en tant qu'enseignante.",
+                    if supervisor {
+                        "L'administration d'Afifa vous a ajoutée à la plateforme en tant que superviseure : vous suivez les enseignantes que l'administration vous confie et leurs étudiantes."
+                    } else {
+                        "L'administration d'Afifa vous a ajoutée à la plateforme en tant qu'enseignante."
+                    },
                     "Pour vous connecter, utilisez le bouton ci-dessous et choisissez le compte Google de l'adresse qui a reçu cet e-mail. Si vous n'attendiez pas ce message, ignorez-le.",
                     "Se connecter",
                 ),
                 _ => (
                     "You have been added to Afifa",
                     "Assalamu alaykum",
-                    "The Afifa administration has added you to the platform as a teacher.",
+                    if supervisor {
+                        "The Afifa administration has added you to the platform as a supervisor: you follow the teachers the administration assigns to you and their students."
+                    } else {
+                        "The Afifa administration has added you to the platform as a teacher."
+                    },
                     "To sign in, use the button below and choose the Google account of the address this email was sent to. If you did not expect this message, you can ignore it.",
                     "Sign in",
                 ),
@@ -1327,5 +1341,21 @@ mod tests {
             let r = render(key, "ar", &vars().with("session_title", ""));
             assert!(!r.subject.contains("«»") && !r.html.contains("«»"), "{key}");
         }
+    }
+
+    /// AF-019 phase 4: the staff invitation names the role.
+    #[test]
+    fn staff_invite_names_the_supervisor() {
+        let base = TemplateVars::new().with("app_url", "https://example.test/login");
+        let teacher = render("staff_invite", "ar", &base);
+        assert!(teacher.text.contains("بصفة أميرة حلقة"), "{}", teacher.text);
+        let sup = render("staff_invite", "ar", &base.clone().with("staff_role", "supervisor"));
+        assert!(sup.text.contains("بصفة مشرفة"), "{}", sup.text);
+        assert!(!sup.text.contains("أميرة حلقة."), "{}", sup.text);
+        assert!(sup.html.contains("dir=\"rtl\""));
+        let en = render("staff_invite", "en", &TemplateVars::new().with("staff_role", "supervisor"));
+        assert!(en.text.contains("as a supervisor"), "{}", en.text);
+        let fr = render("staff_invite", "fr", &TemplateVars::new().with("staff_role", "supervisor"));
+        assert!(fr.text.contains("superviseure"), "{}", fr.text);
     }
 }

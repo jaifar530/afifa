@@ -67,6 +67,7 @@ pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserRespon
         }
         None => Vec::new(),
     };
+    let supervisor = teacher_supervisor(db, role, row.id).await?;
 
     Ok(UserResponse {
         id: row.id,
@@ -94,7 +95,24 @@ pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserRespon
         name_parts_pending: pending,
         university_code: row.university_code,
         permissions,
+        supervisor,
     })
+}
+
+/// AF-019 phase 4: `Some(her supervisor or None)` for a teacher, `None` (the
+/// key is left out) for the other roles.
+async fn teacher_supervisor(
+    db: &PgPool,
+    role: Option<crate::authz::Role>,
+    user_id: Uuid,
+) -> Result<Option<Option<crate::api::handlers::supervision::SupervisorRef>>, sqlx::Error> {
+    use crate::authz::Role;
+    match role {
+        Some(Role::Teacher) => Ok(Some(
+            crate::api::handlers::supervision::supervisor_of(db, user_id).await?,
+        )),
+        Some(Role::Admin | Role::Supervisor | Role::Student) | None => Ok(None),
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -143,6 +161,7 @@ pub async fn load_user_admin_detail(db: &PgPool, user_id: Uuid) -> Result<UserAd
         &row.name,
     );
 
+    let supervisor = teacher_supervisor(db, crate::authz::Role::parse(&row.role), row.id).await?;
     Ok(UserAdminDetail {
         id: row.id,
         name: row.name,
@@ -164,6 +183,7 @@ pub async fn load_user_admin_detail(db: &PgPool, user_id: Uuid) -> Result<UserAd
         tribe_name: row.tribe_name,
         full_name,
         university_code: row.university_code,
+        supervisor,
     })
 }
 

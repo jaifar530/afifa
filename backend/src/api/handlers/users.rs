@@ -20,6 +20,7 @@ use crate::api::AppState;
 use crate::audit;
 use crate::auth::password;
 use crate::api::handlers::auth::StatusError;
+use crate::api::handlers::supervision;
 use crate::authz::{self, Permission, Role};
 use crate::display_name::validate_display_name;
 use crate::name_parts::{validate_parts, NamePartsInput};
@@ -142,17 +143,25 @@ pub struct UpdateUserRequest {
     pub name_parts: Option<NamePartsInput>,
 }
 
-/// `PUT /api/admin/users/{id}/role` (AF-019 phase 2).
+/// `PUT /api/admin/users/{id}/role` (AF-019 phase 2; supervisors phase 4).
 #[derive(Deserialize)]
 pub struct ChangeRoleRequest {
-    /// `student` or `teacher` (the supervisor comes in phase 4; `admin`
-    /// never: `403 admin_role_locked`).
+    /// `student`, `teacher` or `supervisor` (`admin` never: `403
+    /// admin_role_locked`).
     pub role: String,
-    /// When a student with enrolments becomes a teacher, her pending and
+    /// When a student with enrolments becomes staff, her pending and
     /// approved enrolments are removed only if this is true (otherwise `409
     /// has_enrollments`). One account has one role.
     #[serde(default)]
     pub drop_enrollments: bool,
+    /// A supervisor who still has teachers stops being one only with this
+    /// (her teachers move to that supervisor) or `unassign` (otherwise `409
+    /// supervisor_has_teachers` with `count`).
+    #[serde(default)]
+    pub reassign_to: Option<Uuid>,
+    /// Her teachers are left without a supervisor.
+    #[serde(default)]
+    pub unassign: bool,
 }
 
 #[derive(Serialize)]
@@ -203,10 +212,19 @@ pub async fn stats(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
+    // AF-019 phase 4 (study 6.4): supervisors are their own number.
+    let supervisors: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM users WHERE role = 'supervisor'::user_role",
+    )
+    .fetch_one(&state.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
     Ok(Json(UserStatsResponse {
         total,
         students,
         teachers,
+        supervisors,
         admins,
     }))
 }
@@ -280,7 +298,7 @@ pub async fn create_user(
     // sign in with a password, never through Google.
     match role {
         Role::Admin => return Err(StatusCode::FORBIDDEN),
-        Role::Teacher | Role::Student => {}
+        Role::Supervisor | Role::Teacher | Role::Student => {}
     }
     let email = req.email.trim().to_lowercase();
     if email.is_empty() || req.name.trim().is_empty() {
@@ -327,7 +345,7 @@ pub async fn create_user(
     // invitation (`POST /api/admin/staff`) is; it is audited the same way
     // (no e-mail is sent from this form).
     match role {
-        Role::Teacher => audit::record(
+        Role::Teacher | Role::Supervisor => audit::record(
             &mut tx,
             audit::Who::from(&auth),
             audit::Action::StaffInvited,
@@ -357,8 +375,23 @@ pub async fn create_user(
 enum RoleChangePlan {
     /// The role asked for is the current one: nothing to write.
     Unchanged,
-    /// Change it; remove her pending and approved enrolments first if true.
-    Change { drop_enrollments: bool },
+    /// Change it; remove her pending and approved enrolments first if true;
+    /// what happens to the teachers of a supervisor who stops being one.
+    Change {
+        drop_enrollments: bool,
+        teachers: TeachersPlan,
+    },
+}
+
+/// The teachers of a supervisor who stops being one (AF-019 phase 4).
+#[derive(Debug, PartialEq, Eq)]
+enum TeachersPlan {
+    /// She is not a supervisor, or she has no teachers.
+    Nothing,
+    /// Her `count` teachers move to this supervisor.
+    Reassign { to: Uuid, count: i64 },
+    /// Her `count` teachers are left without a supervisor.
+    Unassign { count: i64 },
 }
 
 /// AF-019 (S10, phase 2): every guard on a role change, in one place. Only
@@ -369,10 +402,15 @@ enum RoleChangePlan {
 /// - an admin's role is never changed through the API, and nobody becomes an
 ///   admin (`403 admin_role_locked`): admins come from and go through the
 ///   `create-admin` command, so the last admin cannot be demoted by mistake;
-/// - a teacher who still has halaqat does not become a student
-///   (`409 teacher_has_rooms`: the admin moves or removes them first);
-/// - a student with pending or approved enrolments becomes a teacher only
+/// - a teacher (or a supervisor who teaches) who still has halaqat does not
+///   become a student (`409 teacher_has_rooms`: the admin moves or removes
+///   them first); teacher → supervisor keeps her halaqat;
+/// - a supervisor who still has teachers stops being one only with
+///   `reassign_to` (another supervisor) or `unassign` (`409
+///   supervisor_has_teachers` with `count`; `400 invalid_reassign`);
+/// - a student with pending or approved enrolments becomes staff only
 ///   with `drop_enrollments: true` (`409 has_enrollments`).
+#[allow(clippy::too_many_arguments)]
 async fn check_role_change(
     conn: &mut sqlx::PgConnection,
     actor_id: Uuid,
@@ -380,24 +418,60 @@ async fn check_role_change(
     to: Role,
     target: Uuid,
     drop_enrollments: bool,
-) -> Result<RoleChangePlan, StatusError> {
+    reassign_to: Option<Uuid>,
+    unassign: bool,
+) -> Result<RoleChangePlan, CodedError> {
     if target == actor_id {
-        return Err(StatusError::new(StatusCode::FORBIDDEN, "own_role"));
+        return Err(CodedError::new(StatusCode::FORBIDDEN, "own_role"));
     }
     if from == Role::Admin || to == Role::Admin {
-        return Err(StatusError::new(StatusCode::FORBIDDEN, "admin_role_locked"));
+        return Err(CodedError::new(StatusCode::FORBIDDEN, "admin_role_locked"));
     }
     if from == to {
         return Ok(RoleChangePlan::Unchanged);
     }
-    if from == Role::Teacher {
+    if authz::is_teaching_role(from) && !authz::is_teaching_role(to) {
         let rooms: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM rooms WHERE teacher_id = $1")
             .bind(target)
             .fetch_one(&mut *conn)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         if rooms > 0 {
-            return Err(StatusError::new(StatusCode::CONFLICT, "teacher_has_rooms"));
+            return Err(CodedError::new(StatusCode::CONFLICT, "teacher_has_rooms"));
+        }
+    }
+    let mut teachers = TeachersPlan::Nothing;
+    if from == Role::Supervisor {
+        // Her teachers' rows are locked with her own (the target row is
+        // already locked by the caller).
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*)::bigint FROM (SELECT 1 FROM teacher_supervision WHERE supervisor_id = $1 FOR UPDATE) t",
+        )
+        .bind(target)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if count > 0 {
+            teachers = match (reassign_to, unassign) {
+                (Some(to_sup), _) => {
+                    let role: Option<String> = sqlx::query_scalar(
+                        "SELECT role::text FROM users WHERE id = $1 FOR UPDATE",
+                    )
+                    .bind(to_sup)
+                    .fetch_optional(&mut *conn)
+                    .await
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                    if to_sup == target || role.as_deref().and_then(Role::parse) != Some(Role::Supervisor) {
+                        return Err(CodedError::new(StatusCode::BAD_REQUEST, "invalid_reassign"));
+                    }
+                    TeachersPlan::Reassign { to: to_sup, count }
+                }
+                (None, true) => TeachersPlan::Unassign { count },
+                (None, false) => {
+                    return Err(CodedError::new(StatusCode::CONFLICT, "supervisor_has_teachers")
+                        .with("count", count));
+                }
+            };
         }
     }
     let mut dropping = false;
@@ -411,13 +485,14 @@ async fn check_role_change(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         if enrolments > 0 {
             if !drop_enrollments {
-                return Err(StatusError::new(StatusCode::CONFLICT, "has_enrollments"));
+                return Err(CodedError::new(StatusCode::CONFLICT, "has_enrollments"));
             }
             dropping = true;
         }
     }
     Ok(RoleChangePlan::Change {
         drop_enrollments: dropping,
+        teachers,
     })
 }
 
@@ -447,8 +522,40 @@ pub async fn change_role(
             .await?;
     let (target_email, current) = target.ok_or(CodedError::from(StatusCode::NOT_FOUND))?;
     let from = Role::parse(&current).ok_or(CodedError::server())?;
-    let plan = check_role_change(&mut tx, auth.id, from, to, id, req.drop_enrollments).await?;
-    if let RoleChangePlan::Change { drop_enrollments } = plan {
+    let plan = check_role_change(
+        &mut tx,
+        auth.id,
+        from,
+        to,
+        id,
+        req.drop_enrollments,
+        req.reassign_to,
+        req.unassign,
+    )
+    .await?;
+    let changed = matches!(plan, RoleChangePlan::Change { .. });
+    if let RoleChangePlan::Change {
+        drop_enrollments,
+        teachers,
+    } = plan
+    {
+        // AF-019 phase 4: a teacher who becomes anything else leaves her own
+        // supervision row (a supervisor is not supervised, a student has no
+        // supervisor); one `supervisor_unassigned` row.
+        if from == Role::Teacher {
+            supervision::remove_teacher(&mut tx, &auth, ip, id, &target_email).await?;
+        }
+        // A supervisor who stops being one: her teachers move or are left
+        // unassigned, one audit row per teacher.
+        match teachers {
+            TeachersPlan::Nothing => {}
+            TeachersPlan::Reassign { to: to_sup, .. } => {
+                supervision::move_all(&mut tx, &auth, ip, id, Some(to_sup)).await?;
+            }
+            TeachersPlan::Unassign { .. } => {
+                supervision::move_all(&mut tx, &auth, ip, id, None).await?;
+            }
+        }
         let mut dropped: u64 = 0;
         if drop_enrollments {
             dropped = sqlx::query(
@@ -464,17 +571,35 @@ pub async fn change_role(
             .bind(to.key())
             .execute(&mut *tx)
             .await?;
+        let mut details =
+            serde_json::json!({ "from": from.key(), "to": to.key(), "dropped_enrollments": dropped });
+        match teachers {
+            TeachersPlan::Nothing => {}
+            TeachersPlan::Reassign { to: to_sup, count } => {
+                details["teachers"] = count.into();
+                details["reassigned_to"] = to_sup.to_string().into();
+            }
+            TeachersPlan::Unassign { count } => {
+                details["teachers"] = count.into();
+                details["unassigned"] = true.into();
+            }
+        }
         audit::record(
             &mut tx,
             audit::Who::from(&auth),
             audit::Action::RoleChanged,
             audit::Target::user(id, &target_email),
-            serde_json::json!({ "from": from.key(), "to": to.key(), "dropped_enrollments": dropped }),
+            details,
             audit::known_ip(ip),
         )
         .await?;
     }
     tx.commit().await?;
+    // AF-019 phase 4 (T-STALE): REST reads the role on every request; the
+    // live sessions she is in are closed, so her next join reads it too.
+    if changed {
+        state.rooms.disconnect_user(id).await;
+    }
 
     let user = sqlx::query_as::<_, UserPublic>(&format!(
         "SELECT {} FROM users WHERE id = $1",
@@ -805,7 +930,7 @@ pub async fn send_profile_reminder(
     };
 
     match Role::parse(&role) {
-        Some(Role::Teacher | Role::Student) => {}
+        Some(Role::Supervisor | Role::Teacher | Role::Student) => {}
         Some(Role::Admin) | None => return Err(StatusCode::BAD_REQUEST),
     }
 
@@ -888,7 +1013,7 @@ async fn load_custom_email_target(
     };
 
     let role = match Role::parse(&role) {
-        Some(r @ (Role::Teacher | Role::Student)) => r,
+        Some(r @ (Role::Supervisor | Role::Teacher | Role::Student)) => r,
         Some(Role::Admin) | None => return Err(StatusCode::BAD_REQUEST),
     };
 
@@ -952,7 +1077,8 @@ fn custom_email_vars(name: &str, subject: &str, message: &str) -> TemplateVars {
 fn custom_message_template(role: Role) -> &'static str {
     match role {
         Role::Student => "student_custom_message",
-        Role::Teacher | Role::Admin => "teacher_custom_message",
+        // A supervisor gets the teacher wording (study 6.4).
+        Role::Supervisor | Role::Teacher | Role::Admin => "teacher_custom_message",
     }
 }
 

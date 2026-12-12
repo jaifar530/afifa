@@ -45,6 +45,10 @@ pub struct UserResponse {
     /// snake_case). The website shows and hides actions from this list only;
     /// the server checks every request anyway.
     pub permissions: Vec<&'static str>,
+    /// AF-019 phase 4, a teacher only: her supervisor (`{id, name}`), or
+    /// `null`. The key is absent for the other roles.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supervisor: Option<Option<crate::api::handlers::supervision::SupervisorRef>>,
 }
 
 /// Response for `GET /api/auth/me`. Flattens the user projection and the
@@ -102,6 +106,10 @@ pub struct UserAdminDetail {
     pub full_name: String,
     /// AF-020: university code; null until saved.
     pub university_code: Option<String>,
+    /// AF-019 phase 4, a teacher only: her supervisor, or `null`; absent
+    /// for the other roles.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supervisor: Option<Option<crate::api::handlers::supervision::SupervisorRef>>,
 }
 
 #[derive(Serialize)]
@@ -109,6 +117,8 @@ pub struct UserStatsResponse {
     pub total: i64,
     pub students: i64,
     pub teachers: i64,
+    /// AF-019 phase 4: its own number (study 6.4).
+    pub supervisors: i64,
     pub admins: i64,
 }
 
@@ -238,6 +248,9 @@ pub struct RoomStatsResponse {
 pub struct TeacherOption {
     pub id: Uuid,
     pub name: String,
+    /// AF-019 phase 4: `teacher`, or `supervisor` for a supervisor who
+    /// teaches (the admin's picker marks her).
+    pub role: String,
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]

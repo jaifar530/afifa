@@ -18,6 +18,7 @@ struct TotalsUsers {
     users: i64,
     students: i64,
     teachers: i64,
+    supervisors: i64,
     admins: i64,
 }
 
@@ -67,6 +68,7 @@ pub async fn load_totals(db: &sqlx::PgPool) -> Result<DashboardTotals, StatusCod
             "SELECT COUNT(*)::bigint AS users, \
              COUNT(*) FILTER (WHERE role = 'student')::bigint AS students, \
              COUNT(*) FILTER (WHERE role = 'teacher')::bigint AS teachers, \
+             COUNT(*) FILTER (WHERE role = 'supervisor')::bigint AS supervisors, \
              COUNT(*) FILTER (WHERE role = 'admin')::bigint AS admins \
              FROM users",
         )
@@ -118,6 +120,7 @@ pub async fn load_totals(db: &sqlx::PgPool) -> Result<DashboardTotals, StatusCod
         users: users.users,
         students: users.students,
         teachers: users.teachers,
+        supervisors: users.supervisors,
         admins: users.admins,
         rooms: rooms.rooms,
         rooms_active: rooms.rooms_active,
@@ -197,9 +200,9 @@ pub async fn load_demographics(db: &sqlx::PgPool) -> Result<DashboardDemographic
         sqlx::query_as::<_, GenderRow>(
             "SELECT COALESCE(gender, 'unknown') AS gender, \
              COUNT(*) FILTER (WHERE role = 'student')::bigint AS students, \
-             COUNT(*) FILTER (WHERE role = 'teacher')::bigint AS teachers \
+             COUNT(*) FILTER (WHERE role IN ('teacher', 'supervisor'))::bigint AS teachers \
              FROM users \
-             WHERE role IN ('student', 'teacher') \
+             WHERE role IN ('student', 'teacher', 'supervisor') \
              GROUP BY COALESCE(gender, 'unknown') \
              ORDER BY gender",
         )
@@ -217,9 +220,9 @@ pub async fn load_demographics(db: &sqlx::PgPool) -> Result<DashboardDemographic
                ELSE '55_plus' \
              END AS bucket, \
              COUNT(*) FILTER (WHERE role = 'student')::bigint AS students, \
-             COUNT(*) FILTER (WHERE role = 'teacher')::bigint AS teachers \
+             COUNT(*) FILTER (WHERE role IN ('teacher', 'supervisor'))::bigint AS teachers \
              FROM users \
-             WHERE role IN ('student', 'teacher') \
+             WHERE role IN ('student', 'teacher', 'supervisor') \
              GROUP BY 1 \
              ORDER BY 1",
         )
@@ -229,7 +232,7 @@ pub async fn load_demographics(db: &sqlx::PgPool) -> Result<DashboardDemographic
                SELECT COALESCE(NULLIF(UPPER(TRIM(country_code)), ''), 'unknown') AS country_code, \
                       COUNT(*)::bigint AS users, \
                       COUNT(*) FILTER (WHERE role = 'student')::bigint AS students, \
-                      COUNT(*) FILTER (WHERE role = 'teacher')::bigint AS teachers \
+                      COUNT(*) FILTER (WHERE role IN ('teacher', 'supervisor'))::bigint AS teachers \
                FROM users \
                GROUP BY 1 \
              ), \
@@ -484,10 +487,10 @@ pub async fn load_timeseries(
         sqlx::query_as::<_, SignupDbRow>(
             "SELECT date_trunc('week', created_at AT TIME ZONE 'UTC')::date AS week, \
              COUNT(*) FILTER (WHERE role = 'student')::bigint AS students, \
-             COUNT(*) FILTER (WHERE role = 'teacher')::bigint AS teachers \
+             COUNT(*) FILTER (WHERE role IN ('teacher', 'supervisor'))::bigint AS teachers \
              FROM users \
              WHERE created_at >= $1 \
-               AND role IN ('student', 'teacher') \
+               AND role IN ('student', 'teacher', 'supervisor') \
              GROUP BY 1 ORDER BY 1",
         )
         .bind(since)

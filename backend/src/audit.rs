@@ -9,7 +9,8 @@
 //! admin reads them through `GET /api/admin/audit-log` ([`list`]).
 //!
 //! Sign-ins, grades and ordinary teaching actions are not audited (the
-//! product-events table counts those). Supervisor actions come in phases 4-5.
+//! product-events table counts those). Phase 4 adds the supervisor
+//! assignments; the supervisor's own actions come in phase 5.
 
 use std::net::IpAddr;
 
@@ -39,10 +40,16 @@ pub enum Action {
     RoomPurged,
     /// `{}`; the actor is the `create-admin` command.
     AdminCreated,
+    /// AF-019 phase 4, a teacher gets a supervisor: `{from: null, to}`.
+    SupervisorAssigned,
+    /// A teacher moves to another supervisor: `{from, to}`.
+    SupervisorChanged,
+    /// A teacher is left without a supervisor: `{from, to: null}`.
+    SupervisorUnassigned,
 }
 
 impl Action {
-    pub const ALL: [Action; 7] = [
+    pub const ALL: [Action; 10] = [
         Action::RoleChanged,
         Action::StaffInvited,
         Action::SettingChanged,
@@ -50,6 +57,9 @@ impl Action {
         Action::UserEmailChanged,
         Action::RoomPurged,
         Action::AdminCreated,
+        Action::SupervisorAssigned,
+        Action::SupervisorChanged,
+        Action::SupervisorUnassigned,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -61,6 +71,9 @@ impl Action {
             Action::UserEmailChanged => "user_email_changed",
             Action::RoomPurged => "room_purged",
             Action::AdminCreated => "admin_created",
+            Action::SupervisorAssigned => "supervisor_assigned",
+            Action::SupervisorChanged => "supervisor_changed",
+            Action::SupervisorUnassigned => "supervisor_unassigned",
         }
     }
 

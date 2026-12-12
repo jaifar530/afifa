@@ -5,9 +5,11 @@
 //!
 //! Creates the account by e-mail with no password; the first Google sign-in
 //! with that (Google-verified) address links it, as for any account the
-//! admin creates (`google_sign_in_decision`). Only `teacher` for now (the
-//! supervisor comes in phase 4); `admin` is refused (`403
-//! admin_role_locked`: admins come from the `create-admin` command). An
+//! admin creates (`google_sign_in_decision`). `teacher` or `supervisor`
+//! (phase 4); `admin` is refused (`403 admin_role_locked`: admins come from
+//! the `create-admin` command). A teacher may be given her supervisor
+//! (`supervisor_id`, which must be a supervisor: `400 invalid_supervisor`);
+//! the assignment is written with its own `supervisor_assigned` row. An
 //! address that already has an account answers `409 email_exists` with that
 //! account's `id` and `role`, so the screen can offer a role change instead.
 //!
@@ -47,6 +49,9 @@ pub struct StaffInviteRequest {
     #[serde(default)]
     pub name_parts: Option<NamePartsInput>,
     pub role: String,
+    /// AF-019 phase 4: a teacher's supervisor (not for a supervisor).
+    #[serde(default)]
+    pub supervisor_id: Option<Uuid>,
     /// Language of the e-mail: `ar` (default), `en` or `fr`.
     #[serde(default)]
     pub locale: Option<String>,
@@ -82,11 +87,11 @@ fn email_locale(requested: Option<&str>) -> &'static str {
     }
 }
 
-/// The staff role asked for: `teacher` only, today.
+/// The staff role asked for: `teacher` or `supervisor`.
 fn staff_role(requested: &str) -> Result<Role, CodedError> {
     match Role::parse(requested.trim()) {
         Some(Role::Admin) => Err(CodedError::new(StatusCode::FORBIDDEN, "admin_role_locked")),
-        Some(Role::Teacher) => Ok(Role::Teacher),
+        Some(r @ (Role::Teacher | Role::Supervisor)) => Ok(r),
         Some(Role::Student) | None => Err(CodedError::new(StatusCode::BAD_REQUEST, "invalid_role")),
     }
 }
@@ -140,6 +145,19 @@ pub async fn invite_staff(
     if let Some(conflict) = email_exists(&mut tx, &email).await? {
         return Err(conflict);
     }
+    // AF-019 phase 4: only a teacher has a supervisor, and it must be one
+    // (her row locked until the assignment is written).
+    if let Some(sup) = req.supervisor_id {
+        let is_supervisor = match role {
+            Role::Teacher => {
+                crate::api::handlers::supervision::lock_role(&mut tx, sup).await? == Some(Role::Supervisor)
+            }
+            Role::Admin | Role::Supervisor | Role::Student => false,
+        };
+        if !is_supervisor {
+            return Err(CodedError::new(StatusCode::BAD_REQUEST, "invalid_supervisor"));
+        }
+    }
     // AF-019 e-mail addendum: the invitation e-mail counts against the caps,
     // checked before anything is created or sent. After the address check,
     // so an existing account still gets `409 email_exists` (a role change
@@ -175,7 +193,10 @@ pub async fn invite_staff(
         save_name_parts(&mut *tx, id, parts).await?;
     }
     if mail_on {
-        let vars = TemplateVars::new().with("app_url", &link);
+        // The e-mail names the role (`staff_role`: teacher or supervisor).
+        let vars = TemplateVars::new()
+            .with("app_url", &link)
+            .with("staff_role", role.key());
         enqueue_in_tx(
             &mut tx,
             &state.config,
@@ -192,10 +213,17 @@ pub async fn invite_staff(
         audit::Who::from(&auth),
         audit::Action::StaffInvited,
         audit::Target::user(id, &email),
-        serde_json::json!({ "role": role.key(), "email_sent": mail_on }),
+        serde_json::json!({
+            "role": role.key(),
+            "email_sent": mail_on,
+            "supervisor_id": req.supervisor_id.map(|u| u.to_string()),
+        }),
         audit::known_ip(ip),
     )
     .await?;
+    if let Some(sup) = req.supervisor_id {
+        crate::api::handlers::supervision::assign_new(&mut tx, &auth, ip, id, &email, sup).await?;
+    }
     tx.commit().await?;
     if mail_on {
         // The admin's own count is read back from the audit row; this is the
@@ -236,9 +264,10 @@ mod tests {
 
     #[test]
     fn roles() {
-        assert!(staff_role("teacher").is_ok());
+        assert_eq!(staff_role("teacher").unwrap(), Role::Teacher);
+        assert_eq!(staff_role("supervisor").unwrap(), Role::Supervisor);
         assert_eq!(staff_role("admin").unwrap_err().code, "admin_role_locked");
         assert_eq!(staff_role("student").unwrap_err().code, "invalid_role");
-        assert_eq!(staff_role("supervisor").unwrap_err().code, "invalid_role");
+        assert_eq!(staff_role("owner").unwrap_err().code, "invalid_role");
     }
 }
