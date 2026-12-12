@@ -67,6 +67,7 @@ export async function renderGoogleButton(
     theme: "outline",
     size: "large",
     shape: "rectangular",
+    text: "continue_with",
     width: options.width ?? Math.min(el.clientWidth || 320, 400),
     locale: gsiLocale(options.locale),
   });

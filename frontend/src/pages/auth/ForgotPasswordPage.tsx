@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
 import { Button } from "../../components/ui/Button";
@@ -10,8 +10,13 @@ import { Input } from "../../components/ui/Input";
 import { LanguageSwitcher } from "../../components/ui/LanguageSwitcher";
 import { AuthBrandHeader } from "../../components/auth/AuthBrandHeader";
 
+/**
+ * Password reset request. Only staff sign in with a password, so this page is
+ * reached from /staff-login; it goes back there without linking to it.
+ */
 export function ForgotPasswordPage() {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -65,9 +70,13 @@ export function ForgotPasswordPage() {
         )}
 
         <p className="mt-6 text-center text-sm text-[var(--color-text-muted)]">
-          <Link to="/login" className="font-semibold text-[var(--color-primary)] hover:underline">
-            {t("auth.login.label")}
-          </Link>
+          <button
+            type="button"
+            onClick={() => navigate("/staff-login")}
+            className="font-semibold text-[var(--color-primary)] hover:underline"
+          >
+            {t("common.back")}
+          </button>
         </p>
       </div>
     </div>

@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
 import { useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import axios from "axios";
 import { api, userFacingApiError } from "../../lib/api";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -40,9 +41,16 @@ export function ResetPasswordPage() {
     try {
       await api.post("auth/password/reset", { token, new_password: password });
       setSuccess(true);
-      window.setTimeout(() => navigate("/login", { replace: true }), 1500);
+      window.setTimeout(() => navigate("/staff-login", { replace: true }), 1500);
     } catch (err) {
-      const msg = userFacingApiError(err, "auth.resetPassword.invalidToken");
+      const code = axios.isAxiosError(err)
+        ? (err.response?.data as { code?: string } | undefined)?.code
+        : undefined;
+      // Only staff may set a password; everyone else signs in with Google.
+      const msg =
+        code === "use_google_login"
+          ? t("auth.errors.useGoogleLogin")
+          : userFacingApiError(err, "auth.resetPassword.invalidToken");
       setError(msg);
     } finally {
       setLoading(false);
@@ -100,9 +108,13 @@ export function ResetPasswordPage() {
         )}
 
         <p className="mt-6 text-center text-sm text-[var(--color-text-muted)]">
-          <Link to="/login" className="font-semibold text-[var(--color-primary)] hover:underline">
+          <button
+            type="button"
+            onClick={() => navigate("/staff-login")}
+            className="font-semibold text-[var(--color-primary)] hover:underline"
+          >
             {t("auth.login.label")}
-          </Link>
+          </button>
         </p>
       </div>
     </div>
