@@ -6,6 +6,7 @@ import {
   isValidDisplayName,
   registerErrorCode,
   registerErrorKey,
+  staffLoginErrorKind,
 } from "./registerErrors";
 
 function axiosErr(status: number, data: unknown): AxiosError {
@@ -49,5 +50,20 @@ describe("register errors", () => {
     expect(isValidDisplayName("me@example.com")).toBe(false);
     expect(isValidDisplayName("cheap-pills.xyz")).toBe(false);
     expect(isValidDisplayName("join t.me/abc")).toBe(false);
+  });
+});
+
+describe("staff sign-in errors", () => {
+  it("shows the staff-only hint on any 401", () => {
+    expect(staffLoginErrorKind(axiosErr(401, { error: "unauthorized" }))).toBe("unauthorized");
+    expect(staffLoginErrorKind(axiosErr(401, ""))).toBe("unauthorized");
+    expect(staffLoginErrorKind(axiosErr(403, { error: "use_google_login" }))).toBe("unauthorized");
+  });
+
+  it("reports the attempt limit and other failures", () => {
+    expect(staffLoginErrorKind(axiosErr(429, { error: "too_many_attempts" }))).toBe("tooMany");
+    expect(staffLoginErrorKind(axiosErr(500, { error: "server_error" }))).toBe("failed");
+    expect(staffLoginErrorKind(axiosErr(400, { error: "bad_request" }))).toBe("failed");
+    expect(staffLoginErrorKind(new Error("network"))).toBe("failed");
   });
 });

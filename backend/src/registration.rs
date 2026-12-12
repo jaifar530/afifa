@@ -8,7 +8,7 @@
 //! `deploy/afifa/tests/contract.sh`.
 
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -16,8 +16,28 @@ use axum::http::HeaderMap;
 
 const WINDOW: Duration = Duration::from_secs(3600);
 
-/// In-memory sliding window: at most `max` attempts per address per hour.
-/// Every attempt counts, accepted or not, so a script cannot probe forever.
+/// Key for per-client limits: an IPv4 address as is, an IPv6 address by its
+/// /64 prefix (one subscriber usually holds a whole /64, so counting single
+/// addresses would give them a fresh allowance per address). An IPv4-mapped
+/// IPv6 address counts as the IPv4 address.
+pub fn rate_limit_key(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V4(_) => ip,
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return IpAddr::V4(v4);
+            }
+            let s = v6.segments();
+            IpAddr::V6(Ipv6Addr::new(s[0], s[1], s[2], s[3], 0, 0, 0, 0))
+        }
+    }
+}
+
+/// In-memory sliding window: at most `max` attempts per client per hour
+/// (clients keyed by [`rate_limit_key`]). Every attempt counts, accepted or
+/// not, so a script cannot probe forever. Expired entries are dropped by
+/// [`RegistrationLimiter::prune_at`], which a timer task calls every minute
+/// (`login_limiter::spawn_pruning`), not by the requests.
 pub struct RegistrationLimiter {
     max: u32,
     hits: Mutex<HashMap<IpAddr, Vec<Instant>>>,
@@ -38,17 +58,31 @@ impl RegistrationLimiter {
 
     fn allow_at(&self, ip: IpAddr, now: Instant) -> bool {
         let mut hits = self.hits.lock().unwrap_or_else(|e| e.into_inner());
-        // Drop addresses whose attempts are all older than the window.
-        hits.retain(|_, v| {
-            v.retain(|t| now.saturating_duration_since(*t) < WINDOW);
-            !v.is_empty()
-        });
-        let entry = hits.entry(ip).or_default();
+        let entry = hits.entry(rate_limit_key(ip)).or_default();
+        entry.retain(|t| now.saturating_duration_since(*t) < WINDOW);
         if entry.len() >= self.max as usize {
             return false;
         }
         entry.push(now);
         true
+    }
+
+    /// Drops attempts older than the window and clients left without any.
+    pub fn prune_at(&self, now: Instant) {
+        let mut hits = self.hits.lock().unwrap_or_else(|e| e.into_inner());
+        hits.retain(|_, v| {
+            v.retain(|t| now.saturating_duration_since(*t) < WINDOW);
+            !v.is_empty()
+        });
+    }
+
+    /// Number of clients held (for tests).
+    pub fn len(&self) -> usize {
+        self.hits.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 }
 
@@ -237,6 +271,36 @@ mod tests {
         assert!(l.allow_at(ip("192.0.2.2"), t0));
         // after an hour the window is free again
         assert!(l.allow_at(ip("192.0.2.1"), t0 + WINDOW + Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn limiter_keys_ipv6_by_64_and_mapped_ipv4_as_ipv4() {
+        let l = RegistrationLimiter::new(2);
+        let t0 = Instant::now();
+        assert!(l.allow_at(ip("2001:db8:aa:bb::1"), t0));
+        assert!(l.allow_at(ip("2001:db8:aa:bb:1:2:3:4"), t0));
+        assert!(!l.allow_at(ip("2001:db8:aa:bb:ffff::9"), t0), "same /64");
+        assert!(l.allow_at(ip("2001:db8:aa:bc::1"), t0), "another /64");
+        assert!(l.allow_at(ip("192.0.2.50"), t0));
+        assert!(l.allow_at(ip("::ffff:192.0.2.50"), t0));
+        assert!(!l.allow_at(ip("192.0.2.50"), t0), "mapped address shares the IPv4 count");
+        assert_eq!(rate_limit_key(ip("2001:db8:1:2:3:4:5:6")), ip("2001:db8:1:2::"));
+        assert_eq!(rate_limit_key(ip("203.0.113.9")), ip("203.0.113.9"));
+    }
+
+    #[test]
+    fn limiter_prunes_only_on_the_timer() {
+        let l = RegistrationLimiter::new(5);
+        let t0 = Instant::now();
+        assert!(l.allow_at(ip("192.0.2.1"), t0));
+        assert!(l.allow_at(ip("192.0.2.2"), t0 + Duration::from_secs(1800)));
+        // A later request does not scan other clients.
+        assert!(l.allow_at(ip("192.0.2.3"), t0 + WINDOW + Duration::from_secs(5)));
+        assert_eq!(l.len(), 3);
+        l.prune_at(t0 + WINDOW + Duration::from_secs(5));
+        assert_eq!(l.len(), 2);
+        l.prune_at(t0 + WINDOW * 3);
+        assert!(l.is_empty());
     }
 
     #[test]

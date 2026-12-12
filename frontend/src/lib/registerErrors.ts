@@ -61,3 +61,20 @@ export function isValidDisplayName(raw: string): boolean {
   if (length < 2 || length > 60) return false;
   return !looksLikeLinkOrEmail(name) && !DOMAIN_LIKE.test(name.toLowerCase());
 }
+
+/** What the staff sign-in page shows after a failed `POST /auth/login`. */
+export type StaffLoginErrorKind = "unauthorized" | "tooMany" | "failed";
+
+/**
+ * The backend answers the same `401` for a wrong password, an unknown e-mail
+ * and an account that signs in with Google, so every 401 gets the "staff only,
+ * others use Google" hint next to the generic message.
+ */
+export function staffLoginErrorKind(err: unknown): StaffLoginErrorKind {
+  if (!axios.isAxiosError(err)) return "failed";
+  const code = registerErrorCode(err);
+  if (err.response?.status === 429 || code === "too_many_attempts") return "tooMany";
+  // `use_google_login` came from older backends (400/403).
+  if (err.response?.status === 401 || code === "use_google_login") return "unauthorized";
+  return "failed";
+}

@@ -396,9 +396,12 @@ pub async fn register(
 }
 
 /// `POST /api/auth/login`: e-mail and password. Only roles in
-/// `PASSWORD_LOGIN_ROLES` (default: admin) may sign in this way; others get
-/// `403 use_google_login` once their password is checked. Failed attempts are
-/// limited per address and per e-mail (`429 too_many_attempts`).
+/// `PASSWORD_LOGIN_ROLES` (default: admin) may sign in this way. An unknown
+/// e-mail, a wrong password, an account without a password and an account
+/// whose role signs in with Google all get the same `401 unauthorized` and
+/// count as a failure, so the answer tells nothing about the account. The
+/// password is not checked for the last two. Failures are limited per client
+/// and per client and e-mail (`429 too_many_attempts`, see `login_limiter`).
 pub async fn login(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
@@ -419,47 +422,35 @@ pub async fn login(
         return Err(api_error(StatusCode::TOO_MANY_REQUESTS, "too_many_attempts"));
     }
 
-    let row: (Uuid, String, String, Option<String>, String, Option<String>) = sqlx::query_as(
-        "SELECT id, name, email, password_hash, role::text, timezone \
-         FROM users WHERE lower(trim(email)) = $1",
+    let failed = || {
+        state.login_limiter.record_failure(ip, &email);
+        api_error(StatusCode::UNAUTHORIZED, "unauthorized")
+    };
+
+    let row: Option<(Uuid, String, String, Option<String>, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, name, email, password_hash, role::text, timezone          FROM users WHERE lower(trim(email)) = $1",
     )
     .bind(&email)
-    .fetch_one(&state.db)
+    .fetch_optional(&state.db)
     .await
-    .map_err(|_| {
-        state.login_limiter.record_failure(ip, &email);
-        (
-            StatusCode::UNAUTHORIZED,
-            Json(AuthErrorBody {
-                error: "unauthorized",
-            }),
-        )
-    })?;
+    .map_err(|_| api_error(StatusCode::UNAUTHORIZED, "unauthorized"))?;
+    let Some(row) = row else {
+        return Err(failed());
+    };
 
+    // A role that signs in with Google, or an account without a password:
+    // same answer as a wrong password, without checking the password.
+    if !state.config.password_login_allowed(&row.4) {
+        return Err(failed());
+    }
     let Some(ref hash) = row.3 else {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(AuthErrorBody {
-                error: "use_google_login",
-            }),
-        ));
+        return Err(failed());
     };
 
     if !password::verify_password(&req.password, hash).unwrap_or(false) {
-        state.login_limiter.record_failure(ip, &email);
-        return Err((
-            StatusCode::UNAUTHORIZED,
-            Json(AuthErrorBody {
-                error: "unauthorized",
-            }),
-        ));
+        return Err(failed());
     }
-    state.login_limiter.record_success(&email);
-
-    // The password is right, but this role signs in with Google.
-    if !state.config.password_login_allowed(&row.4) {
-        return Err(api_error(StatusCode::FORBIDDEN, "use_google_login"));
-    }
+    state.login_limiter.record_success(ip, &email);
 
     let token = jwt::create_token(row.0, &row.4, &state.config.jwt_secret).map_err(|_| {
         (

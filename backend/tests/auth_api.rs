@@ -72,7 +72,7 @@ async fn public_config_reports_password_modes() {
 // ---- Password sign-in ----------------------------------------------------------
 
 #[tokio::test]
-async fn admin_password_login_ok_teacher_and_student_refused() {
+async fn admin_password_login_ok_teacher_and_student_get_the_generic_401() {
     let Some(pool) = test_pool().await else { return };
     let app = app(state(pool.clone(), default_config()));
     let (_, admin) = insert_password_user(&pool, "admin", PW).await;
@@ -83,13 +83,15 @@ async fn admin_password_login_ok_teacher_and_student_refused() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["user"]["role"], "admin");
 
+    // The same answer as an unknown e-mail, whether the password is right or not.
+    let unknown = post(&app, "/api/auth/login", login_body(&unique_email("nobody"), PW), "203.0.113.70").await;
+    assert_eq!(unknown.status, StatusCode::UNAUTHORIZED);
     for email in [&teacher, &student] {
-        let r = post(&app, "/api/auth/login", login_body(email, PW), "203.0.113.70").await;
-        assert_eq!(r.status, StatusCode::FORBIDDEN, "{email}");
-        assert_eq!(r.json, json!({"error": "use_google_login"}));
-        // A wrong password still answers like any wrong password.
-        let r = post(&app, "/api/auth/login", login_body(email, "wrong-password"), "203.0.113.70").await;
-        assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+        for pw in [PW, "wrong-password"] {
+            let r = post(&app, "/api/auth/login", login_body(email, pw), "203.0.113.70").await;
+            assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{email}");
+            assert_eq!(r.text, unknown.text, "{email}");
+        }
     }
 
     // With every role allowed (local development), teachers sign in again.
@@ -99,7 +101,42 @@ async fn admin_password_login_ok_teacher_and_student_refused() {
 }
 
 #[tokio::test]
-async fn failed_logins_are_limited_per_email_and_per_address() {
+async fn google_only_and_non_staff_accounts_count_as_failures() {
+    let Some(pool) = test_pool().await else { return };
+    let app = app(state(pool.clone(), default_config()));
+    let (_, teacher) = insert_password_user(&pool, "teacher", PW).await;
+    // An account without a password (made by Google sign-in).
+    let google_only = unique_email("g-only");
+    sqlx::query("INSERT INTO users (id, name, email, role, google_sub) VALUES ($1, 'G', $2, 'student', $3)")
+        .bind(Uuid::new_v4())
+        .bind(&google_only)
+        .bind(new_sub())
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    for email in [&teacher, &google_only] {
+        let ip = if email == &teacher { "198.18.9.1" } else { "198.18.9.2" };
+        for i in 0..10 {
+            let r = post(&app, "/api/auth/login", login_body(email, PW), ip).await;
+            assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{email} attempt {i}");
+            assert_eq!(r.json, json!({"error": "unauthorized"}));
+        }
+        // Counted like wrong passwords: this client is now blocked for that e-mail.
+        let r = post(&app, "/api/auth/login", login_body(email, PW), ip).await;
+        assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{email}");
+    }
+
+    // In parity mode (every role may use a password) an account without a
+    // password still gets the generic 401.
+    let app = common::app(state(pool.clone(), config()));
+    let r = post(&app, "/api/auth/login", login_body(&google_only, PW), "198.18.9.3").await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(r.json, json!({"error": "unauthorized"}));
+}
+
+#[tokio::test]
+async fn failures_from_many_addresses_do_not_lock_the_admin_out() {
     let Some(pool) = test_pool().await else { return };
     let app = app(state(pool.clone(), default_config()));
     let (_, admin) = insert_password_user(&pool, "admin", PW).await;
@@ -108,10 +145,31 @@ async fn failed_logins_are_limited_per_email_and_per_address() {
         let r = post(&app, "/api/auth/login", login_body(&admin, "wrong-password"), &format!("198.18.1.{i}")).await;
         assert_eq!(r.status, StatusCode::UNAUTHORIZED, "attempt {i}");
     }
-    // The 11th try for this e-mail is refused, even with the right password.
+    // The right password from an 11th address works.
     let r = post(&app, "/api/auth/login", login_body(&admin, PW), "198.18.1.200").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+}
+
+#[tokio::test]
+async fn failed_logins_are_limited_per_address_and_e_mail_and_per_address() {
+    let Some(pool) = test_pool().await else { return };
+    let app = app(state(pool.clone(), default_config()));
+    let (_, admin) = insert_password_user(&pool, "admin", PW).await;
+
+    // Per (address, e-mail): 10 failures block that pair, even with the right password.
+    for i in 0..10 {
+        let r = post(&app, "/api/auth/login", login_body(&admin, "wrong-password"), "198.18.4.1").await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "attempt {i}");
+    }
+    let r = post(&app, "/api/auth/login", login_body(&admin, PW), "198.18.4.1").await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(r.json, json!({"error": "too_many_attempts"}));
+    // Same address, another e-mail: not blocked (9 more failures would be allowed).
+    let r = post(&app, "/api/auth/login", login_body(&unique_email("other"), PW), "198.18.4.1").await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    // Another address for the same e-mail: not blocked.
+    let r = post(&app, "/api/auth/login", login_body(&admin, PW), "198.18.4.2").await;
+    assert_eq!(r.status, StatusCode::OK);
 
     // Per address: 30 failures (any e-mails) block that address only.
     let (_, other_admin) = insert_password_user(&pool, "admin", PW).await;
@@ -122,6 +180,16 @@ async fn failed_logins_are_limited_per_email_and_per_address() {
     let r = post(&app, "/api/auth/login", login_body(&other_admin, PW), "198.18.2.1").await;
     assert_eq!(r.json, json!({"error": "too_many_attempts"}));
     let r = post(&app, "/api/auth/login", login_body(&other_admin, PW), "198.18.2.2").await;
+    assert_eq!(r.status, StatusCode::OK);
+
+    // IPv6: the whole /64 shares one count.
+    for i in 0..30 {
+        let r = post(&app, "/api/auth/login", login_body(&format!("v6-{i}@example.com"), PW), &format!("2001:db8:5:6::{:x}", i + 1)).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    }
+    let r = post(&app, "/api/auth/login", login_body(&other_admin, PW), "2001:db8:5:6:abcd::1").await;
+    assert_eq!(r.json, json!({"error": "too_many_attempts"}));
+    let r = post(&app, "/api/auth/login", login_body(&other_admin, PW), "2001:db8:5:7::1").await;
     assert_eq!(r.status, StatusCode::OK);
 }
 
@@ -257,7 +325,8 @@ async fn linking_a_password_account_clears_its_password() {
 
     // Even where teachers may use passwords, the old one no longer works.
     let r = post(&app, "/api/auth/login", login_body(&teacher, PW), "203.0.113.91").await;
-    assert_eq!(r.json, json!({"error": "use_google_login"}));
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(r.json, json!({"error": "unauthorized"}));
 }
 
 #[tokio::test]

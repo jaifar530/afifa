@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import axios from "axios";
 import { api } from "../../lib/api";
+import { staffLoginErrorKind, type StaffLoginErrorKind } from "../../lib/registerErrors";
 import { finishAuthNavigation } from "../../lib/safeNext";
 import { useAuthStore } from "../../stores/authStore";
 import type { AuthResponse } from "../../types";
@@ -27,8 +27,6 @@ function useNoIndex() {
   }, []);
 }
 
-type StaffError = "useGoogle" | "tooMany" | "failed";
-
 /**
  * Password sign-in for staff (admins). It is not linked from any page; the
  * backend allows passwords only for staff roles and limits failed attempts.
@@ -40,7 +38,7 @@ export function StaffLoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<StaffError | null>(null);
+  const [error, setError] = useState<StaffLoginErrorKind | null>(null);
 
   useNoIndex();
 
@@ -67,12 +65,7 @@ export function StaffLoginPage() {
       login(body.token, body.user);
       finishAuthNavigation(navigate, body.user);
     } catch (err) {
-      const code = axios.isAxiosError(err)
-        ? (err.response?.data as { error?: string } | undefined)?.error
-        : undefined;
-      if (code === "use_google_login") setError("useGoogle");
-      else if (code === "too_many_attempts") setError("tooMany");
-      else setError("failed");
+      setError(staffLoginErrorKind(err));
     } finally {
       setLoading(false);
     }
@@ -114,13 +107,18 @@ export function StaffLoginPage() {
             </Link>
           </p>
 
-          {error === "useGoogle" ? (
-            <p className="text-center text-sm text-red-600" role="alert" data-testid="staff-login-use-google">
-              {t("auth.errors.useGoogleLoginStaff")}{" "}
-              <Link to="/login" className="font-semibold text-[var(--color-primary)] hover:underline">
-                {t("auth.login.label")}
-              </Link>
-            </p>
+          {error === "unauthorized" ? (
+            // The backend gives one answer for a wrong password and for an
+            // account that signs in with Google, so both messages are shown.
+            <div className="space-y-1 text-center text-sm text-red-600" role="alert" data-testid="staff-login-use-google">
+              <p>{t("auth.loginFailed")}</p>
+              <p>
+                {t("auth.errors.useGoogleLoginStaff")}{" "}
+                <Link to="/login" className="font-semibold text-[var(--color-primary)] hover:underline">
+                  {t("auth.login.label")}
+                </Link>
+              </p>
+            </div>
           ) : error ? (
             <p className="text-center text-sm text-red-600" role="alert">
               {error === "tooMany" ? t("auth.errors.tooManyAttempts") : t("auth.loginFailed")}
