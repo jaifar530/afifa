@@ -65,13 +65,26 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+/** Pages where a 401 is an answer to typed credentials, not an expired session. */
+const SIGN_IN_PAGES = new Set(["/login", "/register", "/staff-login"]);
+
+/**
+ * AF-012: a 401 sends the user to /login only when a session expired. A refused
+ * sign-in (wrong password at /staff-login, a teacher trying the staff page) must
+ * stay on its page so the page can show its message.
+ */
+export function shouldRedirectToLoginOn401(path: string, requestUrl: string | undefined): boolean {
+  if (SIGN_IN_PAGES.has(path)) return false;
+  const url = (requestUrl ?? "").replace(/^\/+/, "");
+  return !url.startsWith("auth/login") && !url.startsWith("auth/google");
+}
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
       localStorage.removeItem("miqraa_token");
-      const path = window.location.pathname;
-      if (path !== "/login" && path !== "/register") {
+      if (shouldRedirectToLoginOn401(window.location.pathname, error.config?.url)) {
         window.location.href = "/login";
       }
     }
