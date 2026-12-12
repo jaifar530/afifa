@@ -879,7 +879,9 @@
     "male_registration_closed": "Registration is open to female students only",
     "invalid_language": "Invalid language",
     "invalid_university": "Invalid university",
-    "permission_disabled": "The administration has turned this action off."
+    "permission_disabled": "The administration has turned this action off.",
+    "invite_quota": "You have reached your daily limit of 40 invitation e-mails; try again tomorrow.",
+    "invite_quota_site": "The platform's daily invitation limit is reached; try again tomorrow."
   },
   "placeholder": {
     "calendar": "Calendar"

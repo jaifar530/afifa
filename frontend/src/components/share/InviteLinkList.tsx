@@ -24,6 +24,7 @@ import {
   type InviteLinkStatus,
   type ShareLinkItem,
 } from "../../data/share";
+import { userFacingApiError } from "../../lib/api";
 
 interface InviteLinkListProps {
   roomId: string;
@@ -116,6 +117,8 @@ export function InviteLinkList({ roomId }: InviteLinkListProps) {
   const resendMutation = useResendInvite(roomId);
   const [revokeTarget, setRevokeTarget] = useState<ShareLinkItem | null>(null);
   const [resentToast, setResentToast] = useState(false);
+  // AF-019: a refused re-send (e.g. 429 invite_quota / invite_quota_site) says why.
+  const [resendError, setResendError] = useState<string | null>(null);
 
   const links = linksQuery.data ?? [];
 
@@ -127,11 +130,13 @@ export function InviteLinkList({ roomId }: InviteLinkListProps) {
   }
 
   function handleResend(link: ShareLinkItem) {
+    setResendError(null);
     resendMutation.mutate(link.id, {
       onSuccess: () => {
         setResentToast(true);
         window.setTimeout(() => setResentToast(false), 2600);
       },
+      onError: (error) => setResendError(userFacingApiError(error)),
     });
   }
 
@@ -142,6 +147,11 @@ export function InviteLinkList({ roomId }: InviteLinkListProps) {
         {resentToast ? (
           <p className="mt-2 text-sm text-[#1B5E20]" role="status">
             {t("invite.resent")}
+          </p>
+        ) : null}
+        {resendError ? (
+          <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
+            {resendError}
           </p>
         ) : null}
         {linksQuery.isPending ? (

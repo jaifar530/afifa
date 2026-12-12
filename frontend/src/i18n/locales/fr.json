@@ -879,7 +879,9 @@
     "male_registration_closed": "L'inscription est réservée aux étudiantes",
     "invalid_language": "Langue invalide",
     "invalid_university": "Université invalide",
-    "permission_disabled": "L'administration a désactivé cette action."
+    "permission_disabled": "L'administration a désactivé cette action.",
+    "invite_quota": "Vous avez atteint votre limite quotidienne de 40 e-mails d'invitation ; réessayez demain.",
+    "invite_quota_site": "La limite quotidienne d'invitations de la plateforme est atteinte ; réessayez demain."
   },
   "placeholder": {
     "calendar": "Calendrier"

@@ -911,7 +911,9 @@
     "male_registration_closed": "التسجيل متاح للطالبات فقط",
     "invalid_language": "لغة غير صالحة",
     "invalid_university": "الجامعة غير صالحة",
-    "permission_disabled": "أوقفت الإدارة هذا الإجراء."
+    "permission_disabled": "أوقفت الإدارة هذا الإجراء.",
+    "invite_quota": "بلغتِ الحد اليومي لرسائل الدعوة (٤٠ رسالة)، حاولي غدًا.",
+    "invite_quota_site": "تم بلوغ الحد اليومي لرسائل الدعوة على المنصة، حاولي غدًا."
   },
   "placeholder": {
     "calendar": "الجدول"
