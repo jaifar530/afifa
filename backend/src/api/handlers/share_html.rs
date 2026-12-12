@@ -259,9 +259,9 @@ fn riwaya_label<'a>(lang: &str, value: &'a str) -> &'a str {
 
 fn riwaya_badge_style(riwaya: &str) -> &'static str {
     if riwaya == "hafs" {
-        "background:#1B5E20;color:#fff;border:1px solid #1B5E20;"
+        "background:#00399E;color:#fff;border:1px solid #00399E;"
     } else {
-        "background:#E8F5E9;color:#1B5E20;border:1px solid #4CAF50;"
+        "background:#EEF2FB;color:#00399E;border:1px solid #6C81C4;"
     }
 }
 
@@ -345,7 +345,7 @@ fn page_shell(
 * {{ box-sizing: border-box; margin: 0; padding: 0; }}
 body {{
   font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
-  background: #FAFAF5;
+  background: #F8F9FC;
   color: #1A1A1A;
   min-height: 100vh;
   display: flex;
@@ -370,7 +370,7 @@ body {{
 .card h1 {{
   font-family: Amiri, serif;
   font-size: 1.75rem;
-  color: #1B5E20;
+  color: #00399E;
   margin-bottom: 12px;
   line-height: 1.35;
 }}
@@ -397,14 +397,14 @@ body {{
   font-size: 0.8rem;
   font-weight: 600;
 }}
-.status-open {{ background: #E8F5E9; color: #1B5E20; }}
+.status-open {{ background: #EEF2FB; color: #00399E; }}
 .status-full {{ background: #FEE2E2; color: #991B1B; }}
 .session-box {{
   margin: 16px 0;
   padding: 14px 16px;
   border-radius: 10px;
   background: #FFF8E7;
-  border: 1px solid #D4A843;
+  border: 1px solid #CD9303;
   font-size: 0.95rem;
 }}
 .session-box .rhythm {{ color: #6B7280; font-size: 0.85rem; margin-top: 4px; }}
@@ -419,11 +419,11 @@ body {{
   font-weight: 600;
   font-size: 1rem;
 }}
-.btn-primary {{ background: #1B5E20; color: #fff; }}
+.btn-primary {{ background: #00399E; color: #fff; }}
 .btn-secondary {{
   background: #fff;
-  color: #1B5E20;
-  border: 2px solid #1B5E20;
+  color: #00399E;
+  border: 2px solid #00399E;
 }}
 .invalid-msg {{
   font-family: Amiri, serif;
@@ -432,7 +432,7 @@ body {{
   text-align: center;
   margin-bottom: 24px;
 }}
-.accent {{ color: #D4A843; }}
+.accent {{ color: #CD9303; }}
 .live-badge {{
   display: inline-flex;
   align-items: center;
@@ -681,7 +681,7 @@ fn render_halaqah_body(
 <p class="meta"><strong>{teacher_label}:</strong> {teacher}</p>
 <div class="badges">
   <span class="badge" style="{riwaya_style}">{riwaya}</span>
-  <span class="badge" style="background:#FAFAF5;color:#1A1A1A;border:1px solid #D4A843;">{htype}</span>
+  <span class="badge" style="background:#F8F9FC;color:#1A1A1A;border:1px solid #CD9303;">{htype}</span>
   <span class="status {status_class}">{status_label}</span>
 </div>
 {session_block}
@@ -795,7 +795,7 @@ fn render_session_body(
 </div>
 <p class="meta"><strong>{duration_label}:</strong> {duration}</p>
 <p class="meta" style="margin-top:16px;">
-  <a class="calendar-link" href="{ics_url}" style="color:#1B5E20;font-weight:600;text-decoration:none;">
+  <a class="calendar-link" href="{ics_url}" style="color:#00399E;font-weight:600;text-decoration:none;">
     {calendar_label}
   </a>
 </p>"#,

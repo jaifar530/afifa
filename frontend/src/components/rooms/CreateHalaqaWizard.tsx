@@ -48,7 +48,7 @@ export function CreateHalaqaWizard() {
                   <div
                     className={cn(
                       "flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold",
-                      active ? "bg-[#1B5E20] text-white" : "bg-[#E5E7EB] text-[var(--color-text-muted)]",
+                      active ? "bg-primary text-white" : "bg-[#E5E7EB] text-[var(--color-text-muted)]",
                     )}
                     aria-current={active ? "step" : undefined}
                   >
@@ -120,7 +120,7 @@ export function SetupWizardStepper({
                   className={cn(
                     "flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold transition-colors",
                     done && !active && "bg-[#4CAF50] text-white",
-                    active && "bg-[#1B5E20] text-white",
+                    active && "bg-primary text-white",
                     future && !active && "bg-[#E5E7EB] text-[var(--color-text-muted)]",
                   )}
                   aria-current={active ? "step" : undefined}

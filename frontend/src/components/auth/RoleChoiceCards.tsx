@@ -32,13 +32,13 @@ export function RoleChoiceCards({ selected, onSelect, className, legendId }: Rol
         onClick={() => onSelect("student")}
         className={`rounded-xl border p-6 text-start transition hover:shadow-sm ${
           selected === "student"
-            ? "border-2 border-[#1B5E20] bg-[rgba(27,94,32,0.05)]"
+            ? "border-2 border-primary bg-primary/5"
             : "border-[#E5E7EB] bg-white"
         }`}
       >
         <GraduationCap
           size={32}
-          className={selected === "student" ? "text-[#D4A843]" : "text-[#6B7280]"}
+          className={selected === "student" ? "text-[#CD9303]" : "text-[#6B7280]"}
           aria-hidden
         />
         <h2 className="mt-3 text-lg font-semibold">{t("auth.roleSelection.student")}</h2>
@@ -51,13 +51,13 @@ export function RoleChoiceCards({ selected, onSelect, className, legendId }: Rol
         onClick={() => onSelect("teacher")}
         className={`rounded-xl border p-6 text-start transition hover:shadow-sm ${
           selected === "teacher"
-            ? "border-2 border-[#1B5E20] bg-[rgba(27,94,32,0.05)]"
+            ? "border-2 border-primary bg-primary/5"
             : "border-[#E5E7EB] bg-white"
         }`}
       >
         <BookOpen
           size={32}
-          className={selected === "teacher" ? "text-[#D4A843]" : "text-[#6B7280]"}
+          className={selected === "teacher" ? "text-[#CD9303]" : "text-[#6B7280]"}
           aria-hidden
         />
         <h2 className="mt-3 text-lg font-semibold">{t("auth.roleSelection.teacher")}</h2>

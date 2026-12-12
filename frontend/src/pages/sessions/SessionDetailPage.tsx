@@ -90,7 +90,7 @@ function SessionStatusBadge({ status }: { status: SessionPublic["status"] }) {
       return (
         <Badge
           variant="outline"
-          className="border-[#1B5E20]/40 bg-transparent font-medium text-[#1B5E20] dark:text-emerald-300"
+          className="border-primary/40 bg-transparent font-medium text-primary dark:text-emerald-300"
         >
           {label}
         </Badge>
@@ -651,7 +651,7 @@ export function SessionDetailPage() {
               type="button"
               variant="secondary"
               loading={icsLoading}
-              className="rounded-lg border-[#1B5E20]/30 text-[#1B5E20] hover:bg-[#1B5E20]/5"
+              className="rounded-lg border-primary/30 text-primary hover:bg-primary/5"
               onClick={() => {
                 if (!id) return;
                 setIcsLoading(true);
@@ -840,7 +840,7 @@ export function SessionDetailPage() {
                 type="button"
                 variant="secondary"
                 loading={actionLoading}
-                className="border-2 border-[#1B5E20] bg-[var(--color-surface)] text-[#1B5E20] hover:bg-[#1B5E20]/5 dark:border-emerald-600 dark:text-emerald-300"
+                className="border-2 border-primary bg-[var(--color-surface)] text-primary hover:bg-primary/5 dark:border-emerald-600 dark:text-emerald-300"
                 onClick={() => setCancelConfirmOpen(true)}
               >
                 {t("sessions.cancel")}

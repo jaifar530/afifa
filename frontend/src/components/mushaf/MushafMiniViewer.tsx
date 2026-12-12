@@ -185,7 +185,7 @@ export function MushafMiniViewer({
         >
           <span
             className="h-1.5 w-1.5 shrink-0 rounded-full"
-            style={{ background: autoFollow ? "#1B5E20" : "#6B7280" }}
+            style={{ background: autoFollow ? "var(--color-primary)" : "#6B7280" }}
             aria-hidden
           />
           <span>{t("mushaf.autoFollow")}</span>

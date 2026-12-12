@@ -43,7 +43,7 @@ fn logo_ar_inner() -> &'static str {
 fn inject_brand_logo(svg: &str, x: f64, y: f64, w: f64, h: f64) -> String {
     // Nested SVG keeps the lockup's own viewBox; xMaxYMin pins it to the RTL start (right).
     let logo = format!(
-        r#"<svg id="logo" x="{x}" y="{y}" width="{w}" height="{h}" viewBox="-24.00 -24.00 1151.42 492.20" preserveAspectRatio="xMaxYMin meet">{inner}</svg>"#,
+        r#"<svg id="logo" x="{x}" y="{y}" width="{w}" height="{h}" viewBox="0 0 384 384" preserveAspectRatio="xMaxYMin meet">{inner}</svg>"#,
         inner = logo_ar_inner()
     );
     if let Some(pos) = svg.find(r#"<g id="logo-slot"/>"#) {
@@ -97,15 +97,12 @@ impl CardFormat {
         }
     }
 
-    /// Brand lockup box: (x, y, width, height) — top-start (right). Height ≈ 5% of card.
+    /// Brand logo box: (x, y, width, height) — top-start (right). The Afifa logo is square.
     fn logo_box(self) -> (f64, f64, f64, f64) {
         match self {
-            // Square: tightened under top margin, h≈5%
-            Self::Square => (860.0, 64.0, 134.0, 48.0),
-            // Story: top zone, tightened toward name
-            Self::Story => (800.0, 64.0, 194.0, 80.0),
-            // Og: text column top-start
-            Self::Og => (980.0, 48.0, 164.0, 52.0),
+            Self::Square => (898.0, 32.0, 96.0, 96.0),
+            Self::Story => (854.0, 48.0, 140.0, 140.0),
+            Self::Og => (1068.0, 28.0, 76.0, 76.0),
         }
     }
 }

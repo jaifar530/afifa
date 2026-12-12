@@ -134,7 +134,7 @@ export function InstanceInvitesPage() {
       <PageCard>
         {linksQuery.isPending ? (
           <div className="flex justify-center py-8">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#1B5E20]/20 border-t-[#1B5E20]" />
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary/20 border-t-primary" />
           </div>
         ) : links.length === 0 ? (
           <EmptyState

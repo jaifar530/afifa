@@ -2,12 +2,12 @@
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
 export const palette = {
-  primary: "#1B5E20",
-  primaryLight: "#4CAF50",
-  gold: "#D4A843",
-  goldLight: "#E9D8A6",
+  primary: "#00399E",
+  primaryLight: "#6C81C4",
+  gold: "#CD9303",
+  goldLight: "#EBD38E",
   muted: "#9CA3AF",
-  grid: "#EEEEE8",
+  grid: "#E8EBF3",
   axis: "#6B7280",
   tooltipCursor: "#F3F4F6",
   border: "#E5E7EB",

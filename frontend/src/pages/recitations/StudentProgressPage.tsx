@@ -82,7 +82,7 @@ export function StudentProgressPage() {
         </div>
         <div className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm">
           <p className="text-xs text-[var(--color-text-muted)]">{t("recitations.surahsCovered")}</p>
-          <p className="mt-1 text-3xl font-bold text-[var(--color-gold)]">
+          <p className="mt-1 text-3xl font-bold text-[var(--color-gold-text)]">
             {progress.surahs_covered.length} / 114
           </p>
         </div>

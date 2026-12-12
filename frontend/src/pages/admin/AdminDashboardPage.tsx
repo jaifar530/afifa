@@ -299,7 +299,7 @@ export function AdminDashboardPage() {
                 {genderChips.map((c) => (
                   <span
                     key={c.key}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#F3F4F6] bg-[#FAFAF5] px-3 py-1 text-xs text-[var(--color-text)]"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#F3F4F6] bg-[var(--color-bg)] px-3 py-1 text-xs text-[var(--color-text)]"
                   >
                     <span
                       className="size-2 rounded-full"

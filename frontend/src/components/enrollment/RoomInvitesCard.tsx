@@ -107,7 +107,7 @@ export function RoomInvitesCard({ room, onInviteOpen }: RoomInvitesCardProps) {
             {t("invite.joinsViaLink", { count: joinCount })}
           </p>
           {room.pending_count > 0 ? (
-            <p className="text-sm text-[var(--color-gold)]">
+            <p className="text-sm text-[var(--color-gold-text)]">
               {t("invite.pendingRequests", { count: room.pending_count })}
             </p>
           ) : null}

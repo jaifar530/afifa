@@ -111,7 +111,7 @@ export function EmailInviteStudentsModal({ open, roomId, onClose }: EmailInviteS
           <div
             className={cn(
               "min-h-[120px] rounded-xl border bg-white p-3 shadow-sm",
-              "focus-within:border-[#1B5E20]/40 focus-within:ring-2 focus-within:ring-[#1B5E20]/10",
+              "focus-within:border-primary/40 focus-within:ring-2 focus-within:ring-primary/10",
               invalidHint ? "border-amber-300" : "border-[#6B7280]/30",
             )}
           >
@@ -119,7 +119,7 @@ export function EmailInviteStudentsModal({ open, roomId, onClose }: EmailInviteS
               {chipEmails.map((email) => (
                 <span
                   key={email}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#6B7280]/30 bg-[#FAFAF5] px-2 py-1 text-sm text-[#1A1A1A]"
+                  className="inline-flex items-center gap-1 rounded-md border border-[#6B7280]/30 bg-[var(--color-bg)] px-2 py-1 text-sm text-[#1A1A1A]"
                 >
                   {email}
                   <button
@@ -151,10 +151,10 @@ export function EmailInviteStudentsModal({ open, roomId, onClose }: EmailInviteS
           ) : null}
         </div>
 
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-100 bg-[#FAFAF5] p-3">
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-100 bg-[var(--color-bg)] p-3">
           <input
             type="checkbox"
-            className="mt-1 h-4 w-4 accent-[#1B5E20]"
+            className="mt-1 h-4 w-4 accent-primary"
             checked={autoApprove}
             onChange={(e) => setAutoApprove(e.target.checked)}
           />

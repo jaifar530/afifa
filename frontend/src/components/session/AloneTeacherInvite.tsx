@@ -18,7 +18,7 @@ export function AloneTeacherInviteBar({ onInvite, className }: AloneTeacherInvit
   return (
     <div
       className={cn(
-        "relative z-20 flex flex-wrap items-center gap-3 border-b border-black/10 bg-[var(--color-primary)] px-4 py-3 text-white shadow-[0_4px_18px_rgba(27,94,32,0.28)]",
+        "relative z-20 flex flex-wrap items-center gap-3 border-b border-black/10 bg-[var(--color-primary)] px-4 py-3 text-white shadow-[0_4px_18px_rgba(0,57,158,0.28)]",
         className,
       )}
       role="status"

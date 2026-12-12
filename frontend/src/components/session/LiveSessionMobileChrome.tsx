@@ -182,8 +182,8 @@ export function LiveSessionMobileBottomBar({
           className={cn(
             "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-md ring-1 ring-black/10 transition hover:brightness-105 active:scale-[0.97]",
             annotationMode
-              ? "bg-gradient-to-b from-[#E8C456] to-[#D4A843] ring-2 ring-[#D4A843]/50 ring-offset-2 ring-offset-[#FDF6E3]"
-              : "bg-gradient-to-b from-[#E0C66A] to-[#D4A843]/90",
+              ? "bg-gradient-to-b from-[#E2B33A] to-[#CD9303] ring-2 ring-[#CD9303]/50 ring-offset-2 ring-offset-[#FDF6E3]"
+              : "bg-gradient-to-b from-[#DDB651] to-[#CD9303]/90",
           )}
         >
           <MousePointer2 className="h-5 w-5" strokeWidth={2.25} />
@@ -199,7 +199,7 @@ export function LiveSessionMobileBottomBar({
             MEET_ICON_BTN_BASE,
             "h-10 w-10",
             handRaised
-              ? "bg-[rgba(212,168,67,0.22)] text-[#9a7616] ring-2 ring-[#D4A843]/40"
+              ? "bg-[rgba(205,147,3,0.22)] text-[#8A6200] ring-2 ring-[#CD9303]/40"
               : "bg-gradient-to-b from-amber-50 to-amber-100/90 text-amber-800 hover:from-amber-100 hover:to-amber-200/90",
           )}
         >
@@ -219,7 +219,7 @@ export function LiveSessionMobileBottomBar({
       >
         <Users className="h-5 w-5" strokeWidth={2.25} />
         {isTeacher && raisedHandCount > 0 ? (
-          <span className="absolute -end-0.5 -top-0.5 grid min-w-[16px] place-items-center rounded-full bg-[#D4A843] px-0.5 text-[9px] font-bold text-[#3a2c00]">
+          <span className="absolute -end-0.5 -top-0.5 grid min-w-[16px] place-items-center rounded-full bg-[#CD9303] px-0.5 text-[9px] font-bold text-[#3a2c00]">
             {raisedHandCount > 99 ? "99+" : raisedHandCount}
           </span>
         ) : null}
@@ -352,7 +352,7 @@ export function LiveSessionOverflowSheet({
               <span
                 className={cn(
                   "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors",
-                  autoFollow ? "border-[#1B5E20] bg-[#1B5E20]/15" : "border-gray-200 bg-gray-100",
+                  autoFollow ? "border-primary bg-primary/15" : "border-gray-200 bg-gray-100",
                 )}
               >
                 <span

@@ -52,7 +52,7 @@ export function StudentResumeCard({ memory, locale, onDismiss, className }: Stud
         ? String(memory.next_target.ayah_start)
         : `${memory.next_target.ayah_start}–${memory.next_target.ayah_end}`;
     parts.push(
-      <span key="target" className="font-semibold" style={{ color: "#D4A843" }}>
+      <span key="target" className="font-semibold" style={{ color: "var(--color-gold-text)" }}>
         {t("memory.nextTarget", {
           range: `${getSurahNameWithArabic(memory.next_target.surah, loc)} ${range}`,
         })}
@@ -63,7 +63,7 @@ export function StudentResumeCard({ memory, locale, onDismiss, className }: Stud
   return (
     <div
       className={cn(
-        "rounded-xl border border-[rgba(212,168,67,0.35)] bg-white px-3.5 py-3 shadow-[0_4px_16px_rgba(0,0,0,0.08)]",
+        "rounded-xl border border-[rgba(205,147,3,0.35)] bg-white px-3.5 py-3 shadow-[0_4px_16px_rgba(0,0,0,0.08)]",
         className,
       )}
       style={{ fontFamily: "var(--font-ui)" }}

@@ -26,7 +26,7 @@ export function StudentNextSessionCard({ liveSession, nextSession }: StudentNext
     return (
       <div
         className="rounded-2xl border border-[var(--color-primary)]/20 p-5 shadow-sm"
-        style={{ backgroundColor: "#E8F5E9" }}
+        style={{ backgroundColor: "var(--color-primary-tint)" }}
       >
         <p className="text-sm font-semibold text-[var(--color-primary)]">{t("studentHome.liveNow")}</p>
         <p className="mt-1 font-medium text-[var(--color-text)]">{liveSession.room_name}</p>
@@ -50,7 +50,7 @@ export function StudentNextSessionCard({ liveSession, nextSession }: StudentNext
     return (
       <div
         className="rounded-2xl border border-[var(--color-primary)]/20 p-5 shadow-sm"
-        style={{ backgroundColor: "#E8F5E9" }}
+        style={{ backgroundColor: "var(--color-primary-tint)" }}
       >
         <p className="text-sm font-semibold text-[var(--color-primary)]">{t("home.nextSession")}</p>
         <p className="mt-1 font-medium text-[var(--color-text)]">{nextSession.room_name}</p>

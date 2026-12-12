@@ -51,14 +51,14 @@ export function AutoFollowBadge({
             className={cn(
               "inline-flex h-[34px] max-w-full items-center gap-2 rounded-[9px] border px-3.5 text-[13px] font-semibold transition-colors",
               enabled
-                ? "border-[rgba(27,94,32,0.22)] bg-[rgba(27,94,32,0.07)] text-[#1B5E20]"
+                ? "border-primary/22 bg-primary/7 text-primary"
                 : "border-[rgba(15,23,42,0.10)] bg-white text-[#6B7280]",
             )}
             style={{ fontFamily: "var(--font-ui)" }}
           >
             <span
               className="size-2 shrink-0 rounded-full"
-              style={{ backgroundColor: enabled ? "#1B5E20" : "#9CA3AF" }}
+              style={{ backgroundColor: enabled ? "var(--color-primary)" : "#9CA3AF" }}
               aria-hidden
             />
             <Link2 className="size-3.5 shrink-0 opacity-80" strokeWidth={2.25} aria-hidden />
@@ -90,7 +90,7 @@ export function AutoFollowBadge({
         >
           <span
             className="size-2.5 shrink-0 rounded-full"
-            style={{ backgroundColor: enabled ? "#1B5E20" : "#6B7280" }}
+            style={{ backgroundColor: enabled ? "var(--color-primary)" : "#6B7280" }}
             aria-hidden
           />
           <span className={inline ? "text-white" : "text-[var(--color-text)]"}>

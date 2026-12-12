@@ -67,7 +67,7 @@ export function ActivationCard({ room, onScheduleSession }: ActivationCardProps)
     return (
       <div id="activation-card" className="space-y-4">
         {upcoming ? (
-          <div className="rounded-xl border-2 border-[#4CAF50] bg-white p-5 sm:p-6">
+          <div className="rounded-xl border-2 border-brand-400 bg-white p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <p className="text-sm text-[var(--color-text-muted)]">{t("activation.nextSession")}</p>
@@ -75,7 +75,7 @@ export function ActivationCard({ room, onScheduleSession }: ActivationCardProps)
                   scheduledAt={upcoming.scheduled_at}
                   roomTz={room.timezone}
                   userTz={user?.timezone}
-                  primaryClassName="mt-1 font-[family-name:Amiri,serif] text-2xl text-[#1B5E20]"
+                  primaryClassName="mt-1 font-[family-name:Amiri,serif] text-2xl text-primary"
                   showRoomLabel
                 />
                 <p className="mt-2 text-sm text-[var(--color-text-muted)]">
@@ -102,7 +102,7 @@ export function ActivationCard({ room, onScheduleSession }: ActivationCardProps)
             ) : null}
           </div>
         ) : (
-          <div className="rounded-xl border-2 border-[#4CAF50] bg-white p-5 sm:p-6">
+          <div className="rounded-xl border-2 border-brand-400 bg-white p-5 sm:p-6">
             <p className="font-[family-name:Amiri,serif] text-xl text-[#1A1A1A]">
               {t("activation.noUpcoming")}
             </p>
@@ -129,7 +129,7 @@ export function ActivationCard({ room, onScheduleSession }: ActivationCardProps)
       id="activation-card"
       className={cn(
         "flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white px-4 py-3",
-        "border-s-4 border-[#1B5E20]",
+        "border-s-4 border-primary",
       )}
     >
       <div className="flex flex-wrap items-center gap-3">

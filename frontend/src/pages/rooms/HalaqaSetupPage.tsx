@@ -69,7 +69,7 @@ export function HalaqaSetupPage() {
     return (
       <PageShell title={t("wizard.createHalaqaTitle")}>
         <div className="flex justify-center py-16">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#1B5E20]/20 border-t-[#1B5E20]" />
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary/20 border-t-primary" />
         </div>
       </PageShell>
     );
@@ -126,7 +126,7 @@ export function HalaqaSetupPage() {
 
         {step === "session" ? (
           <>
-            <h2 className="font-[family-name:Amiri,serif] text-2xl text-[#1B5E20]">
+            <h2 className="font-[family-name:Amiri,serif] text-2xl text-primary">
               {t("wizard.sessionTitle", { name: room.name })}
             </h2>
             <p className="mt-2 mb-6 text-sm text-[var(--color-text-muted)]">

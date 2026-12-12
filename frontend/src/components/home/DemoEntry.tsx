@@ -48,7 +48,7 @@ export function DemoEntry({ variant, hasCompletedSession }: DemoEntryProps) {
     return (
       <section
         className="relative rounded-xl border border-gray-100 bg-[var(--color-surface)] px-4 py-3.5 shadow-sm sm:px-5 sm:py-4"
-        style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.06), 0 4px 16px rgba(27,94,32,0.06)" }}
+        style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.06), 0 4px 16px rgba(0,57,158,0.06)" }}
       >
         {/* Physical reading-end corner: top-left in RTL, top-right in LTR */}
         <div className="absolute end-2 top-2 z-[1] sm:end-3 sm:top-3">{dismissBtn}</div>

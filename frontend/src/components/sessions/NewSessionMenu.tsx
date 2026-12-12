@@ -44,13 +44,13 @@ function IntentCard({
       onClick={onSelect}
       className={cn(
         "group w-full rounded-xl border border-[#E5E7EB] bg-white p-5 text-start transition hover:shadow-sm",
-        "hover:border-[#1B5E20] hover:bg-[rgba(27,94,32,0.05)]",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5E20]",
+        "hover:border-primary hover:bg-primary/5",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
       )}
     >
       <Icon
         size={32}
-        className="shrink-0 text-[#6B7280] transition group-hover:text-[#D4A843]"
+        className="shrink-0 text-[#6B7280] transition group-hover:text-[var(--color-gold)]"
         aria-hidden
       />
       <h2 className="mt-3 text-lg font-semibold text-[var(--color-text)]">{title}</h2>

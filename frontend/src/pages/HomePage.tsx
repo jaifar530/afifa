@@ -124,7 +124,7 @@ function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
                 className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm"
               >
                 <p className="text-sm text-[var(--color-text-muted)]">{s.label}</p>
-                <p className="mt-1 text-3xl font-bold" style={{ color: "var(--color-gold)" }}>
+                <p className="mt-1 text-3xl font-bold" style={{ color: "var(--color-gold-text)" }}>
                   {s.value}
                 </p>
               </div>
@@ -373,10 +373,10 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
                 <p className="text-xs text-[var(--color-text-muted)]">{t("home.stats.myHalaqat")}</p>
               </div>
               <div className="mt-2 flex items-end gap-2 text-sm text-[var(--color-text-muted)]">
-                <span className="text-2xl font-bold text-[var(--color-gold)]">{activeRoomCount}</span>
+                <span className="text-2xl font-bold text-[var(--color-gold-text)]">{activeRoomCount}</span>
                 <span>{t("home.stats.rooms")}</span>
                 <span aria-hidden>·</span>
-                <span className="text-2xl font-bold text-[var(--color-gold)]">{myStudents}</span>
+                <span className="text-2xl font-bold text-[var(--color-gold-text)]">{myStudents}</span>
                 <span>{t("home.stats.students")}</span>
               </div>
             </button>
@@ -391,7 +391,7 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
                 <p className="text-xs text-[var(--color-text-muted)]">{t("home.stats.thisWeek")}</p>
               </div>
               <div className="mt-1 flex items-end gap-2">
-                <span className="text-2xl font-bold text-[var(--color-gold)]">{recStats?.recent_count ?? 0}</span>
+                <span className="text-2xl font-bold text-[var(--color-gold-text)]">{recStats?.recent_count ?? 0}</span>
                 <span className="text-sm text-[var(--color-text-muted)]">{t("home.stats.recitationsLabel")}</span>
               </div>
               <p className="mt-1 text-xs text-[var(--color-text-muted)]">
@@ -521,7 +521,7 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
           </h2>
           <RecentRecitationsList items={[lastRecitation]} />
           {nextTarget ? (
-            <p className="mt-3 text-sm font-semibold" style={{ color: "#D4A843" }}>
+            <p className="mt-3 text-sm font-semibold" style={{ color: "var(--color-gold-text)" }}>
               {t("memory.nextTarget", {
                 range: `${getSurahNameWithArabic(nextTarget.surah, loc)} ${
                   nextTarget.ayah_start === nextTarget.ayah_end
@@ -666,7 +666,7 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
             <CombinedStreakCard maqraaStreakDays={progress.streak_days} />
             <div className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm">
               <p className="text-sm text-[var(--color-text-muted)]">{t("home.totalRecitations")}</p>
-              <p className="mt-1 text-2xl font-bold" style={{ color: "var(--color-gold)" }}>
+              <p className="mt-1 text-2xl font-bold" style={{ color: "var(--color-gold-text)" }}>
                 {progress.total_recitations}
               </p>
             </div>

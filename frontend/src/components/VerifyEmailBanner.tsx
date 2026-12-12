@@ -42,7 +42,7 @@ export function VerifyEmailBanner() {
 
   return (
     <div
-      className="border-b border-[#D4A843]/40 bg-[#D4A843]/15 px-4 py-3 sm:px-6 md:px-8"
+      className="border-b border-[#CD9303]/40 bg-[#CD9303]/15 px-4 py-3 sm:px-6 md:px-8"
       role="status"
     >
       <div className="mx-auto flex w-full max-w-7xl min-w-0 items-center justify-between gap-3 sm:gap-4">

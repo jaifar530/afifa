@@ -155,7 +155,7 @@ function ToolButton({
         disabled
           ? "cursor-not-allowed bg-transparent text-[#c7cbc1] opacity-60"
           : active
-            ? "bg-[rgba(27,94,32,0.10)] text-[#1B5E20]"
+            ? "bg-primary/10 text-primary"
             : danger
               ? "bg-transparent text-[#6B7280] hover:bg-[rgba(239,83,80,0.12)] hover:text-[#EF5350]"
               : "bg-transparent text-[#6B7280] hover:bg-[#f1f3ee] hover:text-[#1A1A1A]",

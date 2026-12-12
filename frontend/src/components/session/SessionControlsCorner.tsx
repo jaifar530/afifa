@@ -120,8 +120,8 @@ export function SessionControlsCorner({
           className={cn(
             "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-md ring-1 ring-black/10 transition hover:brightness-105 active:scale-[0.97]",
             annotationMode
-              ? "bg-gradient-to-b from-[#E8C456] to-[#D4A843] ring-2 ring-[#D4A843]/50 ring-offset-2 ring-offset-[#FDF6E3]"
-              : "bg-gradient-to-b from-[#E0C66A] to-[#D4A843]/90",
+              ? "bg-gradient-to-b from-[#E2B33A] to-[#CD9303] ring-2 ring-[#CD9303]/50 ring-offset-2 ring-offset-[#FDF6E3]"
+              : "bg-gradient-to-b from-[#DDB651] to-[#CD9303]/90",
           )}
         >
           <MousePointer2 className="h-5 w-5" strokeWidth={2.25} />

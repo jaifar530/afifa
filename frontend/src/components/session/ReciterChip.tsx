@@ -173,7 +173,7 @@ export function ReciterChip({
       {reciterName ? (
         <>
           <span
-            className="grid size-[30px] shrink-0 place-items-center rounded-full bg-[#1B5E20] text-xs font-bold text-white"
+            className="grid size-[30px] shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-white"
             aria-hidden
           >
             {initials(reciterName)}
@@ -194,7 +194,7 @@ export function ReciterChip({
             <button
               type="button"
               onClick={onEndRecitation}
-              className="shrink-0 rounded-lg border border-[rgba(27,94,32,0.30)] bg-transparent px-2.5 py-1.5 text-[11px] font-semibold text-[#1B5E20] hover:bg-[rgba(27,94,32,0.08)]"
+              className="shrink-0 rounded-lg border border-primary/30 bg-transparent px-2.5 py-1.5 text-[11px] font-semibold text-primary hover:bg-primary/8"
             >
               {t("liveSession.turn.endRecitation")}
             </button>
@@ -215,7 +215,7 @@ export function ReciterChip({
             <button
               type="button"
               onClick={onGiveTurn}
-              className="shrink-0 rounded-lg bg-[rgba(212,168,67,0.16)] px-2.5 py-1.5 text-[11px] font-semibold text-[#9a7616] hover:bg-[rgba(212,168,67,0.28)]"
+              className="shrink-0 rounded-lg bg-[rgba(205,147,3,0.16)] px-2.5 py-1.5 text-[11px] font-semibold text-[#8A6200] hover:bg-[rgba(205,147,3,0.28)]"
             >
               {t("liveSession.turn.giveTurn")}
             </button>

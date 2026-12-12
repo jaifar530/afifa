@@ -207,7 +207,7 @@ export function LiveSessionDesktopActionBar(props: LiveSessionDesktopActionBarPr
               className={cn(
                 DOCK_BTN,
                 handRaised &&
-                  "bg-[rgba(212,168,67,0.16)] text-[#9a7616] hover:bg-[rgba(212,168,67,0.28)]",
+                  "bg-[rgba(205,147,3,0.16)] text-[#8A6200] hover:bg-[rgba(205,147,3,0.28)]",
               )}
               aria-label={handRaised ? t("liveSession.hand.lower") : t("liveSession.hand.raise")}
               aria-pressed={handRaised}
@@ -228,7 +228,7 @@ export function LiveSessionDesktopActionBar(props: LiveSessionDesktopActionBarPr
             <Users className="size-[19px]" strokeWidth={2} aria-hidden />
             {isTeacher && raisedHandCount > 0 ? (
               <span
-                className="absolute -end-1 -top-1 grid min-w-[18px] place-items-center rounded-full bg-[#D4A843] px-1 text-[10px] font-bold leading-none text-[#3a2c00]"
+                className="absolute -end-1 -top-1 grid min-w-[18px] place-items-center rounded-full bg-[#CD9303] px-1 text-[10px] font-bold leading-none text-[#3a2c00]"
                 aria-label={t("liveSession.hand.raisedGroup")}
               >
                 {raisedHandCount > 99 ? "99+" : raisedHandCount}

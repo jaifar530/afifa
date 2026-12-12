@@ -33,7 +33,7 @@ function CardShell({ children }: { children: React.ReactNode }) {
   return (
     <section
       className="rounded-xl bg-white p-5 shadow-sm sm:p-6"
-      style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.06), 0 4px 16px rgba(27,94,32,0.06)" }}
+      style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.06), 0 4px 16px rgba(0,57,158,0.06)" }}
     >
       {children}
     </section>
@@ -101,7 +101,7 @@ export function TeacherActionCard({
           />
         </p>
         {countdown ? (
-          <p className="mt-2 text-base font-semibold" style={{ color: "#D4A843" }}>
+          <p className="mt-2 text-base font-semibold" style={{ color: "var(--color-gold-text)" }}>
             {t("cockpit.startsIn", { time: countdown })}
           </p>
         ) : null}
@@ -240,7 +240,7 @@ export function TeacherActionCard({
       </h2>
       <p className="mt-1 text-sm text-[var(--color-text-muted)]">{session.room_name}</p>
       {countdown ? (
-        <p className="mt-2 text-base font-semibold" style={{ color: "#D4A843" }}>
+        <p className="mt-2 text-base font-semibold" style={{ color: "var(--color-gold-text)" }}>
           {t("cockpit.startsIn", { time: countdown })}
         </p>
       ) : null}

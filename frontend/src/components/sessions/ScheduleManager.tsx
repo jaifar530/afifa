@@ -228,7 +228,7 @@ export function ScheduleManager({ roomId, canManage }: ScheduleManagerProps) {
                       key={s.id}
                       className={`group relative rounded-lg px-2 py-1.5 text-xs ${
                         s.is_active
-                          ? "bg-[#4CAF50]/15 text-[var(--color-primary)]"
+                          ? "bg-brand-50 text-[var(--color-primary)]"
                           : "bg-gray-100 text-[var(--color-text-muted)]"
                       }`}
                     >

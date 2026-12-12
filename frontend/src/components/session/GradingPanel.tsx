@@ -282,7 +282,7 @@ export function GradingPanel({
             {getSurahNameWithArabic(surah, locale)} · {t("liveSession.ayahRange")}: {ayahStart}–{ayahEnd}
           </p>
           {openAnnotationsCount > 0 ? (
-            <p className="mb-3 rounded-lg bg-[rgba(212,168,67,0.12)] px-2.5 py-1.5 text-xs font-medium text-[#9a7616]">
+            <p className="mb-3 rounded-lg bg-[rgba(205,147,3,0.12)] px-2.5 py-1.5 text-xs font-medium text-[#8A6200]">
               {t("liveSession.grading.openAnnotationsNote", { count: openAnnotationsCount })}
             </p>
           ) : null}
@@ -363,18 +363,18 @@ export function GradingPanel({
           {error ? <p className="mb-2 text-sm text-red-600">{error}</p> : null}
 
           {(okFlash || lastGradedStudentId) && (activeReciter || planToComplete) ? (
-            <div className="mb-3 rounded-lg border border-dashed border-[rgba(212,168,67,0.45)] bg-[rgba(212,168,67,0.06)] px-2.5 py-2">
+            <div className="mb-3 rounded-lg border border-dashed border-[rgba(205,147,3,0.45)] bg-[rgba(205,147,3,0.06)] px-2.5 py-2">
               {!targetOpen ? (
                 <button
                   type="button"
-                  className="text-xs font-semibold text-[#9a7616] hover:underline"
+                  className="text-xs font-semibold text-[#8A6200] hover:underline"
                   onClick={() => setTargetOpen(true)}
                 >
                   {t("memory.setTarget")}
                 </button>
               ) : (
                 <div className="space-y-2">
-                  <p className="text-xs font-medium text-[#9a7616]">{t("memory.setTarget")}</p>
+                  <p className="text-xs font-medium text-[#8A6200]">{t("memory.setTarget")}</p>
                   <div className="grid grid-cols-3 gap-2 text-xs items-end">
                     <label className="col-span-1 flex min-w-0 flex-col gap-1">
                       <span className="text-[var(--color-text-muted)]">{t("recitations.surah")}</span>
@@ -421,7 +421,7 @@ export function GradingPanel({
                     <button
                       type="button"
                       disabled={createTargetMutation.isPending}
-                      className="rounded-lg bg-[#D4A843] px-3 py-1.5 text-xs font-semibold text-[#3a2c00] disabled:opacity-50"
+                      className="rounded-lg bg-[#CD9303] px-3 py-1.5 text-xs font-semibold text-[#3a2c00] disabled:opacity-50"
                       onClick={() => {
                         const sid =
                           lastGradedStudentId ??

@@ -48,7 +48,7 @@ export function FloatingTopBar({
       />
       <span className="max-w-[10rem] truncate text-xs font-semibold text-white">{halaqahName}</span>
       {halaqahType ? (
-        <span className="shrink-0 rounded-md bg-[#1B5E20] px-1.5 py-0.5 text-[10px] font-semibold text-white">
+        <span className="shrink-0 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-white">
           {t(TYPE_KEYS[halaqahType] ?? "rooms.halaqahHifz")}
         </span>
       ) : null}

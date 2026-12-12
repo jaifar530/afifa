@@ -72,7 +72,7 @@ function ModeSeg({
           className={cn(
             "inline-flex h-[34px] items-center gap-[7px] rounded-[9px] border-0 px-4 text-[13px] font-semibold transition-colors",
             active
-              ? "bg-white text-[#1B5E20] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+              ? "bg-white text-primary shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
               : "bg-transparent text-[#6B7280] hover:text-[#1A1A1A]",
           )}
         >

@@ -32,7 +32,7 @@ export function FloatingBottomBar({
     >
       <RoundBtn
         active={!isMuted}
-        activeColor="bg-[#1B5E20]"
+        activeColor="bg-primary"
         inactiveColor="bg-[#EF5350]"
         disabled={!canToggleMute}
         onClick={onToggleMute}
@@ -46,7 +46,7 @@ export function FloatingBottomBar({
       {isTeacher ? (
         <RoundBtn
           active={annotationMode}
-          activeColor="bg-[#D4A843]"
+          activeColor="bg-[#CD9303]"
           onClick={onToggleAnnotation}
           title={t("annotation.toggleMode")}
         >

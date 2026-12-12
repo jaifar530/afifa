@@ -151,7 +151,7 @@ export function AppSidebar({
 
   return (
     <Sidebar side={side} dir={dir} collapsible="icon" variant="sidebar">
-      <SidebarHeader className="flex h-14 shrink-0 flex-row items-center px-2 py-0">
+      <SidebarHeader className="flex h-20 shrink-0 flex-row items-center px-2 py-0 group-data-[collapsible=icon]:h-14 group-data-[collapsible=icon]:px-1">
         <NavLink
           to="/"
           end
@@ -165,7 +165,7 @@ export function AppSidebar({
             decoding="async"
             className={cn(
               "object-contain object-start",
-              collapsed ? "size-8" : "h-12 w-auto max-w-[min(100%,11rem)]",
+              collapsed ? "size-9" : "h-16 w-auto max-w-[min(100%,12rem)]",
             )}
           />
         </NavLink>

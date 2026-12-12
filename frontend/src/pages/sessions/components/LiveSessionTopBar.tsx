@@ -54,7 +54,7 @@ export function LiveSessionTopBar({
   return (
     <header className="hidden shrink-0 flex-wrap items-center gap-3.5 border-b border-[rgba(15,23,42,0.10)] bg-white px-4 py-2.5 md:flex">
       <span
-        className="text-[26px] font-bold leading-none text-[#1B5E20]"
+        className="text-[26px] font-bold leading-none text-primary"
         style={{ fontFamily: "var(--font-quran)" }}
       >
         {t("common.appName")}
@@ -138,7 +138,7 @@ export function LiveSessionTopBar({
         <Tooltip>
           <TooltipTrigger asChild>
             <span
-              className="grid size-[34px] shrink-0 place-items-center rounded-full bg-[#D4A843] text-xs font-bold text-[#3a2c00]"
+              className="grid size-[34px] shrink-0 place-items-center rounded-full bg-[#CD9303] text-xs font-bold text-[#3a2c00]"
               aria-label={userName}
             >
               {initial}
@@ -150,7 +150,7 @@ export function LiveSessionTopBar({
         </Tooltip>
       ) : (
         <span
-          className="grid size-[34px] shrink-0 place-items-center rounded-full bg-[#D4A843] text-xs font-bold text-[#3a2c00]"
+          className="grid size-[34px] shrink-0 place-items-center rounded-full bg-[#CD9303] text-xs font-bold text-[#3a2c00]"
           aria-hidden
         >
           {initial}

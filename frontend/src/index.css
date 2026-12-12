@@ -17,15 +17,24 @@
   /* Scheherazade New: SIL OFL, traditional Quranic Naskh — headings / Mushaf UI */
   --font-mushaf-title: "Scheherazade New", "Amiri", "Times New Roman", serif;
   --font-ui: "IBM Plex Sans Arabic", sans-serif;
-  --color-primary: #1B5E20;
-  --color-primary-light: #4CAF50;
-  --color-gold: #D4A843;
+  /* Afifa brand palette, sampled from logo/afifa_logo.png (see HANDOVER.md "Brand palette").
+     Book blue #00399E = primary, arch periwinkle #6C81C4 = light, page gold #CD9303 = accent. */
+  --color-primary: #00399E;
+  --color-primary-hover: #002F82;
+  --color-primary-active: #00276C;
+  --color-primary-light: #6C81C4;
+  --color-primary-tint: #EEF2FB;
+  --color-gold: #CD9303;
+  /* Gold for text on white/off-white (5.5:1); --color-gold is fills, icons and large text only */
+  --color-gold-text: #8A6200;
+  /* Grades, mic on, live, connected and success feedback keep their upstream greens (#1B5E20,
+     #4CAF50, #2E7D32, #E8F5E9) as literal values on purpose: the colour means something there. */
   /* Mushaf reader — white page, neutral chrome (printed Mushaf: black script on white) */
   --mushaf-page-paper: #ffffff;
   --mushaf-page-border: rgba(15, 23, 42, 0.12);
   --mushaf-page-chrome: #1e293b;
-  /* Live session warm stage behind the paper card (Miqraa sage — not quran.space tan) */
-  --mushaf-canvas: #EAECE2;
+  /* Live session stage behind the paper card (cool grey-blue to sit with the Afifa palette) */
+  --mushaf-canvas: #E9ECF4;
   /* Mushaf: default = --color-text (#1A1A1A); ayah range = Blue 600; hover & clicked word = gold */
   --mushaf-ayah-range-color: #185fa5;
   --mushaf-word-hover: var(--color-gold);
@@ -36,7 +45,7 @@
   --mushaf-surah-title-color: #1a5276;
   /* App shell: viewports narrower than this get horizontal scroll (avoids unusably narrow layout) */
   --app-min-width: 360px;
-  --color-bg: #FAFAF5;
+  --color-bg: #F8F9FC;
   --color-surface: #FFFFFF;
   --color-text: #1A1A1A;
   --color-text-muted: #6B7280;
@@ -47,33 +56,33 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  /* Miqra brand green — drives shadcn `bg-primary`, buttons, focus rings */
-  --primary: #1b5e20;
+  /* Afifa brand blue — drives shadcn `bg-primary`, buttons, focus rings */
+  --primary: #00399e;
   --primary-foreground: #ffffff;
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --accent: #eef2fb;
+  --accent-foreground: #0a2463;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --border: #e3e7f0;
+  --input: #d9dee9;
+  --ring: #6c81c4;
+  --chart-1: #00399e;
+  --chart-2: #cd9303;
+  --chart-3: #6c81c4;
+  --chart-4: #ebd38e;
+  --chart-5: #96abe0;
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: #1b5e20;
+  --sidebar-primary: #00399e;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-accent: #eef2fb;
+  --sidebar-accent-foreground: #0a2463;
+  --sidebar-border: #e3e7f0;
+  --sidebar-ring: #6c81c4;
 }
 
 @theme inline {
@@ -119,6 +128,21 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Afifa brand scale (hue of the logo blues): 400 = logo arch, 800 = logo book. Use as bg-brand-50 etc. */
+@theme {
+  --color-brand-50: #eef2fb;
+  --color-brand-100: #dde5f6;
+  --color-brand-200: #bccbee;
+  --color-brand-300: #96abe0;
+  --color-brand-400: #6c81c4;
+  --color-brand-500: #4c62a8;
+  --color-brand-600: #2f4da6;
+  --color-brand-700: #1a43a4;
+  --color-brand-800: #00399e;
+  --color-brand-900: #002f82;
+  --color-brand-950: #001d52;
+}
+
 .dark {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
@@ -126,8 +150,8 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: #81c784;
-  --primary-foreground: #0d1f0d;
+  --primary: #9db0e8;
+  --primary-foreground: #0a1a3f;
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
@@ -145,8 +169,8 @@
   --chart-5: oklch(0.269 0 0);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: #81c784;
-  --sidebar-primary-foreground: #0d1f0d;
+  --sidebar-primary: #9db0e8;
+  --sidebar-primary-foreground: #0a1a3f;
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);

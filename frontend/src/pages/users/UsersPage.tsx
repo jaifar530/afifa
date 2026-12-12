@@ -216,7 +216,7 @@ export function UsersPage() {
           className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm"
         >
           <p className="text-sm text-[var(--color-text-muted)]">{s.label}</p>
-          <p className="mt-1 text-3xl font-bold" style={{ color: "var(--color-gold)" }}>
+          <p className="mt-1 text-3xl font-bold" style={{ color: "var(--color-gold-text)" }}>
             {s.value}
           </p>
         </div>

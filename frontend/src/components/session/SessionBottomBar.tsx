@@ -61,7 +61,7 @@ export function SessionBottomBar({
         <p className="text-xs text-[var(--color-text-muted)]">{t("liveSession.activeReciter")}</p>
         <p
           className="truncate text-sm font-semibold"
-          style={{ color: activeReciterName ? "#D4A843" : "var(--color-text-muted)" }}
+          style={{ color: activeReciterName ? "var(--color-gold-text)" : "var(--color-text-muted)" }}
         >
           {activeReciterName ?? t("liveSession.noReciter")}
         </p>

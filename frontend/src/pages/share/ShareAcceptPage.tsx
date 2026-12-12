@@ -81,7 +81,7 @@ export function ShareAcceptPage() {
     const message =
       errorKind === "wrongAccount" ? t("share.wrongAccount") : t("share.invalid");
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#FAFAF5] px-4 py-10">
+      <div className="flex min-h-screen items-center justify-center bg-[var(--color-bg)] px-4 py-10">
         <div
           className="w-full max-w-md rounded-xl bg-white p-8 text-center shadow-sm"
           style={{ fontFamily: "var(--font-ui)" }}
@@ -98,13 +98,13 @@ export function ShareAcceptPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#FAFAF5] px-4 py-10">
+    <div className="flex min-h-screen items-center justify-center bg-[var(--color-bg)] px-4 py-10">
       <div
         className="w-full max-w-md rounded-xl bg-white p-8 text-center shadow-sm"
         style={{ fontFamily: "var(--font-ui)" }}
       >
         <div
-          className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-[#1B5E20]/20 border-t-[#1B5E20]"
+          className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-primary/20 border-t-primary"
           role="status"
           aria-label={t("share.joining")}
         />

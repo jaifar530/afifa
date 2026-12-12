@@ -18,7 +18,7 @@ export function CombinedStreakCard({ maqraaStreakDays }: CombinedStreakCardProps
         <div className="mt-1 flex items-center gap-2">
           <Flame className="h-8 w-8 shrink-0 text-orange-500" aria-hidden />
           {maqraaStreakDays > 0 ? (
-            <p className="text-2xl font-bold" style={{ color: "var(--color-gold)" }}>
+            <p className="text-2xl font-bold" style={{ color: "var(--color-gold-text)" }}>
               {t("home.dayStreak", { days: maqraaStreakDays })}
             </p>
           ) : (

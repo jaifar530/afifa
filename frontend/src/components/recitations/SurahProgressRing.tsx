@@ -29,7 +29,7 @@ export function SurahProgressRing({ covered, total = 114, size = 80 }: SurahProg
         cy={size / 2}
         r={r}
         fill="none"
-        stroke="#1B5E20"
+        stroke="#00399E"
         strokeWidth={stroke}
         strokeLinecap="round"
         strokeDasharray={`${c} ${c}`}

@@ -32,8 +32,8 @@ const LIVEKIT_DOT: Record<
   { color: string; key: "idle" | "connecting" | "connected" | "disconnected" | "error" }
 > = {
   idle: { color: "#9CA3AF", key: "idle" },
-  requesting_token: { color: "#D4A843", key: "connecting" },
-  connecting: { color: "#D4A843", key: "connecting" },
+  requesting_token: { color: "#CD9303", key: "connecting" },
+  connecting: { color: "#CD9303", key: "connecting" },
   connected: { color: "#1B5E20", key: "connected" },
   disconnected: { color: "#6B7280", key: "disconnected" },
   error: { color: "#EF5350", key: "error" },

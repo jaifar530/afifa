@@ -353,7 +353,7 @@ export function CalendarPage() {
                         <div
                           key={key}
                           className={`group relative min-h-[7rem] rounded-xl border p-1 ${
-                            today ? "border-[var(--color-primary)]/40 bg-[#E8F5E9]" : "border-gray-100 bg-[var(--color-surface)]"
+                            today ? "border-[var(--color-primary)]/40 bg-brand-50" : "border-gray-100 bg-[var(--color-surface)]"
                           } ${muted ? "opacity-50" : ""}`}
                         >
                           {manage ? (
@@ -420,7 +420,7 @@ export function CalendarPage() {
                         <div
                           key={key}
                           className={`group relative rounded-xl border p-2 ${
-                            today ? "border-[var(--color-primary)]/40 bg-[#E8F5E9]" : "border-gray-100 bg-[var(--color-surface)]"
+                            today ? "border-[var(--color-primary)]/40 bg-brand-50" : "border-gray-100 bg-[var(--color-surface)]"
                           }`}
                         >
                           <div className="mb-2 text-center text-xs font-semibold text-[var(--color-text-muted)]">

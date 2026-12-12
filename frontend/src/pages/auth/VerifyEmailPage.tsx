@@ -84,7 +84,7 @@ export function VerifyEmailPage() {
 
         {state === "loading" ? (
           <>
-            <div className="mx-auto mt-4 h-9 w-9 animate-spin rounded-full border-4 border-[#1B5E20] border-t-transparent" />
+            <div className="mx-auto mt-4 h-9 w-9 animate-spin rounded-full border-4 border-primary border-t-transparent" />
             <p className="mt-6 text-[var(--color-text-muted)]">{t("auth.verifyEmail.verifying")}</p>
           </>
         ) : state === "success" ? (

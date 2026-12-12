@@ -230,7 +230,7 @@ function SharePanelContent({
   if (linksQuery.isPending) {
     return (
       <div className="flex justify-center py-6">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#1B5E20]/20 border-t-[#1B5E20]" />
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary/20 border-t-primary" />
       </div>
     );
   }
@@ -242,7 +242,7 @@ function SharePanelContent({
   if (isAutoCreating) {
     return (
       <div className="flex items-center gap-3 p-1 py-4 text-sm text-[#6B7280]">
-        <div className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-[#1B5E20]/20 border-t-[#1B5E20]" />
+        <div className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-primary/20 border-t-primary" />
         {t("share.preparing")}
       </div>
     );
@@ -251,7 +251,7 @@ function SharePanelContent({
   if (!activeLink) {
     return (
       <div className="flex justify-center py-6">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#1B5E20]/20 border-t-[#1B5E20]" />
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary/20 border-t-primary" />
       </div>
     );
   }

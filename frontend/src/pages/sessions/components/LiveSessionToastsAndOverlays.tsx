@@ -34,7 +34,7 @@ export function LiveSessionToastsAndOverlays({
         <button
           type="button"
           onClick={onEnableAudio}
-          className="fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-[70] flex items-center justify-center gap-2 bg-[#D4A843] px-4 py-2 text-sm text-white"
+          className="fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-[70] flex items-center justify-center gap-2 bg-[#CD9303] px-4 py-2 text-sm text-white"
         >
           <Volume2 className="h-4 w-4" />
           {t("liveSession.tapToEnableAudio")}

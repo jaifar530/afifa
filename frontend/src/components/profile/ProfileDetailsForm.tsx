@@ -222,7 +222,7 @@ export function ProfileDetailsForm({
                   className={cn(
                     "rounded-full border px-3 py-1.5 text-sm font-medium transition",
                     selected
-                      ? "border-[#1B5E20] bg-[#1B5E20] text-white"
+                      ? "border-primary bg-primary text-white"
                       : "border-gray-200 bg-white text-[#6B7280]",
                   )}
                 >
@@ -235,7 +235,7 @@ export function ProfileDetailsForm({
             <button
               type="button"
               onClick={() => setQiraatExpanded((open) => !open)}
-              className="mt-2 text-sm font-medium text-[#1B5E20] hover:underline"
+              className="mt-2 text-sm font-medium text-primary hover:underline"
             >
               {qiraatExpanded
                 ? t("profile.qiraat.showLess")

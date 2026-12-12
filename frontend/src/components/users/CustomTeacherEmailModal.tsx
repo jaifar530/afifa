@@ -200,7 +200,7 @@ export function CustomTeacherEmailModal({
               {t("users.communication.customEmail.previewHint", { email: userEmail })}
             </p>
 
-            <div className="overflow-hidden rounded-xl border border-gray-200 bg-[#FAFAF5]">
+            <div className="overflow-hidden rounded-xl border border-gray-200 bg-[var(--color-bg)]">
               <iframe
                 title={t("users.communication.customEmail.previewTitle")}
                 srcDoc={preview?.html ?? ""}

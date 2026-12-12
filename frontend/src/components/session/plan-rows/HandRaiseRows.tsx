@@ -24,17 +24,17 @@ export function RaisedHandRow({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[rgba(212,168,67,0.35)] bg-[rgba(212,168,67,0.08)] px-3 py-2.5 text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[rgba(205,147,3,0.35)] bg-[rgba(205,147,3,0.08)] px-3 py-2.5 text-sm">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <div
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#D4A843] text-xs font-semibold text-[#3a2c00]"
+          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#CD9303] text-xs font-semibold text-[#3a2c00]"
           aria-hidden
         >
           {initials(participant.name)}
         </div>
         <div className="min-w-0">
           <p className="truncate font-medium text-foreground">{participant.name}</p>
-          <span className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-[rgba(212,168,67,0.16)] px-1.5 py-0.5 text-[10px] font-medium text-[#9a7616]">
+          <span className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-[rgba(205,147,3,0.16)] px-1.5 py-0.5 text-[10px] font-medium text-[#8A6200]">
             <Hand className="size-3" aria-hidden />
             {t("liveSession.hand.raise")}
           </span>
@@ -45,7 +45,7 @@ export function RaisedHandRow({
           type="button"
           size="sm"
           variant="outline"
-          className="shrink-0 border-[rgba(212,168,67,0.45)] text-[#9a7616] hover:bg-[rgba(212,168,67,0.16)]"
+          className="shrink-0 border-[rgba(205,147,3,0.45)] text-[#8A6200] hover:bg-[rgba(205,147,3,0.16)]"
           onClick={onPassTurn}
         >
           {t("liveSession.hand.passTurn")}
@@ -79,7 +79,7 @@ export function HalaqahParticipantRow({
         <div
           className={cn(
             "flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-            isReciting ? "bg-[#1B5E20] text-white" : "bg-muted text-muted-foreground",
+            isReciting ? "bg-primary text-white" : "bg-muted text-muted-foreground",
           )}
           aria-hidden
         >
@@ -92,7 +92,7 @@ export function HalaqahParticipantRow({
           </p>
           <div className="mt-0.5 flex items-center gap-2">
             {isReciting ? (
-              <span className="rounded-md bg-[rgba(27,94,32,0.12)] px-1.5 py-0.5 text-[10px] font-medium text-[#1B5E20]">
+              <span className="rounded-md bg-primary/12 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                 {t("liveSession.turn.recitingNow")}
               </span>
             ) : null}

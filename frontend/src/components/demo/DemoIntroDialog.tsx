@@ -86,7 +86,7 @@ export function DemoModeBanner() {
   const { t } = useTranslation();
   return (
     <div
-      className="flex shrink-0 items-center justify-center gap-2 border-b border-[var(--color-gold)]/35 bg-[linear-gradient(90deg,rgba(212,168,67,0.18),rgba(212,168,67,0.08)_40%,rgba(212,168,67,0.18))] px-4 py-2 text-center"
+      className="flex shrink-0 items-center justify-center gap-2 border-b border-[var(--color-gold)]/35 bg-[linear-gradient(90deg,rgba(205,147,3,0.18),rgba(205,147,3,0.08)_40%,rgba(205,147,3,0.18))] px-4 py-2 text-center"
       role="status"
     >
       <Sparkles className="size-3.5 shrink-0 text-[var(--color-gold)]" aria-hidden />

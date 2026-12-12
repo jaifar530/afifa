@@ -33,7 +33,7 @@ export function LiveSessionBanner() {
   return (
     <div
       role="status"
-      className="sticky top-14 z-30 w-full min-w-0 border-b border-[#1B5E20]/20 bg-[#E8F5E9] px-4 py-3.5 sm:px-6 sm:py-4 md:px-8"
+      className="sticky top-14 z-30 w-full min-w-0 border-b border-primary/20 bg-brand-50 px-4 py-3.5 sm:px-6 sm:py-4 md:px-8"
     >
       <div className="flex w-full min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
         <div className="min-w-0 flex-1 space-y-1 text-start">

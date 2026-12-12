@@ -262,7 +262,7 @@ export function RecitationTurnTab({
               type="button"
               onClick={() => setStarRating(starRating === n ? 0 : n)}
               className="text-2xl transition hover:scale-110"
-              style={{ color: n <= starRating ? "#D4A843" : "#D1D5DB" }}
+              style={{ color: n <= starRating ? "#CD9303" : "#D1D5DB" }}
             >
               ★
             </button>

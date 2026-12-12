@@ -95,7 +95,7 @@ export function UserCommunicationSection({
               title={t("users.communication.firstSessionGuide.description")}
             >
               <span className="inline-flex items-center gap-2">
-                <Mail className="h-4 w-4 text-[#D4A843]" aria-hidden />
+                <Mail className="h-4 w-4 text-[#CD9303]" aria-hidden />
                 {t("users.communication.firstSessionGuide.button")}
               </span>
             </Button>
@@ -118,7 +118,7 @@ export function UserCommunicationSection({
             }
           >
             <span className="inline-flex items-center gap-2">
-              <UserRound className="h-4 w-4 text-[#D4A843]" aria-hidden />
+              <UserRound className="h-4 w-4 text-[#CD9303]" aria-hidden />
               {t("users.communication.profileReminder.button")}
             </span>
           </Button>
@@ -130,7 +130,7 @@ export function UserCommunicationSection({
             title={t("users.communication.customEmail.description")}
           >
             <span className="inline-flex items-center gap-2">
-              <PenLine className="h-4 w-4 text-[#D4A843]" aria-hidden />
+              <PenLine className="h-4 w-4 text-[#CD9303]" aria-hidden />
               {t("users.communication.customEmail.button")}
             </span>
           </Button>
@@ -153,7 +153,7 @@ export function UserCommunicationSection({
           aria-live="polite"
           className={`fixed left-4 right-4 top-[max(4.5rem,env(safe-area-inset-top))] z-[60] mx-auto max-w-md rounded-xl border-2 p-4 shadow-lg md:left-auto md:right-6 md:top-24 ${
             toast === "success"
-              ? "border-[var(--color-primary)]/40 bg-[#E8F5E9] text-[var(--color-primary)]"
+              ? "border-[#1B5E20]/40 bg-[#E8F5E9] text-[#1B5E20]"
               : "border-red-300 bg-red-50 text-red-800"
           }`}
         >

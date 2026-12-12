@@ -13,12 +13,12 @@ export function AudioMigrationBanner() {
 
   return (
     <div
-      className="flex items-start gap-3 rounded-lg border border-[#EDEBDD] bg-[#FAFAF5] p-4 text-sm text-[#6B7280] md:gap-4 md:p-5"
-      style={{ borderInlineStart: "3px solid #D4A843", fontFamily: "var(--font-ui)" }}
+      className="flex items-start gap-3 rounded-lg border border-[#EDEBDD] bg-[var(--color-bg)] p-4 text-sm text-[#6B7280] md:gap-4 md:p-5"
+      style={{ borderInlineStart: "3px solid #CD9303", fontFamily: "var(--font-ui)" }}
       role="status"
       aria-live="polite"
     >
-      <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#D4A843]" aria-hidden />
+      <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#CD9303]" aria-hidden />
       <p className="min-w-0 flex-1">{t("liveSession.audioMigrationBanner")}</p>
       <button
         type="button"

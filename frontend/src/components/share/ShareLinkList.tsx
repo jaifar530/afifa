@@ -114,7 +114,7 @@ export function ShareLinkList({ targetType, targetId }: ShareLinkListProps) {
         <h2 className="text-lg font-semibold text-[#1A1A1A]">{t("share.share")}</h2>
         {linksQuery.isPending ? (
           <div className="flex justify-center py-8">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#1B5E20]/20 border-t-[#1B5E20]" />
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary/20 border-t-primary" />
           </div>
         ) : links.length === 0 ? (
           <p className="mt-3 text-sm text-[#6B7280]">{t("share.noLinks")}</p>

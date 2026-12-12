@@ -4,7 +4,7 @@
 import type { HalaqahType } from "../types";
 
 const BADGE: Record<HalaqahType, string> = {
-  hifz: "border-[#1B5E20]/40 bg-[#1B5E20]/90 text-white",
+  hifz: "border-primary/40 bg-primary text-white",
   tilawa: "border-blue-700/40 bg-blue-600 text-white",
   muraja: "border-amber-700/40 bg-amber-600 text-white",
   tajweed: "border-purple-700/40 bg-purple-600 text-white",

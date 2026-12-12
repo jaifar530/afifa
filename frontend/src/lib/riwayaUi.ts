@@ -4,7 +4,7 @@
 import type { QuranRiwaya } from "../types";
 
 const BADGE: Record<QuranRiwaya, string> = {
-  hafs: "bg-[#1B5E20] text-white border-[#1B5E20]",
+  hafs: "bg-primary text-white border-primary",
   shubah: "bg-emerald-800 text-white border-emerald-800",
   warsh: "bg-blue-600 text-white border-blue-600",
   qalun: "bg-purple-600 text-white border-purple-600",
