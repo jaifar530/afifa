@@ -80,10 +80,13 @@ async fn update(state: &AppState, user_id: Uuid, patch: &PreferencesPatch) -> Re
 }
 
 /// When a user switches Google Calendar invites on or off, the guest lists of the
-/// events of their rooms are synced again (AF-009 Calendar outbox). Turning invites
-/// off removes the user with `sendUpdates=none`, so Google sends them no
-/// cancellation email; turning them on adds them back with `sendUpdates=all`, so
-/// they get Google's invitation as at enrolment.
+/// events of their rooms are synced again (AF-009 Calendar outbox). The worker
+/// compares each event's stored guest list with the wanted one: a user who
+/// turned invites off is removed on their own with `sendUpdates=none`, so Google
+/// sends them no cancellation, and turning invites on adds them back with
+/// `sendUpdates=all`, so they get Google's invitation as at enrolment. This holds
+/// whichever job runs first; the job's `send_updates` value is kept only for
+/// compatibility and no longer decides who gets an e-mail.
 async fn on_calendar_invites_changed(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     user_id: Uuid,

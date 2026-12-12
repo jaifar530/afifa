@@ -91,9 +91,11 @@ async fn enqueue_room_sync_after<'e, E: PgExecutor<'e>>(
 }
 
 /// Queue a guest-list sync for every Google event of a room (coalesced per room
-/// and `send_updates`). Normal enrol/remove passes [`SendUpdates::All`]; a
-/// re-sync after a user turned calendar invites off passes
-/// [`SendUpdates::None`] so that user gets no cancellation email (AF-013).
+/// and `send_updates`). `send_updates` only stays for compatibility (it is
+/// part of the payload and the dedupe key): the worker decides per guest.
+/// Guests removed because they turned calendar invites off are removed with
+/// `sendUpdates=none`, every other addition or removal with `all` (AF-013,
+/// see `CalendarSync::drop_opted_out_guests`).
 pub async fn enqueue_room_attendees_sync<'e, E: PgExecutor<'e>>(
     ex: E,
     room_id: Uuid,
@@ -561,7 +563,6 @@ impl CalendarSync {
             attempt: job.attempts,
             organizer: job.organizer_id,
             refresh_token_enc: cred.refresh_token_enc,
-            send_updates: SendUpdates::All,
             meet_followup: BTreeSet::new(),
         };
 
@@ -576,18 +577,12 @@ impl CalendarSync {
                 Some(r) => self.reconcile_room(&mut ctx, r, Mode::Full).await,
                 None => Err(SyncError::Permanent("room_id missing".into())),
             },
-            "attendees" => {
-                ctx.send_updates = job
-                    .payload
-                    .get("send_updates")
-                    .cloned()
-                    .and_then(|v| serde_json::from_value::<SendUpdates>(v).ok())
-                    .unwrap_or(SendUpdates::All);
-                match room_id {
-                    Some(r) => self.reconcile_room(&mut ctx, r, Mode::AttendeesOnly).await,
-                    None => Err(SyncError::Permanent("room_id missing".into())),
-                }
-            }
+            // The payload's `send_updates` is ignored: who gets an e-mail is
+            // decided per guest from the stored guest list (AF-013).
+            "attendees" => match room_id {
+                Some(r) => self.reconcile_room(&mut ctx, r, Mode::AttendeesOnly).await,
+                None => Err(SyncError::Permanent("room_id missing".into())),
+            },
             "backfill" => self.backfill(&mut ctx).await,
             "room_release" => self.release_events(&mut ctx, &job.payload).await,
             other => Err(SyncError::Permanent(format!("unknown job kind {other}"))),
@@ -818,7 +813,7 @@ impl CalendarSync {
             // The halaqah has another teacher now: remove this organiser's future events.
             for link in &links {
                 if link.series_until.map(|u| u >= now).unwrap_or(true) {
-                    ctx.delete(&link.google_event_id).await?;
+                    self.delete_linked_event(ctx, link).await?;
                 }
                 self.delete_link(link.id).await?;
             }
@@ -840,19 +835,9 @@ impl CalendarSync {
                 if link.attendees_hash.as_deref() == Some(att_hash.as_str()) {
                     continue;
                 }
-                match ctx
-                    .patch(&link.google_event_id, &json!({ "attendees": attendees_json(&attendees) }), false)
-                    .await
-                {
-                    Ok(_) => {
-                        sqlx::query(
-                            "UPDATE google_event_links SET attendees_hash = $2, synced_at = now() WHERE id = $1",
-                        )
-                        .bind(link.id)
-                        .bind(&att_hash)
-                        .execute(&self.db)
-                        .await?;
-                    }
+                let mut link = link.clone();
+                match self.write_guests(ctx, &mut link, &attendees).await {
+                    Ok(()) => {}
                     // Gone in Google: the next full sync recreates it.
                     Err(SyncError::Api(e)) if e.kind == ApiErrorKind::NotFound => {
                         self.delete_link(link.id).await?;
@@ -994,7 +979,8 @@ impl CalendarSync {
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
              ON CONFLICT (organizer_id, unit_key) DO UPDATE SET google_event_id = EXCLUDED.google_event_id, \
                series_start = EXCLUDED.series_start, series_until = EXCLUDED.series_until, \
-               parent_key = EXCLUDED.parent_key, content_hash = NULL, attendees_hash = NULL \
+               parent_key = EXCLUDED.parent_key, content_hash = NULL, attendees_hash = NULL, \
+               attendee_emails = NULL \
              RETURNING {LINK_COLS}"
         ))
         .bind(ctx.organizer)
@@ -1048,18 +1034,125 @@ impl CalendarSync {
         Ok(())
     }
 
-    async fn save_hashes(&self, link: &mut LinkRow, content: &str, attendees: &str) -> Result<(), sqlx::Error> {
+    /// After a successful write: the content and the guest list Google has now.
+    async fn save_hashes(
+        &self,
+        link: &mut LinkRow,
+        content: &str,
+        attendees_hash: &str,
+        guests: &[String],
+    ) -> Result<(), sqlx::Error> {
         link.content_hash = Some(content.to_string());
-        link.attendees_hash = Some(attendees.to_string());
+        link.attendees_hash = Some(attendees_hash.to_string());
+        link.attendee_emails = Some(guests.to_vec());
         sqlx::query(
-            "UPDATE google_event_links SET content_hash = $2, attendees_hash = $3, synced_at = now() WHERE id = $1",
+            "UPDATE google_event_links SET content_hash = $2, attendees_hash = $3, attendee_emails = $4, \
+             synced_at = now() WHERE id = $1",
         )
         .bind(link.id)
         .bind(content)
-        .bind(attendees)
+        .bind(attendees_hash)
+        .bind(guests)
         .execute(&self.db)
         .await?;
         Ok(())
+    }
+
+    /// Records the guest list Google has for this event now (and its hash).
+    async fn save_guests(&self, link: &mut LinkRow, guests: &[String]) -> Result<(), sqlx::Error> {
+        let hash = attendees_hash(guests);
+        sqlx::query(
+            "UPDATE google_event_links SET attendees_hash = $2, attendee_emails = $3, synced_at = now() WHERE id = $1",
+        )
+        .bind(link.id)
+        .bind(&hash)
+        .bind(guests)
+        .execute(&self.db)
+        .await?;
+        link.attendees_hash = Some(hash);
+        link.attendee_emails = Some(guests.to_vec());
+        Ok(())
+    }
+
+    /// The addresses among `emails` whose users turned calendar invites off (AF-013).
+    async fn opted_out_among(&self, emails: &[String]) -> Result<HashSet<String>, sqlx::Error> {
+        if emails.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let rows: Vec<String> = sqlx::query_scalar(
+            "SELECT lower(trim(u.email)) FROM users u \
+             JOIN notification_preferences np ON np.user_id = u.id \
+             WHERE np.calendar_invites = FALSE AND lower(trim(u.email)) = ANY($1)",
+        )
+        .bind(emails)
+        .fetch_all(&self.db)
+        .await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// AF-013, first step of every change to an event's guest list: guests who
+    /// leave it because they turned calendar invites off are removed on their
+    /// own with `sendUpdates=none`, so Google sends them no cancellation. Every
+    /// other addition or removal then goes out with `sendUpdates=all` (a new
+    /// student gets Google's invitation, a removed one its cancellation),
+    /// whichever job happens to run first. Needs the guest list last written
+    /// to Google (`attendee_emails`); without it nothing is done here.
+    async fn drop_opted_out_guests(
+        &self,
+        ctx: &mut Ctx<'_>,
+        link: &mut LinkRow,
+        wanted: &[String],
+    ) -> Result<(), SyncError> {
+        let Some(previous) = link.attendee_emails.clone() else {
+            return Ok(());
+        };
+        let wanted: HashSet<&str> = wanted.iter().map(String::as_str).collect();
+        let removed: Vec<String> = previous.iter().filter(|e| !wanted.contains(e.as_str())).cloned().collect();
+        let opted_out = self.opted_out_among(&removed).await?;
+        if opted_out.is_empty() {
+            return Ok(());
+        }
+        let keep: Vec<String> = previous.into_iter().filter(|e| !opted_out.contains(e)).collect();
+        ctx.patch_with(
+            &link.google_event_id,
+            &json!({ "attendees": attendees_json(&keep) }),
+            false,
+            SendUpdates::None,
+        )
+        .await?;
+        self.save_guests(link, &keep).await?;
+        Ok(())
+    }
+
+    /// Brings one event's guest list to `wanted`: opted-out guests leave
+    /// silently, then the rest of the change goes out with `sendUpdates=all`.
+    async fn write_guests(
+        &self,
+        ctx: &mut Ctx<'_>,
+        link: &mut LinkRow,
+        wanted: &[String],
+    ) -> Result<(), SyncError> {
+        self.drop_opted_out_guests(ctx, link, wanted).await?;
+        if guests_match(link, wanted) {
+            return Ok(());
+        }
+        ctx.patch(&link.google_event_id, &json!({ "attendees": attendees_json(wanted) }), false)
+            .await?;
+        self.save_guests(link, wanted).await?;
+        Ok(())
+    }
+
+    /// Deletes a linked event. Guests who turned calendar invites off are
+    /// removed silently first, so only the others get Google's cancellation.
+    /// An event that is already gone counts as deleted.
+    async fn delete_linked_event(&self, ctx: &mut Ctx<'_>, link: &LinkRow) -> Result<(), SyncError> {
+        let mut link = link.clone();
+        match self.drop_opted_out_guests(ctx, &mut link, &[]).await {
+            Ok(()) => {}
+            Err(SyncError::Api(e)) if e.kind == ApiErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e),
+        }
+        ctx.delete(&link.google_event_id).await
     }
 
     /// Re-read a pending Meet link. Returns true when the link became known.
@@ -1109,7 +1202,7 @@ impl CalendarSync {
                 if gone {
                     let future = link.series_until.map(|u| u > now).unwrap_or(true);
                     if future {
-                        ctx.delete(&link.google_event_id).await?;
+                        self.delete_linked_event(ctx, &link).await?;
                     }
                     self.delete_link(link.id).await?;
                 }
@@ -1164,12 +1257,14 @@ impl CalendarSync {
                     .insert_link(ctx, room.id, key, parent, Some(row.id), None, &event_id, start, end, venue)
                     .await?;
                 if adopted {
-                    // Found from an earlier attempt: keep its Meet link; hashes stay
-                    // empty so the next round patches everything else.
+                    // Found from an earlier attempt: keep its Meet link and note
+                    // its guests; the content hash stays empty so the next round
+                    // patches everything else.
                     self.store_meet(&mut new_link, event_venue(&event), &event).await?;
+                    self.save_guests(&mut new_link, &event_attendee_emails(&event)).await?;
                 } else {
                     self.store_meet(&mut new_link, venue, &event).await?;
-                    self.save_hashes(&mut new_link, &content_hash, env.att_hash).await?;
+                    self.save_hashes(&mut new_link, &content_hash, env.att_hash, env.attendees).await?;
                 }
                 link = Some(new_link);
                 // Next round: patch an adopted event, or read a pending Meet link.
@@ -1209,10 +1304,26 @@ impl CalendarSync {
                 } else if needs_conf_remove {
                     b["conferenceData"] = Value::Null;
                 }
-                match ctx.patch(&current.google_event_id, &b, conf).await {
-                    Ok(event) => {
+                // AF-013: opted-out guests leave silently first; the full patch
+                // (all) follows only when something else is left to change.
+                let mut result: Result<Option<Value>, SyncError> = Ok(None);
+                if guests_changed {
+                    if let Err(e) = self.drop_opted_out_guests(ctx, current, env.attendees).await {
+                        result = Err(e);
+                    }
+                }
+                if result.is_ok()
+                    && (content_changed || needs_conf_create || needs_conf_remove || !guests_match(current, env.attendees))
+                {
+                    result = ctx.patch(&current.google_event_id, &b, conf).await.map(Some);
+                }
+                match result {
+                    Ok(Some(event)) => {
                         self.store_meet(current, venue, &event).await?;
-                        self.save_hashes(current, &content_hash, env.att_hash).await?;
+                        self.save_hashes(current, &content_hash, env.att_hash, env.attendees).await?;
+                    }
+                    Ok(None) => {
+                        self.save_hashes(current, &content_hash, env.att_hash, env.attendees).await?;
                     }
                     Err(SyncError::Api(e)) if e.kind == ApiErrorKind::NotFound => {
                         // Deleted in Google (or another account): create it again.
@@ -1299,7 +1410,7 @@ impl CalendarSync {
             // No series wanted any more.
             if let Some(l) = series_link.take() {
                 if l.series_until.map(|u| u >= now).unwrap_or(true) {
-                    ctx.delete(&l.google_event_id).await?;
+                    self.delete_linked_event(ctx, &l).await?;
                 }
                 self.delete_link(l.id).await?;
             }
@@ -1403,14 +1514,17 @@ impl CalendarSync {
                         .insert_link(ctx, room.id, key, None, None, group_id, &event_id, start, until, series_venue)
                         .await?;
                     if adopted {
-                        // Found from an earlier attempt: keep its Meet link, patch everything else.
+                        // Found from an earlier attempt: keep its Meet link and note
+                        // its guests, patch everything else.
                         self.store_meet(&mut new_link, event_venue(&event), &event).await?;
+                        self.save_guests(&mut new_link, &event_attendee_emails(&event)).await?;
                         series_link = Some(new_link);
                         if rounds < 3 {
                             continue;
                         }
                     } else {
                         self.store_meet(&mut new_link, series_venue, &event).await?;
+                        self.save_guests(&mut new_link, env.attendees).await?;
                         series_link = Some(new_link);
                     }
                 } else {
@@ -1435,8 +1549,27 @@ impl CalendarSync {
                             } else if needs_conf_remove {
                                 b["conferenceData"] = Value::Null;
                             }
-                            match ctx.patch(&current.google_event_id, &b, conf).await {
-                                Ok(event) => self.store_meet(current, series_venue, &event).await?,
+                            // AF-013: opted-out guests leave silently first.
+                            let mut result: Result<Option<Value>, SyncError> = Ok(None);
+                            if guests_changed {
+                                if let Err(e) = self.drop_opted_out_guests(ctx, current, env.attendees).await {
+                                    result = Err(e);
+                                }
+                            }
+                            if result.is_ok()
+                                && (content_changed
+                                    || needs_conf_create
+                                    || needs_conf_remove
+                                    || !guests_match(current, env.attendees))
+                            {
+                                result = ctx.patch(&current.google_event_id, &b, conf).await.map(Some);
+                            }
+                            match result {
+                                Ok(Some(event)) => {
+                                    self.store_meet(current, series_venue, &event).await?;
+                                    self.save_guests(current, env.attendees).await?;
+                                }
+                                Ok(None) => {}
                                 Err(SyncError::Api(e)) if e.kind == ApiErrorKind::NotFound => gone = true,
                                 Err(e) => return Err(e),
                             }
@@ -1478,7 +1611,7 @@ impl CalendarSync {
                         .map(|r| r.id)
                         .collect();
                 }
-                self.save_hashes(current, &content_hash, env.att_hash).await?;
+                self.save_hashes(current, &content_hash, env.att_hash, env.attendees).await?;
                 sqlx::query("UPDATE google_event_links SET instance_map = $2 WHERE id = $1")
                     .bind(current.id)
                     .bind(instance_map_json(&map))
@@ -1517,7 +1650,7 @@ impl CalendarSync {
             if attached || gone || !room.is_active {
                 // Back in the series, cancelled or deleted: drop the single event.
                 if l.series_until.map(|u| u > now).unwrap_or(true) {
-                    ctx.delete(&l.google_event_id).await?;
+                    self.delete_linked_event(ctx, l).await?;
                 }
                 self.delete_link(l.id).await?;
             }
@@ -1609,7 +1742,7 @@ pub fn spawn_worker(sync: Arc<CalendarSync>) {
 // ─────────────────────────────── helpers ───────────────────────────────
 
 const LINK_COLS: &str = "id, unit_key, parent_key, session_id, google_event_id, series_start, series_until, \
-     instance_map, venue, meet_url, meet_status, meet_polls, content_hash, attendees_hash";
+     instance_map, venue, meet_url, meet_status, meet_polls, content_hash, attendees_hash, attendee_emails";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -1674,6 +1807,40 @@ struct LinkRow {
     meet_polls: i32,
     content_hash: Option<String>,
     attendees_hash: Option<String>,
+    /// Guest list last written to Google (lower-case addresses), so the next
+    /// write knows who is added and who is removed (AF-013).
+    attendee_emails: Option<Vec<String>>,
+}
+
+/// True when the guest list last written to Google is `wanted` (as a set).
+/// Without a stored list (rows written before it was kept), the hash decides.
+fn guests_match(link: &LinkRow, wanted: &[String]) -> bool {
+    match &link.attendee_emails {
+        Some(list) => {
+            let have: BTreeSet<&str> = list.iter().map(String::as_str).collect();
+            let want: BTreeSet<&str> = wanted.iter().map(String::as_str).collect();
+            have == want
+        }
+        None => link.attendees_hash.as_deref() == Some(attendees_hash(wanted).as_str()),
+    }
+}
+
+/// Guest addresses of an event resource, lower-case and sorted.
+fn event_attendee_emails(event: &Value) -> Vec<String> {
+    let mut out: Vec<String> = event
+        .get("attendees")
+        .and_then(|a| a.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.get("email").and_then(|e| e.as_str()))
+                .map(|e| e.trim().to_lowercase())
+                .filter(|e| !e.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort();
+    out.dedup();
+    out
 }
 
 fn unit_key(room_id: Uuid, row: &SessionRow) -> String {
@@ -1776,13 +1943,14 @@ struct Ctx<'a> {
     attempt: i32,
     organizer: Uuid,
     refresh_token_enc: Vec<u8>,
-    send_updates: SendUpdates,
     meet_followup: BTreeSet<Uuid>,
 }
 
+/// A Calendar call. Writes carry their own `sendUpdates`: Google e-mails the
+/// guests on `all`, nobody on `none` (AF-013 removals).
 enum Op<'b> {
     Insert(&'b Value, bool),
-    Patch(&'b str, &'b Value, bool),
+    Patch(&'b str, &'b Value, bool, SendUpdates),
     Delete(&'b str),
     Get(&'b str),
     Instances(&'b str, DateTime<Utc>),
@@ -1843,11 +2011,10 @@ impl<'a> Ctx<'a> {
             self.take_rate()?;
             let token = self.token().await?;
             let client = CalendarClient::new(&self.sync.http, &self.sync.cfg.calendar_api_base, &token);
-            let su = self.send_updates;
             let r = match &op {
-                Op::Insert(body, conf) => client.insert_event(body, su, *conf).await.map(OpOut::Event),
-                Op::Patch(id, body, conf) => client.patch_event(id, body, su, *conf).await.map(OpOut::Event),
-                Op::Delete(id) => client.delete_event(id, su).await.map(|_| OpOut::Unit),
+                Op::Insert(body, conf) => client.insert_event(body, SendUpdates::All, *conf).await.map(OpOut::Event),
+                Op::Patch(id, body, conf, su) => client.patch_event(id, body, *su, *conf).await.map(OpOut::Event),
+                Op::Delete(id) => client.delete_event(id, SendUpdates::All).await.map(|_| OpOut::Unit),
                 Op::Get(id) => client.get_event(id).await.map(OpOut::Event),
                 Op::Instances(id, min) => client.list_instances(id, *min).await.map(OpOut::List),
                 Op::Find(key) => client.find_by_private_property("afifa_unit", key).await.map(OpOut::Maybe),
@@ -1875,8 +2042,19 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// Patch with `sendUpdates=all`: guests hear about the change.
     async fn patch(&mut self, id: &str, body: &Value, conference: bool) -> Result<Value, SyncError> {
-        match self.exec(Op::Patch(id, body, conference)).await? {
+        self.patch_with(id, body, conference, SendUpdates::All).await
+    }
+
+    async fn patch_with(
+        &mut self,
+        id: &str,
+        body: &Value,
+        conference: bool,
+        send_updates: SendUpdates,
+    ) -> Result<Value, SyncError> {
+        match self.exec(Op::Patch(id, body, conference, send_updates)).await? {
             OpOut::Event(v) => Ok(v),
             _ => unreachable!(),
         }

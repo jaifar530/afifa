@@ -982,11 +982,14 @@ async fn enrol_and_remove_student_patch_the_guest_list() {
     h.drain().await;
     let ev = h.fake.event(ev["id"].as_str().unwrap()).unwrap();
     assert_eq!(ev["attendees"], json!([]));
+    // A normal removal: Google sends the student a cancellation.
+    let patch = h.calendar_requests().await.into_iter().rev().find(|r| r.method.as_str() == "PATCH").unwrap();
+    assert_eq!(sends(&patch).as_deref(), Some("all"));
     h.finish().await;
 }
 
 #[tokio::test]
-async fn attendees_resync_passes_send_updates_none() {
+async fn attendees_job_mode_no_longer_decides_who_gets_an_e_mail() {
     let Some(h) = harness().await else { return };
     let (teacher, _) = h.user("teacher", "Teacher").await;
     let (student, _) = h.user("student", "Student").await;
@@ -997,7 +1000,8 @@ async fn attendees_resync_passes_send_updates_none() {
     h.call("POST", "/api/sessions", Some(&tok), Some(json!({"room_id": room, "scheduled_at": next_weekday_at(Weekday::Wed, 16)})))
         .await;
     h.drain().await;
-    // AF-013 path: the student is removed from the guest list without an email.
+    // A normal removal queued as a "none" job: the student did not turn
+    // invites off, so Google still sends the cancellation (all).
     sqlx::query("DELETE FROM enrollments WHERE student_id = $1").bind(student).execute(&h.pool).await.unwrap();
     enqueue_room_attendees_sync(&h.pool, room, SendUpdates::None).await.unwrap();
     // Coalesced: a second call while queued adds nothing.
@@ -1009,8 +1013,156 @@ async fn attendees_resync_passes_send_updates_none() {
     assert_eq!(queued, 1);
     h.drain().await;
     let patch = h.calendar_requests().await.into_iter().rev().find(|r| r.method.as_str() == "PATCH").unwrap();
-    assert_eq!(sends(&patch).as_deref(), Some("none"));
+    assert_eq!(sends(&patch).as_deref(), Some("all"));
     assert_eq!(h.fake.live_events()[0]["attendees"], json!([]));
+    h.finish().await;
+}
+
+/// `(sendUpdates, attendees, body)` of every PATCH after the first `skip` Calendar calls.
+async fn patches_after(h: &Harness, skip: usize) -> Vec<(String, Value, Value)> {
+    h.calendar_requests()
+        .await
+        .into_iter()
+        .skip(skip)
+        .filter(|r| r.method.as_str() == "PATCH")
+        .map(|r| {
+            let body: Value = serde_json::from_slice(&r.body).unwrap();
+            (sends(&r).unwrap_or_default(), body["attendees"].clone(), body)
+        })
+        .collect()
+}
+
+fn guest_list(emails: &[&str]) -> Value {
+    let mut v: Vec<&str> = emails.to_vec();
+    v.sort();
+    Value::Array(v.into_iter().map(|e| json!({ "email": e })).collect())
+}
+
+#[tokio::test]
+async fn af013_opt_out_queued_before_an_enrolment_still_invites_the_new_student() {
+    // Review finding 3, scenario A.
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (admin, _) = h.user("admin", "Admin").await;
+    let (a, a_email) = h.user("student", "Amina").await;
+    let (b, b_email) = h.user("student", "Badria").await;
+    let (c, c_email) = h.user("student", "Chiara").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.enroll(room, a).await;
+    h.enroll(room, c).await;
+    h.connect(teacher).await;
+    let ttok = h.token(teacher, "teacher");
+    create_session(&h, &ttok, room, next_weekday_at(Weekday::Thu, 16)).await;
+    h.drain().await;
+    assert_eq!(h.fake.live_events()[0]["attendees"], guest_list(&[&a_email, &c_email]));
+    let before = h.calendar_requests().await.len();
+
+    // A turns invitations off (a guest-list job is queued), then B is enrolled
+    // before the worker runs.
+    let (st, body) = h
+        .call("PUT", "/api/notification-preferences", Some(&h.token(a, "student")), Some(json!({"calendar_invites": false})))
+        .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    let (st, body) = h
+        .call("POST", &format!("/api/rooms/{room}/enrollments"), Some(&h.token(admin, "admin")), Some(json!({"student_id": b})))
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{body}");
+    h.drain().await;
+
+    let patches = patches_after(&h, before).await;
+    let summary: Vec<(String, Value)> = patches.iter().map(|(s, a, _)| (s.clone(), a.clone())).collect();
+    assert_eq!(
+        summary,
+        vec![
+            // A leaves without an e-mail ...
+            ("none".to_string(), guest_list(&[&c_email])),
+            // ... and B is added with Google's invitation.
+            ("all".to_string(), guest_list(&[&b_email, &c_email])),
+        ]
+    );
+    assert_eq!(h.fake.live_events()[0]["attendees"], guest_list(&[&b_email, &c_email]));
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn af013_room_sync_before_the_opt_out_job_removes_the_student_silently() {
+    // Review finding 3, scenario B.
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (a, a_email) = h.user("student", "Amina").await;
+    let (c, c_email) = h.user("student", "Chiara").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.enroll(room, a).await;
+    h.enroll(room, c).await;
+    h.connect(teacher).await;
+    let ttok = h.token(teacher, "teacher");
+    let sid = create_session(&h, &ttok, room, next_weekday_at(Weekday::Sun, 16)).await;
+    h.drain().await;
+    assert_eq!(h.fake.live_events()[0]["attendees"], guest_list(&[&a_email, &c_email]));
+    let before = h.calendar_requests().await.len();
+
+    // The teacher edits the session (a room sync is queued), then A turns invitations off.
+    let (st, body) = h
+        .call("PUT", &format!("/api/sessions/{sid}"), Some(&ttok), Some(json!({"title": "مراجعة"})))
+        .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    h.call("PUT", "/api/notification-preferences", Some(&h.token(a, "student")), Some(json!({"calendar_invites": false})))
+        .await;
+    h.drain().await;
+
+    let patches = patches_after(&h, before).await;
+    assert_eq!(patches.len(), 2, "{patches:?}");
+    // First A is removed on its own, without an e-mail.
+    assert_eq!(patches[0].0, "none");
+    assert_eq!(patches[0].2, json!({ "attendees": guest_list(&[&c_email]) }));
+    // Then the edit goes out to the remaining guests.
+    assert_eq!(patches[1].0, "all");
+    assert_eq!(patches[1].1, guest_list(&[&c_email]));
+    assert!(patches[1].2["summary"].as_str().unwrap().contains("مراجعة"));
+    // No PATCH with sendUpdates=all ever dropped A.
+    assert!(patches.iter().all(|(s, att, _)| s == "none" || !att.to_string().contains(&a_email)));
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn af013_cancelling_after_an_opt_out_sends_the_cancellation_only_to_the_others() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (a, _) = h.user("student", "Amina").await;
+    let (c, c_email) = h.user("student", "Chiara").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.enroll(room, a).await;
+    h.enroll(room, c).await;
+    h.connect(teacher).await;
+    let ttok = h.token(teacher, "teacher");
+    let sid = create_session(&h, &ttok, room, next_weekday_at(Weekday::Mon, 16)).await;
+    h.drain().await;
+    let before = h.calendar_requests().await.len();
+
+    // The session is cancelled, then A turns invitations off, before the worker runs.
+    let (st, _) = h
+        .call("PUT", &format!("/api/sessions/{sid}"), Some(&ttok), Some(json!({"status": "cancelled"})))
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    h.call("PUT", "/api/notification-preferences", Some(&h.token(a, "student")), Some(json!({"calendar_invites": false})))
+        .await;
+    h.drain().await;
+
+    let calls: Vec<(String, String)> = h
+        .calendar_requests()
+        .await
+        .into_iter()
+        .skip(before)
+        .filter(|r| r.method.as_str() != "GET")
+        .map(|r| (r.method.to_string(), sends(&r).unwrap_or_default()))
+        .collect();
+    assert_eq!(
+        calls,
+        vec![("PATCH".to_string(), "none".to_string()), ("DELETE".to_string(), "all".to_string())],
+        "A leaves silently before Google sends the cancellation"
+    );
+    let patch = patches_after(&h, before).await;
+    assert_eq!(patch[0].1, guest_list(&[&c_email]));
     h.finish().await;
 }
 
@@ -1724,5 +1876,52 @@ async fn worker_prunes_old_finished_jobs_and_revocations_once_an_hour() {
     h.sync.run_once().await.unwrap();
     assert!(exists(another).await, "pruned twice within an hour");
     assert_eq!(h.sync.prune_history().await.unwrap(), (1, 0));
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn af013_series_edit_after_an_opt_out_removes_the_student_silently_first() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (a, a_email) = h.user("student", "Amina").await;
+    let (c, c_email) = h.user("student", "Chiara").await;
+    let room = h.room(teacher, "حلقة المساء").await;
+    h.enroll(room, a).await;
+    h.enroll(room, c).await;
+    h.connect(teacher).await;
+    let tok = h.token(teacher, "teacher");
+    let (st, created) = h
+        .call(
+            "POST",
+            "/api/sessions",
+            Some(&tok),
+            Some(json!({"room_id": room, "scheduled_at": next_weekday_at(Weekday::Mon, 18), "duration_minutes": 60,
+                        "repeat_days": [0, 2], "repeat_weeks": 2})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let group = created["sessions"][0]["recurrence_group_id"].as_str().unwrap().to_string();
+    h.drain().await;
+    let series = h.fake.by_unit(&format!("group:{group}")).expect("one series");
+    assert_eq!(series["attendees"], guest_list(&[&a_email, &c_email]));
+    let before = h.calendar_requests().await.len();
+
+    // A turns invitations off and, before that guest-list job runs, a full
+    // room sync of the series goes through (any change to the room queues one).
+    h.call("PUT", "/api/notification-preferences", Some(&h.token(a, "student")), Some(json!({"calendar_invites": false})))
+        .await;
+    sqlx::query("UPDATE calendar_sync_jobs SET created_at = now() + interval '1 minute' WHERE kind = 'attendees'")
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    maqraa::google::sync::enqueue_room_sync(&h.pool, room).await.unwrap();
+    h.drain().await;
+
+    let patches = patches_after(&h, before).await;
+    assert!(!patches.is_empty());
+    assert_eq!(patches[0].0, "none", "{patches:?}");
+    assert_eq!(patches[0].2, json!({ "attendees": guest_list(&[&c_email]) }));
+    assert!(patches.iter().all(|(s, att, _)| s == "none" || !att.to_string().contains(&a_email)));
+    assert_eq!(h.fake.by_unit(&format!("group:{group}")).unwrap()["attendees"], guest_list(&[&c_email]));
     h.finish().await;
 }

@@ -59,6 +59,10 @@ CREATE TABLE IF NOT EXISTS google_event_links (
     meet_polls          INT NOT NULL DEFAULT 0,
     content_hash        TEXT,
     attendees_hash      TEXT,
+    -- Guest list last written to Google, so the worker knows who is added and
+    -- who is removed (AF-013: removals of users who turned invites off are sent
+    -- with sendUpdates=none, every other change with all).
+    attendee_emails     TEXT[],
     attendee_responses  JSONB,
     etag                TEXT,
     synced_at           TIMESTAMPTZ,
@@ -67,6 +71,8 @@ CREATE TABLE IF NOT EXISTS google_event_links (
     UNIQUE (organizer_id, unit_key)
 );
 CREATE INDEX IF NOT EXISTS idx_google_event_links_room ON google_event_links (room_id);
+-- For a table created by an earlier version of this file.
+ALTER TABLE google_event_links ADD COLUMN IF NOT EXISTS attendee_emails TEXT[];
 
 -- Outbox. Every Google Calendar write goes through it; HTTP handlers never call
 -- the Calendar API. Jobs name a target (a room, a teacher) and the worker brings
