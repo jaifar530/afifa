@@ -516,8 +516,10 @@ pub async fn get_room(
             return Err(StatusCode::FORBIDDEN);
         }
         if !room.is_public {
+            // AF-019 (S2): an open request or an enrolment, not a rejected one.
             let has: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM enrollments WHERE room_id = $1 AND student_id = $2)",
+                "SELECT EXISTS(SELECT 1 FROM enrollments WHERE room_id = $1 AND student_id = $2 \
+                 AND status IN ('pending', 'approved'))",
             )
             .bind(id)
             .bind(auth.id)
@@ -530,7 +532,13 @@ pub async fn get_room(
         }
     }
 
-    Ok(Json(enrich_room_detail(&state.db, room).await?))
+    let mut room = enrich_room_detail(&state.db, room).await?;
+    // AF-019 (S2): the invitation token goes to those who may use it to invite
+    // (the owner, the admin) and to approved students (the live room code).
+    if auth.role == "student" && room.my_status.as_deref() != Some("approved") {
+        room.share_token = None;
+    }
+    Ok(Json(room))
 }
 
 pub async fn create_room(

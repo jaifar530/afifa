@@ -721,3 +721,36 @@ async fn s12_student_sees_only_her_own_attendance_row() {
     let _ = w.st2;
     let _ = w.r2;
 }
+
+/// S2 (student side, found while checking phase 0): a student whose request was
+/// rejected no longer reads a private halaqah, and only an approved student gets
+/// its invitation token (a rejected one could re-enter through it).
+#[tokio::test]
+async fn s2_student_needs_an_open_request_and_approval_for_the_token() {
+    let Some(w) = World::new().await else { return };
+    let token = share_link(&w.pool, w.r1, w.t1).await;
+    let (pending, _) = insert_password_user(&w.pool, "student", PW).await;
+    let (rejected, _) = insert_password_user(&w.pool, "student", PW).await;
+    enrol(&w.pool, w.r1, pending, "pending").await;
+    enrol(&w.pool, w.r1, rejected, "rejected").await;
+    let uri = format!("/api/rooms/{}", w.r1);
+
+    let r = w.get(&uri, &w.auth(rejected, "student")).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
+    assert!(!r.text.contains(&token));
+
+    let r = w.get(&uri, &w.auth(pending, "student")).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["my_status"], json!("pending"));
+    assert_eq!(r.json["share_token"], Value::Null, "{}", r.text);
+
+    let r = w.get(&uri, &w.auth(w.st1, "student")).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json["share_token"], json!(token));
+
+    // A public halaqah stays readable to any student, without its token unless approved.
+    sqlx::query("UPDATE rooms SET is_public = true WHERE id = $1").bind(w.r1).execute(&w.pool).await.unwrap();
+    let r = w.get(&uri, &w.auth(w.st2, "student")).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json["share_token"], Value::Null, "{}", r.text);
+}
