@@ -22,3 +22,16 @@ describe("locale keys used by the home agenda", () => {
     }
   });
 });
+
+describe("AF-017 four-part name strings", () => {
+  it("has every nameParts key in Arabic, English and French", () => {
+    const keys = Object.keys((ar as { nameParts: Record<string, string> }).nameParts);
+    expect(keys.length).toBeGreaterThan(10);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, `nameParts.${key}`);
+        expect(typeof value === "string" && value.length > 0, `${lang}: nameParts.${key}`).toBe(true);
+      }
+    }
+  });
+});
