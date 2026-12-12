@@ -412,6 +412,9 @@ pub async fn register(
     .into_response())
 }
 
+/// id, name, email, password_hash, role, timezone.
+type LoginRow = (Uuid, String, String, Option<String>, String, Option<String>);
+
 /// `POST /api/auth/login`: e-mail and password. Only roles in
 /// `PASSWORD_LOGIN_ROLES` (default: admin) may sign in this way. An unknown
 /// e-mail, a wrong password, an account without a password and an account
@@ -444,7 +447,7 @@ pub async fn login(
         api_error(StatusCode::UNAUTHORIZED, "unauthorized")
     };
 
-    let row: Option<(Uuid, String, String, Option<String>, String, Option<String>)> = sqlx::query_as(
+    let row: Option<LoginRow> = sqlx::query_as(
         "SELECT id, name, email, password_hash, role::text, timezone \
          FROM users WHERE lower(trim(email)) = $1",
     )
