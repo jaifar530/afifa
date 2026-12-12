@@ -27,8 +27,33 @@ use axum::Router;
 
 use crate::api::AppState;
 
-pub use calendar::SendUpdates;
+pub use calendar::{valid_meet_url, SendUpdates};
 pub use config::{GoogleConfig, PublicGoogleFeatures};
+
+/// The venue a session is reported with (AF-009): its override, else the
+/// room's venue. A Google Meet session that has no Meet link while Meet is
+/// off (`GOOGLE_MEET_ENABLED` false or the calendar not ready) counts as the
+/// Afifa audio room: no worker will ever create its link, and students would
+/// otherwise wait for one forever.
+pub fn effective_venue(venue: Option<&str>, meet_url: Option<&str>, meet_ready: bool) -> &'static str {
+    let has_link = meet_url.is_some_and(|u| !u.trim().is_empty());
+    if venue == Some(sync::VENUE_MEET) && (has_link || meet_ready) {
+        sync::VENUE_MEET
+    } else {
+        sync::VENUE_LIVEKIT
+    }
+}
+
+/// Applies [`effective_venue`] to a session payload. The Meet link is offered
+/// only for sessions whose venue is Meet: a room switched back to the audio
+/// room keeps its old links in the table but no longer shows them.
+pub fn apply_session_venue(session: &mut crate::api::types::SessionPublic, meet_ready: bool) {
+    let venue = effective_venue(session.venue.as_deref(), session.meet_url.as_deref(), meet_ready);
+    session.venue = Some(venue.to_string());
+    if venue != sync::VENUE_MEET {
+        session.meet_url = None;
+    }
+}
 
 /// Shared HTTP client for Google calls (20 s timeout).
 pub fn http_client() -> &'static reqwest::Client {
@@ -78,4 +103,24 @@ pub fn spawn_background(state: AppState) {
             handlers::complete_stale_meet_sessions(&state).await;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn meet_session_without_a_link_falls_back_to_the_audio_room_while_meet_is_off() {
+        let link = Some("https://meet.google.com/abc-defg-hij");
+        // Meet on: a Meet session stays Meet, with or without its link yet.
+        assert_eq!(effective_venue(Some("google_meet"), None, true), "google_meet");
+        assert_eq!(effective_venue(Some("google_meet"), link, true), "google_meet");
+        // Meet off: only a session that already has its link stays Meet.
+        assert_eq!(effective_venue(Some("google_meet"), None, false), "livekit");
+        assert_eq!(effective_venue(Some("google_meet"), Some("  "), false), "livekit");
+        assert_eq!(effective_venue(Some("google_meet"), link, false), "google_meet");
+        // Audio-room sessions never become Meet.
+        assert_eq!(effective_venue(Some("livekit"), link, true), "livekit");
+        assert_eq!(effective_venue(None, None, true), "livekit");
+    }
 }

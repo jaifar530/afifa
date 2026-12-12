@@ -1768,6 +1768,7 @@
     "failedJobs": "Mises à jour non envoyées : {{count}}",
     "paused": "La synchronisation est en pause car la limite d'utilisation de Google est atteinte. Elle reprend automatiquement à {{time}}.",
     "errorBanner": "La connexion à Google Agenda ne fonctionne plus : les mises à jour n'arrivent plus dans votre agenda. Reconnectez-le pour reprendre la synchronisation.",
+    "errorBannerMeet": "Les halaqat qui utilisaient Google Meet sont revenues à la salle audio d'Afifa. Après la reconnexion, vous pourrez de nouveau choisir Google Meet.",
     "dialog": {
       "title": "Avant de connecter Google Agenda",
       "writes": "Afifa ajoute vos séances à votre agenda, les met à jour quand l'horaire change ou qu'une séance est annulée, et invite les élèves de la halaqah.",
@@ -1778,7 +1779,8 @@
     },
     "disconnectDialog": {
       "title": "Déconnecter Google Agenda ?",
-      "body": "Les événements existants restent dans votre agenda, mais Afifa ne les mettra plus à jour, et l'autorisation est retirée auprès de Google."
+      "body": "Les événements existants restent dans votre agenda, mais Afifa ne les mettra plus à jour, et l'autorisation est retirée auprès de Google.",
+      "meet": "Les halaqat qui utilisent Google Meet reviennent à la salle audio d'Afifa, et les élèves les rejoignent dans Afifa."
     },
     "errors": {
       "disabled": "La connexion à Google Agenda n'est pas disponible pour le moment.",

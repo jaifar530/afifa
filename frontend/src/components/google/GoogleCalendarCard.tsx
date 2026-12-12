@@ -92,7 +92,11 @@ export function GoogleCalendarCard({ email }: { email?: string | null }) {
           role="alert"
         >
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>{t("googleCalendar.errorBanner")}</span>
+          <span className="space-y-1">
+            <span className="block">{t("googleCalendar.errorBanner")}</span>
+            {/* The backend switches Meet rooms back to the audio room when the connection fails. */}
+            {data.meet_enabled ? <span className="block">{t("googleCalendar.errorBannerMeet")}</span> : null}
+          </span>
         </div>
       ) : null}
 
@@ -192,6 +196,12 @@ export function GoogleCalendarCard({ email }: { email?: string | null }) {
       <Modal open={confirmOff} title={t("googleCalendar.disconnectDialog.title")} onClose={() => setConfirmOff(false)}>
         <p className="mb-6 text-sm leading-relaxed text-[var(--color-text)]">
           {t("googleCalendar.disconnectDialog.body")}
+          {data.meet_enabled ? (
+            <>
+              {" "}
+              {t("googleCalendar.disconnectDialog.meet")}
+            </>
+          ) : null}
         </p>
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => setConfirmOff(false)}>

@@ -234,7 +234,9 @@ pub async fn connect_calendar(
 }
 
 /// `DELETE /api/google/calendar`: revoke (through the worker) and delete.
-/// Existing events stay in Google; nothing is synced any more.
+/// Existing events stay in Google; nothing is synced any more. The teacher's
+/// Google Meet rooms go back to the Afifa audio room
+/// ([`sync::revert_meet_venues`]).
 pub async fn disconnect_calendar(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
@@ -470,7 +472,10 @@ pub async fn join_meet(
         true
     };
 
-    if row.venue != VENUE_MEET {
+    // Same rule as the session payloads: a Meet session without a link while
+    // Meet is off is an audio-room session.
+    let meet_ready = state.config.google.meet_ready();
+    if super::effective_venue(Some(row.venue.as_str()), row.meet_url.as_deref(), meet_ready) != VENUE_MEET {
         return Err(err(StatusCode::CONFLICT, "not_meet_session"));
     }
     match row.status.as_str() {
@@ -485,7 +490,9 @@ pub async fn join_meet(
             Json(json!({ "error": "join_window_closed", "code": "join_window_closed", "opens_at": opens_at })),
         ));
     }
-    let Some(url) = row.meet_url.filter(|u| !u.trim().is_empty()) else {
+    // Only a Google Meet address is handed out (stored ones are checked when
+    // written; this guards rows written before that check).
+    let Some(url) = row.meet_url.as_deref().and_then(super::calendar::valid_meet_url) else {
         return Err(err(StatusCode::CONFLICT, "meet_link_pending"));
     };
 
@@ -533,17 +540,21 @@ pub async fn join_meet(
 }
 
 /// D10: Meet sessions are never seen by the LiveKit idle job, so complete them
-/// 30 minutes after their scheduled end if they are still in progress.
+/// 30 minutes after their scheduled end if they are still in progress. A Meet
+/// session without a link while Meet is off runs in the audio room
+/// ([`super::effective_venue`]) and is left to the LiveKit idle job.
 pub async fn complete_stale_meet_sessions(state: &AppState) {
     let ids: Vec<Uuid> = match sqlx::query_scalar(
         "UPDATE sessions s SET status = 'completed'::session_status \
          FROM rooms r \
          WHERE r.id = s.room_id AND s.status::text = 'in_progress' \
            AND COALESCE(s.venue, r.venue) = 'google_meet' \
+           AND ($2 OR NULLIF(trim(s.meet_url), '') IS NOT NULL) \
            AND s.scheduled_at + make_interval(mins => s.duration_minutes + $1) < now() \
          RETURNING s.id",
     )
     .bind(JOIN_CLOSES_AFTER_END_MIN as i32)
+    .bind(state.config.google.meet_ready())
     .fetch_all(&state.db)
     .await
     {

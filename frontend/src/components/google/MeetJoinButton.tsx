@@ -9,6 +9,7 @@ import i18n from "../../i18n";
 import { userFacingApiError } from "../../lib/api";
 import { cn } from "@/lib/utils";
 import { googleErrorCode, joinMeet, useInvalidateAfterMeetJoin } from "../../data/google";
+import { isMeetUrl } from "../../lib/meetUrl";
 import type { SessionPublic } from "../../types";
 import { Button } from "../ui/Button";
 
@@ -25,7 +26,9 @@ export function meetJoinErrorMessage(err: unknown): string {
   return userFacingApiError(err);
 }
 
+/** Opens only Google Meet addresses (`https://meet.google.com/...`). */
 function openInNewTab(url: string) {
+  if (!isMeetUrl(url)) return;
   window.open(url, "_blank", "noopener");
 }
 
@@ -66,7 +69,8 @@ export function MeetJoinButton({
 
   const handleClick = async () => {
     setError(null);
-    const known = session.meet_url;
+    // A stored link that is not a Meet address is ignored; the API is asked instead.
+    const known = isMeetUrl(session.meet_url) ? session.meet_url : null;
     if (known) {
       // Open first, inside the click, so no popup blocker gets in the way.
       openInNewTab(known);
@@ -80,9 +84,13 @@ export function MeetJoinButton({
     try {
       const url = await joinMeet(session.id);
       setPending(false);
+      invalidate(session.id);
+      if (!isMeetUrl(url)) {
+        setError(t("errors.generic"));
+        return;
+      }
       setFallbackUrl(url);
       openInNewTab(url);
-      invalidate(session.id);
     } catch (err) {
       if (googleErrorCode(err) === "meet_link_pending") {
         setPending(true);

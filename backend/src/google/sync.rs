@@ -171,9 +171,46 @@ pub async fn enqueue_room_release<'e, E: PgExecutor<'e>>(ex: E, room_id: Uuid) -
     Ok(())
 }
 
+/// The teacher's Google connection is gone (disconnected, or its credential
+/// failed): their Google Meet rooms go back to the Afifa audio room, and Meet
+/// overrides on sessions that have not started follow the room again (NULL).
+/// Without a connection no Meet link can be created, so these sessions would
+/// otherwise wait for a link forever. A session in progress in Meet right now
+/// keeps Meet (pinned as an override). Existing `meet_url` values stay in the
+/// table; the API stops offering them once the session's venue is the audio
+/// room. Returns the number of rooms switched.
+pub async fn revert_meet_venues(conn: &mut PgConnection, teacher_id: Uuid) -> Result<u64, sqlx::Error> {
+    sqlx::query(
+        "UPDATE sessions s SET venue = 'google_meet' FROM rooms r \
+         WHERE r.id = s.room_id AND r.teacher_id = $1 AND r.venue = 'google_meet' \
+           AND s.venue IS NULL AND s.status::text = 'in_progress'",
+    )
+    .bind(teacher_id)
+    .execute(&mut *conn)
+    .await?;
+    let rooms = sqlx::query("UPDATE rooms SET venue = 'livekit' WHERE teacher_id = $1 AND venue = 'google_meet'")
+        .bind(teacher_id)
+        .execute(&mut *conn)
+        .await?
+        .rows_affected();
+    sqlx::query(
+        "UPDATE sessions s SET venue = NULL FROM rooms r \
+         WHERE r.id = s.room_id AND r.teacher_id = $1 \
+           AND s.venue = 'google_meet' AND s.status::text = 'scheduled'",
+    )
+    .bind(teacher_id)
+    .execute(&mut *conn)
+    .await?;
+    if rooms > 0 {
+        tracing::info!(teacher = %teacher_id, rooms, "Google connection gone: Meet rooms switched back to the audio room");
+    }
+    Ok(rooms)
+}
+
 /// Disconnect: move the encrypted refresh token to the revocation queue,
 /// delete the credential and drop the user's queued jobs. Google is called
-/// later by the worker, never inside the request.
+/// later by the worker, never inside the request. Meet rooms go back to the
+/// audio room ([`revert_meet_venues`]).
 pub async fn queue_revocation_for_user(conn: &mut PgConnection, user_id: Uuid) -> Result<bool, sqlx::Error> {
     let moved = sqlx::query(
         "INSERT INTO google_token_revocations (user_id, refresh_token_enc, key_version) \
@@ -194,6 +231,7 @@ pub async fn queue_revocation_for_user(conn: &mut PgConnection, user_id: Uuid) -
     .bind(user_id)
     .execute(&mut *conn)
     .await?;
+    revert_meet_venues(conn, user_id).await?;
     Ok(moved > 0)
 }
 
@@ -577,14 +615,20 @@ impl CalendarSync {
         }
     }
 
+    /// The credential no longer works: mark it, and send the teacher's Meet
+    /// rooms back to the audio room ([`revert_meet_venues`]), in one transaction.
     async fn mark_credential_error(&self, user_id: Uuid, code: &str) {
         self.tokens.lock().expect("token cache").remove(&user_id);
-        let r = sqlx::query(
-            "UPDATE google_credentials SET status = 'error', last_error = $2 WHERE user_id = $1",
-        )
-        .bind(user_id)
-        .bind(code)
-        .execute(&self.db)
+        let r: Result<(), sqlx::Error> = async {
+            let mut tx = self.db.begin().await?;
+            sqlx::query("UPDATE google_credentials SET status = 'error', last_error = $2 WHERE user_id = $1")
+                .bind(user_id)
+                .bind(code)
+                .execute(&mut *tx)
+                .await?;
+            revert_meet_venues(&mut tx, user_id).await?;
+            tx.commit().await
+        }
         .await;
         if let Err(e) = r {
             tracing::error!(error = %e, "could not mark the Google credential as failed");

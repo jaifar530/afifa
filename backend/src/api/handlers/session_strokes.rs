@@ -41,7 +41,7 @@ pub async fn list_session_strokes(
     Path(session_id): Path<Uuid>,
     Query(query): Query<ListStrokesQuery>,
 ) -> Result<Json<Vec<SessionStrokePublic>>, StatusCode> {
-    let session = fetch_session_public(&state.db, session_id)
+    let session = fetch_session_public(&state, session_id)
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
     if !can_access_room(&state.db, &auth, session.room_id).await? {

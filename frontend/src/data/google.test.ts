@@ -4,6 +4,9 @@
 import { describe, expect, it } from "vitest";
 import { isMeetSession, meetJoinWindowOpen } from "./google";
 import { sessionNavigatePath } from "../lib/sessionNav";
+import ar from "../i18n/locales/ar.json";
+import en from "../i18n/locales/en.json";
+import fr from "../i18n/locales/fr.json";
 
 const START = Date.parse("2026-12-12T15:00:00Z");
 const min = (m: number) => START + m * 60_000;
@@ -40,5 +43,16 @@ describe("Meet sessions", () => {
     expect(sessionNavigatePath({ id: "s1", status: "in_progress", venue: "livekit" })).toBe("/sessions/s1/live");
     expect(sessionNavigatePath({ id: "s1", status: "in_progress" })).toBe("/sessions/s1/live");
     expect(sessionNavigatePath({ id: "s1", status: "scheduled", venue: "google_meet" })).toBe("/sessions/s1");
+  });
+});
+
+describe("Meet rooms going back to the audio room", () => {
+  it("is explained in Arabic, English and French", () => {
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      const g = (dict as { googleCalendar: { errorBannerMeet?: string; disconnectDialog: { meet?: string } } })
+        .googleCalendar;
+      expect(g.errorBannerMeet, `${lang}: errorBannerMeet`).toBeTruthy();
+      expect(g.disconnectDialog.meet, `${lang}: disconnectDialog.meet`).toBeTruthy();
+    }
   });
 });

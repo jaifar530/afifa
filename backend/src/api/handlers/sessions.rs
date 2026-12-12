@@ -227,8 +227,10 @@ async fn has_overlap_tx(
     Ok(exists)
 }
 
+/// One session as the API reports it (venue rule applied, see
+/// [`crate::google::apply_session_venue`]).
 pub(crate) async fn fetch_session_public(
-    pool: &PgPool,
+    state: &AppState,
     session_id: Uuid,
 ) -> Result<Option<SessionPublic>, StatusCode> {
     let row: Option<SessionPublic> = sqlx::query_as::<Postgres, SessionPublic>(
@@ -240,10 +242,22 @@ pub(crate) async fn fetch_session_public(
          WHERE s.id = $1",
     )
     .bind(session_id)
-    .fetch_optional(pool)
+    .fetch_optional(&state.db)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(row)
+    let meet_ready = state.config.google.meet_ready();
+    Ok(row.map(|mut session| {
+        crate::google::apply_session_venue(&mut session, meet_ready);
+        session
+    }))
+}
+
+/// [`crate::google::apply_session_venue`] on every session of a list.
+fn apply_venue_rules(state: &AppState, sessions: &mut [SessionPublic]) {
+    let meet_ready = state.config.google.meet_ready();
+    for session in sessions {
+        crate::google::apply_session_venue(session, meet_ready);
+    }
 }
 
 fn apply_role_scope(qb: &mut QueryBuilder<'_, sqlx::Postgres>, auth: &AuthenticatedUser) -> Result<(), StatusCode> {
@@ -300,11 +314,12 @@ pub async fn list_sessions(
     qb.push_bind(limit);
     qb.push(" OFFSET ");
     qb.push_bind(offset);
-    let rows = qb
+    let mut rows = qb
         .build_query_as::<SessionPublic>()
         .fetch_all(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    apply_venue_rules(&state, &mut rows);
     Ok(Json(Paginated {
         items: rows,
         total,
@@ -427,11 +442,12 @@ pub async fn list_for_room(
     qb.push(" AND r.is_active = true");
     apply_role_scope(&mut qb, &auth)?;
     qb.push(" ORDER BY s.scheduled_at ASC");
-    let rows = qb
+    let mut rows = qb
         .build_query_as::<SessionPublic>()
         .fetch_all(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    apply_venue_rules(&state, &mut rows);
     Ok(Json(rows))
 }
 
@@ -451,11 +467,12 @@ pub async fn upcoming(
     );
     apply_role_scope(&mut qb, &auth)?;
     qb.push(" ORDER BY s.scheduled_at ASC LIMIT 5");
-    let rows = qb
+    let mut rows = qb
         .build_query_as::<SessionPublic>()
         .fetch_all(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    apply_venue_rules(&state, &mut rows);
     Ok(Json(rows))
 }
 
@@ -483,8 +500,13 @@ pub async fn list_live_public_sessions(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
+    let meet_ready = state.config.google.meet_ready();
     let out: Vec<SessionLivePublicItem> = rows
         .into_iter()
+        .map(|mut row| {
+            crate::google::apply_session_venue(&mut row.session, meet_ready);
+            row
+        })
         .map(|row| SessionLivePublicItem {
             session: row.session,
             is_room_teacher: row.is_room_teacher,
@@ -502,7 +524,7 @@ pub async fn get_session(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<SessionDetailResponse>, StatusCode> {
-    let session = fetch_session_public(&state.db, id)
+    let session = fetch_session_public(&state, id)
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
     if !can_access_room(&state.db, &auth, session.room_id).await? {
@@ -729,7 +751,7 @@ pub async fn create_session(
         tx.commit()
             .await
             .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
-        let session = fetch_session_public(&state.db, session_id)
+        let session = fetch_session_public(&state, session_id)
             .await
             .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?
             .ok_or_else(|| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
@@ -854,7 +876,7 @@ pub async fn create_session(
 
     let mut sessions: Vec<SessionPublic> = Vec::with_capacity(created_ids.len());
     for id in &created_ids {
-        if let Some(s) = fetch_session_public(&state.db, *id)
+        if let Some(s) = fetch_session_public(&state, *id)
             .await
             .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?
         {
@@ -955,7 +977,7 @@ pub async fn update_session(
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateSessionRequest>,
 ) -> Result<Json<SessionPublic>, (StatusCode, Json<serde_json::Value>)> {
-    let session = fetch_session_public(&state.db, id)
+    let session = fetch_session_public(&state, id)
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
         .ok_or((StatusCode::NOT_FOUND, Json(json!({ "code": "not_found" }))))?;
@@ -1052,7 +1074,7 @@ pub async fn update_session(
             .await
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
 
-        let updated = fetch_session_public(&state.db, id)
+        let updated = fetch_session_public(&state, id)
             .await
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
             .ok_or((StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
@@ -1108,7 +1130,7 @@ pub async fn update_session(
     tx.commit()
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
-    let updated = fetch_session_public(&state.db, id)
+    let updated = fetch_session_public(&state, id)
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
         .ok_or((StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
@@ -1160,7 +1182,7 @@ pub async fn delete_session(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, (StatusCode, Json<serde_json::Value>)> {
-    let session = fetch_session_public(&state.db, id)
+    let session = fetch_session_public(&state, id)
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
         .ok_or((StatusCode::NOT_FOUND, Json(json!({ "code": "not_found" }))))?;
@@ -1198,7 +1220,7 @@ pub async fn update_attendance(
     Path(id): Path<Uuid>,
     Json(req): Json<AttendanceUpdateRequest>,
 ) -> Result<Json<Vec<SessionAttendanceRow>>, (StatusCode, Json<serde_json::Value>)> {
-    let session = fetch_session_public(&state.db, id)
+    let session = fetch_session_public(&state, id)
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
         .ok_or((StatusCode::NOT_FOUND, Json(json!({ "code": "not_found" }))))?;
@@ -1348,7 +1370,7 @@ pub async fn session_ics(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
 ) -> Result<axum::response::Response, StatusCode> {
-    let session = fetch_session_public(&state.db, id)
+    let session = fetch_session_public(&state, id)
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
 

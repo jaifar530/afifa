@@ -49,6 +49,9 @@ struct FakeState {
     overrides: BTreeMap<String, Value>,
     next_id: u64,
     meet_immediate: bool,
+    /// When set, the "created" Meet link has this address (to test that
+    /// anything but https://meet.google.com/... is ignored).
+    meet_uri: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -75,11 +78,12 @@ fn query(req: &wiremock::Request, name: &str) -> Option<String> {
         .map(|(_, v)| v.to_string())
 }
 
-fn meet_success(id: &str) -> Value {
+fn meet_success(id: &str, uri: Option<&str>) -> Value {
+    let uri = uri.map(str::to_string).unwrap_or_else(|| format!("https://meet.google.com/{id}-test"));
     json!({
         "createRequest": {"status": {"statusCode": "success"}},
         "conferenceSolution": {"key": {"type": "hangoutsMeet"}},
-        "entryPoints": [{"entryPointType": "video", "uri": format!("https://meet.google.com/{id}-test")}],
+        "entryPoints": [{"entryPointType": "video", "uri": uri}],
     })
 }
 
@@ -95,9 +99,12 @@ impl FakeCalendar {
                 event.as_object_mut().unwrap().remove("conferenceData");
             }
             Some(cd) if cd.get("createRequest").is_some() => {
-                let immediate = self.state.lock().unwrap().meet_immediate;
+                let (immediate, uri) = {
+                    let st = self.state.lock().unwrap();
+                    (st.meet_immediate, st.meet_uri.clone())
+                };
                 event["conferenceData"] = if immediate {
-                    meet_success(&id)
+                    meet_success(&id, uri.as_deref())
                 } else {
                     json!({"createRequest": {
                         "requestId": cd["createRequest"]["requestId"],
@@ -232,13 +239,14 @@ impl Respond for FakeCalendar {
             }
             ("GET", [id]) => {
                 let mut st = self.state.lock().unwrap();
+                let uri = st.meet_uri.clone();
                 let Some(ev) = st.events.get_mut(*id) else {
                     return ResponseTemplate::new(404).set_body_json(json!({"error": {"code": 404, "message": "Not Found"}}));
                 };
                 // The Meet link "finishes" being created when the event is read again.
                 if ev["conferenceData"]["createRequest"]["status"]["statusCode"] == "pending" {
                     let id = ev["id"].as_str().unwrap().to_string();
-                    ev["conferenceData"] = meet_success(&id);
+                    ev["conferenceData"] = meet_success(&id, uri.as_deref());
                 }
                 ResponseTemplate::new(200).set_body_json(ev.clone())
             }
@@ -1414,5 +1422,207 @@ async fn admin_can_retry_a_failed_job_and_meet_sessions_auto_complete() {
     let s2: String = sqlx::query_scalar("SELECT status::text FROM sessions WHERE id = $1").bind(fresh).fetch_one(&h.pool).await.unwrap();
     assert_eq!(s1, "completed");
     assert_eq!(s2, "in_progress", "only 30 minutes after the scheduled end");
+    h.finish().await;
+}
+
+// ───────────────────── Meet venue fallbacks (review findings 4 and 7) ─────────────────────
+
+async fn create_session(h: &Harness, tok: &str, room: Uuid, at: DateTime<Utc>) -> String {
+    let (st, created) = h
+        .call("POST", "/api/sessions", Some(tok), Some(json!({"room_id": room, "scheduled_at": at})))
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    created["sessions"][0]["id"].as_str().unwrap().to_string()
+}
+
+async fn set_room_meet(h: &Harness, room: Uuid, tok: &str) {
+    let (st, body) = h
+        .call("PUT", &format!("/api/rooms/{room}/venue"), Some(tok), Some(json!({"venue": "google_meet"})))
+        .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+}
+
+async fn stored_venue(h: &Harness, sid: &str) -> (Option<String>, Option<String>) {
+    sqlx::query_as("SELECT venue, meet_url FROM sessions WHERE id = $1::uuid")
+        .bind(sid)
+        .fetch_one(&h.pool)
+        .await
+        .unwrap()
+}
+
+async fn room_venue(h: &Harness, room: Uuid) -> String {
+    sqlx::query_scalar("SELECT venue FROM rooms WHERE id = $1")
+        .bind(room)
+        .fetch_one(&h.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn disconnect_sends_meet_rooms_back_to_the_audio_room() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (student, _) = h.user("student", "Student").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.enroll(room, student).await;
+    h.connect(teacher).await;
+    let ttok = h.token(teacher, "teacher");
+    let stok = h.token(student, "student");
+
+    // A Meet room: one session follows the room, one has its own Meet override,
+    // one is running in Meet right now.
+    set_room_meet(&h, room, &ttok).await;
+    let follows = create_session(&h, &ttok, room, Utc::now() + Duration::minutes(10)).await;
+    let own = create_session(&h, &ttok, room, Utc::now() + Duration::days(2)).await;
+    let (st, body) = h
+        .call("PUT", &format!("/api/sessions/{own}/venue"), Some(&ttok), Some(json!({"venue": "google_meet"})))
+        .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    let running = create_session(&h, &ttok, room, Utc::now() + Duration::days(3)).await;
+    h.drain().await;
+    sqlx::query("UPDATE sessions SET status = 'in_progress' WHERE id = $1::uuid")
+        .bind(&running)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    for sid in [&follows, &own, &running] {
+        assert!(stored_venue(&h, sid).await.1.is_some(), "Meet link created for {sid}");
+    }
+
+    let (st, _) = h.call("DELETE", "/api/google/calendar", Some(&ttok), None).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+
+    assert_eq!(room_venue(&h, room).await, "livekit");
+    assert_eq!(stored_venue(&h, &own).await.0, None, "the override follows the room again");
+    assert_eq!(stored_venue(&h, &running).await.0.as_deref(), Some("google_meet"), "a session running in Meet stays there");
+    // The old link stays in the table but is no longer offered.
+    assert!(stored_venue(&h, &follows).await.1.is_some());
+    for sid in [&follows, &own] {
+        let (_, detail) = h.call("GET", &format!("/api/sessions/{sid}"), Some(&stok), None).await;
+        assert_eq!(detail["venue"], "livekit", "{detail}");
+        assert!(detail["meet_url"].is_null(), "{detail}");
+    }
+    let (st, body) = h.call("POST", &format!("/api/sessions/{follows}/join-meet"), Some(&stok), None).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "not_meet_session");
+    let (_, detail) = h.call("GET", &format!("/api/sessions/{running}"), Some(&stok), None).await;
+    assert_eq!(detail["venue"], "google_meet");
+    assert!(detail["meet_url"].as_str().unwrap().starts_with("https://meet.google.com/"));
+    let (_, list) = h.call("GET", &format!("/api/rooms/{room}/sessions"), Some(&stok), None).await;
+    let listed = list.as_array().unwrap().iter().find(|s| s["id"] == follows.as_str()).unwrap();
+    assert_eq!(listed["venue"], "livekit");
+    assert!(listed["meet_url"].is_null());
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn failed_credential_sends_meet_rooms_back_to_the_audio_room() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (student, _) = h.user("student", "Student").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.enroll(room, student).await;
+    h.connect(teacher).await;
+    let ttok = h.token(teacher, "teacher");
+    let stok = h.token(student, "student");
+    set_room_meet(&h, room, &ttok).await;
+    let sid = create_session(&h, &ttok, room, Utc::now() + Duration::minutes(10)).await;
+
+    // The refresh token stops working before the worker runs.
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({"error": "invalid_grant"})))
+        .with_priority(1)
+        .mount(&h.google)
+        .await;
+    h.drain().await;
+    let status: String = sqlx::query_scalar("SELECT status FROM google_credentials WHERE user_id = $1")
+        .bind(teacher)
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "error");
+    assert_eq!(room_venue(&h, room).await, "livekit");
+
+    // Students get the audio room instead of "preparing the link" forever.
+    let (_, detail) = h.call("GET", &format!("/api/sessions/{sid}"), Some(&stok), None).await;
+    assert_eq!(detail["venue"], "livekit");
+    let (st, body) = h.call("POST", &format!("/api/sessions/{sid}/join-meet"), Some(&stok), None).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "not_meet_session");
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn meet_sessions_without_a_link_use_the_audio_room_while_meet_is_off() {
+    let Some(h) = harness_with(|g| g.meet_enabled = false).await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (student, _) = h.user("student", "Student").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.enroll(room, student).await;
+    let ttok = h.token(teacher, "teacher");
+    let stok = h.token(student, "student");
+    // Meet was chosen while it was on; then GOOGLE_MEET_ENABLED was switched off.
+    sqlx::query("UPDATE rooms SET venue = 'google_meet' WHERE id = $1")
+        .bind(room)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    let linked = create_session(&h, &ttok, room, Utc::now() + Duration::minutes(10)).await;
+    let waiting = create_session(&h, &ttok, room, Utc::now() + Duration::hours(3)).await;
+    sqlx::query("UPDATE sessions SET meet_url = 'https://meet.google.com/abc-defg-hij' WHERE id = $1::uuid")
+        .bind(&linked)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+
+    let (_, detail) = h.call("GET", &format!("/api/sessions/{waiting}"), Some(&stok), None).await;
+    assert_eq!(detail["venue"], "livekit");
+    assert!(detail["meet_url"].is_null());
+    let (st, body) = h.call("POST", &format!("/api/sessions/{waiting}/join-meet"), Some(&stok), None).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "not_meet_session");
+
+    // A session that already has its link keeps Meet: the link still works.
+    let (_, detail) = h.call("GET", &format!("/api/sessions/{linked}"), Some(&stok), None).await;
+    assert_eq!(detail["venue"], "google_meet");
+    let (st, body) = h.call("POST", &format!("/api/sessions/{linked}/join-meet"), Some(&stok), None).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert_eq!(body["url"], "https://meet.google.com/abc-defg-hij");
+
+    let (_, upcoming) = h.call("GET", "/api/sessions/upcoming", Some(&stok), None).await;
+    let venue_of = |id: &str| {
+        upcoming.as_array().unwrap().iter().find(|s| s["id"] == id).map(|s| s["venue"].clone()).unwrap()
+    };
+    assert_eq!(venue_of(&waiting), "livekit");
+    assert_eq!(venue_of(&linked), "google_meet");
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn a_conference_link_that_is_not_google_meet_is_never_stored() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (student, _) = h.user("student", "Student").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.enroll(room, student).await;
+    h.connect(teacher).await;
+    let ttok = h.token(teacher, "teacher");
+    let stok = h.token(student, "student");
+    // Someone who can edit the teacher's event put another address in its conference data.
+    h.fake.state.lock().unwrap().meet_uri = Some("https://meet.google.com.evil.example/abc-defg-hij".into());
+    set_room_meet(&h, room, &ttok).await;
+    let sid = create_session(&h, &ttok, room, Utc::now() + Duration::minutes(10)).await;
+    h.drain().await;
+
+    assert_eq!(stored_venue(&h, &sid).await.1, None, "foreign link stored");
+    let (_, detail) = h.call("GET", &format!("/api/sessions/{sid}"), Some(&stok), None).await;
+    assert!(detail["meet_url"].is_null());
+    let (st, body) = h.call("POST", &format!("/api/sessions/{sid}/join-meet"), Some(&stok), None).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "meet_link_pending");
+    let ev = h.fake.by_unit(&format!("session:{sid}")).unwrap();
+    assert!(!ev["description"].as_str().unwrap_or("").contains("evil"), "foreign link put into the description");
     h.finish().await;
 }

@@ -306,11 +306,26 @@ pub enum MeetState {
     Failure,
 }
 
+/// The Meet link, when `raw` is `https://meet.google.com/<path>`: scheme
+/// https, host exactly `meet.google.com`, no user or port, a non-empty path.
+/// Anyone who can edit the teacher's event can change its conference data, so
+/// nothing else is stored or shown to students as "the Meet link".
+pub fn valid_meet_url(raw: &str) -> Option<String> {
+    let url = reqwest::Url::parse(raw.trim()).ok()?;
+    let ok = url.scheme() == "https"
+        && url.host_str() == Some("meet.google.com")
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && !url.path().trim_matches('/').is_empty();
+    ok.then(|| url.to_string())
+}
+
 pub fn meet_state(event: &Value) -> MeetState {
     let Some(conf) = event.get("conferenceData") else {
         return MeetState::None;
     };
-    let video = conf
+    let raw_video = conf
         .get("entryPoints")
         .and_then(|e| e.as_array())
         .and_then(|a| {
@@ -325,6 +340,17 @@ pub fn meet_state(event: &Value) -> MeetState {
                 .and_then(|h| h.as_str())
                 .map(str::to_string)
         });
+    // A link that is not a Google Meet address counts as missing.
+    let video = raw_video.and_then(|raw| {
+        let valid = valid_meet_url(&raw);
+        if valid.is_none() {
+            tracing::warn!(
+                event_id = event.get("id").and_then(|i| i.as_str()).unwrap_or(""),
+                "ignoring a conference link that is not https://meet.google.com/..."
+            );
+        }
+        valid
+    });
     let status = conf
         .get("createRequest")
         .and_then(|c| c.get("status"))
@@ -391,6 +417,43 @@ mod tests {
         assert_eq!(meet_state(&json!({"id": "x"})), MeetState::None);
         let existing = json!({"conferenceData": {"entryPoints": [{"entryPointType": "video", "uri": "https://meet.google.com/x"}]}});
         assert_eq!(meet_state(&existing), MeetState::Success("https://meet.google.com/x".into()));
+    }
+
+    #[test]
+    fn only_google_meet_links_are_accepted() {
+        assert_eq!(
+            valid_meet_url("https://meet.google.com/abc-defg-hij"),
+            Some("https://meet.google.com/abc-defg-hij".into())
+        );
+        assert!(valid_meet_url(" https://meet.google.com/abc-defg-hij?authuser=1 ").is_some());
+        for bad in [
+            "http://meet.google.com/abc-defg-hij",
+            "https://meet.google.com/",
+            "https://meet.google.com",
+            "https://meet.google.com.evil.example/abc",
+            "https://evil.example/meet.google.com/abc",
+            "https://user@meet.google.com/abc",
+            "https://meet.google.com:8443/abc",
+            "https://zoom.us/j/123",
+            "javascript:alert(1)",
+            "not a url",
+        ] {
+            assert_eq!(valid_meet_url(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn meet_state_ignores_links_that_are_not_google_meet() {
+        let phishing = json!({"conferenceData": {
+            "createRequest": {"status": {"statusCode": "success"}},
+            "entryPoints": [{"entryPointType": "video", "uri": "https://meet.example.com/abc"}]
+        }});
+        // Created but no usable link yet: read again later.
+        assert_eq!(meet_state(&phishing), MeetState::Pending);
+        let added_later = json!({"conferenceData": {
+            "entryPoints": [{"entryPointType": "video", "uri": "https://evil.example/x"}]
+        }, "hangoutLink": "https://evil.example/y"});
+        assert_eq!(meet_state(&added_later), MeetState::None);
     }
 
     #[test]
