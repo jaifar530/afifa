@@ -24,10 +24,7 @@ pub struct AdminSettingsUpdate {
 }
 
 fn require_admin(auth: &AuthenticatedUser) -> Result<(), StatusError> {
-    if auth.role != "admin" {
-        return Err(StatusCode::FORBIDDEN.into());
-    }
-    Ok(())
+    Ok(crate::authz::require(auth.actor(), crate::authz::Permission::AppSettings)?)
 }
 
 async fn load(state: &AppState) -> Result<AdminSettings, StatusError> {

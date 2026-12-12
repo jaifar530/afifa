@@ -20,6 +20,7 @@ use crate::api::types::{MeResponse, UserResponse};
 use crate::api::user_response::load_user_response;
 use crate::entitlements::EntitlementContext;
 use crate::api::AppState;
+use crate::authz::Role;
 use crate::auth::{
     create_reset_token, create_verification_token, consume_reset_token, consume_verification_token,
     invalidate_reset_tokens, invalidate_verification_tokens, recent_verification_token_exists,
@@ -862,8 +863,9 @@ pub async fn whats_new(
         }));
     };
 
-    let (recitations, enrollments, sessions_completed, pending) = match auth.role.as_str() {
-        "teacher" => {
+    // Figures per role (study 6.4: a supervisor gets the teacher arm over her scope).
+    let (recitations, enrollments, sessions_completed, pending) = match auth.role {
+        Role::Teacher => {
             let r: i64 = sqlx::query_scalar(
                 "SELECT COUNT(*)::bigint FROM recitations WHERE teacher_id = $1 AND created_at > $2",
             )
@@ -901,7 +903,7 @@ pub async fn whats_new(
             .unwrap_or(0);
             (r, e, s, p)
         }
-        "student" => {
+        Role::Student => {
             let r: i64 = sqlx::query_scalar(
                 "SELECT COUNT(*)::bigint FROM recitations WHERE student_id = $1 AND created_at > $2",
             )
@@ -921,7 +923,7 @@ pub async fn whats_new(
             .unwrap_or(0);
             (r, 0, s, 0)
         }
-        _ => (0, 0, 0, 0),
+        Role::Admin => (0, 0, 0, 0),
     };
 
     Ok(Json(WhatsNewResponse {
@@ -989,7 +991,8 @@ pub async fn update_profile(
     let existing_lower = auth.email.trim().to_lowercase();
     let email_changes = email != existing_lower;
     if email_changes {
-        if auth.role != "admin" {
+        // A Google-linked account's e-mail comes from Google (not for admins).
+        if crate::authz::profile_rules_apply(auth.role) {
             let google_linked: bool =
                 sqlx::query_scalar("SELECT google_sub IS NOT NULL FROM users WHERE id = $1")
                     .bind(auth.id)
@@ -1072,7 +1075,7 @@ pub async fn update_auth_profile(
     })?;
 
     // AF-020: Oman only and the male switch, for everyone but admins.
-    let is_admin = auth.role == "admin";
+    let is_admin = !crate::authz::profile_rules_apply(auth.role);
     crate::profile_policy::check_country(demo.country_code.as_deref(), is_admin)
         .map_err(|code| StatusError::new(StatusCode::BAD_REQUEST, code))?;
     if demo.gender.as_deref() == Some("male") && !is_admin {

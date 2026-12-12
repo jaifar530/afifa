@@ -177,7 +177,8 @@ pub fn parse_website_origins(raw: &str) -> Vec<String> {
         .collect()
 }
 
-/// Roles a user can have (`users.role`).
+/// Roles a user can have (`users.role`): the keys of `authz::Role::ALL`
+/// (a unit test in `authz` keeps them equal).
 pub const USER_ROLES: [&str; 3] = ["admin", "teacher", "student"];
 
 /// Password sign-in is for staff only unless `PASSWORD_LOGIN_ROLES` says otherwise.
@@ -190,7 +191,7 @@ pub fn parse_password_login_roles(raw: Option<&str>) -> Vec<String> {
         let mut roles: Vec<String> = Vec::new();
         for part in s.split(',') {
             let role = part.trim().to_ascii_lowercase();
-            if USER_ROLES.contains(&role.as_str()) && !roles.contains(&role) {
+            if crate::authz::Role::parse(&role).is_some() && !roles.contains(&role) {
                 roles.push(role);
             }
         }

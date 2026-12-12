@@ -118,7 +118,9 @@ impl RoomAccess {
     pub fn is_member(&self) -> bool {
         matches!(
             self.relation,
-            RoomRelation::Admin | RoomRelation::Owner | RoomRelation::Student(EnrollmentStatus::Approved)
+            RoomRelation::Admin
+                | RoomRelation::Owner
+                | RoomRelation::Student(EnrollmentStatus::Approved)
         )
     }
 
@@ -132,7 +134,10 @@ impl RoomAccess {
                 if !self.is_active {
                     return Err(StatusCode::FORBIDDEN);
                 }
-                let open = matches!(status, EnrollmentStatus::Pending | EnrollmentStatus::Approved);
+                let open = matches!(
+                    status,
+                    EnrollmentStatus::Pending | EnrollmentStatus::Approved
+                );
                 if !self.is_public && !open {
                     return Err(StatusCode::FORBIDDEN);
                 }
@@ -186,7 +191,11 @@ impl RoomAccess {
     /// grant. Differs from [`Self::live_ws_role`] only in cases the API no
     /// longer creates (an admin's own halaqah; a teacher with an enrolment).
     pub fn live_media_role(&self, actor: Actor) -> Option<LiveRole> {
-        if allows(actor.role, Permission::LiveObserve, &RoleSettings::current()) {
+        if allows(
+            actor.role,
+            Permission::LiveObserve,
+            &RoleSettings::current(),
+        ) {
             Some(LiveRole::Observer)
         } else if actor.id == self.teacher_id {
             Some(LiveRole::Teacher)
@@ -200,7 +209,11 @@ impl RoomAccess {
 
 /// The actor's relation to one halaqah: one query. `None` when the halaqah
 /// does not exist.
-pub async fn room_relation(db: &PgPool, actor: Actor, room_id: Uuid) -> Result<Option<RoomAccess>, StatusCode> {
+pub async fn room_relation(
+    db: &PgPool,
+    actor: Actor,
+    room_id: Uuid,
+) -> Result<Option<RoomAccess>, StatusCode> {
     let row: Option<(Uuid, bool, bool, Option<String>)> = sqlx::query_as(
         "SELECT r.teacher_id, r.is_public, r.is_active, \
          (SELECT e.status FROM enrollments e WHERE e.room_id = r.id AND e.student_id = $2 LIMIT 1) \
@@ -219,8 +232,15 @@ pub async fn room_relation(db: &PgPool, actor: Actor, room_id: Uuid) -> Result<O
 
 /// `404` when the halaqah does not exist, `403` unless the actor
 /// [`RoomAccess::may`] do `p` on it.
-pub async fn require_room(db: &PgPool, actor: Actor, room_id: Uuid, p: Permission) -> Result<RoomAccess, StatusCode> {
-    let access = room_relation(db, actor, room_id).await?.ok_or(StatusCode::NOT_FOUND)?;
+pub async fn require_room(
+    db: &PgPool,
+    actor: Actor,
+    room_id: Uuid,
+    p: Permission,
+) -> Result<RoomAccess, StatusCode> {
+    let access = room_relation(db, actor, room_id)
+        .await?
+        .ok_or(StatusCode::NOT_FOUND)?;
     if access.may(p) {
         Ok(access)
     } else {
@@ -320,7 +340,9 @@ pub fn push_record_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, rec_
                 " AND ({rec_alias}.room_id IN (SELECT id FROM rooms WHERE teacher_id = "
             ));
             qb.push_bind(teacher);
-            qb.push(format!(") OR ({rec_alias}.room_id IS NULL AND {rec_alias}.teacher_id = "));
+            qb.push(format!(
+                ") OR ({rec_alias}.room_id IS NULL AND {rec_alias}.teacher_id = "
+            ));
             qb.push_bind(teacher);
             qb.push("))");
         }
@@ -340,12 +362,15 @@ pub fn sees_graded_record(actor: Actor, student_id: Option<Uuid>, grader_id: Opt
 /// Edit or delete a record, step its plan, delete its annotations: the admin,
 /// or the teacher who graded it.
 pub fn may_write_record(actor: Actor, grader_id: Option<Uuid>) -> bool {
-    allows(actor.role, Permission::RecordsWrite, &RoleSettings::current())
-        && match actor.role {
-            Role::Admin => true,
-            Role::Teacher => grader_id == Some(actor.id),
-            Role::Student => false,
-        }
+    allows(
+        actor.role,
+        Permission::RecordsWrite,
+        &RoleSettings::current(),
+    ) && match actor.role {
+        Role::Admin => true,
+        Role::Teacher => grader_id == Some(actor.id),
+        Role::Student => false,
+    }
 }
 
 /// The teacher whose halaqat bound [`push_record_scope`], or None when
@@ -400,7 +425,11 @@ impl StudentRelation {
     }
 }
 
-pub async fn student_relation(db: &PgPool, actor: Actor, student_id: Uuid) -> Result<StudentRelation, StatusCode> {
+pub async fn student_relation(
+    db: &PgPool,
+    actor: Actor,
+    student_id: Uuid,
+) -> Result<StudentRelation, StatusCode> {
     match actor.role {
         Role::Admin => Ok(StudentRelation::Admin),
         Role::Student => Ok(if actor.id == student_id {
@@ -409,13 +438,18 @@ pub async fn student_relation(db: &PgPool, actor: Actor, student_id: Uuid) -> Re
             StudentRelation::None
         }),
         Role::Teacher => {
-            let ok: bool = sqlx::query_scalar(&format!("SELECT {}", students_of_teachers_sql("$1", "$2")))
-                .bind(student_id)
-                .bind(actor.id)
-                .fetch_one(db)
-                .await
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            Ok(if ok { StudentRelation::HerTeacher } else { StudentRelation::None })
+            let ok: bool =
+                sqlx::query_scalar(&format!("SELECT {}", students_of_teachers_sql("$1", "$2")))
+                    .bind(student_id)
+                    .bind(actor.id)
+                    .fetch_one(db)
+                    .await
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            Ok(if ok {
+                StudentRelation::HerTeacher
+            } else {
+                StudentRelation::None
+            })
         }
     }
 }
@@ -429,7 +463,11 @@ pub async fn may_record_for(
     student_id: Uuid,
     room_id: Option<Uuid>,
 ) -> Result<bool, StatusCode> {
-    if !allows(actor.role, Permission::RecordsWrite, &RoleSettings::current()) {
+    if !allows(
+        actor.role,
+        Permission::RecordsWrite,
+        &RoleSettings::current(),
+    ) {
         return Ok(false);
     }
     match actor.role {
@@ -447,7 +485,9 @@ pub async fn may_record_for(
                 .bind(student_id),
                 None => sqlx::query_scalar(&her_students).bind(student_id).bind(actor.id),
             };
-            q.fetch_one(db).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+            q.fetch_one(db)
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
         }
     }
 }
@@ -457,7 +497,10 @@ mod tests {
     use super::*;
 
     fn actor(role: Role) -> Actor {
-        Actor { id: Uuid::from_u128(1), role }
+        Actor {
+            id: Uuid::from_u128(1),
+            role,
+        }
     }
     const OWNER: Uuid = Uuid::from_u128(1);
     const OTHER: Uuid = Uuid::from_u128(2);
@@ -468,9 +511,25 @@ mod tests {
         assert_eq!(a.relation, RoomRelation::Admin);
         let t = RoomAccess::new(actor(Role::Teacher), OWNER, false, true, None);
         assert_eq!(t.relation, RoomRelation::Owner);
-        let t = RoomAccess::new(actor(Role::Teacher), OTHER, true, true, Some(EnrollmentStatus::Approved));
-        assert_eq!(t.relation, RoomRelation::None, "a teacher is never a student of a halaqah");
-        let s = RoomAccess::new(actor(Role::Student), OTHER, false, true, Some(EnrollmentStatus::Pending));
+        let t = RoomAccess::new(
+            actor(Role::Teacher),
+            OTHER,
+            true,
+            true,
+            Some(EnrollmentStatus::Approved),
+        );
+        assert_eq!(
+            t.relation,
+            RoomRelation::None,
+            "a teacher is never a student of a halaqah"
+        );
+        let s = RoomAccess::new(
+            actor(Role::Student),
+            OTHER,
+            false,
+            true,
+            Some(EnrollmentStatus::Pending),
+        );
         assert_eq!(s.relation, RoomRelation::Student(EnrollmentStatus::Pending));
         let s = RoomAccess::new(actor(Role::Student), OTHER, true, true, None);
         assert_eq!(s.relation, RoomRelation::PublicVisitor);
@@ -481,31 +540,72 @@ mod tests {
     #[test]
     fn view_rule() {
         use EnrollmentStatus::*;
-        let view = |role, teacher, public, active, own| RoomAccess::new(actor(role), teacher, public, active, own).check_view();
+        let view = |role, teacher, public, active, own| {
+            RoomAccess::new(actor(role), teacher, public, active, own).check_view()
+        };
         assert_eq!(view(Role::Admin, OTHER, false, false, None), Ok(()));
         assert_eq!(view(Role::Teacher, OWNER, false, false, None), Ok(()));
-        assert_eq!(view(Role::Teacher, OTHER, true, true, None), Err(StatusCode::NOT_FOUND));
-        assert_eq!(view(Role::Student, OTHER, false, true, Some(Approved)), Ok(()));
-        assert_eq!(view(Role::Student, OTHER, false, true, Some(Pending)), Ok(()));
-        assert_eq!(view(Role::Student, OTHER, false, true, Some(Rejected)), Err(StatusCode::FORBIDDEN));
-        assert_eq!(view(Role::Student, OTHER, true, true, Some(Rejected)), Ok(()));
-        assert_eq!(view(Role::Student, OTHER, true, false, Some(Approved)), Err(StatusCode::FORBIDDEN));
+        assert_eq!(
+            view(Role::Teacher, OTHER, true, true, None),
+            Err(StatusCode::NOT_FOUND)
+        );
+        assert_eq!(
+            view(Role::Student, OTHER, false, true, Some(Approved)),
+            Ok(())
+        );
+        assert_eq!(
+            view(Role::Student, OTHER, false, true, Some(Pending)),
+            Ok(())
+        );
+        assert_eq!(
+            view(Role::Student, OTHER, false, true, Some(Rejected)),
+            Err(StatusCode::FORBIDDEN)
+        );
+        assert_eq!(
+            view(Role::Student, OTHER, true, true, Some(Rejected)),
+            Ok(())
+        );
+        assert_eq!(
+            view(Role::Student, OTHER, true, false, Some(Approved)),
+            Err(StatusCode::FORBIDDEN)
+        );
         assert_eq!(view(Role::Student, OTHER, true, true, None), Ok(()));
-        assert_eq!(view(Role::Student, OTHER, false, true, None), Err(StatusCode::FORBIDDEN));
+        assert_eq!(
+            view(Role::Student, OTHER, false, true, None),
+            Err(StatusCode::FORBIDDEN)
+        );
     }
 
     #[test]
     fn manage_needs_role_and_relation() {
         for p in Permission::ALL {
             let admin = RoomAccess::new(actor(Role::Admin), OTHER, false, true, None);
-            assert_eq!(admin.may(p), allows(Role::Admin, p, &RoleSettings::default()), "{p:?}");
+            assert_eq!(
+                admin.may(p),
+                allows(Role::Admin, p, &RoleSettings::default()),
+                "{p:?}"
+            );
             let own = RoomAccess::new(actor(Role::Teacher), OWNER, false, true, None);
-            assert_eq!(own.may(p), allows(Role::Teacher, p, &RoleSettings::default()), "{p:?}");
+            assert_eq!(
+                own.may(p),
+                allows(Role::Teacher, p, &RoleSettings::default()),
+                "{p:?}"
+            );
             let other = RoomAccess::new(actor(Role::Teacher), OTHER, false, true, None);
             assert!(!other.may(p), "{p:?}");
-            let student = RoomAccess::new(actor(Role::Student), OTHER, true, true, Some(EnrollmentStatus::Approved));
+            let student = RoomAccess::new(
+                actor(Role::Student),
+                OTHER,
+                true,
+                true,
+                Some(EnrollmentStatus::Approved),
+            );
             assert!(!student.may(p), "{p:?}");
-            assert_eq!(may_manage_room(actor(Role::Teacher), p, OWNER), own.may(p), "{p:?}");
+            assert_eq!(
+                may_manage_room(actor(Role::Teacher), p, OWNER),
+                own.may(p),
+                "{p:?}"
+            );
             assert!(!may_manage_room(actor(Role::Teacher), p, OTHER), "{p:?}");
             assert!(!may_manage_room(actor(Role::Student), p, OWNER), "{p:?}");
         }
@@ -514,18 +614,31 @@ mod tests {
     #[test]
     fn live_roles() {
         use EnrollmentStatus::*;
-        let ws = |role, teacher, own| RoomAccess::new(actor(role), teacher, false, true, own).live_ws_role(actor(role));
-        let media = |role, teacher, own| RoomAccess::new(actor(role), teacher, false, true, own).live_media_role(actor(role));
+        let ws = |role, teacher, own| {
+            RoomAccess::new(actor(role), teacher, false, true, own).live_ws_role(actor(role))
+        };
+        let media = |role, teacher, own| {
+            RoomAccess::new(actor(role), teacher, false, true, own).live_media_role(actor(role))
+        };
         assert_eq!(ws(Role::Admin, OTHER, None), Some(LiveRole::Observer));
         assert_eq!(ws(Role::Admin, OWNER, None), Some(LiveRole::Teacher));
         assert_eq!(ws(Role::Teacher, OWNER, None), Some(LiveRole::Teacher));
         assert_eq!(ws(Role::Teacher, OTHER, Some(Approved)), None);
-        assert_eq!(ws(Role::Student, OTHER, Some(Approved)), Some(LiveRole::Student));
+        assert_eq!(
+            ws(Role::Student, OTHER, Some(Approved)),
+            Some(LiveRole::Student)
+        );
         assert_eq!(ws(Role::Student, OTHER, Some(Pending)), None);
         assert_eq!(media(Role::Admin, OWNER, None), Some(LiveRole::Observer));
         assert_eq!(media(Role::Teacher, OWNER, None), Some(LiveRole::Teacher));
-        assert_eq!(media(Role::Teacher, OTHER, Some(Approved)), Some(LiveRole::Student));
-        assert_eq!(media(Role::Student, OTHER, Some(Approved)), Some(LiveRole::Student));
+        assert_eq!(
+            media(Role::Teacher, OTHER, Some(Approved)),
+            Some(LiveRole::Student)
+        );
+        assert_eq!(
+            media(Role::Student, OTHER, Some(Approved)),
+            Some(LiveRole::Student)
+        );
         assert_eq!(media(Role::Student, OTHER, Some(Rejected)), None);
     }
 

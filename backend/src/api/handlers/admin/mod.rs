@@ -29,10 +29,7 @@ pub struct DashboardQuery {
 }
 
 fn require_admin(auth: &AuthenticatedUser) -> Result<(), StatusCode> {
-    if auth.role != "admin" {
-        return Err(StatusCode::FORBIDDEN);
-    }
-    Ok(())
+    crate::authz::require(auth.actor(), crate::authz::Permission::AdminDashboard)
 }
 
 fn parse_range_days(raw: Option<i32>) -> i32 {

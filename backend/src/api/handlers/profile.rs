@@ -103,7 +103,8 @@ pub async fn complete_profile(
     auth: AuthenticatedUser,
     Json(req): Json<CompleteProfileRequest>,
 ) -> Result<Json<UserResponse>, (StatusCode, Json<ApiMessage>)> {
-    let is_admin = auth.role == "admin";
+    // AF-020 rules apply to everyone but admins.
+    let is_admin = !crate::authz::profile_rules_apply(auth.role);
     let server_error = || {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -158,7 +159,7 @@ pub async fn complete_profile(
     let university_code = profile_policy::resolve_university(req.university_code.as_deref())
         .map_err(|_| profile_err(profile_policy::ERR_UNIVERSITY, "Invalid university"))?;
 
-    let qiraat_taught = if auth.role == "teacher" {
+    let qiraat_taught = if crate::authz::is_teaching_role(auth.role) {
         if req.qiraat_taught.is_empty() {
             return Err(profile_err("qiraat_required", "Select at least one qira'a"));
         }
@@ -206,7 +207,7 @@ pub async fn complete_profile(
         &state.db,
         "profile_completed",
         Some(auth.id),
-        Some(auth.role.as_str()),
+        Some(auth.role.key()),
         serde_json::json!({}),
     )
     .await;

@@ -42,7 +42,7 @@ pub async fn track_client_event(
         &state.db,
         name,
         Some(auth.id),
-        Some(auth.role.as_str()),
+        Some(auth.role.key()),
         serde_json::json!({}),
     )
     .await;

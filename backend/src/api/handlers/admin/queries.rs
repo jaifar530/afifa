@@ -339,6 +339,36 @@ pub async fn load_halaqat(db: &sqlx::PgPool) -> Result<DashboardHalaqat, StatusC
 }
 
 pub async fn load_teaching(db: &sqlx::PgPool) -> Result<DashboardTeaching, StatusCode> {
+    // Top teachers: the teaching roles (study 6.4).
+    let top_teachers_sql = format!(
+        "SELECT u.id AS teacher_id, u.name, u.email, \
+         COALESCE(s.sessions, 0)::bigint AS sessions, \
+         COALESCE(r.recitations, 0)::bigint AS recitations, \
+         COALESCE(e.students, 0)::bigint AS students \
+         FROM users u \
+         LEFT JOIN ( \
+           SELECT rm.teacher_id, COUNT(*)::bigint AS sessions \
+           FROM sessions ses JOIN rooms rm ON rm.id = ses.room_id \
+           GROUP BY rm.teacher_id \
+         ) s ON s.teacher_id = u.id \
+         LEFT JOIN ( \
+           SELECT teacher_id, COUNT(*)::bigint AS recitations \
+           FROM recitations WHERE teacher_id IS NOT NULL \
+           GROUP BY teacher_id \
+         ) r ON r.teacher_id = u.id \
+         LEFT JOIN ( \
+           SELECT rm.teacher_id, COUNT(DISTINCT en.student_id)::bigint AS students \
+           FROM enrollments en \
+           JOIN rooms rm ON rm.id = en.room_id \
+           WHERE en.status = 'approved' \
+           GROUP BY rm.teacher_id \
+         ) e ON e.teacher_id = u.id \
+         WHERE u.role IN {teaching} \
+           AND (COALESCE(s.sessions, 0) > 0 OR COALESCE(r.recitations, 0) > 0) \
+         ORDER BY sessions DESC, recitations DESC \
+         LIMIT 10",
+        teaching = crate::authz::TEACHING_ROLES_SQL
+    );
     let (grade_distribution, turn_type, annotation_categories, annotation_kind, top_surahs, top_teachers) =
         tokio::try_join!(
             sqlx::query_as::<_, GradeRow>(
@@ -371,34 +401,7 @@ pub async fn load_teaching(db: &sqlx::PgPool) -> Result<DashboardTeaching, Statu
                  FROM recitations GROUP BY 1 ORDER BY count DESC LIMIT 10",
             )
             .fetch_all(db),
-            sqlx::query_as::<_, TopTeacherRow>(
-                "SELECT u.id AS teacher_id, u.name, u.email, \
-                 COALESCE(s.sessions, 0)::bigint AS sessions, \
-                 COALESCE(r.recitations, 0)::bigint AS recitations, \
-                 COALESCE(e.students, 0)::bigint AS students \
-                 FROM users u \
-                 LEFT JOIN ( \
-                   SELECT rm.teacher_id, COUNT(*)::bigint AS sessions \
-                   FROM sessions ses JOIN rooms rm ON rm.id = ses.room_id \
-                   GROUP BY rm.teacher_id \
-                 ) s ON s.teacher_id = u.id \
-                 LEFT JOIN ( \
-                   SELECT teacher_id, COUNT(*)::bigint AS recitations \
-                   FROM recitations WHERE teacher_id IS NOT NULL \
-                   GROUP BY teacher_id \
-                 ) r ON r.teacher_id = u.id \
-                 LEFT JOIN ( \
-                   SELECT rm.teacher_id, COUNT(DISTINCT en.student_id)::bigint AS students \
-                   FROM enrollments en \
-                   JOIN rooms rm ON rm.id = en.room_id \
-                   WHERE en.status = 'approved' \
-                   GROUP BY rm.teacher_id \
-                 ) e ON e.teacher_id = u.id \
-                 WHERE u.role = 'teacher' \
-                   AND (COALESCE(s.sessions, 0) > 0 OR COALESCE(r.recitations, 0) > 0) \
-                 ORDER BY sessions DESC, recitations DESC \
-                 LIMIT 10",
-            )
+            sqlx::query_as::<_, TopTeacherRow>(&top_teachers_sql)
             .fetch_all(db),
         )
         .map_err(|e| map_err(e, "admin dashboard teaching failed"))?;

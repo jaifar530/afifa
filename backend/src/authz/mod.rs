@@ -22,10 +22,11 @@
 pub mod scope;
 
 pub use scope::{
-    is_room_member, may_manage_room, may_record_for, may_write_record, push_graded_scope, push_record_scope, push_room_list_scope,
-    push_room_scope, record_scope_sql, record_scope_teacher, require_room, room_relation,
-    sees_graded_record, student_relation, students_of_teachers_sql, EnrollmentStatus, LiveRole, RoomAccess,
-    RoomRelation, StudentRelation,
+    is_room_member, may_manage_room, may_record_for, may_write_record, push_graded_scope,
+    push_record_scope, push_room_list_scope, push_room_scope, record_scope_sql,
+    record_scope_teacher, require_room, room_relation, sees_graded_record, student_relation,
+    students_of_teachers_sql, EnrollmentStatus, LiveRole, RoomAccess, RoomRelation,
+    StudentRelation,
 };
 
 use uuid::Uuid;
@@ -62,21 +63,6 @@ impl Role {
             Role::Teacher => "teacher",
             Role::Student => "student",
         }
-    }
-}
-
-// TEMPORARY, removed by the last backend commit of phase 1: lets the handlers
-// not yet converted keep their string comparisons while they are moved here.
-impl PartialEq<&str> for Role {
-    fn eq(&self, other: &&str) -> bool {
-        self.key() == *other
-    }
-}
-
-impl Role {
-    /// TEMPORARY (see above).
-    pub fn as_str(self) -> &'static str {
-        self.key()
     }
 }
 
@@ -428,12 +414,36 @@ mod tests {
         use Permission::*;
         type Off = fn(&mut RoleSettings);
         let cases: [(&str, Off, &[Permission]); 6] = [
-            ("teacher_create_rooms", |s| s.teacher_create_rooms = false, &[RoomCreate, SessionAutoRoom]),
-            ("teacher_public_rooms", |s| s.teacher_public_rooms = false, &[RoomMakePublic]),
-            ("teacher_invite_students", |s| s.teacher_invite_students = false, &[Invite]),
-            ("teacher_manage_enrollments", |s| s.teacher_manage_enrollments = false, &[EnrollmentsManage]),
-            ("teacher_manage_sessions", |s| s.teacher_manage_sessions = false, &[SessionsManage, SessionAutoRoom]),
-            ("teacher_archive_rooms", |s| s.teacher_archive_rooms = false, &[RoomArchive]),
+            (
+                "teacher_create_rooms",
+                |s| s.teacher_create_rooms = false,
+                &[RoomCreate, SessionAutoRoom],
+            ),
+            (
+                "teacher_public_rooms",
+                |s| s.teacher_public_rooms = false,
+                &[RoomMakePublic],
+            ),
+            (
+                "teacher_invite_students",
+                |s| s.teacher_invite_students = false,
+                &[Invite],
+            ),
+            (
+                "teacher_manage_enrollments",
+                |s| s.teacher_manage_enrollments = false,
+                &[EnrollmentsManage],
+            ),
+            (
+                "teacher_manage_sessions",
+                |s| s.teacher_manage_sessions = false,
+                &[SessionsManage, SessionAutoRoom],
+            ),
+            (
+                "teacher_archive_rooms",
+                |s| s.teacher_archive_rooms = false,
+                &[RoomArchive],
+            ),
         ];
         let on = RoleSettings::default();
         for (name, off, affected) in cases {
@@ -441,9 +451,21 @@ mod tests {
             off(&mut s);
             for p in Permission::ALL {
                 let want_teacher = allows(Role::Teacher, p, &on) && !affected.contains(&p);
-                assert_eq!(allows(Role::Teacher, p, &s), want_teacher, "{name} teacher {p:?}");
-                assert_eq!(allows(Role::Admin, p, &s), allows(Role::Admin, p, &on), "{name} admin {p:?}");
-                assert_eq!(allows(Role::Student, p, &s), allows(Role::Student, p, &on), "{name} student {p:?}");
+                assert_eq!(
+                    allows(Role::Teacher, p, &s),
+                    want_teacher,
+                    "{name} teacher {p:?}"
+                );
+                assert_eq!(
+                    allows(Role::Admin, p, &s),
+                    allows(Role::Admin, p, &on),
+                    "{name} admin {p:?}"
+                );
+                assert_eq!(
+                    allows(Role::Student, p, &s),
+                    allows(Role::Student, p, &on),
+                    "{name} student {p:?}"
+                );
             }
         }
     }

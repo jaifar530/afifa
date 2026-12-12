@@ -18,6 +18,7 @@ use crate::api::user_response::load_user_admin_detail;
 use crate::api::AppState;
 use crate::auth::password;
 use crate::api::handlers::auth::StatusError;
+use crate::authz::{self, Permission, Role};
 use crate::display_name::validate_display_name;
 use crate::name_parts::{validate_parts, NamePartsInput};
 use crate::api::user_response::save_name_parts;
@@ -36,12 +37,9 @@ pub struct ListUsersQuery {
 }
 
 fn push_user_filters<'a>(qb: &mut QueryBuilder<'a, Postgres>, params: &'a ListUsersQuery) {
-    if let Some(r) = &params.role {
-        let r = r.trim();
-        if r == "student" || r == "teacher" || r == "admin" {
-            qb.push(" AND role::text = ");
-            qb.push_bind(r);
-        }
+    if let Some(role) = params.role.as_deref().and_then(|r| Role::parse(r.trim())) {
+        qb.push(" AND role::text = ");
+        qb.push_bind(role.key());
     }
 
     if let Some(s) = &params.search {
@@ -149,25 +147,21 @@ pub struct DeleteSelfError {
     pub code: &'static str,
 }
 
-fn require_admin(auth: &AuthenticatedUser) -> Result<(), StatusCode> {
-    if auth.role != "admin" {
-        return Err(StatusCode::FORBIDDEN);
-    }
-    Ok(())
+/// Users and their e-mails are the admin's (`UsersManage`).
+fn require_users_manage(auth: &AuthenticatedUser) -> Result<(), StatusCode> {
+    authz::require(auth.actor(), Permission::UsersManage)
 }
 
-fn validate_role_str(role: &str) -> Result<&str, StatusCode> {
-    match role {
-        "student" | "teacher" | "admin" => Ok(role),
-        _ => Err(StatusCode::BAD_REQUEST),
-    }
+/// A role named in a request: `400` unless it is one this build knows.
+fn parse_role(role: &str) -> Result<Role, StatusCode> {
+    Role::parse(role).ok_or(StatusCode::BAD_REQUEST)
 }
 
 pub async fn stats(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
 ) -> Result<Json<UserStatsResponse>, StatusCode> {
-    require_admin(&auth)?;
+    require_users_manage(&auth)?;
 
     let total: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM users")
         .fetch_one(&state.db)
@@ -208,7 +202,7 @@ pub async fn list_users(
     auth: AuthenticatedUser,
     Query(params): Query<ListUsersQuery>,
 ) -> Result<Json<Paginated<UserPublic>>, StatusCode> {
-    require_admin(&auth)?;
+    require_users_manage(&auth)?;
 
     let limit = params.limit.unwrap_or(50).clamp(1, 100);
     let offset = params.offset.unwrap_or(0).max(0);
@@ -248,7 +242,7 @@ pub async fn get_user(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<UserAdminDetail>, StatusCode> {
-    require_admin(&auth)?;
+    require_users_manage(&auth)?;
 
     load_user_admin_detail(&state.db, id)
         .await
@@ -264,13 +258,14 @@ pub async fn create_user(
     auth: AuthenticatedUser,
     Json(req): Json<CreateUserRequest>,
 ) -> Result<Json<UserPublic>, StatusCode> {
-    require_admin(&auth)?;
+    require_users_manage(&auth)?;
 
-    let role = validate_role_str(&req.role)?;
+    let role = parse_role(&req.role)?;
     // Admins are created only with the `create-admin` command (AF-012): they
     // sign in with a password, never through Google.
-    if role == "admin" {
-        return Err(StatusCode::FORBIDDEN);
+    match role {
+        Role::Admin => return Err(StatusCode::FORBIDDEN),
+        Role::Teacher | Role::Student => {}
     }
     let email = req.email.trim().to_lowercase();
     if email.is_empty() || req.name.trim().is_empty() {
@@ -297,7 +292,7 @@ pub async fn create_user(
     .bind(req.name.trim())
     .bind(&email)
     .bind(&hash)
-    .bind(role)
+    .bind(role.key())
     .bind(&demo.gender)
     .bind(demo.birth_year)
     .bind(&demo.country_code)
@@ -340,18 +335,18 @@ pub async fn create_user(
 async fn check_role_change(
     db: &sqlx::PgPool,
     auth: &AuthenticatedUser,
-    from: &str,
-    to: &str,
+    from: Role,
+    to: Role,
     target: Uuid,
     drop_enrollments: bool,
 ) -> Result<bool, StatusError> {
     if target == auth.id {
         return Err(StatusError::new(StatusCode::FORBIDDEN, "own_role"));
     }
-    if from == "admin" || to == "admin" {
+    if from == Role::Admin || to == Role::Admin {
         return Err(StatusError::new(StatusCode::FORBIDDEN, "admin_role_locked"));
     }
-    if from == "teacher" {
+    if from == Role::Teacher {
         let rooms: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM rooms WHERE teacher_id = $1")
             .bind(target)
             .fetch_one(db)
@@ -362,7 +357,7 @@ async fn check_role_change(
         }
     }
     let mut dropping = false;
-    if from == "student" {
+    if from == Role::Student {
         let enrolments: i64 = sqlx::query_scalar(
             "SELECT COUNT(*)::bigint FROM enrollments WHERE student_id = $1 AND status IN ('pending', 'approved')",
         )
@@ -386,7 +381,7 @@ pub async fn update_user(
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateUserRequest>,
 ) -> Result<Json<UserPublic>, StatusError> {
-    require_admin(&auth)?;
+    require_users_manage(&auth)?;
 
     // Same name rules as sign-up (production checks the name first).
     let checked_name = match req.name.as_deref() {
@@ -427,18 +422,18 @@ pub async fn update_user(
         .email
         .map(|e| e.trim().to_lowercase())
         .unwrap_or(existing.email.clone());
-    let role_str = if let Some(r) = &req.role {
-        validate_role_str(r)?.to_string()
-    } else {
-        existing.role.clone()
+    let from = Role::parse(&existing.role).ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    let to = match &req.role {
+        Some(r) => parse_role(r)?,
+        None => from,
     };
     // Nobody becomes an admin through the API; admins come from `create-admin`.
-    if role_str == "admin" && existing.role != "admin" {
+    if to == Role::Admin && from != Role::Admin {
         return Err(StatusCode::FORBIDDEN.into());
     }
-    let role_changes = role_str != existing.role;
+    let role_changes = to != from;
     let drop_enrollments = if role_changes {
-        check_role_change(&state.db, &auth, &existing.role, &role_str, id, req.drop_enrollments).await?
+        check_role_change(&state.db, &auth, from, to, id, req.drop_enrollments).await?
     } else {
         false
     };
@@ -486,7 +481,7 @@ pub async fn update_user(
     ))
     .bind(&name)
     .bind(&email)
-    .bind(&role_str)
+    .bind(to.key())
     .bind(&demo.gender)
     .bind(demo.birth_year)
     .bind(&demo.country_code)
@@ -515,8 +510,8 @@ pub async fn update_user(
             actor_email = %auth.email,
             target_id = %id,
             target_email = %email,
-            from = %existing.role,
-            to = %role_str,
+            from = from.key(),
+            to = to.key(),
             dropped_enrollments = drop_enrollments,
             "role changed by admin"
         );
@@ -538,7 +533,7 @@ pub async fn delete_user(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, (StatusCode, Json<DeleteSelfError>)> {
-    require_admin(&auth).map_err(|_| {
+    require_users_manage(&auth).map_err(|_| {
         (
             StatusCode::FORBIDDEN,
             Json(DeleteSelfError {
@@ -629,7 +624,7 @@ pub async fn send_session_guide(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<SendSessionGuideResponse>, StatusCode> {
-    require_admin(&auth)?;
+    require_users_manage(&auth)?;
 
     let target: Option<(String, String, String, String)> = sqlx::query_as(
         "SELECT name, email, preferred_language, role::text FROM users WHERE id = $1",
@@ -643,7 +638,8 @@ pub async fn send_session_guide(
         return Err(StatusCode::NOT_FOUND);
     };
 
-    if role != "teacher" {
+    // The session guide is for those who teach (study 6.4).
+    if !Role::parse(&role).is_some_and(authz::is_teaching_role) {
         return Err(StatusCode::BAD_REQUEST);
     }
 
@@ -676,7 +672,7 @@ pub async fn send_profile_reminder(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<SendProfileReminderResponse>, StatusCode> {
-    require_admin(&auth)?;
+    require_users_manage(&auth)?;
 
     let target: Option<(String, String, String, String, bool)> = sqlx::query_as(
         "SELECT name, email, preferred_language, role::text, profile_completion_pending \
@@ -691,8 +687,9 @@ pub async fn send_profile_reminder(
         return Err(StatusCode::NOT_FOUND);
     };
 
-    if role != "teacher" && role != "student" {
-        return Err(StatusCode::BAD_REQUEST);
+    match Role::parse(&role) {
+        Some(Role::Teacher | Role::Student) => {}
+        Some(Role::Admin) | None => return Err(StatusCode::BAD_REQUEST),
     }
 
     if !profile_completion_pending {
@@ -754,7 +751,7 @@ pub struct SendCustomEmailResponse {
 struct CustomEmailTarget {
     name: String,
     email: String,
-    role: String,
+    role: Role,
 }
 
 async fn load_custom_email_target(
@@ -773,9 +770,10 @@ async fn load_custom_email_target(
         return Err(StatusCode::NOT_FOUND);
     };
 
-    if role != "teacher" && role != "student" {
-        return Err(StatusCode::BAD_REQUEST);
-    }
+    let role = match Role::parse(&role) {
+        Some(r @ (Role::Teacher | Role::Student)) => r,
+        Some(Role::Admin) | None => return Err(StatusCode::BAD_REQUEST),
+    };
 
     Ok(CustomEmailTarget {
         name,
@@ -834,11 +832,10 @@ fn custom_email_vars(name: &str, subject: &str, message: &str) -> TemplateVars {
         .with("message", message)
 }
 
-fn custom_message_template(role: &str) -> &'static str {
-    if role == "student" {
-        "student_custom_message"
-    } else {
-        "teacher_custom_message"
+fn custom_message_template(role: Role) -> &'static str {
+    match role {
+        Role::Student => "student_custom_message",
+        Role::Teacher | Role::Admin => "teacher_custom_message",
     }
 }
 
@@ -848,14 +845,14 @@ pub async fn preview_custom_email(
     Path(id): Path<Uuid>,
     Json(body): Json<CustomEmailRequest>,
 ) -> Result<Json<CustomEmailPreviewResponse>, StatusCode> {
-    require_admin(&auth)?;
+    require_users_manage(&auth)?;
 
     let target = load_custom_email_target(&state.db, id).await?;
     let (subject, message) = validate_custom_email(&body)?;
     let locale = resolve_sender_locale(&state.db, auth.id, body.locale.as_deref()).await?;
     let vars = custom_email_vars(&target.name, &subject, &message);
     let rendered = render(
-        custom_message_template(&target.role),
+        custom_message_template(target.role),
         &locale,
         &vars,
     );
@@ -873,13 +870,13 @@ pub async fn send_custom_email(
     Path(id): Path<Uuid>,
     Json(body): Json<CustomEmailRequest>,
 ) -> Result<Json<SendCustomEmailResponse>, StatusCode> {
-    require_admin(&auth)?;
+    require_users_manage(&auth)?;
 
     let target = load_custom_email_target(&state.db, id).await?;
     let (subject, message) = validate_custom_email(&body)?;
     let locale = resolve_sender_locale(&state.db, auth.id, body.locale.as_deref()).await?;
     let vars = custom_email_vars(&target.name, &subject, &message);
-    let template_key = custom_message_template(&target.role);
+    let template_key = custom_message_template(target.role);
 
     enqueue(
         &state.db,
@@ -938,7 +935,7 @@ pub async fn list_user_notifications(
     Path(user_id): Path<Uuid>,
     Query(query): Query<ListUserNotificationsQuery>,
 ) -> Result<Json<UserNotificationsResponse>, StatusCode> {
-    require_admin(&auth)?;
+    require_users_manage(&auth)?;
 
     let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)")
         .bind(user_id)
@@ -973,7 +970,7 @@ pub async fn resend_user_notification(
     auth: AuthenticatedUser,
     Path((user_id, notification_id)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<ResendNotificationResponse>, StatusCode> {
-    require_admin(&auth)?;
+    require_users_manage(&auth)?;
 
     if !state.config.notifications_enabled {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
