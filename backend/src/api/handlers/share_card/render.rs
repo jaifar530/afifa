@@ -226,7 +226,7 @@ pub fn build_svg(
 
     let name = truncate_chars(&halaqah.name, 40);
     let teacher = truncate_chars(&halaqah.teacher_name, 30);
-    let teacher_line = format!("مع المعلّم {teacher}");
+    let teacher_line = format!("أميرة الحلقة: {teacher}");
     let htype = arabic_type_label(&halaqah.halaqah_type);
     let riwaya = arabic_riwaya_label(&halaqah.riwaya);
 
@@ -326,5 +326,30 @@ mod tests {
     #[test]
     fn xml_escape_basic() {
         assert_eq!(xml_escape("a<b>c&d"), "a&lt;b&gt;c&amp;d");
+    }
+
+    /// AF-019 phase 3: the card names the teacher «أميرة الحلقة: …».
+    #[test]
+    fn teacher_line_says_amirat_al_halaqah() {
+        let h = PublicHalaqah {
+            token: "abcd1234efgh5678ijkl9012".into(),
+            room_id: uuid::Uuid::nil(),
+            name: "حلقة النور".into(),
+            teacher_name: "مريم".into(),
+            riwaya: "hafs".into(),
+            halaqah_type: "hifz".into(),
+            max_students: 20,
+            enrolled_count: 3,
+            description: None,
+            created_at: chrono::Utc::now(),
+            first_session_at: None,
+            schedule_days: vec![],
+            timezone: "Asia/Muscat".into(),
+        };
+        for format in [CardFormat::Square, CardFormat::Story, CardFormat::Og] {
+            let svg = build_svg(&h, format, "https://afifa.example", "Asia/Muscat").unwrap();
+            assert!(svg.contains(">أميرة الحلقة: مريم<"), "{}", format.as_str());
+            assert!(!svg.contains("معلّم"), "{}", format.as_str());
+        }
     }
 }

@@ -11,7 +11,7 @@
         font-family="Amiri" font-size="144" font-weight="700" fill="#1A1A1A">حلقة النور</text>
 
   <text id="teacher" x="540" y="448" direction="rtl" text-anchor="middle"
-        font-family="IBM Plex Sans Arabic" font-weight="500" font-size="54" fill="#6B7280">مع المعلّم أحمد</text>
+        font-family="IBM Plex Sans Arabic" font-weight="500" font-size="54" fill="#6B7280">أميرة الحلقة: فاطمة</text>
 
   <rect x="546" y="488" width="160" height="56" rx="28" fill="#EEF2FB"/>
   <text id="type" x="626" y="526" direction="rtl" text-anchor="middle"

@@ -28,7 +28,7 @@ const DEFAULT_LIMIT: i64 = 50;
 const MAX_LIMIT: i64 = 100;
 const DETAIL_UPCOMING: i64 = 5;
 /// Same value as the share-card links elsewhere in the backend.
-const CARD_VERSION: &str = "5";
+const CARD_VERSION: &str = "7";
 const HALAQAH_TYPES: [&str; 4] = ["hifz", "tilawa", "muraja", "tajweed"];
 
 #[derive(Debug, Deserialize)]
@@ -380,7 +380,7 @@ mod tests {
         assert_eq!(p.share_url.as_deref(), Some("https://pub.example/s/tok"));
         assert_eq!(
             p.card_image_url.as_deref(),
-            Some("https://pub.example/s/tok/card.png?format=square&v=5")
+            Some("https://pub.example/s/tok/card.png?format=square&v=7")
         );
         assert!(p.teacher_languages.is_empty());
     }

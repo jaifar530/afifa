@@ -14,7 +14,7 @@ fn sample() -> PublicHalaqah {
         token: "abcd1234efgh5678ijkl9012".into(),
         room_id: Uuid::nil(),
         name: "حلقة النور".into(),
-        teacher_name: "أحمد".into(),
+        teacher_name: "فاطمة".into(),
         riwaya: "hafs".into(),
         halaqah_type: "hifz".into(),
         max_students: 20,

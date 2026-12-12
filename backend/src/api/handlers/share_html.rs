@@ -54,7 +54,7 @@ pub async fn share_landing(
     let page_url = format!("{base}/s/{}", urlencoding_path_segment(&token));
     let token_trimmed = token.trim();
     let card_image = format!(
-        "{base}/s/{}/card.png?format=og&v=5",
+        "{base}/s/{}/card.png?format=og&v=7",
         urlencoding_path_segment(token_trimmed)
     );
     let register_url = format!(
@@ -169,7 +169,7 @@ fn t(lang: &str, key: &str) -> &'static str {
 
         ("en", "teaser.teacher") => "Teacher",
         ("fr", "teaser.teacher") => "Enseignant",
-        (_, "teaser.teacher") => "المعلّم",
+        (_, "teaser.teacher") => "أميرة الحلقة",
 
         ("en", "teaser.available") => "Available",
         ("fr", "teaser.available") => "Disponible",
@@ -708,7 +708,7 @@ fn render_halaqah_body(
         .map(|at| format_session_ar(at, tz))
         .unwrap_or_else(|| "قريبًا".to_string());
     let meta_desc = format!(
-        "مع المعلّم {} · الحصة الأولى {} بتوقيت {} · {} مقعدًا متاحًا",
+        "أميرة الحلقة: {} · الحصة الأولى {} بتوقيت {} · {} مقعدًا متاحًا",
         teaser.teacher_name,
         date_for_og,
         city,
