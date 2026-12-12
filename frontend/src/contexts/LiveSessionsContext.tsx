@@ -5,7 +5,7 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useAuthStore } from "../stores/authStore";
 import type { SessionPublic } from "../types";
 import { useLiveSessionsPolling } from "../data/sessions";
-import { joinableLiveSessions } from "../lib/joinableLive";
+import { primaryLiveSession as pickPrimary } from "../lib/joinableLive";
 
 export interface LiveSessionsContextValue {
   sessions: SessionPublic[];
@@ -25,14 +25,11 @@ export function LiveSessionsProvider({ children }: { children: ReactNode }) {
   const user = useAuthStore((s) => s.user);
   const query = useLiveSessionsPolling(user?.id ?? null, !!user);
 
-  const sessions = useMemo(() => joinableLiveSessions(query.data ?? [], user), [query.data, user]);
+  // AF-019 phase 5: the server's list is already scoped; a supervisor keeps
+  // her teachers' sessions (she listens), so nothing is filtered out here.
+  const sessions = useMemo(() => query.data ?? [], [query.data]);
 
-  const primaryLiveSession = useMemo(() => {
-    if (sessions.length === 0) return null;
-    return [...sessions].sort(
-      (a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime(),
-    )[0]!;
-  }, [sessions]);
+  const primaryLiveSession = useMemo(() => pickPrimary(sessions, user), [sessions, user]);
 
   const value = useMemo<LiveSessionsContextValue>(
     () => ({

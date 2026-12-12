@@ -120,3 +120,50 @@ describe("AF-019 phase 3 role names", () => {
     expect(lookup(ar, "rolePermissions.switches.supervisor_manage.label")).toBe("إدارة المشرفات لحلقات أميراتهن");
   });
 });
+
+describe("AF-019 phase 5 strings", () => {
+  const keys = [
+    "liveSession.listen",
+    "liveSession.supervisorBadge",
+    "liveSession.observerBadge",
+    "rolePermissions.groups.teachers",
+    "rolePermissions.groups.supervisors",
+    "rolePermissions.switches.supervisor_manage.label",
+    "rolePermissions.switches.supervisor_manage.description",
+    "rolePermissions.switches.supervisor_manage.off",
+    ...Object.keys((ar as unknown as { enrollment: { move: Record<string, string> } }).enrollment.move).map(
+      (k) => `enrollment.move.${k}`,
+    ),
+    "errors.same_room",
+    "errors.room_full",
+    "errors.already_enrolled",
+    "errors.room_inactive",
+    "errors.enrollment_not_approved",
+    "errors.join_session_first",
+    "errors.permission_disabled",
+    "auditLog.actions.enrollment_moved",
+    "supervision.banner.recitations",
+    "supervision.banner.progress",
+    "supervision.teacher.createRoom",
+  ];
+
+  it("has every key in Arabic, English and French", () => {
+    expect(keys.length).toBeGreaterThan(25);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it("says «استماع» and «مشرفة» in Arabic, and keeps the admin's badge", () => {
+    expect(lookup(ar, "liveSession.listen")).toBe("استماع");
+    expect(lookup(ar, "liveSession.supervisorBadge")).toBe("مشرفة");
+    expect(lookup(en, "liveSession.supervisorBadge")).toBe("Supervisor");
+    expect(lookup(fr, "liveSession.supervisorBadge")).toBe("Superviseure");
+    expect(lookup(ar, "liveSession.observerBadge")).toBe("الإدارة · استماع");
+    expect(lookup(ar, "rolePermissions.groups.supervisors")).toBe("المشرفات");
+    expect(lookup(ar, "enrollment.move.action")).toBe("نقل إلى حلقة أخرى");
+  });
+});

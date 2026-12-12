@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { SessionPublic } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
 import { formatSessionTime } from "../../lib/sessionTime";
+import { liveEntry } from "../../lib/joinableLive";
 import { cn } from "@/lib/utils";
 
 interface SessionBlockProps {
@@ -35,10 +36,12 @@ export function SessionBlock({ session, compact, onClick }: SessionBlockProps) {
   const f = formatSessionTime(session.scheduled_at, session.room_timezone, user?.timezone, i18n.language);
   const title = session.title?.trim() || t("sessions.untitledTitle");
   const isLive = session.status === "in_progress";
+  // AF-019 phase 5: a live session she would only listen to says «استماع».
+  const listens = isLive && liveEntry(session, user) === "listen";
   const timeTooltip = f.secondaryTime
     ? `${f.primary} · ${t("tz.yourTime", { time: f.secondaryTime })}`
     : f.primary;
-  const tooltip = `${title} — ${session.room_name} — ${timeTooltip}${isLive ? ` — ${t("sessions.inProgress")}` : ""}`;
+  const tooltip = `${title} — ${session.room_name} — ${timeTooltip}${isLive ? ` — ${t("sessions.inProgress")}` : ""}${listens ? ` — ${t("liveSession.listen")}` : ""}`;
   const repeatIconClass = "text-white/80";
 
   return (
@@ -76,6 +79,11 @@ export function SessionBlock({ session, compact, onClick }: SessionBlockProps) {
                   {t("liveSession.badge")}
                 </span>
               ) : null}
+              {listens ? (
+                <span className="shrink-0 rounded-full bg-white/20 px-1.5 py-0.5 text-[0.6rem] font-semibold leading-none">
+                  {t("liveSession.listen")}
+                </span>
+              ) : null}
             </div>
             {f.secondaryTime ? (
               <span className="text-[0.65rem] opacity-80">
@@ -92,6 +100,11 @@ export function SessionBlock({ session, compact, onClick }: SessionBlockProps) {
             {isLive ? (
               <span className="shrink-0 rounded-full bg-red-600 px-1.5 py-0.5 text-[0.55rem] font-bold uppercase leading-none text-white">
                 {t("liveSession.badge")}
+              </span>
+            ) : null}
+            {listens ? (
+              <span className="shrink-0 rounded-full bg-white/20 px-1.5 py-0.5 text-[0.55rem] font-semibold leading-none">
+                {t("liveSession.listen")}
               </span>
             ) : null}
           </span>

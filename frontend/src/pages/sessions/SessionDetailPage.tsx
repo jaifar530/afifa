@@ -6,8 +6,9 @@ import axios from "axios";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BookMarked, BookOpen, Calendar, CalendarPlus, Clock, Pencil, Repeat, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { RecitationPublic, SessionPublic, User } from "../../types";
-import { can, canOnRoom } from "../../lib/permissions";
+import type { RecitationPublic, SessionDetail, SessionPublic, User } from "../../types";
+import { can, roomCan } from "../../lib/permissions";
+import { liveEntry } from "../../lib/joinableLive";
 import { ShareButton } from "../../components/share/ShareButton";
 import { useAuthStore } from "../../stores/authStore";
 import { Badge } from "../../components/ui/Badge";
@@ -72,9 +73,13 @@ function formatScheduledRelativeToNow(iso: string, intlLocale: string): string {
   return rtf.format(day, "day");
 }
 
-/** AF-019: manage this session (`sessions_manage` on its halaqah): edit, move, delete. */
-function canManage(user: User | null, session: SessionPublic): boolean {
-  return canOnRoom(user, "sessions_manage", session.teacher_id);
+/**
+ * AF-019: manage this session (`sessions_manage` on its halaqah): edit, move,
+ * delete. Phase 5: from the session's `capabilities` (a supervisor on her
+ * teacher's halaqah while the admin's `supervisor_manage` switch is on).
+ */
+function canManage(user: User | null, session: SessionDetail): boolean {
+  return roomCan(user, "sessions_manage", session);
 }
 
 /**
@@ -82,8 +87,8 @@ function canManage(user: User | null, session: SessionPublic): boolean {
  * attendance and recitations. Stays on when the admin turns
  * `teacher_manage_sessions` off.
  */
-function canRun(user: User | null, session: SessionPublic): boolean {
-  return canOnRoom(user, "session_run", session.teacher_id);
+function canRun(user: User | null, session: SessionDetail): boolean {
+  return roomCan(user, "session_run", session);
 }
 
 function statusLabelKey(s: SessionPublic["status"]): string {
@@ -641,12 +646,17 @@ export function SessionDetailPage() {
         <div className="rounded-2xl border-2 border-orange-400/50 bg-gradient-to-br from-orange-50/90 to-red-50/50 p-4 shadow-sm dark:border-orange-500/30 dark:from-orange-950/30 dark:to-red-950/20">
           <p className="text-sm text-[var(--color-text)]">{t("sessions.primaryLiveHelper")}</p>
           <div className="mt-4">
+            {/* AF-019 phase 5: «استماع» where she would only listen (observer). */}
             {isMeet ? (
-              <MeetJoinButton session={detail} size="lg" />
+              <MeetJoinButton
+                session={detail}
+                size="lg"
+                label={liveEntry(detail, user) === "listen" ? t("liveSession.listen") : undefined}
+              />
             ) : (
               <Link to={`/sessions/${detail.id}/live`}>
-                <Button type="button" variant="primary" size="lg">
-                  {t("liveSession.enterLive")}
+                <Button type="button" variant="primary" size="lg" data-testid="session-live-entry">
+                  {liveEntry(detail, user) === "listen" ? t("liveSession.listen") : t("liveSession.enterLive")}
                 </Button>
               </Link>
             )}

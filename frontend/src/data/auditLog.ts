@@ -18,6 +18,8 @@ export const AUDIT_ACTIONS = [
   "supervisor_assigned",
   "supervisor_changed",
   "supervisor_unassigned",
+  // AF-019 phase 5: a student moved to another halaqah.
+  "enrollment_moved",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

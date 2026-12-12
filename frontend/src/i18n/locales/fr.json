@@ -852,7 +852,21 @@
     "pendingSectionTitle": "Demandes d'inscription en attente",
     "requestDate": "Date de la demande",
     "emptyShare": "Partager le lien",
-    "addManually": "Ajouter un élève manuellement"
+    "addManually": "Ajouter un élève manuellement",
+    "move": {
+      "action": "Déplacer vers une autre halaqah",
+      "title": "Déplacer {{name}} vers une autre halaqah",
+      "hint": "Elle quitte cette halaqah comme si elle était retirée, et elle est inscrite, acceptée, dans la nouvelle.",
+      "target": "Nouvelle halaqah",
+      "choose": "Choisissez une halaqah",
+      "sameTeacher": "Même enseignante",
+      "otherTeachers": "Autres halaqat",
+      "full": "complète",
+      "none": "Aucune autre halaqah vers laquelle la déplacer.",
+      "loading": "Chargement des halaqat…",
+      "confirm": "Déplacer",
+      "done": "{{name}} a été déplacée vers {{room}}."
+    }
   },
   "language": {
     "ar": "العربية",
@@ -912,7 +926,11 @@
     "invite_quota": "Vous avez atteint votre limite quotidienne de 40 e-mails d'invitation ; réessayez demain.",
     "invite_quota_site": "La limite quotidienne d'invitations de la plateforme est atteinte ; réessayez demain.",
     "not_a_teacher": "Ce compte n'est pas une enseignante.",
-    "not_a_supervisor": "Ce compte n'est pas une superviseure."
+    "not_a_supervisor": "Ce compte n'est pas une superviseure.",
+    "same_room": "L'étudiante est déjà dans cette halaqah.",
+    "room_inactive": "Cette halaqah est archivée.",
+    "enrollment_not_approved": "Seule une étudiante acceptée peut être déplacée.",
+    "join_session_first": "Rejoignez d'abord la séance"
   },
   "placeholder": {
     "calendar": "Calendrier"
@@ -1447,7 +1465,9 @@
       "noAudioHint": "Aucun son n'est partagé avec cet écran. Pour partager le son, utilisez Chrome ou Edge, choisissez un onglet (ou tout l'écran sous Windows) et gardez « Partager l'audio » coché. Firefox et Safari ne partagent pas le son.",
       "muteScreenAudio": "Couper le son de l'écran",
       "unmuteScreenAudio": "Rétablir le son de l'écran"
-    }
+    },
+    "listen": "Écouter",
+    "supervisorBadge": "Superviseure"
   },
   "annotation": {
     "kind": {
@@ -2021,8 +2041,13 @@
       },
       "supervisor_manage": {
         "label": "Les superviseures gèrent les halaqat de leurs enseignantes",
-        "off": "Cette option n'a pas encore d'effet."
+        "off": "Les superviseures ne peuvent plus organiser les halaqat de leurs enseignantes. La consultation et l'écoute des séances en direct restent.",
+        "description": "Organiser les halaqat de leurs enseignantes : en créer une pour une enseignante, les modifier et les archiver, les inscriptions, les invitations, les séances, et déplacer des étudiantes d'une halaqah à l'autre."
       }
+    },
+    "groups": {
+      "teachers": "Enseignantes",
+      "supervisors": "Superviseures"
     }
   },
   "auditLog": {
@@ -2045,7 +2070,8 @@
       "admin_created": "Compte administrateur créé",
       "supervisor_assigned": "Enseignante confiée à une superviseure",
       "supervisor_changed": "Enseignante confiée à une autre superviseure",
-      "supervisor_unassigned": "Enseignante sans superviseure"
+      "supervisor_unassigned": "Enseignante sans superviseure",
+      "enrollment_moved": "Étudiante déplacée vers une autre halaqah"
     },
     "details": {
       "roleChanged": "De {{from}} à {{to}}",
@@ -2154,12 +2180,15 @@
         "recent": "Récentes (30 jours)",
         "empty": "Aucune séance sur cette période.",
         "attendance": "Présence : {{attended}} sur {{total}}"
-      }
+      },
+      "createRoom": "Créer une halaqah pour elle"
     },
     "banner": {
       "room": "Vous consultez la halaqah de {{name}}.",
       "session": "Vous consultez une séance de la halaqah d'une de vos enseignantes.",
-      "teacherPage": "Page de l'enseignante"
+      "teacherPage": "Page de l'enseignante",
+      "recitations": "Cette liste contient des récitations des halaqat de vos enseignantes : vous les consultez seulement ; l'évaluation revient à l'enseignante.",
+      "progress": "Vous consultez la progression d'une étudiante de vos enseignantes. Consultation seule."
     }
   }
 }

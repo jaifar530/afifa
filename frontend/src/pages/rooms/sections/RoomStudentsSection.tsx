@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { UserPlus, Users } from "lucide-react";
 import type { Enrollment, Room, User } from "../../../types";
-import { can, canOnRoom } from "../../../lib/permissions";
+import { roomCan } from "../../../lib/permissions";
+import { MoveStudentModal } from "../../../components/enrollment/MoveStudentModal";
 import { Button } from "../../../components/ui/Button";
 import { PageCard } from "../../../components/layout/PageCard";
 import { EnrolledStudentsList } from "../../../components/enrollment/EnrolledStudentsList";
 import { PendingRequestsList } from "../../../components/enrollment/PendingRequestsList";
 import { EmptyState } from "../../../components/ui/EmptyState";
 
-/** AF-019: the students and their requests on this halaqah (`enrollments_view`). */
+/**
+ * AF-019: the students and their requests on this halaqah (`enrollments_view`).
+ * Phase 5: from the halaqah's `capabilities` (a supervisor on her teacher's).
+ */
 function canManage(user: User | null, room: Room): boolean {
-  return canOnRoom(user, "enrollments_view", room.teacher_id);
+  return roomCan(user, "enrollments_view", room);
 }
 
 export interface RoomStudentsSectionProps {
@@ -44,10 +49,20 @@ export function RoomStudentsSection({
 }: RoomStudentsSectionProps) {
   const { t } = useTranslation();
   const manage = canManage(user, room);
-  const mayEnrollDirect = can(user, "enroll_direct");
+  const mayEnrollDirect = roomCan(user, "enroll_direct", room);
   // AF-019 phase 2: behind the admin's role switches for teachers.
-  const mayInvite = canOnRoom(user, "invite", room.teacher_id);
-  const mayDecide = canOnRoom(user, "enrollments_manage", room.teacher_id);
+  const mayInvite = roomCan(user, "invite", room);
+  const mayDecide = roomCan(user, "enrollments_manage", room);
+  // Phase 5: moving a student (the admin; a supervisor with the switch on).
+  const mayMove = roomCan(user, "enrollment_move", room) && !isArchived;
+  const [moving, setMoving] = useState<Enrollment | null>(null);
+  const [moved, setMoved] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!moved) return;
+    const tm = window.setTimeout(() => setMoved(null), 4000);
+    return () => clearTimeout(tm);
+  }, [moved]);
 
   return (
     <>
@@ -112,6 +127,7 @@ export function RoomStudentsSection({
               maxStudents={room.max_students}
               canManage={manage && mayDecide}
               onRemove={(e) => onRemoveEnrollment(e)}
+              onMove={mayMove ? (e) => setMoving(e) : undefined}
             />
           )
         ) : (
@@ -123,6 +139,26 @@ export function RoomStudentsSection({
           </div>
         )}
       </PageCard>
+
+      {mayMove ? (
+        <MoveStudentModal
+          open={moving !== null}
+          room={room}
+          user={user}
+          enrollment={moving}
+          onClose={() => setMoving(null)}
+          onMoved={(m, toName) => setMoved(t("enrollment.move.done", { name: m.student_name, room: toName }))}
+        />
+      ) : null}
+      {moved ? (
+        <div
+          role="status"
+          data-testid="move-toast"
+          className="fixed inset-x-4 bottom-6 z-50 mx-auto max-w-md rounded-xl bg-[var(--color-text)] px-4 py-3 text-center text-sm text-white shadow-lg"
+        >
+          {moved}
+        </div>
+      ) : null}
 
       {showActions && room.pending_count > 0 && !isArchived ? (
         <PageCard>

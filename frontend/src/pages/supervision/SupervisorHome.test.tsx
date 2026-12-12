@@ -2,7 +2,8 @@
 
 // AF-019 phase 4: the supervisor's home. Totals over her teachers, a card per
 // teacher with a warning mark (no session in 14 days, or requests waiting),
-// her own halaqat, and no listening.
+// her own halaqat. Phase 5: a "live now" card, «استماع» on her teachers'
+// sessions and «انضم» on her own (phase 4 asserted no listening).
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
@@ -61,6 +62,13 @@ vi.mock("../../lib/api", () => ({
   api: { get: (url: string) => get(url) },
   userFacingApiError: () => "generic error",
 }));
+let liveSessions: unknown[] = [];
+vi.mock("../../contexts/LiveSessionsContext", () => ({
+  useLiveSessions: () => ({ sessions: liveSessions, hasLiveSession: liveSessions.length > 0 }),
+}));
+vi.mock("../../stores/authStore", () => ({
+  useAuthStore: (select: (s: { user: unknown }) => unknown) => select({ user: supervisor }),
+}));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) => (opts ? `${key} ${Object.values(opts).join(" | ")}` : key),
@@ -70,7 +78,25 @@ vi.mock("react-i18next", () => ({
 
 import { SupervisorHome } from "./SupervisorHome";
 
-const supervisor = { id: "s-1", name: "Supervisor One", role: "supervisor", permissions: ["supervision_view"] } as User;
+const supervisor = {
+  id: "s-1",
+  name: "Supervisor One",
+  role: "supervisor",
+  permissions: ["supervision_view", "live_observe"],
+  timezone: "Asia/Muscat",
+} as User;
+const live = (id: string, teacher_id: string, title: string) => ({
+  id,
+  room_id: `room-${id}`,
+  room_name: `Room ${id}`,
+  teacher_id,
+  title,
+  scheduled_at: new Date(Date.now() - 10 * 60_000).toISOString(),
+  duration_minutes: 60,
+  status: "in_progress",
+  room_timezone: "Asia/Muscat",
+  venue: "livekit",
+});
 
 function renderHome() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -86,6 +112,7 @@ function renderHome() {
 describe("SupervisorHome", () => {
   beforeEach(() => {
     get.mockClear();
+    liveSessions = [];
     teachers = [
       card("t-ok", "Amal"),
       card("t-quiet", "Basma", { last_session_at: ago(20) }),
@@ -122,13 +149,23 @@ describe("SupervisorHome", () => {
     );
   });
 
-  it("lists her own halaqat only, and offers no listening", async () => {
+  it("lists her own halaqat only; no live card when nothing is live", async () => {
     renderHome();
     const own = await screen.findByTestId("supervisor-own-rooms");
     expect(within(own).getByText("Her Own Halaqah")).toBeInTheDocument();
     expect(within(own).queryByText("Teacher Halaqah")).toBeNull();
-    expect(screen.queryByText(/استماع|liveSession|listen/i)).toBeNull();
-    expect(screen.queryByRole("button", { name: /listen|join|observe/i })).toBeNull();
+    expect(screen.queryByTestId("live-now-card")).toBeNull();
+  });
+
+  it("offers «استماع» on her teacher's live session and «انضم» on her own", async () => {
+    liveSessions = [live("l-t", "t-ok", "Teacher live"), live("l-own", "s-1", "Own live")];
+    renderHome();
+    const card = await screen.findByTestId("live-now-card");
+    const rows = within(card).getAllByRole("listitem");
+    const label = (title: string) =>
+      within(rows.find((r) => r.textContent?.includes(title))!).getByRole("button").textContent;
+    expect(label("Teacher live")).toBe("liveSession.listen");
+    expect(label("Own live")).toBe("liveSession.dashboard.join");
   });
 
   it("says when no teacher is assigned to her yet", async () => {

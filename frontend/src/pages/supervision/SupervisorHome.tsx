@@ -2,7 +2,8 @@
 
 // AF-019 phase 4: the supervisor's home (`/` for a supervisor). Totals over
 // her teachers, a card per teacher (those that need a look first), and her
-// own halaqat if she teaches. View only: no listening in this phase.
+// own halaqat if she teaches. Phase 5: a "live now" card first, with
+// «استماع» on her teachers' sessions and «انضم» on her own.
 
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
@@ -11,6 +12,7 @@ import { UserRoundSearch } from "lucide-react";
 import { PageShell } from "../../components/layout/PageShell";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { WhatsNewStrip } from "../../components/home/WhatsNewStrip";
+import { LiveNowDashboardCard } from "../../components/home/LiveNowDashboardCard";
 import { SupervisionTotals } from "../../components/supervision/SupervisionTotals";
 import { TeacherCardView } from "../../components/supervision/TeacherCardView";
 import { teacherNeedsAttention, useSupervisedTeachers, type TeacherCard } from "../../data/supervision";
@@ -44,6 +46,7 @@ export function SupervisorHome({ user, homeGreeting }: { user: User; homeGreetin
       contentClassName="space-y-8"
     >
       <WhatsNewStrip role="supervisor" />
+      <LiveNowDashboardCard />
 
       {query.isPending ? (
         <div className="flex justify-center py-8">

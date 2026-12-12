@@ -535,9 +535,9 @@ function LiveSessionPageInner() {
   const isTeacher = sessionState.isTeacher;
   // AF-019 phase 2: no invitation prompt when the admin turned invitations off.
   const mayInvite = can(user, "invite");
-  // AF-019 (S9): the admin listens only: no hand to raise.
+  // AF-019 (S9): an observer (the admin, a supervisor) listens only: no hand to raise.
   const canRaiseHand = !isTeacher && !sessionState.isObserver;
-  // Teacher and students, without observers: "you are alone" ignores the admin.
+  // Teacher and students, without observers: "you are alone" ignores who listens.
   const classParticipantCount = sessionState.state.participants.filter((p) => p.role !== "observer").length;
   const isActiveReciter = sessionState.state.activeReciterId === (user?.id ?? "");
   const canPublishAudio = isTeacher || isActiveReciter;
@@ -545,9 +545,15 @@ function LiveSessionPageInner() {
     sessionDetail?.room_id,
     !!sessionDetail?.room_id && isTeacher,
   );
+  // AF-019 phase 5 (no hidden listening): who may listen (the admin, a
+  // supervisor) connects to the audio only while the session's WebSocket
+  // lists her; the server refuses her token otherwise (409 join_session_first)
+  // and removes her from the audio when she leaves the list.
+  const listensFirst = can(user, "live_observe");
   const livekit = useLivekitConnection({
     sessionId: id ?? "",
     canPublish: canPublishAudio,
+    autoConnect: !listensFirst || (sessionState.hasRoomState && sessionState.wsStatus === "connected"),
   });
 
   const livePublicQuery = useLivePublicSessions(

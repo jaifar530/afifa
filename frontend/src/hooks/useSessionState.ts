@@ -18,8 +18,13 @@ export type { ContentMode, SessionStroke };
 export interface SessionParticipant {
   userId: string;
   name: string;
-  /** AF-019: "observer" = the admin listening; no seat, no controls. */
+  /**
+   * AF-019: "observer" = listening only (the admin; phase 5 also a supervisor
+   * in her teacher's session); no seat, no controls.
+   */
   role: "teacher" | "student" | "observer";
+  /** AF-019 phase 5: the account role, for the observer's badge. */
+  accountRole?: string | null;
   isMuted: boolean;
   joinedAt: string;
 }
@@ -51,6 +56,7 @@ function mapParticipant(p: RoomStateMessage["participants"][0]): SessionParticip
     userId: p.user_id,
     name: p.name,
     role: p.role === "teacher" ? "teacher" : p.role === "observer" ? "observer" : "student",
+    accountRole: p.account_role ?? null,
     isMuted: p.is_muted,
     joinedAt: p.joined_at,
   };
@@ -83,7 +89,7 @@ export interface UseSessionStateReturn {
   /** True after the first `room-state` — content mode is server-authoritative until then. */
   hasRoomState: boolean;
   myRole: "teacher" | "student" | "observer";
-  /** AF-019: listening only (the admin): no hand, no microphone, no controls. */
+  /** AF-019: listening only (the admin; phase 5 a supervisor): no hand, no microphone, no controls. */
   isObserver: boolean;
   isTeacher: boolean;
   isActiveReciter: boolean;

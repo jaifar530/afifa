@@ -12,13 +12,18 @@ import { FormSelect } from "../ui/select";
 import { TimezoneSelect } from "../time/TimezoneSelect";
 import { useCreateRoom, useRoomTeachers, useUpdateRoom } from "../../data/rooms";
 import { useAuthStore } from "../../stores/authStore";
-import { can, canOnRoom } from "../../lib/permissions";
+import { can, roomCan } from "../../lib/permissions";
 
 export interface RoomFormProps {
   mode: "create" | "edit";
   room: Room | null;
   /** AF-019: the form offers a teacher picker (`room_assign_teacher`). */
   choosesTeacher: boolean;
+  /**
+   * AF-019 phase 5: create the halaqah for this teacher (a supervisor from
+   * her teacher's page, or the admin); no picker.
+   */
+  forTeacher?: { id: string; name: string } | null;
   active: boolean;
   formId?: string;
   showFooter?: boolean;
@@ -30,7 +35,8 @@ export interface RoomFormProps {
 export function RoomForm({
   mode,
   room,
-  choosesTeacher,
+  choosesTeacher: choosesTeacherProp,
+  forTeacher = null,
   active,
   formId,
   showFooter = true,
@@ -40,10 +46,17 @@ export function RoomForm({
 }: RoomFormProps) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
+  const choosesTeacher = choosesTeacherProp && !forTeacher;
   // AF-019 phase 2: the admin's role switches for teachers. Making a halaqah
   // public is refused when it is off; a halaqah that is public stays so.
-  const mayMakePublic = can(user, "room_make_public") || !!room?.is_public;
-  const mayArchive = mode === "edit" && !!room && canOnRoom(user, "room_archive", room.teacher_id);
+  // Phase 5: on an existing halaqah, its `capabilities` (a supervisor on her
+  // teacher's halaqah follows `supervisor_manage`, not the teachers' switch);
+  // creating one for her teacher, the same switch.
+  const mayMakePublic =
+    (room
+      ? roomCan(user, "room_make_public", room)
+      : can(user, "room_make_public") || (!!forTeacher && can(user, "supervision_manage"))) || !!room?.is_public;
+  const mayArchive = mode === "edit" && !!room && roomCan(user, "room_archive", room);
   const [name, setName] = useState("");
   const [maxStudents, setMaxStudents] = useState(20);
   const [isActive, setIsActive] = useState(true);
@@ -170,7 +183,7 @@ export function RoomForm({
         description: description.trim() || null,
         enrollment_deadline_at,
         timezone,
-        ...(choosesTeacher ? { teacher_id: teacherId } : {}),
+        ...(forTeacher ? { teacher_id: forTeacher.id } : choosesTeacher ? { teacher_id: teacherId } : {}),
       });
     } else if (room) {
       updateMutation.mutate({
@@ -216,6 +229,13 @@ export function RoomForm({
         />
         <p className="mt-1 text-xs text-[var(--color-text-muted)]">{t("rooms.descriptionHint")}</p>
       </div>
+
+      {forTeacher && mode === "create" ? (
+        <div data-testid="room-form-for-teacher">
+          <p className="mb-1.5 block text-sm font-medium text-[var(--color-text)]">{t("rooms.teacher")}</p>
+          <p className="text-sm text-[var(--color-text)]">{forTeacher.name}</p>
+        </div>
+      ) : null}
 
       {choosesTeacher && mode === "create" ? (
         <div>

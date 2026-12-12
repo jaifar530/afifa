@@ -2,8 +2,9 @@
 
 // AF-019 phase 2: «صلاحيات الأدوار». The admin's switches for the teacher role
 // (`GET/PUT /api/admin/role-settings`). Each toggle first says what changes
-// and asks for confirmation. `supervisor_manage` is stored on the server but
-// gates nothing in phase 4 (supervisors only read), so it is not shown.
+// and asks for confirmation. Phase 5: `supervisor_manage` («إدارة المشرفات
+// لحلقات أميراتهن») in its own group «المشرفات», with a one-line description;
+// off, supervisors keep viewing and listening.
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,8 +17,8 @@ import {
   type RoleSwitchState,
 } from "../../data/roleSettings";
 
-/** Switches shown on the screen: the teacher's six. */
-export const VISIBLE_ROLE_SWITCHES: readonly RoleSwitchKey[] = [
+/** The teacher's six switches, group «الأميرات». */
+export const TEACHER_ROLE_SWITCHES: readonly RoleSwitchKey[] = [
   "teacher_create_rooms",
   "teacher_public_rooms",
   "teacher_invite_students",
@@ -25,6 +26,19 @@ export const VISIBLE_ROLE_SWITCHES: readonly RoleSwitchKey[] = [
   "teacher_manage_sessions",
   "teacher_archive_rooms",
 ];
+
+/** Phase 5: the supervisor's switch, group «المشرفات». */
+export const SUPERVISOR_ROLE_SWITCHES: readonly RoleSwitchKey[] = ["supervisor_manage"];
+
+/** Switches shown on the screen, in their groups' order. */
+export const VISIBLE_ROLE_SWITCHES: readonly RoleSwitchKey[] = [...TEACHER_ROLE_SWITCHES, ...SUPERVISOR_ROLE_SWITCHES];
+
+/** The line under a switch: its description when it has one, else what turning it off does. */
+function descriptionKey(key: RoleSwitchKey): string {
+  return key === "supervisor_manage"
+    ? `rolePermissions.switches.${key}.description`
+    : `rolePermissions.switches.${key}.off`;
+}
 
 export function RolePermissionsSection() {
   const { t } = useTranslation();
@@ -39,9 +53,11 @@ export function RolePermissionsSection() {
     (text) => setMessage({ kind: "error", text: text || t("adminSettings.saveError") }),
   );
 
-  const switches: RoleSwitchState[] = (query.data?.switches ?? []).filter((s) =>
-    VISIBLE_ROLE_SWITCHES.includes(s.key),
-  );
+  const all: RoleSwitchState[] = query.data?.switches ?? [];
+  const groups = [
+    { key: "teachers", switches: all.filter((s) => TEACHER_ROLE_SWITCHES.includes(s.key)) },
+    { key: "supervisors", switches: all.filter((s) => SUPERVISOR_ROLE_SWITCHES.includes(s.key)) },
+  ].filter((g) => g.switches.length > 0);
 
   function ask(s: RoleSwitchState) {
     setMessage(null);
@@ -66,75 +82,78 @@ export function RolePermissionsSection() {
           </Button>
         </div>
       ) : (
-        <ul className="mt-4 divide-y divide-gray-100">
-          {switches.map((s) => {
-            const labelId = `role-switch-${s.key}`;
-            const asking = pending?.key === s.key;
-            return (
-              <li key={s.key} className="py-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1 basis-56">
-                    <h3 id={labelId} className="text-sm font-semibold text-[var(--color-text)]">
-                      {t(`rolePermissions.switches.${s.key}.label`)}
-                    </h3>
-                    <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                      {t(`rolePermissions.switches.${s.key}.off`)}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={s.enabled}
-                    aria-labelledby={labelId}
-                    data-testid={`role-switch-${s.key}`}
-                    disabled={update.isPending}
-                    onClick={() => ask(s)}
-                    className={cn(
-                      "inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition disabled:opacity-60",
-                      s.enabled
-                        ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
-                        : "border-gray-200 bg-white text-[var(--color-text)]",
-                    )}
-                  >
-                    <span aria-hidden className={cn("h-2.5 w-2.5 rounded-full", s.enabled ? "bg-white" : "bg-gray-300")} />
-                    {s.enabled ? t("adminSettings.on") : t("adminSettings.off")}
-                  </button>
-                </div>
-                {asking && pending ? (
-                  <div
-                    className="mt-3 space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-                    role="alertdialog"
-                    aria-labelledby={`${labelId}-confirm`}
-                    data-testid={`role-switch-confirm-${s.key}`}
-                  >
-                    <p id={`${labelId}-confirm`}>
-                      {pending.enabled
-                        ? t("rolePermissions.confirmOn", { name: t(`rolePermissions.switches.${s.key}.label`) })
-                        : t("rolePermissions.confirmOff", {
-                            name: t(`rolePermissions.switches.${s.key}.label`),
-                            effect: t(`rolePermissions.switches.${s.key}.off`),
-                          })}
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
+        groups.map((g) => (
+          <div key={g.key} className="mt-4" data-testid={`role-group-${g.key}`}>
+            <h2 className="text-sm font-bold text-[var(--color-text)]">{t(`rolePermissions.groups.${g.key}`)}</h2>
+            <ul className="mt-1 divide-y divide-gray-100">
+              {g.switches.map((s) => {
+                const labelId = `role-switch-${s.key}`;
+                const asking = pending?.key === s.key;
+                return (
+                  <li key={s.key} className="py-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1 basis-56">
+                        <h3 id={labelId} className="text-sm font-semibold text-[var(--color-text)]">
+                          {t(`rolePermissions.switches.${s.key}.label`)}
+                        </h3>
+                        <p className="mt-1 text-xs text-[var(--color-text-muted)]">{t(descriptionKey(s.key))}</p>
+                      </div>
+                      <button
                         type="button"
-                        size="sm"
-                        variant={pending.enabled ? "primary" : "danger"}
-                        loading={update.isPending}
-                        onClick={confirm}
+                        role="switch"
+                        aria-checked={s.enabled}
+                        aria-labelledby={labelId}
+                        data-testid={`role-switch-${s.key}`}
+                        disabled={update.isPending}
+                        onClick={() => ask(s)}
+                        className={cn(
+                          "inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition disabled:opacity-60",
+                          s.enabled
+                            ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
+                            : "border-gray-200 bg-white text-[var(--color-text)]",
+                        )}
                       >
-                        {pending.enabled ? t("rolePermissions.turnOn") : t("rolePermissions.turnOff")}
-                      </Button>
-                      <Button type="button" size="sm" variant="outline" onClick={() => setPending(null)}>
-                        {t("common.cancel")}
-                      </Button>
+                        <span aria-hidden className={cn("h-2.5 w-2.5 rounded-full", s.enabled ? "bg-white" : "bg-gray-300")} />
+                        {s.enabled ? t("adminSettings.on") : t("adminSettings.off")}
+                      </button>
                     </div>
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+                    {asking && pending ? (
+                      <div
+                        className="mt-3 space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+                        role="alertdialog"
+                        aria-labelledby={`${labelId}-confirm`}
+                        data-testid={`role-switch-confirm-${s.key}`}
+                      >
+                        <p id={`${labelId}-confirm`}>
+                          {pending.enabled
+                            ? t("rolePermissions.confirmOn", { name: t(`rolePermissions.switches.${s.key}.label`) })
+                            : t("rolePermissions.confirmOff", {
+                                name: t(`rolePermissions.switches.${s.key}.label`),
+                                effect: t(`rolePermissions.switches.${s.key}.off`),
+                              })}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={pending.enabled ? "primary" : "danger"}
+                            loading={update.isPending}
+                            onClick={confirm}
+                          >
+                            {pending.enabled ? t("rolePermissions.turnOn") : t("rolePermissions.turnOff")}
+                          </Button>
+                          <Button type="button" size="sm" variant="outline" onClick={() => setPending(null)}>
+                            {t("common.cancel")}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))
       )}
       {message ? (
         <p

@@ -852,7 +852,21 @@
     "pendingSectionTitle": "Pending enrollment requests",
     "requestDate": "Request date",
     "emptyShare": "Share the link",
-    "addManually": "Add a student manually"
+    "addManually": "Add a student manually",
+    "move": {
+      "action": "Move to another halaqah",
+      "title": "Move {{name}} to another halaqah",
+      "hint": "She leaves this halaqah as if removed, and is enrolled, approved, in the new one.",
+      "target": "New halaqah",
+      "choose": "Choose a halaqah",
+      "sameTeacher": "Same teacher",
+      "otherTeachers": "Other halaqat",
+      "full": "full",
+      "none": "There is no other halaqah to move her to.",
+      "loading": "Loading halaqat…",
+      "confirm": "Move",
+      "done": "{{name}} was moved to {{room}}."
+    }
   },
   "language": {
     "ar": "العربية",
@@ -912,7 +926,11 @@
     "invite_quota": "You have reached your daily limit of 40 invitation e-mails; try again tomorrow.",
     "invite_quota_site": "The platform's daily invitation limit is reached; try again tomorrow.",
     "not_a_teacher": "This account is not a teacher.",
-    "not_a_supervisor": "This account is not a supervisor."
+    "not_a_supervisor": "This account is not a supervisor.",
+    "same_room": "The student is already in this halaqah.",
+    "room_inactive": "This halaqah is archived.",
+    "enrollment_not_approved": "Only an approved student can be moved.",
+    "join_session_first": "Join the session first"
   },
   "placeholder": {
     "calendar": "Calendar"
@@ -1447,7 +1465,9 @@
       "noAudioHint": "No sound is shared with this screen. To share sound, use Chrome or Edge, pick a tab (or the whole screen on Windows) and keep \"Share audio\" ticked. Firefox and Safari do not share sound.",
       "muteScreenAudio": "Mute screen sound",
       "unmuteScreenAudio": "Unmute screen sound"
-    }
+    },
+    "listen": "Listen",
+    "supervisorBadge": "Supervisor"
   },
   "annotation": {
     "kind": {
@@ -2021,8 +2041,13 @@
       },
       "supervisor_manage": {
         "label": "Supervisors manage their teachers' halaqat",
-        "off": "This option has no effect yet."
+        "off": "Supervisors can no longer organise their teachers' halaqat. Viewing them and listening to live sessions stay.",
+        "description": "Organising their teachers' halaqat: creating one for a teacher, editing and archiving, enrolments, invitations, sessions, and moving students between halaqat."
       }
+    },
+    "groups": {
+      "teachers": "Teachers",
+      "supervisors": "Supervisors"
     }
   },
   "auditLog": {
@@ -2045,7 +2070,8 @@
       "admin_created": "Admin account created",
       "supervisor_assigned": "Teacher assigned to a supervisor",
       "supervisor_changed": "Teacher moved to another supervisor",
-      "supervisor_unassigned": "Teacher left without a supervisor"
+      "supervisor_unassigned": "Teacher left without a supervisor",
+      "enrollment_moved": "Student moved to another halaqah"
     },
     "details": {
       "roleChanged": "From {{from}} to {{to}}",
@@ -2154,12 +2180,15 @@
         "recent": "Recent (30 days)",
         "empty": "No sessions in this period.",
         "attendance": "Attendance: {{attended}} of {{total}}"
-      }
+      },
+      "createRoom": "Create a halaqah for her"
     },
     "banner": {
       "room": "You are viewing the halaqah of {{name}}.",
       "session": "You are viewing a session of one of your teachers' halaqat.",
-      "teacherPage": "Teacher's page"
+      "teacherPage": "Teacher's page",
+      "recitations": "This list has recitations from your teachers' halaqat: you view them only; grading is the teacher's.",
+      "progress": "You are viewing the progress of one of your teachers' students. View only."
     }
   }
 }

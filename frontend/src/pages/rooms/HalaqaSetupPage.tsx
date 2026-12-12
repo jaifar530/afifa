@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../stores/authStore";
-import { canOnRoom } from "../../lib/permissions";
+import { roomCan } from "../../lib/permissions";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
 import { Button } from "../../components/ui/Button";
@@ -35,7 +35,7 @@ export function HalaqaSetupPage() {
   const defaultSessionAt = useMemo(() => nextDayAtHourInTz(roomTz, 20), [roomTz]);
 
   // AF-019: setup is for whoever may edit this halaqah (`room_edit` on it).
-  const canManage = !!room && canOnRoom(user, "room_edit", room.teacher_id);
+  const canManage = !!room && roomCan(user, "room_edit", room);
 
   const hasSession = !!room?.first_session || (room?.sessions_count ?? 0) > 0;
   const requested = searchParams.get("step");

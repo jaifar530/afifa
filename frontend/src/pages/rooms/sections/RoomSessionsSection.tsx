@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { Calendar } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Room, SessionPublic, User } from "../../../types";
-import { canOnRoom } from "../../../lib/permissions";
+import { roomCan } from "../../../lib/permissions";
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
 import { PageCard } from "../../../components/layout/PageCard";
@@ -13,9 +13,9 @@ import { EmptyState } from "../../../components/ui/EmptyState";
 import { useLocaleDate } from "../../../hooks/useLocaleDate";
 import { sessionNavigatePath } from "../../../lib/sessionNav";
 
-/** AF-019: schedule and run sessions on this halaqah (`sessions_manage`). */
+/** AF-019: schedule sessions on this halaqah (`sessions_manage`; phase 5: its `capabilities`). */
 function canManage(user: User | null, room: Room): boolean {
-  return canOnRoom(user, "sessions_manage", room.teacher_id);
+  return roomCan(user, "sessions_manage", room);
 }
 
 function sessionStatusLabelKey(status: SessionPublic["status"]): string {

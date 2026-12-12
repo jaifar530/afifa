@@ -10,6 +10,7 @@ import { can } from "../../lib/permissions";
 import { Badge } from "../../components/ui/Badge";
 import { PageCard } from "../../components/layout/PageCard";
 import { PageShell } from "../../components/layout/PageShell";
+import { SupervisorRecordsBanner } from "../../components/supervision/SupervisorViewBanner";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { SurahProgressGrid } from "../../components/recitations/SurahProgressGrid";
 import { RecentRecitationsList } from "../../components/recitations/RecentRecitationsList";
@@ -77,6 +78,7 @@ export function StudentProgressPage() {
       description={t("recitations.studentProgress")}
       contentClassName="space-y-8"
     >
+      <SupervisorRecordsBanner kind="progress" graderIds={recent.map((r) => r.teacher_id)} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm">
           <p className="text-xs text-[var(--color-text-muted)]">{t("recitations.totalRecitations")}</p>

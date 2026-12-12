@@ -8,7 +8,8 @@ import { Archive, MoreHorizontal, Pencil, Radio, RotateCcw, Trash2, UserPlus } f
 import { useTranslation } from "react-i18next";
 import type { Enrollment, Room, SessionPublic, User } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
-import { can, canOnRoom } from "../../lib/permissions";
+import { can, roomCan } from "../../lib/permissions";
+import { liveEntry } from "../../lib/joinableLive";
 import { Button } from "../../components/ui/Button";
 import { WhatsAppReminderButton } from "../../components/reminder/WhatsAppReminderButton";
 import {
@@ -44,7 +45,7 @@ import { halaqahBadgeClass } from "../../lib/halaqahUi";
 import { riwayaBadgeClass } from "../../lib/riwayaUi";
 import { roomKeys } from "../../lib/queryKeys";
 import { isSessionTodayOrSoon } from "../../lib/teacherCockpit";
-import { sessionNavigatePath } from "../../lib/sessionNav";
+import { liveSessionPath, sessionNavigatePath } from "../../lib/sessionNav";
 import { useLiveSessions } from "../../contexts/LiveSessionsContext";
 import { SessionTimeDisplay } from "../../components/time/SessionTimeDisplay";
 import { RoomOverviewSection } from "./sections/RoomOverviewSection";
@@ -63,9 +64,13 @@ import {
 } from "../../data/rooms";
 import { useCalendarSessions, useCreateInstantSession, useUpcomingSessions } from "../../data/sessions";
 
-/** AF-019: edit and manage this halaqah (`room_edit` on it). */
+/**
+ * AF-019: edit and manage this halaqah (`room_edit` on it). Phase 5: from the
+ * halaqah's `capabilities` (a supervisor on her teacher's halaqah while the
+ * admin's `supervisor_manage` switch is on).
+ */
 function canManage(user: User | null, room: Room): boolean {
-  return canOnRoom(user, "room_edit", room.teacher_id);
+  return roomCan(user, "room_edit", room);
 }
 
 function capitalize(s: string): string {
@@ -91,7 +96,6 @@ export function RoomDetailPage() {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const mayPurge = can(user, "room_purge");
-  const mayEnrollDirect = can(user, "enroll_direct");
   const { sessions: liveSessions } = useLiveSessions();
 
   const activeTab = parseTab(searchParams.get("tab"));
@@ -115,6 +119,7 @@ export function RoomDetailPage() {
   const forbidden =
     (roomQuery.error as { response?: { status?: number } } | null)?.response?.status === 403;
   const canManageRoom = !!room && !!user && canManage(user, room);
+  const mayEnrollDirect = !!room && roomCan(user, "enroll_direct", room);
 
   const enrollmentsQuery = useRoomEnrollments(id, canManageRoom);
   const enrollments = enrollmentsQuery.data ?? [];
@@ -220,9 +225,14 @@ export function RoomDetailPage() {
 
   const showActions = room ? canManage(user, room) : false;
   // AF-019 phase 2: parts of managing a halaqah behind the admin's role switches.
-  const mayArchive = room ? canOnRoom(user, "room_archive", room.teacher_id) : false;
-  const mayInvite = room ? canOnRoom(user, "invite", room.teacher_id) : false;
-  const maySchedule = room ? canOnRoom(user, "sessions_manage", room.teacher_id) : false;
+  const mayArchive = room ? roomCan(user, "room_archive", room) : false;
+  const mayInvite = room ? roomCan(user, "invite", room) : false;
+  const maySchedule = room ? roomCan(user, "sessions_manage", room) : false;
+  // Phase 5: a supervisor organising her teacher's halaqah neither starts nor
+  // runs its sessions; she listens to the live one («استماع»).
+  const mayRun = room ? roomCan(user, "session_run", room) : false;
+  const mayInstant = room ? roomCan(user, "session_instant", room) : false;
+  const listensLive = !!liveSession && liveEntry(liveSession, user) === "listen";
   const enrolledCount = room?.enrolled_count ?? 0;
   const isArchived = room ? !room.is_active : false;
 
@@ -398,9 +408,18 @@ export function RoomDetailPage() {
             <p className="text-sm text-[var(--color-text-muted)]">{t("studentHome.noUpcoming")}</p>
           )}
 
-          {showActions && !isArchived ? (
+          {(showActions || listensLive) && !isArchived ? (
             <div className="mt-4 flex flex-wrap gap-2">
-              {primaryIsStart && nextSession ? (
+              {listensLive && liveSession ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  data-testid="room-live-listen"
+                  onClick={() => void navigate(liveSessionPath(liveSession.id))}
+                >
+                  {t("liveSession.listen")}
+                </Button>
+              ) : primaryIsStart && nextSession && mayRun ? (
                 <Button
                   type="button"
                   variant="primary"
@@ -419,23 +438,25 @@ export function RoomDetailPage() {
                   {t("activation.schedule")}
                 </Button>
               ) : null}
-              {primaryIsStart && nextSession && nextSession.status !== "in_progress" ? (
+              {primaryIsStart && nextSession && nextSession.status !== "in_progress" && mayRun ? (
                 <WhatsAppReminderButton session={nextSession} room={room} size="default" />
               ) : null}
-              <Button
-                type="button"
-                variant="secondary"
-                loading={instantMutation.isPending}
-                onClick={() => {
-                  setInstantError(null);
-                  instantMutation.mutate({ room_id: room.id });
-                }}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Radio className="size-4" />
-                  {t("instant.start")}
-                </span>
-              </Button>
+              {mayInstant ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  loading={instantMutation.isPending}
+                  onClick={() => {
+                    setInstantError(null);
+                    instantMutation.mutate({ room_id: room.id });
+                  }}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Radio className="size-4" />
+                    {t("instant.start")}
+                  </span>
+                </Button>
+              ) : null}
               {mayInvite ? (
                 <Button type="button" variant="secondary" onClick={() => setInviteOpen(true)}>
                   <span className="inline-flex items-center gap-2">

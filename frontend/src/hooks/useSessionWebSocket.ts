@@ -10,6 +10,8 @@ export interface ParticipantInfo {
   user_id: string;
   name: string;
   role: string;
+  /** AF-019 phase 5: the account role (`admin`, `supervisor`, …). */
+  account_role?: string;
   is_muted: boolean;
   joined_at: string;
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { X } from "lucide-react";
+import { ArrowLeftRight, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Enrollment } from "../../types";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
@@ -11,6 +11,8 @@ interface EnrolledStudentsListProps {
   maxStudents: number;
   canManage: boolean;
   onRemove: (e: Enrollment) => void;
+  /** AF-019 phase 5: «نقل إلى حلقة أخرى» (the admin; a supervisor with the switch on). */
+  onMove?: (e: Enrollment) => void;
 }
 
 export function EnrolledStudentsList({
@@ -18,6 +20,7 @@ export function EnrolledStudentsList({
   maxStudents,
   canManage,
   onRemove,
+  onMove,
 }: EnrolledStudentsListProps) {
   const { t } = useTranslation();
   const { medium } = useLocaleDate();
@@ -56,15 +59,30 @@ export function EnrolledStudentsList({
                   {t("enrollment.enrolledOn")}: {medium(e.enrolled_at)}
                 </p>
               </div>
-              {canManage ? (
-                <button
-                  type="button"
-                  className="shrink-0 rounded-lg p-2 text-red-600 hover:bg-red-50"
-                  aria-label={t("enrollment.removeStudent")}
-                  onClick={() => onRemove(e)}
-                >
-                  <X className="h-4 w-4" />
-                </button>
+              {onMove || canManage ? (
+                <div className="flex shrink-0 items-center gap-1">
+                  {onMove ? (
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10"
+                      onClick={() => onMove(e)}
+                      data-testid={`move-student-${e.id}`}
+                    >
+                      <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
+                      {t("enrollment.move.action")}
+                    </button>
+                  ) : null}
+                  {canManage ? (
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-lg p-2 text-red-600 hover:bg-red-50"
+                      aria-label={t("enrollment.removeStudent")}
+                      onClick={() => onRemove(e)}
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
             </li>
           ))}

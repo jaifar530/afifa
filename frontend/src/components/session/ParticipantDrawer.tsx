@@ -95,7 +95,8 @@ export function ParticipantDrawer({
   );
 
   const teacher = sorted.find((p) => p.userId === teacherId);
-  // AF-019 (S9): an observer (the admin) is shown but is never a student.
+  // AF-019 (S9): an observer (the admin; phase 5 also a supervisor) is shown,
+  // with her badge, but is never a student.
   const onlineStudents = sorted.filter((p) => p.userId !== teacherId && p.role !== "observer");
 
   const participantById = useMemo(() => {

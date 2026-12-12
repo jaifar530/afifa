@@ -39,6 +39,10 @@ export const PERMISSIONS = [
   "records_write",
   // AF-019 phase 4: her teachers' pages (`/api/supervision/...`); the admin has it too.
   "supervision_view",
+  // AF-019 phase 5: organising her teachers' halaqat (behind the admin's
+  // `supervisor_manage` switch), and moving a student to another halaqah.
+  "supervision_manage",
+  "enrollment_move",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -53,13 +57,53 @@ export function can(user: WithPermissions, permission: Permission): boolean {
 
 /**
  * `permission` on one halaqah: every halaqah is in her scope (`scope_all`), or
- * she is its teacher. Same rule as the server's `authz::check_room`: a
- * supervisor manages her own halaqat only; on her teachers' halaqat she reads
- * (phase 4), so this stays false there.
+ * she is its teacher. Same rule as the server's `authz::check_room` without
+ * the supervisor's relation: on her teachers' halaqat this stays false. Use
+ * {@link roomCan} where the halaqah's `capabilities` are at hand.
  */
 export function canOnRoom(user: Actor, permission: Permission, roomTeacherId: string | null | undefined): boolean {
   if (!user || !can(user, permission)) return false;
   return can(user, "scope_all") || (!!roomTeacherId && user.id === roomTeacherId);
+}
+
+/**
+ * AF-019 phase 5: the permissions the server answers in a halaqah's (or a
+ * session's) `capabilities` list (`authz::Permission::ROOM_CAPABILITIES`).
+ */
+export const ROOM_CAPABILITIES = [
+  "room_edit",
+  "room_make_public",
+  "room_archive",
+  "enrollments_view",
+  "enrollments_manage",
+  "enroll_direct",
+  "enrollment_move",
+  "invite",
+  "sessions_manage",
+  "session_instant",
+  "attendance_edit",
+  "session_run",
+  "records_write",
+  "live_observe",
+] as const satisfies readonly Permission[];
+
+type RoomLike = {
+  teacher_id?: string | null;
+  /** What the signed-in user may do on this halaqah (server's room relation). */
+  capabilities?: readonly string[] | null;
+} | null | undefined;
+
+/**
+ * AF-019 phase 5: `permission` on one halaqah. The server's `capabilities`
+ * list when the answer has one (it knows the supervisor's teachers and the
+ * admin's switches); otherwise {@link canOnRoom}.
+ */
+export function roomCan(user: Actor, permission: Permission, room: RoomLike): boolean {
+  if (!user || !room) return false;
+  if (Array.isArray(room.capabilities) && (ROOM_CAPABILITIES as readonly string[]).includes(permission)) {
+    return room.capabilities.includes(permission);
+  }
+  return canOnRoom(user, permission, room.teacher_id);
 }
 
 /**

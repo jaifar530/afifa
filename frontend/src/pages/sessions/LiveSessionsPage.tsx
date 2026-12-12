@@ -16,16 +16,25 @@ import { liveSessionPath, sessionNavigatePath } from "../../lib/sessionNav";
 import { cn } from "@/lib/utils";
 import { useJoinRoom } from "../../data/rooms";
 import { useLivePublicSessions, useUpcomingSessions } from "../../data/sessions";
+import { useLiveSessions } from "../../contexts/LiveSessionsContext";
+import { liveEntry } from "../../lib/joinableLive";
+import { LiveNowDashboardCard } from "../../components/home/LiveNowDashboardCard";
 
 /**
- * AF-019: enter a live session: observe any session (`live_observe`), teach
- * this halaqah, or join it as an approved student (`room_join`).
+ * AF-019: enter a live session: teach this halaqah, join it as an approved
+ * student (`room_join`), or listen (`live_observe`). Phase 5: a supervisor
+ * listens only to her teachers' sessions, so listening needs the session in
+ * her own (server-scoped) live list, `mine`.
  */
-function canEnterLiveSession(item: SessionLivePublicItem, user: User | null): boolean {
+export function canEnterLiveSession(
+  item: SessionLivePublicItem,
+  user: User | null,
+  mine: ReadonlySet<string>,
+): boolean {
   if (!user) return false;
-  if (can(user, "live_observe")) return true;
   if (item.is_room_teacher) return true;
   if (can(user, "room_join") && item.my_enrollment_status === "approved") return true;
+  if (can(user, "live_observe") && (can(user, "scope_all") || mine.has(item.id))) return true;
   return false;
 }
 
@@ -41,8 +50,13 @@ export function LiveSessionsPage() {
 
   const liveQuery = useLivePublicSessions(true);
   const upcomingQuery = useUpcomingSessions(true);
+  const { sessions: myLive } = useLiveSessions();
 
   const live = liveQuery.data ?? [];
+  const mine = useMemo(() => new Set(myLive.map((s) => s.id)), [myLive]);
+  // AF-019 phase 5: her live sessions that the public list does not show
+  // (private halaqat: hers, her teachers', or her enrolments).
+  const minePrivate = useMemo(() => myLive.filter((s) => !live.some((l) => l.id === s.id)), [myLive, live]);
   const upcoming = upcomingQuery.data ?? [];
   const loading = liveQuery.isPending || upcomingQuery.isPending;
 
@@ -82,7 +96,7 @@ export function LiveSessionsPage() {
   }
 
   function renderLiveActions(item: SessionLivePublicItem) {
-    if (canEnterLiveSession(item, user)) {
+    if (canEnterLiveSession(item, user, mine)) {
       return (
         <Button
           type="button"
@@ -90,7 +104,7 @@ export function LiveSessionsPage() {
           className="h-10 shrink-0 bg-red-600 font-semibold hover:bg-red-600/90"
           onClick={() => navigate(liveSessionPath(item.id))}
         >
-          {t("liveSession.dashboard.join")}
+          {liveEntry(item, user) === "listen" ? t("liveSession.listen") : t("liveSession.dashboard.join")}
         </Button>
       );
     }
@@ -175,6 +189,8 @@ export function LiveSessionsPage() {
               </div>
             </div>
           ) : null}
+
+          <LiveNowDashboardCard sessions={minePrivate} />
 
           <div className="rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-3 text-sm text-blue-900">
             <p className="font-medium">{t("livePage.publicHeaderTitle")}</p>

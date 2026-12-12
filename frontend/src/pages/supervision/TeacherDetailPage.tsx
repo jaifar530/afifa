@@ -3,10 +3,12 @@
 // AF-019 phase 4: one of her teachers (`/supervision/teachers/:id`), for the
 // supervisor (in scope) and the admin. Header: contact, last seen, Calendar,
 // qiraat, supervisor. Tabs: الحلقات (to the existing room page), الطالبات
-// (to the existing progress page), الحصص (last and next 30 days). Read only.
+// (to the existing progress page), الحصص (last and next 30 days).
+// Phase 5: «إنشاء حلقة لها» (`supervision_manage`) and «استماع» on a live
+// session.
 
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import axios from "axios";
 import { PageShell } from "../../components/layout/PageShell";
@@ -22,7 +24,11 @@ import {
 import { QIRAAT_OPTIONS } from "../../data/qiraat";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { can } from "../../lib/permissions";
+import { liveEntry } from "../../lib/joinableLive";
+import { liveSessionPath } from "../../lib/sessionNav";
 import { useAuthStore } from "../../stores/authStore";
+import { Button } from "../../components/ui/Button";
+import { RoomFormModal } from "../../components/rooms/RoomFormModal";
 
 type Tab = "rooms" | "students" | "sessions";
 
@@ -191,9 +197,10 @@ function StudentsTab({ teacherId, active }: { teacherId: string; active: boolean
   );
 }
 
-function SessionList({ title, items }: { title: string; items: TeacherSession[] }) {
+function SessionList({ title, items, teacherId }: { title: string; items: TeacherSession[]; teacherId: string }) {
   const { t } = useTranslation();
   const { mediumTime } = useLocaleDate();
+  const user = useAuthStore((s) => s.user);
   return (
     <section>
       <h3 className="mb-2 text-sm font-semibold text-[var(--color-text)]">{title}</h3>
@@ -206,6 +213,17 @@ function SessionList({ title, items }: { title: string; items: TeacherSession[] 
               <Link to={`/sessions/${s.id}`} className="min-w-0 truncate text-sm text-[var(--color-primary)]">
                 {s.title?.trim() || t("sessions.untitledTitle")} · {s.room_name}
               </Link>
+              {s.status === "in_progress" ? (
+                <Link
+                  to={liveSessionPath(s.id)}
+                  className="rounded-full bg-red-600 px-3 py-1 text-xs font-semibold text-white hover:bg-red-600/90"
+                  data-testid={`teacher-session-live-${s.id}`}
+                >
+                  {liveEntry({ teacher_id: teacherId }, user) === "listen"
+                    ? t("liveSession.listen")
+                    : t("liveSession.banner.join")}
+                </Link>
+              ) : null}
               <span className="text-xs text-[var(--color-text-muted)]">
                 {mediumTime(s.scheduled_at)}
                 {s.status === "cancelled" ? ` · ${t("sessions.cancelled")}` : null}
@@ -231,8 +249,8 @@ function SessionsTab({ teacher, now }: { teacher: TeacherDetail; now: number }) 
     .sort((a, b) => b.scheduled_at.localeCompare(a.scheduled_at));
   return (
     <div className="space-y-6">
-      <SessionList title={t("supervision.teacher.sessions.upcoming")} items={upcoming} />
-      <SessionList title={t("supervision.teacher.sessions.recent")} items={recent} />
+      <SessionList title={t("supervision.teacher.sessions.upcoming")} items={upcoming} teacherId={teacher.id} />
+      <SessionList title={t("supervision.teacher.sessions.recent")} items={recent} teacherId={teacher.id} />
     </div>
   );
 }
@@ -242,7 +260,9 @@ export function TeacherDetailPage() {
   const { id } = useParams<{ id: string }>();
   const user = useAuthStore((s) => s.user);
   const query = useSupervisedTeacher(id);
+  const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>("rooms");
+  const [createOpen, setCreateOpen] = useState(false);
   const [now] = useState(() => Date.now());
   const isAdmin = can(user, "scope_all");
   const listCrumb = isAdmin
@@ -279,6 +299,26 @@ export function TeacherDetailPage() {
       contentClassName="space-y-6"
     >
       <Header teacher={teacher} />
+      {/* AF-019 phase 5: organising her teachers' halaqat (`supervisor_manage`). */}
+      {can(user, "supervision_manage") ? (
+        <div className="flex justify-end">
+          <Button type="button" variant="primary" onClick={() => setCreateOpen(true)} data-testid="create-room-for-teacher">
+            {t("supervision.teacher.createRoom")}
+          </Button>
+        </div>
+      ) : null}
+      <RoomFormModal
+        open={createOpen}
+        mode="create"
+        room={null}
+        choosesTeacher={false}
+        forTeacher={{ id: teacher.id, name }}
+        onClose={() => setCreateOpen(false)}
+        onSaved={(created) => {
+          void query.refetch();
+          if (created) void navigate(`/rooms/${created.id}`);
+        }}
+      />
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
         <TabsList className="h-auto w-full flex-wrap justify-start gap-1 bg-transparent p-0">
           <TabsTrigger value="rooms" className={TAB_CLASS}>

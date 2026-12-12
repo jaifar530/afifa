@@ -23,6 +23,7 @@ import { SurahPicker } from "../../components/recitations/SurahPicker";
 import { DeleteRecitationModal } from "../../components/recitations/DeleteRecitationModal";
 import { PageCard } from "../../components/layout/PageCard";
 import { PageShell } from "../../components/layout/PageShell";
+import { SupervisorRecordsBanner } from "../../components/supervision/SupervisorViewBanner";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { FilterSheet } from "../../components/recitations/FilterSheet";
 import { getAvailableRiwayat, getSurahNameWithArabic } from "../../lib/quranService";
@@ -286,6 +287,7 @@ export function RecitationsPage() {
         ) : undefined
       }
     >
+      <SupervisorRecordsBanner kind="recitations" graderIds={rows.map((r) => r.teacher_id)} />
       {stats ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="flex items-center gap-3 rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-4 shadow-sm">

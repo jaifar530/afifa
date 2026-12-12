@@ -69,16 +69,36 @@ describe("RolePermissionsSection", () => {
     put.mockClear();
   });
 
-  it("shows the six teacher switches, all on by default, and not the supervisor one", async () => {
+  // Phase 4 hid `supervisor_manage` (it gated nothing); phase 5 shows it in
+  // its own group «المشرفات», with a one-line description.
+  it("shows the six teacher switches and the supervisor one in its own group, all on by default", async () => {
     renderSection();
     const first = await screen.findByTestId("role-switch-teacher_create_rooms");
     expect(get).toHaveBeenCalledWith("admin/role-settings", expect.anything());
     expect(first).toHaveAttribute("aria-checked", "true");
-    expect(screen.getAllByRole("switch")).toHaveLength(6);
+    expect(screen.getAllByRole("switch")).toHaveLength(7);
+    const teachers = screen.getByTestId("role-group-teachers");
+    expect(teachers).toHaveTextContent("rolePermissions.groups.teachers");
     for (const key of KEYS.slice(0, 6)) {
-      expect(screen.getByTestId(`role-switch-${key}`)).toHaveAttribute("aria-checked", "true");
+      expect(within(teachers).getByTestId(`role-switch-${key}`)).toHaveAttribute("aria-checked", "true");
     }
-    expect(screen.queryByTestId("role-switch-supervisor_manage")).toBeNull();
+    const supervisors = screen.getByTestId("role-group-supervisors");
+    expect(supervisors).toHaveTextContent("rolePermissions.groups.supervisors");
+    expect(supervisors).toHaveTextContent("rolePermissions.switches.supervisor_manage.label");
+    expect(supervisors).toHaveTextContent("rolePermissions.switches.supervisor_manage.description");
+    expect(within(supervisors).getByTestId("role-switch-supervisor_manage")).toHaveAttribute("aria-checked", "true");
+    expect(within(supervisors).queryByTestId("role-switch-teacher_create_rooms")).toBeNull();
+  });
+
+  it("turns the supervisor switch off after saying what stops", async () => {
+    renderSection();
+    const sw = await screen.findByTestId("role-switch-supervisor_manage");
+    fireEvent.click(sw);
+    const confirm = screen.getByTestId("role-switch-confirm-supervisor_manage");
+    expect(confirm).toHaveTextContent("rolePermissions.switches.supervisor_manage.off");
+    fireEvent.click(within(confirm).getByRole("button", { name: "rolePermissions.turnOff" }));
+    await waitFor(() => expect(sw).toHaveAttribute("aria-checked", "false"));
+    expect(put).toHaveBeenCalledWith("admin/role-settings", { key: "supervisor_manage", enabled: false });
   });
 
   it("says what turning a switch off does, asks first, then saves and shows it off", async () => {

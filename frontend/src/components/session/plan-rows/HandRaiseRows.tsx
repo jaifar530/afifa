@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { SessionParticipant } from "../../../hooks/useSessionState";
 import { Button } from "../../ui/Button";
 import { cn } from "@/lib/utils";
+import { observerBadgeKey } from "../../../lib/joinableLive";
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -91,9 +92,13 @@ export function HalaqahParticipantRow({
             {isSelf ? " · ★" : null}
           </p>
           <div className="mt-0.5 flex items-center gap-2">
-            {participant.role === "observer" ? (
-              <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                {t("liveSession.observerBadge")}
+            {/* AF-019 phase 5: «مشرفة» for a supervisor, «الإدارة · استماع» for the admin. */}
+            {observerBadgeKey(participant) ? (
+              <span
+                className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                data-testid="observer-badge"
+              >
+                {t(observerBadgeKey(participant)!)}
               </span>
             ) : null}
             {isReciting ? (

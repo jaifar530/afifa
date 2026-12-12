@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useLiveSessions } from "../../contexts/LiveSessionsContext";
 import { liveSessionPath } from "../../lib/sessionNav";
+import { liveEntry } from "../../lib/joinableLive";
 import { useAuthStore } from "../../stores/authStore";
 import type { SessionPublic } from "../../types";
 import { Button } from "../ui/Button";
@@ -15,19 +16,32 @@ function minutesSinceScheduled(iso: string): number {
   return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
 }
 
-export function LiveNowDashboardCard() {
+interface LiveNowDashboardCardProps {
+  /** Defaults to the user's live sessions (`useLiveSessions`). */
+  sessions?: SessionPublic[];
+  /** Defaults to «مباشر الآن». */
+  title?: string;
+}
+
+/**
+ * Live sessions with their entry button. AF-019 phase 5: «استماع» where she
+ * would only listen (the admin; a supervisor in her teacher's session),
+ * «انضم» otherwise.
+ */
+export function LiveNowDashboardCard({ sessions: given, title }: LiveNowDashboardCardProps = {}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { sessions, hasLiveSession } = useLiveSessions();
+  const live = useLiveSessions();
+  const sessions = given ?? live.sessions;
   const user = useAuthStore((s) => s.user);
 
-  if (!hasLiveSession) return null;
+  if (sessions.length === 0) return null;
 
   const titleOf = (s: SessionPublic) => s.title?.trim() || t("sessions.untitledTitle");
 
   return (
-    <div className="rounded-xl border border-primary/20 bg-primary/[0.06] p-4 shadow-sm">
-      <h2 className="text-base font-semibold text-foreground">{t("liveSession.dashboard.title")}</h2>
+    <div className="rounded-xl border border-primary/20 bg-primary/[0.06] p-4 shadow-sm" data-testid="live-now-card">
+      <h2 className="text-base font-semibold text-foreground">{title ?? t("liveSession.dashboard.title")}</h2>
       <ul className="mt-3 space-y-2">
         {sessions.map((s) => (
           <li
@@ -62,7 +76,7 @@ export function LiveNowDashboardCard() {
               className="h-9 shrink-0 border-0 bg-[var(--color-gold)] px-4 text-sm font-semibold text-[#1A1A1A] hover:bg-[var(--color-gold)]/90"
               onClick={() => navigate(liveSessionPath(s.id))}
             >
-              {t("liveSession.dashboard.join")}
+              {liveEntry(s, user) === "listen" ? t("liveSession.listen") : t("liveSession.dashboard.join")}
             </Button>
           </li>
         ))}

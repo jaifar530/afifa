@@ -424,6 +424,39 @@ export function useRemoveEnrolledStudent(
   });
 }
 
+/** AF-019 phase 5: answer of `POST /api/rooms/{id}/enrollments/{id}/move`. */
+export interface MovedEnrollment {
+  id: string;
+  room_id: string;
+  from_room_id: string;
+  student_id: string;
+  student_name: string;
+  enrolled_at: string;
+}
+
+/**
+ * AF-019 phase 5: moves an approved student of `roomId` to another halaqah
+ * (the admin; a supervisor between her teachers' halaqat).
+ */
+export function useMoveEnrollment(
+  roomId: string,
+  onSuccess?: (moved: MovedEnrollment) => void,
+  onError?: (message: string) => void,
+) {
+  return useApiMutation({
+    mutationFn: async ({ enrollmentId, toRoomId }: { enrollmentId: string; toRoomId: string }) => {
+      const { data } = await api.post<MovedEnrollment>(`rooms/${roomId}/enrollments/${enrollmentId}/move`, {
+        to_room_id: toRoomId,
+      });
+      return data;
+    },
+    // Both halaqat change: their students, counts and lists.
+    invalidates: [roomKeys.all],
+    onSuccess: (moved) => onSuccess?.(moved),
+    onError: (message) => onError?.(message),
+  });
+}
+
 export function useApprovePendingEnrollment(
   roomId: string,
   onSuccess?: () => void,

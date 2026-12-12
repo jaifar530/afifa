@@ -9,7 +9,7 @@ import { userFacingApiError } from "../../lib/api";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import type { HalaqahType, Room, User } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
-import { can, canOnRoom } from "../../lib/permissions";
+import { can, roomCan } from "../../lib/permissions";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { RoomCard } from "../../components/rooms/RoomCard";
@@ -23,9 +23,9 @@ import { RoomFilters, type FilterRiwaya, type ActiveFilter } from "../../compone
 import { cn } from "@/lib/utils";
 import { useJoinRoom, useRoomsWithStats, useUnarchiveRoom } from "../../data/rooms";
 
-/** AF-019: edit and manage this halaqah (`room_edit` on it). */
+/** AF-019: edit and manage this halaqah (`room_edit` on it; phase 5: its `capabilities`). */
 function canManageRoom(user: User | null, room: Room): boolean {
-  return canOnRoom(user, "room_edit", room.teacher_id);
+  return roomCan(user, "room_edit", room);
 }
 
 function canAddRoom(user: User | null): boolean {
@@ -379,8 +379,8 @@ export function RoomsPage() {
             onJoin={joinsRooms ? handleJoin : undefined}
             joinLoadingId={joinLoading}
             onEdit={() => openEdit(r)}
-            onArchive={canOnRoom(user, "room_archive", r.teacher_id) ? () => openArchive(r) : undefined}
-            onRestore={canOnRoom(user, "room_archive", r.teacher_id) ? () => void restoreRoom(r) : undefined}
+            onArchive={roomCan(user, "room_archive", r) ? () => openArchive(r) : undefined}
+            onRestore={roomCan(user, "room_archive", r) ? () => void restoreRoom(r) : undefined}
             onDelete={can(user, "room_purge") ? () => openDelete(r) : undefined}
           />
         ))}

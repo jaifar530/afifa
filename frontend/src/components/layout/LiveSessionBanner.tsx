@@ -7,6 +7,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { X } from "lucide-react";
 import { useLiveSessions } from "../../contexts/LiveSessionsContext";
 import { liveSessionPath } from "../../lib/sessionNav";
+import { liveEntryLabelKey } from "../../lib/joinableLive";
+import { useAuthStore } from "../../stores/authStore";
 import { Button } from "../ui/Button";
 import { MeetJoinButton } from "../google/MeetJoinButton";
 
@@ -19,6 +21,7 @@ export function LiveSessionBanner() {
   const navigate = useNavigate();
   const location = useLocation();
   const { hasLiveSession, primaryLiveSession, pollVersion } = useLiveSessions();
+  const user = useAuthStore((s) => s.user);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
@@ -30,6 +33,8 @@ export function LiveSessionBanner() {
 
   const title = primaryLiveSession.title?.trim() || t("sessions.untitledTitle");
   const minutes = minutesSinceScheduled(primaryLiveSession.scheduled_at);
+  // AF-019 phase 5: «استماع» where she would only listen, «انضم» otherwise.
+  const entryLabel = t(liveEntryLabelKey(primaryLiveSession, user));
 
   return (
     <div
@@ -50,7 +55,7 @@ export function LiveSessionBanner() {
           {primaryLiveSession.venue === "google_meet" ? (
             <MeetJoinButton
               session={primaryLiveSession}
-              label={t("liveSession.banner.join")}
+              label={entryLabel}
               size="sm"
               className="min-h-9 w-full sm:w-auto"
               wrapperClassName="flex-1 sm:flex-none"
@@ -63,7 +68,7 @@ export function LiveSessionBanner() {
               className="min-h-9 flex-1 sm:flex-none"
               onClick={() => navigate(liveSessionPath(primaryLiveSession.id))}
             >
-              {t("liveSession.banner.join")}
+              {entryLabel}
             </Button>
           )}
           <Button

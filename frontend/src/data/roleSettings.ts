@@ -7,7 +7,10 @@ import { api } from "../lib/api";
 import { adminKeys } from "../lib/queryKeys";
 import { useApiMutation } from "../lib/useApiMutation";
 
-/** The switches, in the server's order. `supervisor_manage` gates nothing until phase 5. */
+/**
+ * The switches, in the server's order. `supervisor_manage` (phase 5): her
+ * organising of her teachers' halaqat.
+ */
 export const ROLE_SWITCH_KEYS = [
   "teacher_create_rooms",
   "teacher_public_rooms",

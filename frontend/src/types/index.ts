@@ -162,6 +162,11 @@ export interface Room {
   timezone: string;
   /** AF-009: where sessions happen. */
   venue?: SessionVenue | null;
+  /**
+   * AF-019 phase 5: what the signed-in user may do on this halaqah (server
+   * `authz::Permission` names); read with `roomCan()`.
+   */
+  capabilities?: string[];
 }
 
 export interface RoomFirstSession {
@@ -325,6 +330,8 @@ export interface SessionAttendance {
 /** GET /api/sessions/:id — flattened session fields + attendance */
 export interface SessionDetail extends SessionPublic {
   attendance: SessionAttendance[];
+  /** AF-019 phase 5: what the signed-in user may do on the session's halaqah. */
+  capabilities?: string[];
 }
 
 export type RecitationGrade = "excellent" | "good" | "needs_work" | "weak";

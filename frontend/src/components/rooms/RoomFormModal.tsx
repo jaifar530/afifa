@@ -12,6 +12,8 @@ interface RoomFormModalProps {
   room: Room | null;
   /** AF-019: the form offers a teacher picker (`room_assign_teacher`). */
   choosesTeacher: boolean;
+  /** AF-019 phase 5: create the halaqah for this teacher (no picker). */
+  forTeacher?: { id: string; name: string } | null;
   onClose: () => void;
   /** On create, receives the new room; on edit, called with no argument. */
   onSaved: (createdRoom?: Room) => void;
@@ -22,6 +24,7 @@ export function RoomFormModal({
   mode,
   room,
   choosesTeacher,
+  forTeacher = null,
   onClose,
   onSaved,
 }: RoomFormModalProps) {
@@ -38,6 +41,7 @@ export function RoomFormModal({
         mode={mode}
         room={room}
         choosesTeacher={choosesTeacher}
+        forTeacher={forTeacher}
         onCancel={onClose}
         onSuccess={(created) => {
           onSaved(created);
