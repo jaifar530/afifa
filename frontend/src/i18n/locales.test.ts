@@ -81,3 +81,37 @@ describe("AF-020 Oman profile strings", () => {
     }
   });
 });
+
+describe("AF-019 phase 3 role names", () => {
+  function arabicValues(node: unknown, path: string[] = []): [string, string][] {
+    if (typeof node === "string") return [[path.join("."), node]];
+    if (node && typeof node === "object") {
+      return Object.entries(node as Record<string, unknown>).flatMap(([k, v]) => arabicValues(v, [...path, k]));
+    }
+    return [];
+  }
+  // Without tashkeel, so «معلّم» and «معلم» both match.
+  const plain = (s: string) => s.replace(/[\u064B-\u0652\u0670]/g, "");
+
+  it("labels the roles الإدارة, الأميرة and الطالبة in Arabic; English keeps Admin, Teacher, Student", () => {
+    expect(lookup(ar, "auth.admin")).toBe("الإدارة");
+    expect(lookup(ar, "auth.teacher")).toBe("الأميرة");
+    expect(lookup(ar, "auth.student")).toBe("الطالبة");
+    expect(lookup(ar, "users.tabsAdmins")).toBe("الإدارة");
+    expect(lookup(ar, "users.tabsTeachers")).toBe("الأميرات");
+    expect(lookup(ar, "users.tabsStudents")).toBe("الطالبات");
+    expect(lookup(en, "auth.admin")).toBe("Admin");
+    expect(lookup(en, "auth.teacher")).toBe("Teacher");
+    expect(lookup(en, "auth.student")).toBe("Student");
+  });
+
+  it("has no «معلّم» anywhere in Arabic and no «مشرف» for the admin", () => {
+    const values = arabicValues(ar);
+    expect(values.length).toBeGreaterThan(1000);
+    expect(values.filter(([, v]) => plain(v).includes("معلم")).map(([k]) => k)).toEqual([]);
+    // Only the future supervisor switch (phase 4/5) may say «مشرف».
+    expect(values.filter(([, v]) => v.includes("مشرف")).map(([k]) => k)).toEqual([
+      "rolePermissions.switches.supervisor_manage.label",
+    ]);
+  });
+});

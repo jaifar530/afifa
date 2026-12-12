@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// AF-019 phase 2: «دعوة معلّمة». `POST /api/admin/staff` creates the account
+// AF-019 phase 2: «دعوة أميرة حلقة». `POST /api/admin/staff` creates the account
 // by e-mail (no password); she signs in with Google using that address. The
 // invitation e-mail goes out only when mail is configured, so the dialog
 // always shows the sign-in link to share. An address that already has an

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// AF-019 phase 2: «دعوة معلّمة» on the users page (`POST /api/admin/staff`).
+// AF-019 phase 2: «دعوة أميرة حلقة» on the users page (`POST /api/admin/staff`).
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
