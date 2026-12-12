@@ -37,22 +37,28 @@ pub fn validate_display_name(name: &str) -> Result<String, &'static str> {
     if trimmed.chars().any(is_forbidden_char) {
         return Err(INVALID_NAME);
     }
-    let lower = trimmed.to_lowercase();
-    if lower.contains("http")
-        || lower.contains("www.")
-        || trimmed.contains("://")
-        || lower.contains('@')
-        || lower.contains("bit.ly")
-        || lower.contains("t.me")
-        || contains_blocked_domain(&lower)
-        || emoji_count(trimmed) > MAX_EMOJI
-    {
+    if contains_link(trimmed) || emoji_count(trimmed) > MAX_EMOJI {
         return Err(INVALID_NAME);
     }
     Ok(trimmed.to_string())
 }
 
-fn is_forbidden_char(c: char) -> bool {
+/// True when the text looks like it carries a link or an address: `http`,
+/// `www.`, `://`, `@`, `bit.ly`, `t.me`, or `label.tld` with a blocked TLD.
+/// Also used for the four name parts (AF-017).
+pub fn contains_link(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    lower.contains("http")
+        || lower.contains("www.")
+        || text.contains("://")
+        || lower.contains('@')
+        || lower.contains("bit.ly")
+        || lower.contains("t.me")
+        || contains_blocked_domain(&lower)
+}
+
+/// Control, zero-width (U+200B-U+200F) and bidirectional control characters.
+pub fn is_forbidden_char(c: char) -> bool {
     let c = c as u32;
     c < 0x20
         || (0x7F..=0x9F).contains(&c)
