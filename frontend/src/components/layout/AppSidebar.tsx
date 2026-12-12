@@ -12,9 +12,11 @@ import {
   Filter,
   Home,
   Link2,
+  Network,
   ScrollText,
   Settings,
   ShieldCheck,
+  UserRoundSearch,
   Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -106,14 +108,31 @@ export function AppSidebar({
       settings: p.startsWith("/admin/settings"),
       roles: p.startsWith("/admin/roles"),
       audit: p.startsWith("/admin/audit"),
+      supervision: p.startsWith("/admin/supervision"),
+      myTeachers: p.startsWith("/supervision"),
       rooms: p.startsWith("/rooms"),
       sessions: p === "/calendar",
       recitations: p === "/recitations",
     };
   }, [location.pathname]);
 
+  // AF-019 phase 4: a supervisor gets «أميراتي» after the home link. The admin
+  // reaches the same pages from «الإشراف».
+  const myTeachersItem: NavItem[] =
+    user?.role === "supervisor" && can(user, "supervision_view")
+      ? [
+          {
+            to: "/supervision/teachers",
+            label: t("nav.myTeachers"),
+            icon: UserRoundSearch,
+            active: navActive.myTeachers,
+          },
+        ]
+      : [];
+
   const teachingItems: NavItem[] = [
     { to: "/", end: true, label: t("nav.home"), icon: Home, active: navActive.home },
+    ...myTeachersItem,
     {
       to: "/calendar",
       label: t("nav.sessions"),
@@ -135,6 +154,15 @@ export function AppSidebar({
       {
         need: "users_manage",
         item: { to: "/users", label: t("nav.users"), icon: Users, active: navActive.users },
+      },
+      {
+        need: "users_manage",
+        item: {
+          to: "/admin/supervision",
+          label: t("nav.supervision"),
+          icon: Network,
+          active: navActive.supervision,
+        },
       },
       {
         need: "admin_dashboard",

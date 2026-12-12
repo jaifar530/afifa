@@ -24,6 +24,7 @@ import { PageShell } from "../components/layout/PageShell";
 import { EmptyState } from "../components/ui/EmptyState";
 import { LiveNowDashboardCard } from "../components/home/LiveNowDashboardCard";
 import { WhatsNewStrip } from "../components/home/WhatsNewStrip";
+import { SupervisorHome } from "./supervision/SupervisorHome";
 import { CombinedStreakCard } from "../components/home/CombinedStreakCard";
 import { GettingStartedChecklist } from "../components/home/GettingStartedChecklist";
 import { TodayAgenda } from "../components/home/TodayAgenda";
@@ -87,6 +88,8 @@ export function HomePage() {
   }
   if (user.role === "admin") return <AdminDashboard homeGreeting={homeGreeting} />;
   if (user.role === "teacher") return <TeacherDashboard user={user} homeGreeting={homeGreeting} />;
+  // AF-019 phase 4: her teachers first; her own halaqat follow on the same page.
+  if (user.role === "supervisor") return <SupervisorHome user={user} homeGreeting={homeGreeting} />;
   return <StudentDashboard user={user} homeGreeting={homeGreeting} />;
 }
 
@@ -113,11 +116,12 @@ function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-[var(--color-primary)] border-t-transparent" />
           </div>
         ) : stats ? (
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
             {[
               { label: t("home.totalUsers"), value: stats.total },
               { label: t("home.students"), value: stats.students },
               { label: t("home.teachers"), value: stats.teachers },
+              { label: t("home.supervisors"), value: stats.supervisors ?? 0 },
               { label: t("home.admins"), value: stats.admins },
             ].map((s) => (
               <div

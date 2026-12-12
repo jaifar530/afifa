@@ -39,6 +39,7 @@ import { RemoveStudentModal } from "../../components/enrollment/RemoveStudentMod
 import { SessionFormModal } from "../../components/sessions/SessionFormModal";
 import { RecitationFormModal } from "../../components/recitations/RecitationFormModal";
 import { PageShell } from "../../components/layout/PageShell";
+import { SupervisorViewBanner } from "../../components/supervision/SupervisorViewBanner";
 import { halaqahBadgeClass } from "../../lib/halaqahUi";
 import { riwayaBadgeClass } from "../../lib/riwayaUi";
 import { roomKeys } from "../../lib/queryKeys";
@@ -284,6 +285,7 @@ export function RoomDetailPage() {
       title={room.name}
       contentClassName="space-y-6"
     >
+      <SupervisorViewBanner kind="room" teacherId={room.teacher_id} teacherName={room.teacher_name} />
       {isArchived ? (
         <div
           className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"

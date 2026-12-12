@@ -24,6 +24,9 @@ import { AdminFunnelPage } from "./pages/admin/AdminFunnelPage";
 import { AdminSettingsPage } from "./pages/admin/AdminSettingsPage";
 import { RolePermissionsPage } from "./pages/admin/RolePermissionsPage";
 import { AuditLogPage } from "./pages/admin/AuditLogPage";
+import { SupervisionBoardPage } from "./pages/admin/SupervisionBoardPage";
+import { SupervisedTeachersPage } from "./pages/supervision/SupervisedTeachersPage";
+import { TeacherDetailPage } from "./pages/supervision/TeacherDetailPage";
 import { UserDetailPage } from "./pages/users/UserDetailPage";
 import { RoomsPage } from "./pages/rooms/RoomsPage";
 import { ArchivedRoomsPage } from "./pages/rooms/ArchivedRoomsPage";
@@ -204,6 +207,30 @@ const router = createBrowserRouter([
         element: (
           <RequirePermission need="users_manage">
             <AuditLogPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "admin/supervision",
+        element: (
+          <RequirePermission need="users_manage">
+            <SupervisionBoardPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "supervision/teachers",
+        element: (
+          <RequirePermission need="supervision_view">
+            <SupervisedTeachersPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "supervision/teachers/:id",
+        element: (
+          <RequirePermission need="supervision_view">
+            <TeacherDetailPage />
           </RequirePermission>
         ),
       },

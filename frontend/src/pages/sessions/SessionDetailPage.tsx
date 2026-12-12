@@ -18,6 +18,7 @@ import { RecurrenceScopeModal } from "../../components/sessions/RecurrenceScopeM
 import { AttendanceSheet, type GradeColor } from "../../components/sessions/AttendanceSheet";
 import { PageCard } from "../../components/layout/PageCard";
 import { PageShell } from "../../components/layout/PageShell";
+import { SupervisorViewBanner } from "../../components/supervision/SupervisorViewBanner";
 import { EmptyState } from "../../components/ui/EmptyState";
 import {
   AlertDialog,
@@ -550,6 +551,7 @@ export function SessionDetailPage() {
       }
       contentClassName="space-y-8"
     >
+      <SupervisorViewBanner kind="session" teacherId={detail.teacher_id} />
       {liveSessionFlash ? (
         <div
           className="flex items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
