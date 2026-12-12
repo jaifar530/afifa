@@ -7,7 +7,6 @@ import { useTranslation } from "react-i18next";
 import axios from "axios";
 import { finishAuthNavigation, safeNext, stashShareNext } from "../../lib/safeNext";
 import { selectIsAuthenticated, useAuthStore } from "../../stores/authStore";
-import { RoleChoiceCards } from "../../components/auth/RoleChoiceCards";
 import { GoogleSignInButton } from "../../components/auth/GoogleSignInButton";
 import {
   GoogleAuthSection,
@@ -17,7 +16,6 @@ import { AuthBrandHeader } from "../../components/auth/AuthBrandHeader";
 import { Button } from "../../components/ui/Button";
 import { LanguageSwitcher } from "../../components/ui/LanguageSwitcher";
 import { googleErrorKey } from "../../lib/registerErrors";
-import { usePublicConfig } from "../../lib/publicConfig";
 
 type RegisterLocationState = {
   googleCredential?: string;
@@ -40,9 +38,10 @@ function useRedirectIfSignedIn() {
 }
 
 /**
- * Sign-up: choose student or teacher, then continue with Google. There is no
- * e-mail and password form. A Google sign-in from /login for someone without
- * an account comes back here (`?google=1`) to pick the role.
+ * Sign-up: students only, with Google (AF-022: there is no account-type
+ * choice; the system admin makes someone a teacher). There is no e-mail and
+ * password form. A Google sign-in from /login for someone without an account
+ * comes back here (`?google=1`) to confirm a new student account.
  */
 export function RegisterPage() {
   const { t } = useTranslation();
@@ -54,17 +53,11 @@ export function RegisterPage() {
     (location.state as RegisterLocationState | null)?.googleCredential ?? null;
   const fromGoogleRolePrompt = searchParams.get("google") === "1" && Boolean(pendingGoogleCredential);
 
-  const [role, setRole] = useState<"student" | "teacher" | null>(
-    fromGoogleRolePrompt ? null : "student",
-  );
   const [loading, setLoading] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
   const googleSignupStarted = useRef(false);
-  // AF-019 (S7): while teacher sign-up is closed, everyone who registers is a
-  // student and there is no role to choose; the admin adds teachers.
-  const config = usePublicConfig();
-  const teacherSignup = config?.teacher_signup === true;
-  const effectiveRole: "student" | "teacher" | null = teacherSignup ? role : "student";
+  // AF-019 (S7), AF-022: everyone who registers is a student.
+  const role = "student" as const;
 
   useEffect(() => {
     stashShareNext(searchParams.get("next"));
@@ -73,13 +66,13 @@ export function RegisterPage() {
   useRedirectIfSignedIn();
 
   async function completeGoogleSignup() {
-    if (!fromGoogleRolePrompt || !pendingGoogleCredential || !effectiveRole || loading) return;
+    if (!fromGoogleRolePrompt || !pendingGoogleCredential || loading) return;
     if (googleSignupStarted.current) return;
     googleSignupStarted.current = true;
     setGoogleError(null);
     setLoading(true);
     try {
-      const data = await loginWithGoogle(pendingGoogleCredential, effectiveRole);
+      const data = await loginWithGoogle(pendingGoogleCredential, role);
       navigate(location.pathname, { replace: true, state: {} });
       finishAuthNavigation(navigate, data.user);
     } catch (err) {
@@ -109,31 +102,14 @@ export function RegisterPage() {
             className="mt-4 rounded-lg border border-[var(--color-primary)]/20 bg-[var(--color-primary)]/5 px-3 py-2 text-sm text-[var(--color-text)]"
             role="status"
           >
-            {teacherSignup ? t("auth.googleChooseRole") : t("auth.googleCreateStudent")}
+            {t("auth.googleCreateStudent")}
           </p>
         ) : null}
 
-        {!teacherSignup ? (
-          <p className="mt-4 text-sm text-[var(--color-text-muted)]" data-testid="staff-invite-note">
-            {t("auth.staffAddedByAdmin")}
-          </p>
-        ) : null}
+        <p className="mt-4 text-sm text-[var(--color-text-muted)]" data-testid="staff-invite-note">
+          {t("auth.staffAddedByAdmin")}
+        </p>
 
-        {teacherSignup ? (
-        <fieldset className="mt-6 space-y-2">
-          <legend
-            id="register-account-type-legend"
-            className="mb-2 text-sm font-medium text-[var(--color-text)]"
-          >
-            {t("auth.accountType")}
-          </legend>
-          <RoleChoiceCards
-            selected={role}
-            onSelect={setRole}
-            legendId="register-account-type-legend"
-          />
-        </fieldset>
-        ) : null}
 
         {googleError ? (
           <p className="mt-3 text-center text-sm text-red-600" role="alert">
@@ -148,7 +124,6 @@ export function RegisterPage() {
               variant="primary"
               fullWidth
               loading={loading}
-              disabled={!effectiveRole}
               onClick={() => void completeGoogleSignup()}
             >
               {t("auth.createAccount")}
@@ -157,10 +132,7 @@ export function RegisterPage() {
         ) : (
           <GoogleAuthSection fallback={<GoogleUnavailableNotice />}>
             <div className="mt-6">
-              <GoogleSignInButton
-                role={effectiveRole ?? undefined}
-                roleReady={config != null && effectiveRole != null}
-              />
+              <GoogleSignInButton role={role} />
             </div>
           </GoogleAuthSection>
         )}
