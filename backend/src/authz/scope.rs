@@ -219,7 +219,8 @@ pub struct RoomAccess {
 pub enum LiveRole {
     /// The halaqah's teacher: controls, microphone.
     Teacher,
-    /// Listens only (today the admin): no seat, no controls, no hand.
+    /// Listens only (the admin; phase 5, a supervisor in her teacher's
+    /// session): no seat, no controls, no hand, always in the list.
     Observer,
     /// An approved student.
     Student,
@@ -353,15 +354,15 @@ impl RoomAccess {
 
     /// Joining the live-session WebSocket: the admin observes (unless the
     /// halaqah is her own), the halaqah's teacher teaches (a supervisor too,
-    /// in her own halaqah), an approved student is a student. `None` is
-    /// refused with [`Self::refusal`]. A supervisor listening to her
-    /// teacher's session comes in phase 5.
+    /// in her own halaqah), a supervisor observes her teacher's session
+    /// (phase 5, not behind `supervisor_manage`), an approved student is a
+    /// student. `None` is refused with [`Self::refusal`].
     pub fn live_ws_role(&self, actor: Actor) -> Option<LiveRole> {
         let s = actor.settings;
-        if allows(actor.role, Permission::LiveObserve, &s) && actor.id != self.teacher_id {
-            Some(LiveRole::Observer)
-        } else if actor.id == self.teacher_id {
+        if actor.id == self.teacher_id {
             Some(LiveRole::Teacher)
+        } else if self.may(Permission::LiveObserve) {
+            Some(LiveRole::Observer)
         } else if self.own_enrollment == Some(EnrollmentStatus::Approved)
             && allows(actor.role, Permission::RoomJoin, &s)
         {
@@ -373,11 +374,12 @@ impl RoomAccess {
 
     /// LiveKit media grants and the Meet join, as before phase 1: the admin
     /// always listens (also in her own instant halaqah), the halaqah's teacher
-    /// teaches, and any account with an approved enrolment gets the student
-    /// grant. Differs from [`Self::live_ws_role`] only in cases the API no
-    /// longer creates (an admin's own halaqah; a teacher with an enrolment).
+    /// teaches, a supervisor listens to her teacher's session (phase 5), and
+    /// any account with an approved enrolment gets the student grant. Differs
+    /// from [`Self::live_ws_role`] only in cases the API no longer creates
+    /// (an admin's own halaqah; a teacher with an enrolment).
     pub fn live_media_role(&self, actor: Actor) -> Option<LiveRole> {
-        if allows(actor.role, Permission::LiveObserve, &actor.settings) {
+        if self.relation == RoomRelation::Admin || self.may(Permission::LiveObserve) {
             Some(LiveRole::Observer)
         } else if actor.id == self.teacher_id {
             Some(LiveRole::Teacher)
@@ -519,6 +521,15 @@ pub async fn check_enroll_student(db: &PgPool, actor: Actor, student_id: Uuid) -
         }
         Role::Teacher | Role::Student => Err(StatusCode::FORBIDDEN),
     }
+}
+
+/// AF-019 phase 5: does the actor listen to a live session of a halaqah of
+/// `teacher_id` as an observer (the admin; a supervisor in her teacher's
+/// session)? Share links and the Meet join use it where they asked "is this
+/// the admin" before.
+pub async fn observes(db: &PgPool, actor: Actor, teacher_id: Uuid) -> Result<bool, StatusCode> {
+    let relation = teacher_relation(db, actor, teacher_id).await?;
+    Ok(relation == RoomRelation::Admin || relation.check(actor, Permission::LiveObserve).is_ok())
 }
 
 /// [`RoomAccess::require_member`] by id. A halaqah that does not exist: the
@@ -1167,7 +1178,7 @@ mod tests {
         let theirs_t_off = RoomAccess::new(sup_teacher_off, OTHER, false, true, None, true);
         let outside = RoomAccess::new(sup, OTHER, true, true, None, false);
         for p in Permission::ALL {
-            let (on, off) = if p == EnrollmentsView {
+            let (on, off) = if p == EnrollmentsView || p == LiveObserve {
                 (Ok(()), Ok(()))
             } else if manage.contains(&p) {
                 (Ok(()), Err(Denial::Disabled))
@@ -1191,9 +1202,10 @@ mod tests {
                 "enrollment_move",
                 "invite",
                 "sessions_manage",
+                "live_observe",
             ]
         );
-        assert_eq!(theirs_off.capabilities(), vec!["enrollments_view"]);
+        assert_eq!(theirs_off.capabilities(), vec!["enrollments_view", "live_observe"]);
         assert!(outside.capabilities().is_empty());
         assert!(theirs.is_member());
         assert!(!outside.is_member());
@@ -1201,7 +1213,11 @@ mod tests {
         assert_eq!(outside.require_member(), Err(StatusCode::NOT_FOUND));
         assert!(theirs.sees_share_token(), "she invites (phase 5)");
         assert!(!theirs_off.sees_share_token(), "not with the switch off");
-        assert_eq!(theirs.live_ws_role(sup), None, "listening comes with the observer");
+        assert_eq!(theirs.live_ws_role(sup), Some(LiveRole::Observer));
+        assert_eq!(theirs.live_media_role(sup), Some(LiveRole::Observer));
+        assert_eq!(theirs_off.live_ws_role(sup_off), Some(LiveRole::Observer), "listening is not behind the switch");
+        assert_eq!(outside.live_ws_role(sup), None);
+        assert_eq!(outside.live_media_role(sup), None);
         assert_eq!(theirs.refusal(), StatusCode::FORBIDDEN);
         assert_eq!(outside.refusal(), StatusCode::NOT_FOUND);
         // A teacher keeps her 403 outside.
@@ -1253,7 +1269,12 @@ mod tests {
         );
         assert_eq!(ws(Role::Student, OTHER, Some(Pending)), None);
         assert_eq!(ws(Role::Supervisor, OWNER, None), Some(LiveRole::Teacher));
-        assert_eq!(ws(Role::Supervisor, OTHER, None), None);
+        assert_eq!(ws(Role::Supervisor, OTHER, None), None, "not her teacher");
+        // Her teacher's session (phase 5): she listens.
+        let sup = actor(Role::Supervisor);
+        let theirs = RoomAccess::new(sup, OTHER, false, true, None, true);
+        assert_eq!(theirs.live_ws_role(sup), Some(LiveRole::Observer));
+        assert_eq!(theirs.live_media_role(sup), Some(LiveRole::Observer));
         assert_eq!(media(Role::Admin, OWNER, None), Some(LiveRole::Observer));
         assert_eq!(media(Role::Teacher, OWNER, None), Some(LiveRole::Teacher));
         assert_eq!(
@@ -1266,7 +1287,7 @@ mod tests {
         );
         assert_eq!(media(Role::Student, OTHER, Some(Rejected)), None);
         assert_eq!(media(Role::Supervisor, OWNER, None), Some(LiveRole::Teacher));
-        assert_eq!(media(Role::Supervisor, OTHER, None), None);
+        assert_eq!(media(Role::Supervisor, OTHER, None), None, "not her teacher");
     }
 
     #[test]

@@ -24,7 +24,7 @@ pub mod scope;
 
 pub use scope::{
     check_annotate, check_enroll_student, check_record_for, check_record_view, check_record_write, check_room,
-    hidden_or_forbidden, may_record_for, may_write_record, push_graded_scope, push_record_scope,
+    hidden_or_forbidden, may_record_for, may_write_record, observes, push_graded_scope, push_record_scope,
     push_room_list_scope, push_room_scope, push_teacher_in_scope, record_scope_param,
     record_scope_sql, require_member, require_room, room_create_teacher, room_relation, student_relation,
     students_in_scope_sql, students_of_teachers_sql, supervises, supervisor_scope_sql,
@@ -518,6 +518,9 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             Permission::SupervisionManage | Permission::EnrollDirect | Permission::EnrollmentMove => {
                 s.supervisor_manage
             }
+            // Listening to her teachers' sessions (the room relation decides
+            // which); not behind the switch (study 5.1).
+            Permission::LiveObserve => true,
             Permission::CalendarConnect
             | Permission::RoomEdit
             | Permission::EnrollmentsView
@@ -537,8 +540,7 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::RoomPurge
             | Permission::RoomJoin
             | Permission::InstanceLinks
-            | Permission::ShareLinksAll
-            | Permission::LiveObserve => false,
+            | Permission::ShareLinksAll => false,
         },
         Role::Student => matches!(p, Permission::RoomJoin),
     }
@@ -641,7 +643,7 @@ mod tests {
             (SessionAutoRoom, false, true, true, false),
             (AttendanceEdit, true, true, true, false),
             (SessionRun, true, true, true, false),
-            (LiveObserve, true, false, false, false),
+            (LiveObserve, true, true, false, false),
             (RecordsWrite, true, true, true, false),
             (SupervisionView, true, true, false, false),
             (SupervisionManage, true, true, false, false),
@@ -810,16 +812,17 @@ mod tests {
         // (phase 5) organising her teachers' halaqat.
         let mut supervisor = permission_names(Role::Supervisor, &s);
         let mut want = teacher.clone();
-        want.extend(["supervision_view", "supervision_manage", "enroll_direct", "enrollment_move"]);
+        want.extend(["supervision_view", "supervision_manage", "enroll_direct", "enrollment_move", "live_observe"]);
         supervisor.sort();
         want.sort();
         assert_eq!(supervisor, want);
-        // `supervisor_manage` off: back to the teacher's list and the view.
+        // `supervisor_manage` off: back to the teacher's list, the view, and
+        // listening (not behind the switch).
         let mut off = s;
         off.supervisor_manage = false;
         let mut supervisor = permission_names(Role::Supervisor, &off);
         let mut want = teacher.clone();
-        want.push("supervision_view");
+        want.extend(["supervision_view", "live_observe"]);
         supervisor.sort();
         want.sort();
         assert_eq!(supervisor, want);

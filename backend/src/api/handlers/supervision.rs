@@ -262,6 +262,10 @@ pub async fn assign(
     )
     .await?;
     tx.commit().await?;
+    // AF-019 phase 5: listening does not outlive the scope. A supervisor who
+    // no longer has this teacher leaves her live sessions (WebSocket and
+    // LiveKit).
+    crate::api::ws::signaling::recheck_observers(&state, teacher_id).await;
     let supervisor = supervisor_of(&state.db, teacher_id).await?;
     Ok(Json(AssignResponse {
         teacher_id,

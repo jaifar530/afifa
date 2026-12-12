@@ -599,12 +599,16 @@ async fn t_scope4_single_object_status() {
         }
     }
 
-    // Live: listening to a teacher's session comes in phase 5 (403, the
-    // session is visible); out of scope 404; her own halaqah: she teaches.
+    // Live: out of scope 404; her own halaqah: she teaches. Phase 5: S1
+    // listens to her teacher T2's session as an observer, and an observer
+    // (the admin too) gets a LiveKit token only while in the session's
+    // participant list (409 join_session_first here, no WebSocket; was 403
+    // for S1 and 200 for the admin in phase 4).
+    const JF: u16 = 409;
     //                                                      A   S1  S2  T1  T2  T3  T4  St1 St2 St3 St4 St5
     let live: Vec<(Uuid, [u16; 12])> = vec![
-        (f.l2,                                              [OK, NO, NF, NO, OK, NO, NO, NO, OK, NO, NO, NO]),
-        (f.ls,                                              [OK, OK, NF, NO, NO, NO, NO, NO, NO, NO, NO, OK]),
+        (f.l2,                                              [JF, JF, NF, NO, OK, NO, NO, NO, OK, NO, NO, NO]),
+        (f.ls,                                              [JF, OK, NF, NO, NO, NO, NO, NO, NO, NO, NO, OK]),
     ];
     for (session, want) in &live {
         let body = json!({ "session_id": session });
@@ -614,7 +618,8 @@ async fn t_scope4_single_object_status() {
         }
     }
     // Meet is off in tests: a permitted caller gets 409 not_meet_session.
-    let want_meet = [409, NO, NF, 409, NO, NO, NO, 409, NO, NO, NO, NO];
+    // Phase 5: S1 may join her teacher T1's session (as an observer; was 403).
+    let want_meet = [409, 409, NF, 409, NO, NO, NO, 409, NO, NO, NO, NO];
     let path = format!("/api/sessions/{}/join-meet", f.c1);
     for (who, code) in EVERYONE.iter().zip(want_meet.iter()) {
         let r = f.req(Method::POST, &path, None, *who).await;
@@ -1250,7 +1255,8 @@ fn switch_lock() -> &'static tokio::sync::Mutex<()> {
 /// `permissions` in `/api/auth/me` for a supervisor: the teacher's (for her
 /// own halaqat) and `supervision_view`; nothing of the admin's. Phase 5 adds
 /// her organising (`supervision_manage`, `enroll_direct`, `enrollment_move`,
-/// behind `supervisor_manage`).
+/// behind `supervisor_manage`) and listening (`live_observe`, her teachers'
+/// sessions only).
 #[tokio::test]
 async fn t_scope4_me_permissions_and_supervisor() {
     let Some(f) = Fx::new().await else { return };
@@ -1286,6 +1292,7 @@ async fn t_scope4_me_permissions_and_supervisor() {
         "supervision_manage",
         "enroll_direct",
         "enrollment_move",
+        "live_observe",
     ]
     .iter()
     .map(|x| x.to_string())
@@ -1942,8 +1949,8 @@ async fn join(
 }
 
 /// The live-session WebSocket for supervisors: her own halaqah as its
-/// teacher; her teacher's session is refused until phase 5 (observer); out
-/// of scope 404.
+/// teacher; her teacher's session as an observer (phase 5; was 403 in phase
+/// 4); out of scope 404.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn t_scope4_websocket_join() {
     let Some(f) = Fx::new().await else { return };
@@ -1953,7 +1960,7 @@ async fn t_scope4_websocket_join() {
         (S1, f.ls, 101, Some("teacher")),
         (St5, f.ls, 101, Some("student")),
         (A, f.ls, 101, Some("observer")),
-        (S1, f.l2, 403, None),
+        (S1, f.l2, 101, Some("observer")),
         (S2, f.l2, 404, None),
         (S2, f.ls, 404, None),
         (T1, f.l2, 403, None),

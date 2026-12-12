@@ -1332,14 +1332,14 @@ pub async fn accept_share(
                 return Err(invalid());
             };
 
-            let room_exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM rooms WHERE id = $1)")
+            let room_teacher: Option<Uuid> = sqlx::query_scalar("SELECT teacher_id FROM rooms WHERE id = $1")
                 .bind(room_id)
-                .fetch_one(&state.db)
+                .fetch_optional(&state.db)
                 .await
                 .map_err(|_| server_error())?;
-            if !room_exists {
+            let Some(room_teacher) = room_teacher else {
                 return Err(invalid());
-            }
+            };
 
             if auth.can(Permission::RoomJoin) {
                 let enrollment_open: Option<bool> = sqlx::query_scalar(
@@ -1445,9 +1445,14 @@ pub async fn accept_share(
             .await
             .map_err(|_| server_error())?;
 
+            // AF-019 phase 5: who listens (the admin; a supervisor in her
+            // teacher's halaqah) goes to the live page, like an approved
+            // student.
             let can_enter_live = live_session_id.is_some()
-                && (auth.can(Permission::LiveObserve)
-                    || enrollment_status.as_deref() == Some("approved"));
+                && (enrollment_status.as_deref() == Some("approved")
+                    || authz::observes(&state.db, auth.actor(), room_teacher)
+                        .await
+                        .map_err(|_| server_error())?);
 
             let (route, session_id) = if can_enter_live {
                 let sid = live_session_id.unwrap();
@@ -1583,9 +1588,11 @@ pub async fn accept_share(
             }
 
             let can_enter_live = row.status == "in_progress"
-                && (auth.can(Permission::LiveObserve)
-                    || auth.id == row.teacher_id
-                    || enrollment_status.as_deref() == Some("approved"));
+                && (auth.id == row.teacher_id
+                    || enrollment_status.as_deref() == Some("approved")
+                    || authz::observes(&state.db, auth.actor(), row.teacher_id)
+                        .await
+                        .map_err(|_| server_error())?);
 
             let route = if can_enter_live {
                 format!("/sessions/{session_id}/live")

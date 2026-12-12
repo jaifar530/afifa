@@ -128,7 +128,7 @@ const SCOPE_ALLOWED: &[(&str, &str, &str)] = &[
     ("api/handlers/sessions.rs", "notify_session_update", "e-mails to the halaqah's students"),
     ("google/handlers.rs", "complete_stale_meet_sessions", "background job, no actor"),
     // Public by design (a valid link, or the public website feed).
-    ("api/handlers/share.rs", "accept_share", "a valid link; joining needs RoomJoin (auth.can)"),
+    // (Phase 5: accept_share now calls authz::observes for the live route.)
     ("api/handlers/share.rs", "fetch_halaqah_teaser", "public teaser of a valid link"),
     ("api/handlers/share_card/data.rs", "resolve_public_halaqah", "public share card of a valid link"),
     ("api/handlers/public_halaqat.rs", "list_public_halaqat", "public website feed (listed halaqat only)"),

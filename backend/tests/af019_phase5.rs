@@ -286,7 +286,9 @@ impl Fx {
             .unwrap_or_default()
             .iter()
             .filter(|r| {
-                r.url.path().ends_with("/RemoveParticipant")
+                // livekit-api sends `/twirp%2Flivekit.RoomService%2F…`
+                // (one encoded path segment); LiveKit decodes it.
+                r.url.path().ends_with("RemoveParticipant")
                     && contains(&r.body, room.as_bytes())
                     && contains(&r.body, identity.as_bytes())
             })

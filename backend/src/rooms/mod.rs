@@ -33,13 +33,16 @@ pub struct ParticipantState {
     pub user_id: Uuid,
     pub name: String,
     pub role: String,
+    /// AF-019 phase 5: the account role, shown to everyone.
+    pub account_role: String,
     pub is_muted: bool,
     pub joined_at: chrono::DateTime<chrono::Utc>,
     pub tx: mpsc::UnboundedSender<Message>,
 }
 
-/// AF-019 (S9): session role of someone who only listens (today the admin).
-/// Not counted against the room's seats, never the reciter, no raised hand.
+/// AF-019 (S9): session role of someone who only listens (the admin; phase 5
+/// also a supervisor in her teacher's session). Not counted against the
+/// room's seats, never the reciter, no raised hand, always in the list.
 pub const OBSERVER_ROLE: &str = "observer";
 /// Session role of the halaqah's teacher in a live session (not the account
 /// role; `authz::LiveRole` decides who gets it).
@@ -80,6 +83,7 @@ impl RoomManager {
         user_id: Uuid,
         name: String,
         role: String,
+        account_role: String,
         tx: mpsc::UnboundedSender<Message>,
         max_participants: usize,
         _default_content_mode: String,
@@ -138,6 +142,7 @@ impl RoomManager {
                 user_id,
                 name: name.clone(),
                 role: role.clone(),
+                account_role,
                 is_muted,
                 joined_at,
                 tx,
@@ -166,6 +171,7 @@ impl RoomManager {
                 user_id: p.user_id,
                 name: p.name.clone(),
                 role: p.role.clone(),
+                account_role: p.account_role.clone(),
                 is_muted: p.is_muted,
                 joined_at: p.joined_at,
             })
@@ -190,10 +196,37 @@ impl RoomManager {
     }
 
     pub async fn leave_session(&self, session_id: Uuid, user_id: Uuid) {
+        self.leave_session_if(session_id, user_id, None).await;
+    }
+
+    /// AF-019 phase 5: leaves only if `tx` is still her connection. A second
+    /// tab replaces the first (see [`Self::join_session`]); when the first
+    /// one closes, the second stays in the list (no hidden listener). Returns
+    /// whether she was removed.
+    pub async fn leave_connection(
+        &self,
+        session_id: Uuid,
+        user_id: Uuid,
+        tx: &mpsc::UnboundedSender<Message>,
+    ) -> bool {
+        self.leave_session_if(session_id, user_id, Some(tx)).await
+    }
+
+    async fn leave_session_if(
+        &self,
+        session_id: Uuid,
+        user_id: Uuid,
+        only: Option<&mpsc::UnboundedSender<Message>>,
+    ) -> bool {
         let mut guard = self.sessions.write().await;
         let Some(session) = guard.get_mut(&session_id) else {
-            return;
+            return false;
         };
+        match (session.participants.get(&user_id), only) {
+            (None, _) => return false,
+            (Some(p), Some(tx)) if !p.tx.same_channel(tx) => return false,
+            (Some(_), _) => {}
+        }
         session.participants.remove(&user_id);
         let hand_was_raised = Self::remove_raised_hand(session, user_id);
         session.last_activity = Utc::now();
@@ -214,6 +247,7 @@ impl RoomManager {
             };
             self.broadcast(session_id, &msg, None).await;
         }
+        true
     }
 
     fn remove_raised_hand(session: &mut SessionState, user_id: Uuid) -> bool {
@@ -589,26 +623,85 @@ impl RoomManager {
             .is_some_and(|s| s.participants.contains_key(&user_id))
     }
 
+    /// AF-019 phase 5: is `tx` still the user's connection in the session
+    /// (not removed, not replaced by another tab)?
+    pub async fn is_connection(&self, session_id: Uuid, user_id: Uuid, tx: &mpsc::UnboundedSender<Message>) -> bool {
+        let guard = self.sessions.read().await;
+        guard
+            .get(&session_id)
+            .and_then(|s| s.participants.get(&user_id))
+            .is_some_and(|p| p.tx.same_channel(tx))
+    }
+
+    /// AF-019 phase 5: the user's session role in the session (`teacher`,
+    /// `student`, `observer`), or None when she is not in its list. A LiveKit
+    /// token for an observer needs it (no hidden listening).
+    pub async fn participant_role(&self, session_id: Uuid, user_id: Uuid) -> Option<String> {
+        let guard = self.sessions.read().await;
+        guard
+            .get(&session_id)
+            .and_then(|s| s.participants.get(&user_id))
+            .map(|p| p.role.clone())
+    }
+
+    /// AF-019 phase 5: (session, halaqah, user) of every observer in the live
+    /// sessions of `teacher_id`, to check them again after a change of
+    /// supervision or role.
+    pub async fn observers_of_teacher(&self, teacher_id: Uuid) -> Vec<(Uuid, Uuid, Uuid)> {
+        let guard = self.sessions.read().await;
+        guard
+            .iter()
+            .filter(|(_, s)| s.teacher_id == teacher_id)
+            .flat_map(|(sid, s)| {
+                s.participants
+                    .values()
+                    .filter(|p| p.role == OBSERVER_ROLE)
+                    .map(move |p| (*sid, s.room_id, p.user_id))
+            })
+            .collect()
+    }
+
+    /// AF-019 phase 5: drops the user from one live session: a close frame,
+    /// out of the list (no seat, no hand), `UserLeft` to the others. Returns
+    /// whether she was there.
+    pub async fn disconnect_from(&self, session_id: Uuid, user_id: Uuid) -> bool {
+        let tx = {
+            let guard = self.sessions.read().await;
+            guard
+                .get(&session_id)
+                .and_then(|s| s.participants.get(&user_id))
+                .map(|p| p.tx.clone())
+        };
+        let Some(tx) = tx else {
+            return false;
+        };
+        let _ = tx.send(Message::Close(None));
+        if self.leave_connection(session_id, user_id, &tx).await {
+            let left = ServerMessage::UserLeft { user_id };
+            self.broadcast(session_id, &left, Some(user_id)).await;
+        }
+        true
+    }
+
     /// AF-019 phase 4 (T-STALE): after a change of her role, closes every
     /// live-session socket of the user: a close frame is sent and she leaves
     /// the session at once (no more broadcasts, no seat, no raised hand). Her
-    /// next join reads the new role from the database. Returns how many
-    /// sessions she was in.
-    pub async fn disconnect_user(&self, user_id: Uuid) -> usize {
-        let senders: Vec<(Uuid, mpsc::UnboundedSender<Message>)> = {
+    /// next join reads the new role from the database. Returns the sessions
+    /// she was in (phase 5: the caller also removes her from their LiveKit
+    /// rooms).
+    pub async fn disconnect_user(&self, user_id: Uuid) -> Vec<Uuid> {
+        let sessions: Vec<Uuid> = {
             let guard = self.sessions.read().await;
             guard
                 .iter()
-                .filter_map(|(sid, s)| s.participants.get(&user_id).map(|p| (*sid, p.tx.clone())))
+                .filter(|(_, s)| s.participants.contains_key(&user_id))
+                .map(|(sid, _)| *sid)
                 .collect()
         };
-        for (session_id, tx) in &senders {
-            let _ = tx.send(Message::Close(None));
-            self.leave_session(*session_id, user_id).await;
-            let left = ServerMessage::UserLeft { user_id };
-            self.broadcast(*session_id, &left, Some(user_id)).await;
+        for session_id in &sessions {
+            self.disconnect_from(*session_id, user_id).await;
         }
-        senders.len()
+        sessions
     }
 
     /// Broadcast `session-ended`, drop all senders, remove session.

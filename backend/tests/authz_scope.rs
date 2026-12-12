@@ -424,9 +424,11 @@ async fn t_scope_single_object_status() {
     }
 
     // Live: the LiveKit token and the Meet join (Meet is off in tests, so a
-    // permitted caller gets 409 not_meet_session).
+    // permitted caller gets 409 not_meet_session). AF-019 phase 5: the admin
+    // listens only while in the session's participant list, so without a
+    // WebSocket her token answers 409 join_session_first (was 200).
     let body = json!({ "session_id": f.l1 });
-    let want_token = [200, 200, 403, 403, 200, 403, 403, 403];
+    let want_token = [409, 200, 403, 403, 200, 403, 403, 403];
     for (who, code) in EVERYONE.iter().zip(want_token.iter()) {
         let r = f.req(Method::POST, "/api/livekit/token", Some(body.clone()), *who).await;
         fail.status(*who, "POST /api/livekit/token", &r, *code);

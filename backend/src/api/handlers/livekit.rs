@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-use axum::{extract::State, http::StatusCode, Json};
+use axum::{
+    extract::State,
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    Json,
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -28,12 +33,44 @@ struct SessionAccessRow {
     room_id: Uuid,
 }
 
+/// The refusals of [`mint_token`]: a bare status as before, or AF-019 phase
+/// 5's `409 {"code": "join_session_first"}`.
+pub enum TokenRefusal {
+    Status(StatusCode),
+    /// An observer asks for a token without being in the session's
+    /// participant list (the WebSocket): she would listen unseen.
+    JoinSessionFirst,
+}
+
+impl From<StatusCode> for TokenRefusal {
+    fn from(status: StatusCode) -> Self {
+        TokenRefusal::Status(status)
+    }
+}
+
+impl IntoResponse for TokenRefusal {
+    fn into_response(self) -> Response {
+        match self {
+            TokenRefusal::Status(status) => status.into_response(),
+            TokenRefusal::JoinSessionFirst => (
+                StatusCode::CONFLICT,
+                Json(serde_json::json!({
+                    "error": "join_session_first",
+                    "code": "join_session_first",
+                    "message": "ادخلي الجلسة أولًا",
+                })),
+            )
+                .into_response(),
+        }
+    }
+}
+
 /// POST /api/livekit/token
 pub async fn mint_token(
     State(state): State<AppState>,
     user: AuthenticatedUser,
     Json(req): Json<TokenRequest>,
-) -> Result<Json<TokenResponse>, StatusCode> {
+) -> Result<Json<TokenResponse>, TokenRefusal> {
     let session = sqlx::query_as::<_, (Uuid, Uuid, Uuid)>(
         "SELECT s.id, s.room_id, r.teacher_id \
          FROM sessions s \
@@ -68,27 +105,28 @@ async fn determine_session_role(
     state: &AppState,
     user: &AuthenticatedUser,
     session: &SessionAccessRow,
-) -> Result<SessionRole, StatusCode> {
+) -> Result<SessionRole, TokenRefusal> {
     // AF-019: the room relation decides (authz::RoomAccess::live_media_role):
-    // the admin listens, the halaqah's teacher teaches, an approved
-    // enrolment gets the student grant.
+    // the admin and a supervisor in scope listen, the halaqah's teacher
+    // teaches, an approved enrolment gets the student grant.
     let access = authz::room_relation(&state.db, user.actor(), session.room_id)
         .await?
         .ok_or(StatusCode::FORBIDDEN)?;
 
-    match access.live_media_role(user.actor()) {
-        Some(LiveRole::Observer) => Ok(SessionRole::Admin),
-        Some(LiveRole::Teacher) => Ok(SessionRole::Teacher),
-        Some(LiveRole::Student) => {
-            let is_active = state.rooms.is_active_reciter(session.id, user.id).await;
-            Ok(if is_active {
-                SessionRole::ActiveReciter
-            } else {
-                SessionRole::Student
-            })
-        }
-        // 403, or 404 outside a supervisor's scope (her teacher's session:
-        // listening comes in phase 5, so 403).
-        None => Err(access.refusal()),
+    let Some(live) = access.live_media_role(user.actor()) else {
+        // 403, or 404 outside a supervisor's scope.
+        return Err(access.refusal().into());
+    };
+    // AF-019 phase 5, no hidden listening: an observer gets a token only
+    // while she is in the session's participant list (the WebSocket, where
+    // everyone sees her badge). Leaving the WebSocket removes her from the
+    // LiveKit room (`ws::signaling`), and her token is short-lived.
+    if live == LiveRole::Observer && state.rooms.participant_role(session.id, user.id).await.is_none() {
+        return Err(TokenRefusal::JoinSessionFirst);
     }
+    let is_active = match live {
+        LiveRole::Student => state.rooms.is_active_reciter(session.id, user.id).await,
+        LiveRole::Teacher | LiveRole::Observer => false,
+    };
+    Ok(SessionRole::for_live_role(live, is_active))
 }

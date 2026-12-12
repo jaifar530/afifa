@@ -477,11 +477,15 @@ pub async fn join_meet(
         return Err(err(StatusCode::NOT_FOUND, "not_found"));
     };
 
-    // The halaqah's teacher (whatever her role), the admin (listens), or an
-    // approved enrolment (authz::RoomAccess::live_media_role, same rule).
+    // The halaqah's teacher (whatever her role), who listens (the admin; a
+    // supervisor in her teacher's halaqah, phase 5), or an approved enrolment
+    // (authz::RoomAccess::live_media_role, same rule).
     let is_teacher = auth.id == row.teacher_id;
-    let is_admin = auth.can(Permission::LiveObserve);
-    let is_student = if is_teacher || is_admin {
+    let observes = !is_teacher
+        && authz::observes(&state.db, auth.actor(), row.teacher_id)
+            .await
+            .map_err(|s| err(s, "server_error"))?;
+    let is_student = if is_teacher || observes {
         false
     } else {
         let enrolled: bool = sqlx::query_scalar(
@@ -493,8 +497,7 @@ pub async fn join_meet(
         .await
         .map_err(server_error)?;
         if !enrolled {
-            // 403, or 404 outside a supervisor's scope (her teacher's
-            // session: joining comes with listening in phase 5, so 403).
+            // 403, or 404 outside a supervisor's scope.
             let refusal = authz::room_relation(&state.db, auth.actor(), row.room_id)
                 .await
                 .map_err(|s| err(s, "server_error"))?

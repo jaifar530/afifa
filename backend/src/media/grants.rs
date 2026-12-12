@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
+use std::time::Duration;
+
 use livekit_api::access_token::VideoGrants;
 use livekit_protocol::TrackSource;
+
+use crate::authz::LiveRole;
 
 /// Role of a participant within a specific live session.
 /// This is not the same as `users.role`.
@@ -11,8 +15,17 @@ pub enum SessionRole {
     Teacher,
     ActiveReciter,
     Student,
-    Admin,
+    /// AF-019 (study 9.2, replaces `Admin`): the admin, or a supervisor in
+    /// her teacher's session, listening. Subscribe only.
+    Observer,
 }
+
+/// A token's life for the class (the teacher and the students), as before.
+const CLASS_TOKEN_TTL: Duration = Duration::from_secs(6 * 60 * 60);
+/// AF-019 phase 5: an observer's token only has to last until she connects;
+/// LiveKit cannot revoke a token, so a short life limits what a kept token
+/// is worth once she left the session or lost her scope.
+pub const OBSERVER_TOKEN_TTL: Duration = Duration::from_secs(90);
 
 const TEACHER_SOURCES: &[TrackSource] = &[
     TrackSource::Microphone,
@@ -39,7 +52,31 @@ impl SessionRole {
         match self {
             Self::Teacher => TEACHER_SOURCES,
             Self::ActiveReciter => RECITER_SOURCES,
-            Self::Student | Self::Admin => &[],
+            Self::Student | Self::Observer => &[],
+        }
+    }
+
+    /// The LiveKit role for someone's live-session role (`authz::LiveRole`);
+    /// a student who has the microphone is the active reciter.
+    pub fn for_live_role(live: LiveRole, is_active_reciter: bool) -> SessionRole {
+        match live {
+            LiveRole::Teacher => SessionRole::Teacher,
+            LiveRole::Observer => SessionRole::Observer,
+            LiveRole::Student => {
+                if is_active_reciter {
+                    SessionRole::ActiveReciter
+                } else {
+                    SessionRole::Student
+                }
+            }
+        }
+    }
+
+    /// How long the access token stays valid.
+    pub fn token_ttl(self) -> Duration {
+        match self {
+            Self::Observer => OBSERVER_TOKEN_TTL,
+            Self::Teacher | Self::ActiveReciter | Self::Student => CLASS_TOKEN_TTL,
         }
     }
 
@@ -49,7 +86,8 @@ impl SessionRole {
     }
 
     /// Maqraa's classroom model: teacher + active reciter can publish,
-    /// everyone else listens.
+    /// everyone else listens. An observer only subscribes: no source and, as
+    /// the website sends nothing over LiveKit data, no data either.
     pub fn to_video_grants(self, room: &str) -> VideoGrants {
         let can_publish = matches!(self, Self::Teacher | Self::ActiveReciter);
         VideoGrants {
@@ -62,7 +100,7 @@ impl SessionRole {
                 .map(|s| token_name(*s).to_string())
                 .collect(),
             can_subscribe: true,
-            can_publish_data: true,
+            can_publish_data: !matches!(self, Self::Observer),
             ..Default::default()
         }
     }
@@ -93,18 +131,40 @@ mod tests {
     }
 
     #[test]
-    fn students_and_admins_listen_only() {
-        for role in [SessionRole::Student, SessionRole::Admin] {
+    fn students_and_observers_listen_only() {
+        for role in [SessionRole::Student, SessionRole::Observer] {
             let g = role.to_video_grants("session-x");
             assert!(!g.can_publish, "{role:?}");
-            assert!(g.can_subscribe && g.can_publish_data, "{role:?}");
+            assert!(g.can_subscribe, "{role:?}");
             assert!(g.can_publish_sources.is_empty(), "{role:?}");
         }
+        assert!(SessionRole::Student.to_video_grants("session-x").can_publish_data);
+    }
+
+    /// AF-019 phase 5: the observer's grants (the admin and a supervisor
+    /// alike, both are `LiveRole::Observer`): subscribe only, no publish
+    /// source, no data, a short-lived token. The class keeps its six hours.
+    #[test]
+    fn observer_grants_subscribe_only() {
+        let role = SessionRole::for_live_role(LiveRole::Observer, true);
+        assert_eq!(role, SessionRole::Observer, "never the reciter");
+        let g = role.to_video_grants("session-x");
+        assert!(g.room_join && g.can_subscribe);
+        assert!(!g.can_publish && !g.can_publish_data);
+        assert!(g.can_publish_sources.is_empty());
+        assert!(!g.room_admin && !g.room_create && !g.hidden && !g.recorder);
+        assert!(role.token_ttl() <= Duration::from_secs(120));
+        for r in [SessionRole::Teacher, SessionRole::ActiveReciter, SessionRole::Student] {
+            assert_eq!(r.token_ttl(), Duration::from_secs(6 * 60 * 60), "{r:?}");
+        }
+        assert_eq!(SessionRole::for_live_role(LiveRole::Student, true), SessionRole::ActiveReciter);
+        assert_eq!(SessionRole::for_live_role(LiveRole::Student, false), SessionRole::Student);
+        assert_eq!(SessionRole::for_live_role(LiveRole::Teacher, false), SessionRole::Teacher);
     }
 
     #[test]
     fn nobody_may_publish_a_camera() {
-        for role in [SessionRole::Teacher, SessionRole::ActiveReciter, SessionRole::Student, SessionRole::Admin] {
+        for role in [SessionRole::Teacher, SessionRole::ActiveReciter, SessionRole::Student, SessionRole::Observer] {
             assert!(!sources(role).iter().any(|s| s == "camera"), "{role:?}");
         }
     }

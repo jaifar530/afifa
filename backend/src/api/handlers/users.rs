@@ -597,8 +597,14 @@ pub async fn change_role(
     tx.commit().await?;
     // AF-019 phase 4 (T-STALE): REST reads the role on every request; the
     // live sessions she is in are closed, so her next join reads it too.
+    // Phase 5: she leaves their LiveKit rooms as well (no listening on an
+    // old role), and observers of her sessions are checked again (a teacher
+    // who is no longer one is no longer supervised).
     if changed {
-        state.rooms.disconnect_user(id).await;
+        for session_id in state.rooms.disconnect_user(id).await {
+            crate::api::ws::signaling::drop_from_media(&state, session_id, id);
+        }
+        crate::api::ws::signaling::recheck_observers(&state, id).await;
     }
 
     let user = sqlx::query_as::<_, UserPublic>(&format!(

@@ -171,7 +171,12 @@ pub enum ServerMessage {
 pub struct ParticipantInfo {
     pub user_id: Uuid,
     pub name: String,
+    /// Session role: `teacher`, `student` or `observer`.
     pub role: String,
+    /// AF-019 phase 5: the account role (`admin`, `supervisor`, `teacher`,
+    /// `student`), so everyone sees who an observer is («مشرفة» or
+    /// «الإدارة · استماع»).
+    pub account_role: String,
     pub is_muted: bool,
     pub joined_at: DateTime<Utc>,
 }

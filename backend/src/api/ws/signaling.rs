@@ -32,6 +32,9 @@ struct SessionJoinMeta {
     /// Participant role for `ParticipantInfo`: `rooms::TEACHER_ROLE`,
     /// `STUDENT_ROLE` or `OBSERVER_ROLE` (session roles, not account roles).
     participant_role: String,
+    /// AF-019 phase 5: the account role (`admin`, `supervisor`, …), shown in
+    /// the participant list so everyone sees who listens.
+    account_role: String,
     /// Whether to update `session_attendance` on join/leave.
     track_attendance: bool,
     max_students: i32,
@@ -87,9 +90,8 @@ async fn load_session_join_meta(
     // AF-019: the room relation decides. The admin listens as an observer
     // (S9) unless the halaqah is her own; the halaqah's teacher teaches; an
     // approved student is a student; anyone else is refused.
-    // Phase 4: a supervisor teaches in her own halaqah; her teachers'
-    // sessions are refused (403) until she may listen (phase 5); outside her
-    // scope 404.
+    // Phase 4: a supervisor teaches in her own halaqah; outside her scope 404.
+    // Phase 5: in her teachers' sessions she listens as an observer.
     let access = authz::room_relation(pool, actor, room_id)
         .await?
         .ok_or(StatusCode::FORBIDDEN)?;
@@ -115,6 +117,7 @@ async fn load_session_join_meta(
         teacher_id,
         user_name: name,
         participant_role: participant_role.to_string(),
+        account_role: role.key().to_string(),
         track_attendance,
         max_students,
         halaqah_type,
@@ -159,6 +162,70 @@ async fn record_attendance_leave(pool: &PgPool, session_id: Uuid, student_id: Uu
     .bind(student_id)
     .execute(pool)
     .await;
+}
+
+/// AF-019 phase 5: removes the user from the session's LiveKit room, in the
+/// background (a slow or absent LiveKit must not hold the caller). Errors are
+/// only logged: she may not be connected to the audio at all.
+pub fn drop_from_media(state: &AppState, session_id: Uuid, user_id: Uuid) {
+    let livekit = state.livekit.clone();
+    tokio::spawn(async move {
+        let call = livekit.remove_participant(session_id, user_id);
+        match tokio::time::timeout(std::time::Duration::from_secs(10), call).await {
+            Ok(Ok(())) => tracing::info!(%session_id, %user_id, "observer removed from LiveKit room"),
+            Ok(Err(e)) => tracing::debug!(%session_id, %user_id, error = %e, "LiveKit remove participant"),
+            Err(_) => tracing::warn!(%session_id, %user_id, "LiveKit remove participant timed out"),
+        }
+    });
+}
+
+/// AF-019 phase 5: listening must not outlive the scope. After a change of
+/// supervision (`PUT /api/admin/supervision/{teacher_id}`) or of a role,
+/// checks every observer in the live sessions of `teacher_id` again, from the
+/// database; who no longer observes is dropped from the WebSocket and from
+/// LiveKit.
+pub async fn recheck_observers(state: &AppState, teacher_id: Uuid) {
+    for (session_id, room_id, user_id) in state.rooms.observers_of_teacher(teacher_id).await {
+        if !still_observes(&state.db, room_id, user_id).await
+            && state.rooms.disconnect_from(session_id, user_id).await
+        {
+            tracing::info!(%session_id, %user_id, "observer out of scope, dropped");
+            drop_from_media(state, session_id, user_id);
+        }
+    }
+}
+
+/// Is the user still an observer of the halaqah? A database error keeps her
+/// (the next join checks again).
+async fn still_observes(pool: &PgPool, room_id: Uuid, user_id: Uuid) -> bool {
+    let check = async {
+        let role: Option<String> = sqlx::query_scalar("SELECT role::text FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        let Some(role) = role.as_deref().and_then(Role::parse) else {
+            return Ok(false);
+        };
+        let actor = Actor {
+            id: user_id,
+            role,
+            settings: crate::authz::RoleSettings::for_role(pool, role)
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        };
+        let access = authz::room_relation(pool, actor, room_id).await?;
+        Ok::<bool, StatusCode>(
+            access.is_some_and(|a| a.live_ws_role(actor) == Some(LiveRole::Observer)),
+        )
+    };
+    match check.await {
+        Ok(keep) => keep,
+        Err(_) => {
+            tracing::warn!(%room_id, %user_id, "observer re-check failed; kept");
+            true
+        }
+    }
 }
 
 /// Called when a session ends via REST — closes sockets and attendance.
@@ -232,6 +299,7 @@ async fn handle_socket(
             user_id,
             meta.user_name.clone(),
             meta.participant_role.clone(),
+            meta.account_role.clone(),
             tx.clone(),
             max_participants,
             crate::rooms::RoomManager::default_content_mode(&meta.halaqah_type),
@@ -278,6 +346,7 @@ async fn handle_socket(
                 user_id,
                 name: meta.user_name.clone(),
                 role: meta.participant_role.clone(),
+                account_role: meta.account_role.clone(),
                 is_muted: meta.participant_role != crate::rooms::TEACHER_ROLE,
                 joined_at: chrono::Utc::now(),
             }),
@@ -285,6 +354,7 @@ async fn handle_socket(
             user_id,
             name: meta.user_name.clone(),
             role: meta.participant_role.clone(),
+            account_role: meta.account_role.clone(),
             is_muted: meta.participant_role != crate::rooms::TEACHER_ROLE,
             joined_at: chrono::Utc::now(),
         },
@@ -307,7 +377,8 @@ async fn handle_socket(
     while let Some(result) = stream.next().await {
         // AF-019 phase 4 (T-STALE): a role change removed her from the
         // session (`RoomManager::disconnect_user`); stop reading at once.
-        if !state.rooms.has_participant(session_id, user_id).await {
+        // Phase 5: also when another tab of hers replaced this connection.
+        if !state.rooms.is_connection(session_id, user_id, &tx).await {
             break;
         }
         match result {
@@ -341,10 +412,18 @@ async fn handle_socket(
     }
 
     send_task.abort();
-    state.rooms.leave_session(session_id, user_id).await;
-
-    let left = ServerMessage::UserLeft { user_id };
-    state.rooms.broadcast(session_id, &left, Some(user_id)).await;
+    // AF-019 phase 5: only this connection leaves. When a second tab replaced
+    // it, the second one stays in the list (and in LiveKit).
+    let removed = state.rooms.leave_connection(session_id, user_id, &tx).await;
+    if removed {
+        let left = ServerMessage::UserLeft { user_id };
+        state.rooms.broadcast(session_id, &left, Some(user_id)).await;
+        // No hidden listening: an observer out of the list is out of the
+        // audio too.
+        if meta.participant_role == crate::rooms::OBSERVER_ROLE {
+            drop_from_media(&state, session_id, user_id);
+        }
+    }
 
     if meta.track_attendance {
         record_attendance_leave(&state.db, session_id, user_id).await;

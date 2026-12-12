@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use livekit_api::access_token::{AccessToken, AccessTokenError};
 use livekit_api::services::room::RoomClient;
@@ -56,10 +55,23 @@ impl LivekitClient {
         let token = AccessToken::with_api_key(&self.config.api_key, &self.config.api_secret)
             .with_identity(&user_id.to_string())
             .with_name(user_name)
-            .with_ttl(Duration::from_secs(6 * 60 * 60))
+            .with_ttl(role.token_ttl())
             .with_grants(grants)
             .to_jwt()?;
         Ok(token)
+    }
+
+    /// AF-019 phase 5: removes a participant from a session's LiveKit room
+    /// (RoomService.RemoveParticipant). Used when an observer leaves the
+    /// session's WebSocket or loses her scope, so nobody listens without
+    /// being in the participant list. Not in the room: LiveKit answers an
+    /// error, which the caller only logs.
+    pub async fn remove_participant(&self, session_id: Uuid, user_id: Uuid) -> Result<(), LivekitError> {
+        let room = Self::room_name_for_session(session_id);
+        self.room_client
+            .remove_participant(&room, &user_id.to_string())
+            .await
+            .map_err(|e| LivekitError::RoomClient(e.to_string()))
     }
 
     /// Returns the WebSocket URL clients use to connect.
