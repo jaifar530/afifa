@@ -19,6 +19,7 @@
 //! that the cloud layer fills — extend, never patch.
 
 pub mod api;
+pub mod app_settings;
 pub mod auth;
 pub mod bootstrap;
 pub mod config;
@@ -31,6 +32,7 @@ pub mod login_limiter;
 pub mod models;
 pub mod media;
 pub mod notifications;
+pub mod profile_policy;
 pub mod qf;
 pub mod registration;
 pub mod quran_ayah_counts;

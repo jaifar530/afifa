@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! AF-020: settings an admin can switch at run time (`app_settings` table,
+//! migration 040). A missing row means the default given by the caller.
+
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::profile_policy::MALE_REGISTRATION_OPEN_KEY;
+
+/// A boolean setting; `default` when the row is absent or not a boolean.
+pub async fn get_bool<'e, E>(db: E, key: &str, default: bool) -> Result<bool, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let value: Option<Value> = sqlx::query_scalar("SELECT value FROM app_settings WHERE key = $1")
+        .bind(key)
+        .fetch_optional(db)
+        .await?;
+    Ok(value.and_then(|v| v.as_bool()).unwrap_or(default))
+}
+
+/// Stores a boolean setting (insert or replace), recording who changed it.
+pub async fn set_bool<'e, E>(db: E, key: &str, value: bool, updated_by: Uuid) -> Result<(), sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    sqlx::query(
+        "INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ($1, $2, NOW(), $3) \
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW(), \
+         updated_by = EXCLUDED.updated_by",
+    )
+    .bind(key)
+    .bind(Value::Bool(value))
+    .bind(updated_by)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// May male accounts register? Off by default.
+pub async fn male_registration_open<'e, E>(db: E) -> Result<bool, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    get_bool(db, MALE_REGISTRATION_OPEN_KEY, false).await
+}
+
+/// The AF-020 gender rule for a self-service write ([`crate::profile_policy::check_gender`]),
+/// reading the switch only when `male` is asked for by a non-admin.
+/// Outer error: the database; inner error: the refusal code (`male_registration_closed`).
+pub async fn check_gender_write<'e, E>(
+    db: E,
+    new_gender: Option<&str>,
+    stored_gender: Option<&str>,
+    is_admin: bool,
+) -> Result<Result<(), &'static str>, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    if new_gender != Some("male") || is_admin || stored_gender == Some("male") {
+        return Ok(Ok(()));
+    }
+    let open = male_registration_open(db).await?;
+    Ok(crate::profile_policy::check_gender(new_gender, stored_gender, is_admin, open))
+}
