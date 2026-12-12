@@ -42,9 +42,18 @@ def icon(name: str) -> str:
 # The pointed arch of the logo, used as the hero window.
 ARCH = "M14 300V150C14 86 64 52 120 8c56 44 106 78 106 142v150Z"
 
-h, f, s, a, q, cta, ft, nav, meta = (
-    C[k] for k in ("hero", "features", "steps", "audiences", "faq", "cta", "footer", "nav", "meta")
+h, ab, f, s, a, q, cta, ft, nav, meta = (
+    C[k] for k in ("hero", "about", "features", "steps", "audiences", "faq", "cta", "footer", "nav", "meta")
 )
+about_ps = "\n".join(f"          <p>{e(x)}</p>" for x in ab["paragraphs"])
+
+# Temporary images (Higgsfield, 2026-12-12) until the owner supplies real ones.
+def picture(name: str, alt: str, w: int, h: int) -> str:
+    return (
+        f'<img src="/landing/img/temp-{name}-1000.webp" '
+        f'srcset="/landing/img/temp-{name}-560.webp 560w, /landing/img/temp-{name}-1000.webp 1000w" '
+        f'sizes="(max-width: 820px) 100vw, 520px" width="{w}" height="{h}" loading="lazy" decoding="async" alt="{e(alt)}">'
+    )
 
 features = "\n".join(
     f"""      <li class="feature">
@@ -102,7 +111,7 @@ html = f"""<!doctype html>
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/landing/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/landing/fonts/amiri-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/landing/site.css?v=1">
+  <link rel="stylesheet" href="/landing/site.css?v=2">
 </head>
 <body>
   <a class="skip" href="#main">تخطي إلى المحتوى</a>
@@ -142,6 +151,16 @@ html = f"""<!doctype html>
       </div>
     </section>
 
+    <section class="about" aria-labelledby="t-about">
+      <div class="wrap about-in">
+        <div class="about-text">
+          <h2 id="t-about">{e(ab["title"])}</h2>
+{about_ps}
+        </div>
+        <figure class="about-img">{picture("mushaf", ab["image_alt"], 1000, 753)}</figure>
+      </div>
+    </section>
+
     <section class="features" aria-labelledby="t-features">
       <div class="wrap">
         <h2 id="t-features">{e(f["title"])}</h2>
@@ -153,10 +172,15 @@ html = f"""<!doctype html>
 
     <section class="steps" aria-labelledby="t-steps">
       <div class="wrap">
-        <h2 id="t-steps">{e(s["title"])}</h2>
-        <ol class="step-list">
+        <div class="steps-in">
+          <div>
+            <h2 id="t-steps">{e(s["title"])}</h2>
+            <ol class="step-list">
 {steps}
-        </ol>
+            </ol>
+          </div>
+          <figure class="steps-img">{picture("desk", s["image_alt"], 1000, 753)}</figure>
+        </div>
       </div>
     </section>
 
@@ -204,6 +228,7 @@ html = f"""<!doctype html>
         <a href="/terms">{e(ft["terms"])}</a>
         <a href="/login">{e(ft["login"])}</a>
         <a href="/register">{e(ft["register"])}</a>
+        <a href="https://www.instagram.com/al_afifa.7/" rel="noopener">{e(ft["instagram"])}</a>
       </nav>
       <p class="rights">{e(ft["rights"])}</p>
     </div>

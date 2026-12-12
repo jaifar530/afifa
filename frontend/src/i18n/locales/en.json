@@ -1312,7 +1312,14 @@
         "failed": "Screen sharing failed. Please try again."
       },
       "interrupted": "Screen sharing stopped because the connection dropped.",
-      "shareAgain": "Share again"
+      "shareAgain": "Share again",
+      "audio": "Screen sound",
+      "audioOnTip": "Screen sound reaches the students. Use headphones so your microphone does not pick it up again. Click to mute.",
+      "audioOffTip": "Screen sound is muted for the students. Click to turn it on.",
+      "headphonesHint": "Screen sound is shared. Use headphones to avoid echo.",
+      "noAudioHint": "No sound is shared with this screen. To share sound, use Chrome or Edge, pick a tab (or the whole screen on Windows) and keep \"Share audio\" ticked. Firefox and Safari do not share sound.",
+      "muteScreenAudio": "Mute screen sound",
+      "unmuteScreenAudio": "Unmute screen sound"
     }
   },
   "annotation": {

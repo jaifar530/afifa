@@ -1,6 +1,7 @@
 import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AudioPresets,
   ConnectionState,
   LocalTrack,
   PublishTrackError,
@@ -64,6 +65,25 @@ const NO_SCREEN_SHARE: ScreenShareView = {
 
 /** LiveKit protocol `TrackSource.SCREEN_SHARE` (the enum is not exported by livekit-client). */
 const PROTO_SOURCE_SCREEN_SHARE = 3;
+
+const SCREEN_AUDIO_PREF_KEY = "afifa.screenShareAudio";
+
+/** Teacher's choice for screen-share sound in this browser session (default: on). */
+function readScreenAudioPref(): boolean {
+  try {
+    return sessionStorage.getItem(SCREEN_AUDIO_PREF_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function writeScreenAudioPref(on: boolean): void {
+  try {
+    sessionStorage.setItem(SCREEN_AUDIO_PREF_KEY, on ? "on" : "off");
+  } catch {
+    // private mode: keep the choice in memory only
+  }
+}
 
 export function displayMediaSupported(): boolean {
   return (
@@ -155,6 +175,17 @@ export interface UseLivekitConnectionResult {
   remoteScreenShare: ScreenShareView;
   /** The browser can capture the screen and the token allows a screen share. */
   canShareScreen: boolean;
+  /** Teacher: the current share carries sound (the browser gave an audio track). */
+  screenShareHasAudio: boolean;
+  /** Teacher: screen sound is wanted (default on, remembered for the browser session). */
+  screenShareAudioEnabled: boolean;
+  /** Teacher: mute or unmute the screen sound without restarting the share. */
+  setScreenShareAudioEnabled: (on: boolean) => Promise<void>;
+  /** Viewer: the teacher's screen sound is being received. */
+  remoteScreenShareHasAudio: boolean;
+  /** Viewer: the screen sound is muted on this device only. */
+  remoteScreenShareAudioMuted: boolean;
+  setRemoteScreenShareAudioMuted: (muted: boolean) => void;
 }
 
 interface TokenResponse {
@@ -215,6 +246,14 @@ export function useLivekitConnection(
   const [screenShareInterrupted, setScreenShareInterrupted] = useState(false);
   const [remoteScreenShare, setRemoteScreenShare] = useState<ScreenShareView>(NO_SCREEN_SHARE);
   const [canShareScreen, setCanShareScreen] = useState(false);
+  const [screenShareHasAudio, setScreenShareHasAudio] = useState(false);
+  const [screenShareAudioEnabled, setScreenShareAudioEnabledState] = useState(readScreenAudioPref);
+  const screenShareAudioWantedRef = useRef(screenShareAudioEnabled);
+  const [remoteScreenShareHasAudio, setRemoteScreenShareHasAudio] = useState(false);
+  const [remoteScreenShareAudioMuted, setRemoteScreenShareAudioMutedState] = useState(false);
+  const remoteScreenAudioMutedRef = useRef(false);
+  // Track sids of remote screen-share audio (kept apart from microphones).
+  const remoteScreenAudioSidsRef = useRef<Set<string>>(new Set());
 
   // Remote screen-share tracks in the order they arrived; the last one is shown.
   const remoteScreenSharesRef = useRef<Map<string, ScreenShareView>>(new Map());
@@ -290,13 +329,19 @@ export function useLivekitConnection(
 
   const syncScreenShareFromRoom = useCallback((room: Room) => {
     setIsScreenSharing(room.localParticipant.isScreenShareEnabled);
+    setScreenShareHasAudio(
+      !!room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)?.track,
+    );
   }, []);
 
   /** Called when the live room is lost: a share in progress is now over. */
   const noteRoomLost = useCallback(() => {
     remoteScreenSharesRef.current.clear();
     setRemoteScreenShare(NO_SCREEN_SHARE);
+    remoteScreenAudioSidsRef.current.clear();
+    setRemoteScreenShareHasAudio(false);
     setIsScreenSharing(false);
+    setScreenShareHasAudio(false);
     if (screenShareIntentRef.current) {
       screenShareIntentRef.current = false;
       setScreenShareInterrupted(true);
@@ -396,6 +441,14 @@ export function useLivekitConnection(
               }
 
               const audioEl = track.attach() as HTMLAudioElement;
+              if (pub.source === Track.Source.ScreenShareAudio) {
+                // The teacher's screen sound: a viewer can mute it on their device
+                // without touching the teacher's microphone.
+                audioEl.dataset.screenShareAudio = "true";
+                audioEl.muted = remoteScreenAudioMutedRef.current;
+                remoteScreenAudioSidsRef.current.add(trackSid);
+                setRemoteScreenShareHasAudio(true);
+              }
               document.body.appendChild(audioEl);
               attachedAudioElementsRef.current.set(trackSid, audioEl);
               setHasRemoteAudio(true);
@@ -428,6 +481,9 @@ export function useLivekitConnection(
 
         room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack, pub: RemoteTrackPublication) => {
           dropRemoteScreenShare(pub.trackSid);
+          if (remoteScreenAudioSidsRef.current.delete(pub.trackSid)) {
+            setRemoteScreenShareHasAudio(remoteScreenAudioSidsRef.current.size > 0);
+          }
           const audioEl = attachedAudioElementsRef.current.get(pub.trackSid);
           if (audioEl) {
             track.detach(audioEl);
@@ -653,6 +709,9 @@ export function useLivekitConnection(
       setCanShareScreen(false);
       remoteScreenSharesRef.current.clear();
       setRemoteScreenShare(NO_SCREEN_SHARE);
+      remoteScreenAudioSidsRef.current.clear();
+      setRemoteScreenShareHasAudio(false);
+      setScreenShareHasAudio(false);
     }
   }, [status]);
 
@@ -759,8 +818,14 @@ export function useLivekitConnection(
       // Open the picker first, inside the click's user gesture. The current
       // share (if any) keeps running until the teacher has picked the new one,
       // and a cancelled picker leaves it untouched.
+      // Sound is always requested, so the browser's "share audio" tick box
+      // starts ticked; the teacher's off choice mutes it after publishing,
+      // which lets them turn it back on without picking again. Local playback
+      // stays on so the teacher hears what they share (headphones avoid echo).
       newTracks = await r.localParticipant.createScreenTracks({
-        audio: false,
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        systemAudio: "include",
+        suppressLocalAudioPlayback: false,
         contentHint: "detail",
         resolution: ScreenSharePresets.h1080fps15.resolution,
         selfBrowserSurface: "exclude",
@@ -771,24 +836,40 @@ export function useLivekitConnection(
         return;
       }
       // One share at a time: the new one replaces the old one.
+      const previousAudio = r.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio);
+      if (previousAudio?.track) {
+        await r.localParticipant.unpublishTrack(previousAudio.track, true);
+      }
       const previous = r.localParticipant.getTrackPublication(Track.Source.ScreenShare);
       if (previous?.track) {
         await r.localParticipant.unpublishTrack(previous.track, true);
       }
       for (const track of newTracks) {
-        await r.localParticipant.publishTrack(track, {
-          screenShareEncoding: ScreenSharePresets.h1080fps15.encoding,
-          screenShareSimulcastLayers: [ScreenSharePresets.h360fps3],
-          videoCodec: "vp8",
-        });
+        if (track.source === Track.Source.ScreenShareAudio) {
+          const pub = await r.localParticipant.publishTrack(track, {
+            audioPreset: AudioPresets.music,
+            dtx: false,
+            red: false,
+          });
+          if (!screenShareAudioWantedRef.current) await pub.mute();
+        } else {
+          await r.localParticipant.publishTrack(track, {
+            screenShareEncoding: ScreenSharePresets.h1080fps15.encoding,
+            screenShareSimulcastLayers: [ScreenSharePresets.h360fps3],
+            videoCodec: "vp8",
+          });
+        }
       }
       screenShareIntentRef.current = true;
       syncScreenShareFromRoom(r);
     } catch (err) {
       // Release any captured track that did not get published.
-      const published = r.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track;
+      const published = [
+        r.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track,
+        r.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)?.track,
+      ];
       newTracks.forEach((track) => {
-        if (track !== published) track.stop();
+        if (!published.includes(track)) track.stop();
       });
       syncScreenShareFromRoom(r);
       const kind = classifyScreenShareError(err);
@@ -816,6 +897,29 @@ export function useLivekitConnection(
     syncScreenShareFromRoom(r);
   }, [syncScreenShareFromRoom]);
 
+  const setScreenShareAudioEnabled = useCallback(async (on: boolean) => {
+    screenShareAudioWantedRef.current = on;
+    setScreenShareAudioEnabledState(on);
+    writeScreenAudioPref(on);
+    const pub = roomRef.current?.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio);
+    if (!pub?.track) return;
+    try {
+      if (on) await pub.unmute();
+      else await pub.mute();
+    } catch (err) {
+      console.warn("screen sound toggle failed:", err);
+    }
+  }, []);
+
+  const setRemoteScreenShareAudioMuted = useCallback((muted: boolean) => {
+    remoteScreenAudioMutedRef.current = muted;
+    setRemoteScreenShareAudioMutedState(muted);
+    for (const sid of remoteScreenAudioSidsRef.current) {
+      const el = attachedAudioElementsRef.current.get(sid);
+      if (el) el.muted = muted;
+    }
+  }, []);
+
   return {
     status,
     error,
@@ -838,5 +942,11 @@ export function useLivekitConnection(
     stopScreenShare,
     remoteScreenShare,
     canShareScreen,
+    screenShareHasAudio,
+    screenShareAudioEnabled,
+    setScreenShareAudioEnabled,
+    remoteScreenShareHasAudio,
+    remoteScreenShareAudioMuted,
+    setRemoteScreenShareAudioMuted,
   };
 }

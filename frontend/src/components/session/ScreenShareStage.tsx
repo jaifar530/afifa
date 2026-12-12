@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RemoteVideoTrack } from "livekit-client";
-import { BookOpen, Maximize, Minimize, MonitorUp, X } from "lucide-react";
+import { BookOpen, Maximize, Minimize, MonitorUp, Volume2, VolumeX, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type WebkitVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
@@ -14,6 +14,10 @@ export interface ScreenShareStageProps {
   onShowMushaf: () => void;
   /** Hidden but mounted: adaptive stream pauses the video while hidden. */
   hidden?: boolean;
+  /** The teacher's screen sound is being received. */
+  hasAudio?: boolean;
+  audioMuted?: boolean;
+  onToggleAudioMuted?: () => void;
   className?: string;
 }
 
@@ -39,6 +43,9 @@ export function ScreenShareStage({
   sharerName,
   onShowMushaf,
   hidden = false,
+  hasAudio = false,
+  audioMuted = false,
+  onToggleAudioMuted,
   className,
 }: ScreenShareStageProps) {
   const { t } = useTranslation();
@@ -105,6 +112,31 @@ export function ScreenShareStage({
           ) : null}
         </span>
         <div className="ms-auto flex items-center gap-2">
+          {hasAudio && onToggleAudioMuted ? (
+            <button
+              type="button"
+              onClick={onToggleAudioMuted}
+              aria-pressed={audioMuted}
+              data-testid="screen-audio-mute"
+              aria-label={
+                audioMuted
+                  ? t("liveSession.screenShare.unmuteScreenAudio")
+                  : t("liveSession.screenShare.muteScreenAudio")
+              }
+              title={
+                audioMuted
+                  ? t("liveSession.screenShare.unmuteScreenAudio")
+                  : t("liveSession.screenShare.muteScreenAudio")
+              }
+              className="grid size-9 place-items-center rounded-lg bg-white/10 hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-gold)]"
+            >
+              {audioMuted ? (
+                <VolumeX className="size-4" aria-hidden />
+              ) : (
+                <Volume2 className="size-4" aria-hidden />
+              )}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onShowMushaf}

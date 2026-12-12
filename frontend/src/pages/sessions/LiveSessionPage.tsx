@@ -1683,6 +1683,11 @@ function LiveSessionPageInner() {
                   className="pointer-events-auto w-full max-w-2xl"
                   onChange={() => void livekit.startScreenShare()}
                   onStop={() => void livekit.stopScreenShare()}
+                  hasAudio={livekit.screenShareHasAudio}
+                  audioEnabled={livekit.screenShareAudioEnabled}
+                  onToggleAudio={() =>
+                    void livekit.setScreenShareAudioEnabled(!livekit.screenShareAudioEnabled)
+                  }
                 />
               </div>
             ) : null}
@@ -1695,6 +1700,11 @@ function LiveSessionPageInner() {
                   sharerName={remoteShare.sharerName}
                   hidden={studentView !== "screen"}
                   onShowMushaf={() => setStudentView("content")}
+                  hasAudio={livekit.remoteScreenShareHasAudio}
+                  audioMuted={livekit.remoteScreenShareAudioMuted}
+                  onToggleAudioMuted={() =>
+                    livekit.setRemoteScreenShareAudioMuted(!livekit.remoteScreenShareAudioMuted)
+                  }
                   className="absolute inset-0 z-[25] md:pb-[5.5rem]"
                 />
                 {studentView !== "screen" ? (

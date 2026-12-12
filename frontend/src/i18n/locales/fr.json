@@ -1312,7 +1312,14 @@
         "failed": "Le partage d'écran a échoué. Veuillez réessayer."
       },
       "interrupted": "Le partage d'écran s'est arrêté car la connexion a été coupée.",
-      "shareAgain": "Partager à nouveau"
+      "shareAgain": "Partager à nouveau",
+      "audio": "Son de l'écran",
+      "audioOnTip": "Le son de l'écran est envoyé aux élèves. Utilisez un casque pour que le micro ne le reprenne pas. Cliquez pour le couper.",
+      "audioOffTip": "Le son de l'écran est coupé pour les élèves. Cliquez pour le rétablir.",
+      "headphonesHint": "Le son de l'écran est partagé. Utilisez un casque pour éviter l'écho.",
+      "noAudioHint": "Aucun son n'est partagé avec cet écran. Pour partager le son, utilisez Chrome ou Edge, choisissez un onglet (ou tout l'écran sous Windows) et gardez « Partager l'audio » coché. Firefox et Safari ne partagent pas le son.",
+      "muteScreenAudio": "Couper le son de l'écran",
+      "unmuteScreenAudio": "Rétablir le son de l'écran"
     }
   },
   "annotation": {
