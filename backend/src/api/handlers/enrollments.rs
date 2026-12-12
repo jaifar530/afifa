@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::api::extractors::AuthenticatedUser;
+use crate::api::extractors::{AuthenticatedUser, ClientIp};
 use crate::api::types::{
     EnrollmentCountResponse, EnrollmentPublic, EnrollmentWithStatus, JoinResult, MyEnrollmentStatus, StudentOption,
 };
@@ -516,6 +516,214 @@ pub async fn delete_enrollment(
     }
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct MoveEnrollmentRequest {
+    pub to_room_id: Uuid,
+}
+
+/// The new enrolment after a move.
+#[derive(Serialize)]
+pub struct MovedEnrollment {
+    pub id: Uuid,
+    pub room_id: Uuid,
+    pub from_room_id: Uuid,
+    pub student_id: Uuid,
+    pub student_name: String,
+    pub enrolled_at: DateTime<Utc>,
+}
+
+fn move_error(status: StatusCode, code: &'static str, message: &'static str) -> (StatusCode, Json<ApiMessage>) {
+    (status, Json(ApiMessage { message, code }))
+}
+
+/// `POST /api/rooms/{room_id}/enrollments/{enrollment_id}/move` `{to_room_id}`
+/// (AF-019 phase 5, study 9.2): moves an approved student to another active
+/// halaqah. The admin across any halaqat; a supervisor when both halaqat are
+/// in her scope (`supervisor_manage`; 404 outside it); never a teacher.
+///
+/// One transaction, both halaqat and the enrolment locked. The old enrolment
+/// ends as a removal does (the row is deleted, with her attendance rows of
+/// upcoming sessions there); the new one is approved, with attendance rows
+/// for the upcoming sessions of the new halaqah. Calendar guests of both
+/// halaqat are resynced through the outbox, and `enrollment_moved` is
+/// audited. Refusals: 400 `same_room`; 409 `enrollment_not_approved`,
+/// `room_inactive`, `already_enrolled` (approved or pending there),
+/// `room_full`.
+pub async fn move_enrollment(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
+    Path((room_id, enrollment_id)): Path<(Uuid, Uuid)>,
+    Json(req): Json<MoveEnrollmentRequest>,
+) -> Result<Json<MovedEnrollment>, (StatusCode, Json<ApiMessage>)> {
+    let not_found = || move_error(StatusCode::NOT_FOUND, "not_found", "غير موجود");
+    let teacher_of = |id: Uuid| {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, Uuid>("SELECT teacher_id FROM rooms WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&db)
+                .await
+                .map_err(|_| server_error_msg())
+        }
+    };
+    let from_teacher = teacher_of(room_id).await?.ok_or_else(not_found)?;
+    authz::check_room(&state.db, auth.actor(), Permission::EnrollmentMove, from_teacher)
+        .await
+        .map_err(refused_msg)?;
+    if req.to_room_id == room_id {
+        return Err(move_error(
+            StatusCode::BAD_REQUEST,
+            "same_room",
+            "الطالبة في هذه الحلقة",
+        ));
+    }
+    let to_teacher = teacher_of(req.to_room_id).await?.ok_or_else(not_found)?;
+    authz::check_room(&state.db, auth.actor(), Permission::EnrollmentMove, to_teacher)
+        .await
+        .map_err(refused_msg)?;
+
+    let mut tx = state.db.begin().await.map_err(|_| server_error_msg())?;
+    // Both halaqat in a fixed order, then the enrolment.
+    let rooms: Vec<(Uuid, i32, bool)> = sqlx::query_as(
+        "SELECT id, max_students, is_active FROM rooms WHERE id = ANY($1) ORDER BY id FOR UPDATE",
+    )
+    .bind(vec![room_id, req.to_room_id])
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|_| server_error_msg())?;
+    let Some(&(_, max_students, target_active)) = rooms.iter().find(|r| r.0 == req.to_room_id) else {
+        return Err(not_found());
+    };
+    let enrolment: Option<(Uuid, String, String, String)> = sqlx::query_as(
+        "SELECT e.student_id, e.status, u.name, u.email FROM enrollments e \
+         INNER JOIN users u ON u.id = e.student_id \
+         WHERE e.id = $1 AND e.room_id = $2 FOR UPDATE OF e",
+    )
+    .bind(enrollment_id)
+    .bind(room_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|_| server_error_msg())?;
+    let Some((student_id, status, student_name, student_email)) = enrolment else {
+        return Err(not_found());
+    };
+    if status != "approved" {
+        return Err(move_error(
+            StatusCode::CONFLICT,
+            "enrollment_not_approved",
+            "تسجيل الطالبة لم يُقبل بعد",
+        ));
+    }
+    if !target_active {
+        return Err(move_error(StatusCode::CONFLICT, "room_inactive", "الحلقة مؤرشفة"));
+    }
+    let there: Option<String> =
+        sqlx::query_scalar("SELECT status FROM enrollments WHERE room_id = $1 AND student_id = $2 FOR UPDATE")
+            .bind(req.to_room_id)
+            .bind(student_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|_| server_error_msg())?;
+    match there.as_deref() {
+        Some("approved") | Some("pending") => {
+            return Err(move_error(
+                StatusCode::CONFLICT,
+                "already_enrolled",
+                "الطالبة مسجّلة في تلك الحلقة",
+            ));
+        }
+        // An old rejection there is replaced by the move.
+        Some(_) => {
+            sqlx::query("DELETE FROM enrollments WHERE room_id = $1 AND student_id = $2")
+                .bind(req.to_room_id)
+                .bind(student_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| server_error_msg())?;
+        }
+        None => {}
+    }
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM enrollments WHERE room_id = $1 AND status = 'approved'",
+    )
+    .bind(req.to_room_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|_| server_error_msg())?;
+    if count >= max_students as i64 {
+        return Err(move_error(StatusCode::CONFLICT, "room_full", "الحلقة ممتلئة"));
+    }
+
+    // The old enrolment ends as a removal does.
+    sqlx::query("DELETE FROM enrollments WHERE id = $1")
+        .bind(enrollment_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| server_error_msg())?;
+    sqlx::query(
+        "DELETE FROM session_attendance sa USING sessions s \
+         WHERE sa.session_id = s.id AND sa.student_id = $1 AND s.room_id = $2 \
+         AND s.status = 'scheduled'::session_status",
+    )
+    .bind(student_id)
+    .bind(room_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(|_| server_error_msg())?;
+    // The new one, approved (`enrolled_via` keeps its CHECK values: staff
+    // added her).
+    let (new_id, enrolled_at): (Uuid, DateTime<Utc>) = sqlx::query_as(
+        "INSERT INTO enrollments (room_id, student_id, status, enrolled_via) \
+         VALUES ($1, $2, 'approved', 'teacher_added') RETURNING id, enrolled_at",
+    )
+    .bind(req.to_room_id)
+    .bind(student_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|_| server_error_msg())?;
+    sqlx::query(
+        "INSERT INTO session_attendance (session_id, student_id, attended) \
+         SELECT s.id, $1, false FROM sessions s \
+         WHERE s.room_id = $2 AND s.status = 'scheduled'::session_status \
+         ON CONFLICT (session_id, student_id) DO NOTHING",
+    )
+    .bind(student_id)
+    .bind(req.to_room_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(|_| server_error_msg())?;
+    for room in [room_id, req.to_room_id] {
+        crate::google::sync::enqueue_room_attendees_sync(&mut *tx, room, crate::google::SendUpdates::All)
+            .await
+            .map_err(|_| server_error_msg())?;
+    }
+    crate::audit::record(
+        &mut tx,
+        crate::audit::Who::from(&auth),
+        crate::audit::Action::EnrollmentMoved,
+        crate::audit::Target::user(student_id, &student_email),
+        serde_json::json!({
+            "student_id": student_id,
+            "from_room_id": room_id,
+            "to_room_id": req.to_room_id,
+        }),
+        crate::audit::known_ip(ip),
+    )
+    .await
+    .map_err(|_| server_error_msg())?;
+    tx.commit().await.map_err(|_| server_error_msg())?;
+
+    Ok(Json(MovedEnrollment {
+        id: new_id,
+        room_id: req.to_room_id,
+        from_room_id: room_id,
+        student_id,
+        student_name,
+        enrolled_at,
+    }))
 }
 
 /// A refused approval or rejection: the unchanged `forbidden` message,

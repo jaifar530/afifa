@@ -46,10 +46,13 @@ pub enum Action {
     SupervisorChanged,
     /// A teacher is left without a supervisor: `{from, to: null}`.
     SupervisorUnassigned,
+    /// AF-019 phase 5, a student's enrolment moved to another halaqah (admin
+    /// or supervisor): `{student_id, from_room_id, to_room_id}`.
+    EnrollmentMoved,
 }
 
 impl Action {
-    pub const ALL: [Action; 10] = [
+    pub const ALL: [Action; 11] = [
         Action::RoleChanged,
         Action::StaffInvited,
         Action::SettingChanged,
@@ -60,6 +63,7 @@ impl Action {
         Action::SupervisorAssigned,
         Action::SupervisorChanged,
         Action::SupervisorUnassigned,
+        Action::EnrollmentMoved,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -74,6 +78,7 @@ impl Action {
             Action::SupervisorAssigned => "supervisor_assigned",
             Action::SupervisorChanged => "supervisor_changed",
             Action::SupervisorUnassigned => "supervisor_unassigned",
+            Action::EnrollmentMoved => "enrollment_moved",
         }
     }
 

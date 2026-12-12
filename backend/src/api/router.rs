@@ -245,6 +245,10 @@ pub fn build_router(state: AppState) -> Router {
             axum::routing::delete(handlers::enrollments::delete_enrollment),
         )
         .route(
+            "/api/rooms/{room_id}/enrollments/{enrollment_id}/move",
+            post(handlers::enrollments::move_enrollment),
+        )
+        .route(
             "/api/rooms/{room_id}/enrollments",
             get(handlers::enrollments::list_enrollments)
                 .post(handlers::enrollments::create_enrollment),
