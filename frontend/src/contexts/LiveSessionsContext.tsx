@@ -5,6 +5,7 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useAuthStore } from "../stores/authStore";
 import type { SessionPublic } from "../types";
 import { useLiveSessionsPolling } from "../data/sessions";
+import { joinableLiveSessions } from "../lib/joinableLive";
 
 export interface LiveSessionsContextValue {
   sessions: SessionPublic[];
@@ -24,7 +25,7 @@ export function LiveSessionsProvider({ children }: { children: ReactNode }) {
   const user = useAuthStore((s) => s.user);
   const query = useLiveSessionsPolling(user?.id ?? null, !!user);
 
-  const sessions = query.data ?? [];
+  const sessions = useMemo(() => joinableLiveSessions(query.data ?? [], user), [query.data, user]);
 
   const primaryLiveSession = useMemo(() => {
     if (sessions.length === 0) return null;
