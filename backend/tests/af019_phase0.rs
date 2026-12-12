@@ -413,16 +413,14 @@ async fn s6_invitation_emails_are_capped() {
 
 // ---------------------------------------------------------------- S7
 
-/// S7: teacher self-sign-up is closed by default, through Google and through
-/// the password form; `/api/config` says so.
+/// S7 (and AF-022): teacher self-sign-up is closed, through Google and
+/// through the password form.
 #[tokio::test]
-async fn s7_teacher_self_signup_is_closed_by_default() {
+async fn s7_teacher_self_signup_is_closed() {
     let Some(pool) = test_pool().await else { return };
     let cfg = default_config();
     let app = app(state_with_google(pool.clone(), cfg.clone()));
 
-    let r = call(&app, Method::GET, "/api/config", None, &[]).await;
-    assert_eq!(r.json["teacher_signup"], json!(false), "{}", r.text);
 
     let email = unique_email("would-be-teacher");
     let cred = format!("sub-{}|{email}|Would Be", Uuid::new_v4().simple());

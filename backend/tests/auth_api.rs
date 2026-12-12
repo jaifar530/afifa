@@ -68,14 +68,14 @@ async fn password_register_refuses_roles_without_password_sign_in() {
     let r = post(&app, "/api/auth/register", body, "203.0.113.62").await;
     assert_eq!(r.json, json!({"error": "bad_request"}));
 
-    // Teachers allowed to use passwords may sign up with one; students still not.
-    // (AF-019: teacher sign-up itself must be open for this.)
+    // Teachers allowed to use passwords still cannot sign up as teachers
+    // (AF-022: sign-up creates students only); students still not with a password.
     cfg.password_login_roles = vec!["admin".into(), "teacher".into()];
-    cfg.teacher_self_signup = true;
     let app = common::app(state(pool, cfg));
     let body = json!({"name": "New Teacher", "email": unique_email("t"), "password": PW, "role": "teacher"});
     let r = post(&app, "/api/auth/register", body, "203.0.113.63").await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
+    assert_eq!(r.json, json!({"error": "teacher_signup_closed"}));
     let body = json!({"name": "New Student", "email": unique_email("s"), "password": PW, "role": "student"});
     let r = post(&app, "/api/auth/register", body, "203.0.113.63").await;
     assert_eq!(r.json, json!({"error": "registration_password_disabled"}));
@@ -87,7 +87,7 @@ async fn public_config_reports_password_modes() {
     let r = call(&app, Method::GET, "/api/config", None, &[]).await;
     assert_eq!(
         r.json,
-        json!({"google_client_id": null, "google_calendar_enabled": false, "google_meet_enabled": false, "password_login": "staff_only", "password_registration": false, "male_registration_open": false, "teacher_signup": false})
+        json!({"google_client_id": null, "google_calendar_enabled": false, "google_meet_enabled": false, "password_login": "staff_only", "password_registration": false, "male_registration_open": false})
     );
 
     let app = common::app(state(unreachable_pool(), config()));

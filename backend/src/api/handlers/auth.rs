@@ -160,9 +160,6 @@ pub struct PublicConfigResponse {
     /// AF-020: whether male accounts may register (admin switch, off by
     /// default). The profile forms show the gender fixed to female when off.
     pub male_registration_open: bool,
-    /// AF-019: whether someone may sign up as a teacher herself
-    /// (`TEACHER_SELF_SIGNUP`). When false the website shows no role choice.
-    pub teacher_signup: bool,
 }
 
 pub async fn public_config(State(state): State<AppState>) -> Json<PublicConfigResponse> {
@@ -175,7 +172,6 @@ pub async fn public_config(State(state): State<AppState>) -> Json<PublicConfigRe
         male_registration_open: crate::app_settings::male_registration_open(&state.db)
             .await
             .unwrap_or(false),
-        teacher_signup: state.config.teacher_self_signup,
     })
 }
 
@@ -340,8 +336,9 @@ pub async fn register(
     if !state.config.password_registration_enabled || role_without_password {
         return Err(api_error(StatusCode::FORBIDDEN, "registration_password_disabled"));
     }
-    // AF-019 (S7): teachers are added by the admin unless TEACHER_SELF_SIGNUP is on.
-    if req.role.trim() == "teacher" && !state.config.teacher_self_signup {
+    // AF-019 (S7), AF-022: sign-up creates students only; the system admin
+    // makes someone a teacher. No setting reopens it.
+    if req.role.trim() == "teacher" {
         return Err(api_error(StatusCode::FORBIDDEN, "teacher_signup_closed"));
     }
 
@@ -375,8 +372,9 @@ pub async fn register(
     let bad_request = || api_error(StatusCode::BAD_REQUEST, "bad_request");
     let server_error = || api_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error");
 
+    // AF-022: students only (a teacher was refused above).
     let role = match req.role.as_str() {
-        "student" | "teacher" => req.role.as_str(),
+        "student" => "student",
         _ => return Err(bad_request()),
     };
 
@@ -752,11 +750,11 @@ pub async fn google_auth(
                 None | Some("") => {
                     return Err(api_error(StatusCode::BAD_REQUEST, "role_required"));
                 }
-                Some("teacher") if !state.config.teacher_self_signup => {
-                    // AF-019 (S7): teachers are added by the admin.
+                Some("teacher") => {
+                    // AF-019 (S7), AF-022: students only; the admin adds teachers.
                     return Err(api_error(StatusCode::FORBIDDEN, "teacher_signup_closed"));
                 }
-                Some(r @ ("student" | "teacher")) => r.to_string(),
+                Some("student") => "student".to_string(),
                 Some(_) => {
                     return Err(api_error(StatusCode::BAD_REQUEST, "invalid_role"));
                 }

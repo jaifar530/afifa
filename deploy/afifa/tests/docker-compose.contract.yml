@@ -107,8 +107,6 @@ services:
       DATABASE_URL: postgres://maqraa:devpassword@fork-db:5432/maqraa
       PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
       PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
-      # AF-019: the production image lets anyone sign up as a teacher.
-      TEACHER_SELF_SIGNUP: ${FORK_TEACHER_SELF_SIGNUP:-true}
 
   fork-closed:
     <<: *fork
@@ -119,8 +117,6 @@ services:
       REGISTRATION_ENABLED: "false"
       PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
       PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
-      # AF-019: the production image lets anyone sign up as a teacher.
-      TEACHER_SELF_SIGNUP: ${FORK_TEACHER_SELF_SIGNUP:-true}
 
   fork-lowglobal:
     <<: *fork
@@ -131,8 +127,6 @@ services:
       REGISTRATION_GLOBAL_MAX_PER_10_MIN: "3"
       PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
       PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
-      # AF-019: the production image lets anyone sign up as a teacher.
-      TEACHER_SELF_SIGNUP: ${FORK_TEACHER_SELF_SIGNUP:-true}
 
   # Turnstile variants. The secrets are Cloudflare's published test keys
   # (1x... always passes, 2x... always fails); "down" points the Turnstile
@@ -171,8 +165,6 @@ services:
       TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
       PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
       PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
-      # AF-019: the production image lets anyone sign up as a teacher.
-      TEACHER_SELF_SIGNUP: ${FORK_TEACHER_SELF_SIGNUP:-true}
 
   fork-captcha-fail:
     <<: *fork
@@ -183,8 +175,6 @@ services:
       TURNSTILE_SECRET_KEY: 2x0000000000000000000000000000000AA
       PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
       PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
-      # AF-019: the production image lets anyone sign up as a teacher.
-      TEACHER_SELF_SIGNUP: ${FORK_TEACHER_SELF_SIGNUP:-true}
 
   fork-captcha-down:
     <<: *fork
@@ -196,8 +186,6 @@ services:
       TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
       PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
       PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
-      # AF-019: the production image lets anyone sign up as a teacher.
-      TEACHER_SELF_SIGNUP: ${FORK_TEACHER_SELF_SIGNUP:-true}
 
   # API gateways. They pass the client's X-Real-IP through unchanged (production's
   # Caddy overwrites it with the real address), so the script can fake addresses.

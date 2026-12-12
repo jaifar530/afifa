@@ -66,8 +66,6 @@ pub fn config() -> AppConfig {
     let mut cfg = default_config();
     cfg.password_registration_enabled = true;
     cfg.password_login_roles = vec!["admin".into(), "teacher".into(), "student".into()];
-    // AF-019: the production image lets anyone sign up as a teacher.
-    cfg.teacher_self_signup = true;
     cfg
 }
 
