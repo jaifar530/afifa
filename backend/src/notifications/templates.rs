@@ -154,6 +154,29 @@ fn brand_name(locale: &str) -> &'static str {
     if locale == "ar" { "عفيفة" } else { "Afifa" }
 }
 
+/// AF-009: extra paragraph with the Google Meet link when the session is on
+/// Meet (`meet_url` variable). The Afifa button stays the main action because
+/// it records attendance.
+fn meet_paragraph(locale: &str, vars: &TemplateVars, with_attendance_hint: bool) -> Option<String> {
+    let url = vars.values.get("meet_url").map(|u| u.trim()).filter(|u| !u.is_empty())?;
+    let href = html_escape_attr(url);
+    let shown = html_escape_body(url);
+    let link = format!(
+        "<a href=\"{href}\" dir=\"ltr\" style=\"color:#00399E;word-break:break-all;\">{shown}</a>"
+    );
+    let text = match (locale, with_attendance_hint) {
+        ("ar", true) => format!("رابط Google Meet: {link}. ادخل من الزر أدناه ليُسجَّل حضورك."),
+        ("ar", false) => format!("رابط Google Meet: {link}"),
+        ("fr", true) => format!(
+            "Lien Google Meet : {link}. Rejoignez avec le bouton ci-dessous pour que votre présence soit enregistrée."
+        ),
+        ("fr", false) => format!("Lien Google Meet : {link}"),
+        (_, true) => format!("Google Meet link: {link}. Join with the button below so your attendance is recorded."),
+        (_, false) => format!("Google Meet link: {link}"),
+    };
+    Some(text)
+}
+
 fn email_layout(
     locale: &str,
     heading: &str,
@@ -514,10 +537,12 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 ),
             };
             let session_url = vars.values.get("session_url").cloned().unwrap_or_default();
+            let mut paragraphs = vec![sub(p1), sub(p2)];
+            paragraphs.extend(meet_paragraph(locale, vars, true));
             let (html, text) = email_layout(
                 locale,
                 &sub(heading),
-                &[sub(p1), sub(p2)],
+                &paragraphs,
                 Some((cta_label, &session_url)),
             );
             RenderedEmail {
@@ -551,10 +576,12 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 ),
             };
             let room_url = vars.values.get("room_url").cloned().unwrap_or_default();
+            let mut paragraphs = vec![sub(p1), sub(p2)];
+            paragraphs.extend(meet_paragraph(locale, vars, false));
             let (html, text) = email_layout(
                 locale,
                 &sub(heading),
-                &[sub(p1), sub(p2)],
+                &paragraphs,
                 Some((cta_label, &room_url)),
             );
             RenderedEmail {
@@ -1155,6 +1182,25 @@ mod tests {
             v = v.with(k, "https://afifa.om/x");
         }
         v
+    }
+
+    #[test]
+    fn reminders_add_the_meet_link_only_when_set() {
+        for locale in ["ar", "en", "fr"] {
+            let plain = render("session_reminder", locale, &vars());
+            assert!(!plain.html.contains("meet.google.com"), "{locale}");
+            let with_meet = vars().with("meet_url", "https://meet.google.com/abc-defg-hij");
+            let r = render("session_reminder", locale, &with_meet);
+            assert!(r.html.contains("href=\"https://meet.google.com/abc-defg-hij\""), "{locale}");
+            assert!(r.text.contains("https://meet.google.com/abc-defg-hij"), "{locale}");
+            // The Afifa link stays the button.
+            assert!(r.html.contains("https://afifa.om/x"), "{locale}");
+            let nudge = render("teacher_session_nudge", locale, &with_meet);
+            assert!(nudge.html.contains("https://meet.google.com/abc-defg-hij"), "{locale}");
+        }
+        let ar = render("session_reminder", "ar", &vars().with("meet_url", "https://meet.google.com/x"));
+        assert!(ar.html.contains("dir=\"rtl\""));
+        assert!(ar.html.contains("رابط Google Meet"));
     }
 
     #[test]

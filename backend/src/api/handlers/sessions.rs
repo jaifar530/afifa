@@ -234,7 +234,7 @@ pub(crate) async fn fetch_session_public(
     let row: Option<SessionPublic> = sqlx::query_as::<Postgres, SessionPublic>(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE s.id = $1",
@@ -288,7 +288,7 @@ pub async fn list_sessions(
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE 1=1",
@@ -418,7 +418,7 @@ pub async fn list_for_room(
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE s.room_id = ",
@@ -442,7 +442,7 @@ pub async fn upcoming(
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE s.status::text = 'scheduled' \
@@ -468,7 +468,7 @@ pub async fn list_live_public_sessions(
     let rows = sqlx::query_as::<_, SessionLivePublicRow>(
         r#"SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes,
                   s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at,
-                  r.timezone AS room_timezone,
+                  r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue,
                   (r.teacher_id = $1) AS is_room_teacher,
                   (SELECT e.status::text FROM enrollments e WHERE e.room_id = s.room_id AND e.student_id = $1 LIMIT 1) AS my_enrollment_status,
                   r.requires_approval,
@@ -509,7 +509,8 @@ pub async fn get_session(
         return Err(StatusCode::FORBIDDEN);
     }
     let attendance: Vec<SessionAttendanceRow> = sqlx::query_as::<Postgres, SessionAttendanceRow>(
-        "SELECT sa.student_id, u.name AS student_name, sa.attended, sa.attendance_note, sa.joined_at, sa.left_at \
+        "SELECT sa.student_id, u.name AS student_name, sa.attended, sa.attendance_note, sa.joined_at, sa.left_at, \
+         sa.join_clicks, sa.attendance_source \
          FROM session_attendance sa \
          INNER JOIN users u ON u.id = sa.student_id \
          WHERE sa.session_id = $1 \
@@ -722,6 +723,9 @@ pub async fn create_session(
         )
         .await
         .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+        crate::google::sync::enqueue_room_sync(&mut *tx, room_id)
+            .await
+            .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
         tx.commit()
             .await
             .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
@@ -837,6 +841,9 @@ pub async fn create_session(
         created_ids.push(id);
     }
 
+    crate::google::sync::enqueue_room_sync(&mut *tx, room_id)
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
     tx.commit()
         .await
         .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
@@ -898,7 +905,7 @@ pub async fn delete_recurrence_group(
     .await
     .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
 
-    let Some((_, teacher_id)) = sample else {
+    let Some((group_room_id, teacher_id)) = sample else {
         return Err(json_err(StatusCode::NOT_FOUND, "not_found"));
     };
 
@@ -907,14 +914,25 @@ pub async fn delete_recurrence_group(
         return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
     }
 
+    let mut tx = state
+        .db
+        .begin()
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
     let result = sqlx::query(
         "DELETE FROM sessions WHERE recurrence_group_id = $1 \
          AND status::text = 'scheduled' AND scheduled_at > NOW()",
     )
     .bind(group_id)
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await
     .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+    crate::google::sync::enqueue_room_sync(&mut *tx, group_room_id)
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+    tx.commit()
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
 
     Ok(Json(DeleteGroupResult {
         deleted: result.rows_affected() as i32,
@@ -1026,6 +1044,10 @@ pub async fn update_session(
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
 
+        crate::google::sync::enqueue_room_sync(&mut *tx, session.room_id)
+            .await
+            .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
+
         tx.commit()
             .await
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
@@ -1057,6 +1079,11 @@ pub async fn update_session(
 
         return Ok(Json(updated));
     }
+    let mut tx = state
+        .db
+        .begin()
+        .await
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
     sqlx::query(
         "UPDATE sessions SET \
          title = COALESCE($1, title), \
@@ -1072,9 +1099,15 @@ pub async fn update_session(
     .bind(req.notes.as_ref())
     .bind(status_bind)
     .bind(id)
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await
     .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
+    crate::google::sync::enqueue_room_sync(&mut *tx, session.room_id)
+        .await
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
+    tx.commit()
+        .await
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
     let updated = fetch_session_public(&state.db, id)
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
@@ -1140,9 +1173,20 @@ pub async fn delete_session(
     {
         return Err((StatusCode::FORBIDDEN, Json(json!({ "code": "forbidden" }))));
     }
+    let mut tx = state
+        .db
+        .begin()
+        .await
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
     sqlx::query("DELETE FROM sessions WHERE id = $1")
         .bind(id)
-        .execute(&state.db)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
+    crate::google::sync::enqueue_room_sync(&mut *tx, session.room_id)
+        .await
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
+    tx.commit()
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
     Ok(StatusCode::NO_CONTENT)
@@ -1166,7 +1210,8 @@ pub async fn update_attendance(
     }
     for item in &req.attendance {
         let n = sqlx::query(
-            "UPDATE session_attendance SET attended = $1, attendance_note = $2 \
+            "UPDATE session_attendance SET attended = $1, attendance_note = $2, \
+             attendance_source = 'teacher' \
              WHERE session_id = $3 AND student_id = $4",
         )
         .bind(item.attended)
@@ -1182,7 +1227,8 @@ pub async fn update_attendance(
         }
     }
     let attendance: Vec<SessionAttendanceRow> = sqlx::query_as::<Postgres, SessionAttendanceRow>(
-        "SELECT sa.student_id, u.name AS student_name, sa.attended, sa.attendance_note, sa.joined_at, sa.left_at \
+        "SELECT sa.student_id, u.name AS student_name, sa.attended, sa.attendance_note, sa.joined_at, sa.left_at, \
+         sa.join_clicks, sa.attendance_source \
          FROM session_attendance sa \
          INNER JOIN users u ON u.id = sa.student_id \
          WHERE sa.session_id = $1 \
@@ -1318,6 +1364,10 @@ pub async fn session_ics(
 
     let base = state.config.public_base_url.trim_end_matches('/');
     let join_url = format!("{base}/sessions/{id}");
+    let meet_url = session
+        .meet_url
+        .clone()
+        .filter(|_| session.venue.as_deref() == Some("google_meet"));
 
     let body = build_session_ics(&SessionIcsInput {
         session_id: session.id,
@@ -1327,6 +1377,7 @@ pub async fn session_ics(
         scheduled_at: session.scheduled_at,
         duration_minutes: session.duration_minutes,
         join_url,
+        meet_url,
     });
 
     Ok(ics_calendar_response(body))
@@ -1492,6 +1543,10 @@ pub async fn create_instant_session(
     .execute(&mut *tx)
     .await
     .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+
+    crate::google::sync::enqueue_room_sync(&mut *tx, room_id)
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
 
     tx.commit()
         .await

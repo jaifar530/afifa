@@ -137,7 +137,8 @@ async fn load_session_join_meta(
 async fn record_attendance_join(pool: &PgPool, session_id: Uuid, student_id: Uuid) {
     let r = sqlx::query(
         "UPDATE session_attendance SET attended = true, \
-         joined_at = COALESCE(joined_at, NOW()) \
+         joined_at = COALESCE(joined_at, NOW()), \
+         attendance_source = COALESCE(attendance_source, 'livekit') \
          WHERE session_id = $1 AND student_id = $2",
     )
     .bind(session_id)
@@ -148,8 +149,8 @@ async fn record_attendance_join(pool: &PgPool, session_id: Uuid, student_id: Uui
     if let Ok(exec) = r {
         if exec.rows_affected() == 0 {
             let _ = sqlx::query(
-                "INSERT INTO session_attendance (session_id, student_id, attended, joined_at) \
-                 VALUES ($1, $2, true, NOW()) \
+                "INSERT INTO session_attendance (session_id, student_id, attended, joined_at, attendance_source) \
+                 VALUES ($1, $2, true, NOW(), 'livekit') \
                  ON CONFLICT (session_id, student_id) DO UPDATE SET \
                  attended = true, \
                  joined_at = COALESCE(session_attendance.joined_at, EXCLUDED.joined_at)",

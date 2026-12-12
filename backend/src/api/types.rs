@@ -218,6 +218,13 @@ pub struct SessionPublic {
     pub created_at: DateTime<Utc>,
     /// IANA timezone of the halaqah (for dual local-time display).
     pub room_timezone: String,
+    /// AF-009: `livekit` | `google_meet` (session override, else the room's venue).
+    #[sqlx(default)]
+    pub venue: Option<String>,
+    /// AF-009: Google Meet link. Only selected by queries scoped to the room's
+    /// teacher, approved students and admins.
+    #[sqlx(default)]
+    pub meet_url: Option<String>,
 }
 
 /// In-progress sessions in active public rooms, with host / enrollment hints for the Live hub.
@@ -251,6 +258,12 @@ pub struct SessionAttendanceRow {
     pub attendance_note: Option<String>,
     pub joined_at: Option<DateTime<Utc>>,
     pub left_at: Option<DateTime<Utc>>,
+    /// AF-009: clicks on "join" for Google Meet sessions.
+    #[sqlx(default)]
+    pub join_clicks: i32,
+    /// AF-009: `livekit` | `meet_click` | `teacher`.
+    #[sqlx(default)]
+    pub attendance_source: Option<String>,
 }
 
 #[derive(Serialize)]

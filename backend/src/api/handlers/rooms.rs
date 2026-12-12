@@ -803,6 +803,11 @@ pub async fn update_room(
     let deadline_present = req.enrollment_deadline_at.is_some();
     let deadline_sql: Option<DateTime<Utc>> = req.enrollment_deadline_at.clone().and_then(|x| x);
 
+    let mut tx = state
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     sqlx::query(
         "UPDATE rooms SET name = $1, max_students = $2, is_active = $3, riwaya = $4, \
          halaqah_type = $5::halaqah_type, is_public = $6, enrollment_open = $7, requires_approval = $8, \
@@ -825,9 +830,16 @@ pub async fn update_room(
     .bind(deadline_sql)
     .bind(&timezone)
     .bind(id)
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    // Name, time zone and archive state show up in the Google events.
+    crate::google::sync::enqueue_room_sync(&mut *tx, id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    tx.commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let room = sqlx::query_as::<_, RoomPublic>(
         "SELECT r.id, r.name, r.teacher_id, u.name AS teacher_name, r.max_students, r.is_active, r.created_at, \
@@ -911,15 +923,27 @@ pub async fn delete_room(
 
     end_open_activity_for_room(&state, id).await?;
 
+    let mut tx = state
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let result = sqlx::query("UPDATE rooms SET is_active = false WHERE id = $1 AND is_active = true")
         .bind(id)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     if result.rows_affected() == 0 {
         return Err(StatusCode::NOT_FOUND);
     }
+    // Future sessions were cancelled above: cancel them in Google too.
+    crate::google::sync::enqueue_room_sync(&mut *tx, id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    tx.commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -979,6 +1003,11 @@ pub async fn purge_room(
     .execute(&mut *tx)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    // The links go with the room: queue the Google deletions first.
+    crate::google::sync::enqueue_room_release(&mut *tx, id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let result = sqlx::query("DELETE FROM rooms WHERE id = $1 AND is_active = false")
         .bind(id)

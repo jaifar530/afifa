@@ -1557,6 +1557,8 @@ pub async fn share_ics(
         scheduled_at: row.scheduled_at,
         duration_minutes: row.duration_minutes,
         join_url,
+        // Public share link: never expose the Meet link here.
+        meet_url: None,
     });
 
     Ok(ics_calendar_response(body))

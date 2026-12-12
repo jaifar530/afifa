@@ -314,6 +314,83 @@ pub async fn set_room_venue(
     }))
 }
 
+#[derive(Deserialize)]
+pub struct SessionVenueRequest {
+    /// `livekit` | `google_meet`; `null` = follow the room's venue.
+    pub venue: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct SessionVenueResponse {
+    pub session_id: Uuid,
+    /// The override stored on the session (null = room's venue).
+    pub venue_override: Option<String>,
+    /// The venue that applies now.
+    pub venue: String,
+}
+
+/// `PUT /api/sessions/{id}/venue`: per-session override of the room's venue (D11).
+pub async fn set_session_venue(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Path(session_id): Path<Uuid>,
+    Json(req): Json<SessionVenueRequest>,
+) -> ApiResult<Json<SessionVenueResponse>> {
+    let venue = req.venue.as_deref().map(str::trim).filter(|v| !v.is_empty());
+    if let Some(v) = venue {
+        if v != VENUE_LIVEKIT && v != VENUE_MEET {
+            return Err(err(StatusCode::BAD_REQUEST, "invalid_venue"));
+        }
+    }
+    let row: Option<(Uuid, Uuid, String, String)> = sqlx::query_as(
+        "SELECT s.room_id, r.teacher_id, s.status::text, r.venue FROM sessions s JOIN rooms r ON r.id = s.room_id WHERE s.id = $1",
+    )
+    .bind(session_id)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(server_error)?;
+    let Some((room_id, teacher_id, status, room_venue)) = row else {
+        return Err(err(StatusCode::NOT_FOUND, "not_found"));
+    };
+    let allowed = auth.role == "admin" || (auth.role == "teacher" && auth.id == teacher_id);
+    if !allowed {
+        return Err(err(StatusCode::FORBIDDEN, "forbidden"));
+    }
+    if status == "completed" {
+        return Err(err(StatusCode::BAD_REQUEST, "session_completed"));
+    }
+    let effective = venue.unwrap_or(room_venue.as_str()).to_string();
+    if effective == VENUE_MEET && venue == Some(VENUE_MEET) {
+        if !state.config.google.meet_ready() {
+            return Err(err(StatusCode::CONFLICT, "google_meet_disabled"));
+        }
+        let connected: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM google_credentials WHERE user_id = $1 AND status = 'active')",
+        )
+        .bind(teacher_id)
+        .fetch_one(&state.db)
+        .await
+        .map_err(server_error)?;
+        if !connected {
+            return Err(err(StatusCode::CONFLICT, "calendar_not_connected"));
+        }
+    }
+    let mut tx = state.db.begin().await.map_err(server_error)?;
+    sqlx::query("UPDATE sessions SET venue = $2 WHERE id = $1")
+        .bind(session_id)
+        .bind(venue)
+        .execute(&mut *tx)
+        .await
+        .map_err(server_error)?;
+    sync::enqueue_room_sync(&mut *tx, room_id).await.map_err(server_error)?;
+    tx.commit().await.map_err(server_error)?;
+    Ok(Json(SessionVenueResponse {
+        session_id,
+        venue_override: venue.map(str::to_string),
+        venue: effective,
+    }))
+}
+
 // ───────────────────────── join-meet ─────────────────────────
 
 /// Minutes before the start when joining opens. Same as the teacher's

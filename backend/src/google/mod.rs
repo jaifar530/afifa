@@ -48,6 +48,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/google/calendar/status", get(handlers::calendar_status))
         .route("/api/google/calendar", axum::routing::delete(handlers::disconnect_calendar))
         .route("/api/rooms/{id}/venue", put(handlers::set_room_venue))
+        .route("/api/sessions/{id}/venue", put(handlers::set_session_venue))
         .route("/api/sessions/{id}/join-meet", post(handlers::join_meet))
         .route("/api/admin/google", get(handlers::admin_google))
         .route("/api/admin/google/jobs/{id}/retry", post(handlers::admin_retry_job))

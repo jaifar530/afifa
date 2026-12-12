@@ -17,6 +17,8 @@ pub struct SessionIcsInput {
     pub scheduled_at: DateTime<Utc>,
     pub duration_minutes: i32,
     pub join_url: String,
+    /// AF-009: Google Meet link for Meet sessions (added to the description).
+    pub meet_url: Option<String>,
 }
 
 /// Escape free-text values per RFC 5545 (backslash, comma, semicolon, newlines).
@@ -87,10 +89,13 @@ pub fn build_session_ics(input: &SessionIcsInput) -> String {
         .unwrap_or(&input.room_name);
     let summary = escape_ics_text(summary_raw);
 
-    let description_raw = format!(
+    let mut description_raw = format!(
         "«{}» — {}\n{}",
         input.room_name, input.teacher_name, input.join_url
     );
+    if let Some(meet) = input.meet_url.as_deref().filter(|m| !m.trim().is_empty()) {
+        description_raw.push_str(&format!("\nGoogle Meet: {meet}"));
+    }
     let description = escape_ics_text(&description_raw);
     let url = escape_ics_text(&input.join_url);
 
@@ -155,6 +160,7 @@ mod tests {
             scheduled_at: Utc.with_ymd_and_hms(2026, 6, 19, 10, 0, 0).unwrap(),
             duration_minutes: 60,
             join_url: "https://app.maqraa.org/sessions/abc".to_string(),
+            meet_url: None,
         };
         let ics = build_session_ics(&input);
         assert!(ics.contains("SUMMARY:Test\\, part\\; one\\\\two\\nthree"));
