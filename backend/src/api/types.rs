@@ -134,6 +134,9 @@ pub struct RoomPublic {
     pub completed_sessions_count: i64,
     /// IANA timezone for the halaqah (wall-clock for schedules / display).
     pub timezone: String,
+    /// AF-009: where sessions happen, `livekit` (default) or `google_meet`.
+    #[sqlx(default)]
+    pub venue: Option<String>,
     /// Next (or latest) scheduled session — populated on GET detail.
     #[sqlx(skip)]
     pub first_session: Option<RoomFirstSession>,

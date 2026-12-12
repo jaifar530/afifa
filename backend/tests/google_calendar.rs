@@ -1040,6 +1040,8 @@ async fn meet_venue_creates_link_and_join_meet_records_clicks() {
         .call("PUT", &format!("/api/rooms/{room}/venue"), Some(&ttok), Some(json!({"venue": "google_meet"})))
         .await;
     assert_eq!(st, StatusCode::OK, "{body}");
+    let (_, room_json) = h.call("GET", &format!("/api/rooms/{room}"), Some(&ttok), None).await;
+    assert_eq!(room_json["venue"], "google_meet");
     // Before the worker ran: link pending.
     let (st, body) = h.call("POST", &format!("/api/sessions/{sid}/join-meet"), Some(&stok), None).await;
     assert_eq!(st, StatusCode::CONFLICT);
