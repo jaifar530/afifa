@@ -27,6 +27,7 @@ fn samples(locale: &str) -> Vec<(&'static str, TemplateVars)> {
         ("profile_completion_reminder", v().with("name", name).with("app_url", format!("{base}/profile/complete"))),
         ("first_session_guide", v().with("name", teacher)),
         ("halaqah_invite", v().with("teacher_name", teacher).with("halaqah_name", room).with("share_url", format!("{base}/s/abcd1234"))),
+        ("staff_invite", v().with("app_url", format!("{base}/login"))),
         ("enrollment_requested", v().with("name", teacher).with("student_name", student).with("room_name", room).with("app_url", format!("{base}/rooms/1"))),
         ("enrollment_approved", v().with("name", name).with("room_name", room).with("teacher_name", teacher).with("app_url", format!("{base}/rooms/1"))),
         ("enrollment_rejected", v().with("name", name).with("room_name", room).with("app_url", format!("{base}/rooms"))),
