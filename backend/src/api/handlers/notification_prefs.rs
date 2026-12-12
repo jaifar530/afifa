@@ -16,6 +16,7 @@ use uuid::Uuid;
 use crate::api::extractors::AuthenticatedUser;
 use crate::api::handlers::auth::ApiMessage;
 use crate::api::AppState;
+use crate::google::calendar::SendUpdates;
 use crate::notifications::preferences::{self, Preferences, PreferencesPatch};
 
 type ApiError = (StatusCode, Json<ApiMessage>);
@@ -71,7 +72,7 @@ async fn update(state: &AppState, user_id: Uuid, patch: &PreferencesPatch) -> Re
     let after = before.apply(patch);
     preferences::save(&mut *tx, user_id, &after).await.map_err(|_| server_error())?;
     if before.calendar_invites != after.calendar_invites {
-        on_calendar_invites_changed(&mut tx, user_id).await.map_err(|_| server_error())?;
+        on_calendar_invites_changed(&mut tx, user_id, after.calendar_invites).await.map_err(|_| server_error())?;
     }
     tx.commit().await.map_err(|_| server_error())?;
     tracing::info!(user_id = %user_id, ?after, "notification preferences updated");
@@ -79,12 +80,17 @@ async fn update(state: &AppState, user_id: Uuid, patch: &PreferencesPatch) -> Re
 }
 
 /// When a user switches Google Calendar invites on or off, the guest lists of the
-/// events for their rooms are synced again (AF-009 Calendar outbox).
+/// events of their rooms are synced again (AF-009 Calendar outbox). Turning invites
+/// off removes the user with `sendUpdates=none`, so Google sends them no
+/// cancellation email; turning them on adds them back with `sendUpdates=all`, so
+/// they get Google's invitation as at enrolment.
 async fn on_calendar_invites_changed(
-    _tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    _user_id: Uuid,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user_id: Uuid,
+    now_on: bool,
 ) -> Result<(), sqlx::Error> {
-    Ok(())
+    let send_updates = if now_on { SendUpdates::All } else { SendUpdates::None };
+    crate::google::sync::enqueue_user_rooms_attendees_sync(&mut **tx, user_id, send_updates).await
 }
 
 pub async fn get_preferences(

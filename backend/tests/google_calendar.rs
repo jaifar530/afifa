@@ -1006,6 +1006,72 @@ async fn attendees_resync_passes_send_updates_none() {
 }
 
 #[tokio::test]
+async fn af013_calendar_invites_off_removes_the_guest_silently_and_on_adds_them_back() {
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (a, a_email) = h.user("student", "Amina").await;
+    let (b, b_email) = h.user("student", "Badria").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.enroll(room, a).await;
+    h.enroll(room, b).await;
+    h.connect(teacher).await;
+    let ttok = h.token(teacher, "teacher");
+    let atok = h.token(a, "student");
+    let (_, created) = h
+        .call("POST", "/api/sessions", Some(&ttok), Some(json!({"room_id": room, "scheduled_at": next_weekday_at(Weekday::Thu, 16)})))
+        .await;
+    let sid = created["sessions"][0]["id"].as_str().unwrap().to_string();
+    h.drain().await;
+    let mut both = vec![a_email.clone(), b_email.clone()];
+    both.sort();
+    let guests = |ev: &Value| {
+        let mut v: Vec<String> = ev["attendees"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["email"].as_str().unwrap().to_string())
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(guests(&h.fake.live_events()[0]), both, "default: every student is a guest");
+
+    // Student A turns Google Calendar invitations off.
+    let (st, body) = h
+        .call("PUT", "/api/notification-preferences", Some(&atok), Some(json!({"calendar_invites": false})))
+        .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert_eq!(body["calendar_invites"], false);
+    h.drain().await;
+    let patch = h.calendar_requests().await.into_iter().rev().find(|r| r.method.as_str() == "PATCH").unwrap();
+    assert_eq!(sends(&patch).as_deref(), Some("none"), "no cancellation email to the student who opted out");
+    assert_eq!(guests(&h.fake.live_events()[0]), vec![b_email.clone()]);
+
+    // The session is still shown to A in Afifa.
+    let (st, _) = h.call("GET", &format!("/api/sessions/{sid}"), Some(&atok), None).await;
+    assert_eq!(st, StatusCode::OK);
+
+    // A new session also leaves A out.
+    h.call("POST", "/api/sessions", Some(&ttok), Some(json!({"room_id": room, "scheduled_at": next_weekday_at(Weekday::Sat, 16)})))
+        .await;
+    h.drain().await;
+    for ev in h.fake.live_events() {
+        assert_eq!(guests(&ev), vec![b_email.clone()]);
+    }
+
+    // Turning it back on adds A again, with Google's invitation.
+    h.call("PUT", "/api/notification-preferences", Some(&atok), Some(json!({"calendar_invites": true})))
+        .await;
+    h.drain().await;
+    let patch = h.calendar_requests().await.into_iter().rev().find(|r| r.method.as_str() == "PATCH").unwrap();
+    assert_eq!(sends(&patch).as_deref(), Some("all"));
+    for ev in h.fake.live_events() {
+        assert_eq!(guests(&ev), both);
+    }
+    h.finish().await;
+}
+
+#[tokio::test]
 async fn meet_venue_creates_link_and_join_meet_records_clicks() {
     let Some(h) = harness().await else { return };
     let (teacher, _) = h.user("teacher", "Teacher").await;

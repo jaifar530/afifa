@@ -211,6 +211,8 @@ pub async fn guest_emails_for_room<'e, E: PgExecutor<'e>>(
          JOIN rooms r ON r.id = e.room_id \
          WHERE e.room_id = $1 AND e.status = 'approved' \
            AND u.id <> r.teacher_id AND trim(u.email) <> '' \
+           AND NOT EXISTS (SELECT 1 FROM notification_preferences np \
+                           WHERE np.user_id = u.id AND np.calendar_invites = FALSE) \
          ORDER BY lower(trim(u.email))",
     )
     .bind(room_id)
