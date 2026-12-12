@@ -69,7 +69,9 @@ async fn password_register_refuses_roles_without_password_sign_in() {
     assert_eq!(r.json, json!({"error": "bad_request"}));
 
     // Teachers allowed to use passwords may sign up with one; students still not.
+    // (AF-019: teacher sign-up itself must be open for this.)
     cfg.password_login_roles = vec!["admin".into(), "teacher".into()];
+    cfg.teacher_self_signup = true;
     let app = common::app(state(pool, cfg));
     let body = json!({"name": "New Teacher", "email": unique_email("t"), "password": PW, "role": "teacher"});
     let r = post(&app, "/api/auth/register", body, "203.0.113.63").await;
@@ -85,7 +87,7 @@ async fn public_config_reports_password_modes() {
     let r = call(&app, Method::GET, "/api/config", None, &[]).await;
     assert_eq!(
         r.json,
-        json!({"google_client_id": null, "google_calendar_enabled": false, "google_meet_enabled": false, "password_login": "staff_only", "password_registration": false, "male_registration_open": false})
+        json!({"google_client_id": null, "google_calendar_enabled": false, "google_meet_enabled": false, "password_login": "staff_only", "password_registration": false, "male_registration_open": false, "teacher_signup": false})
     );
 
     let app = common::app(state(unreachable_pool(), config()));
@@ -386,9 +388,9 @@ async fn google_sign_up_follows_the_registration_controls() {
     assert_eq!(r.json, json!({"error": "email_domain_not_allowed"}));
 
     // Per address: 2 new accounts per hour here.
-    let r = post(&app, "/api/auth/google", google(&new_sub(), &unique_email("g2"), Some("teacher")), ip).await;
+    let r = post(&app, "/api/auth/google", google(&new_sub(), &unique_email("g2"), Some("student")), ip).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    let r = post(&app, "/api/auth/google", google(&new_sub(), &unique_email("g3"), Some("teacher")), ip).await;
+    let r = post(&app, "/api/auth/google", google(&new_sub(), &unique_email("g3"), Some("student")), ip).await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(r.json, json!({"error": "too_many_registrations"}));
     // Signing in to an existing account is not a sign-up and is not limited.

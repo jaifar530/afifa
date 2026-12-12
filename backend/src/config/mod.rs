@@ -77,6 +77,10 @@ pub struct AppConfig {
     /// `PASSWORD_REGISTRATION_ENABLED` (default off): sign-up with e-mail and
     /// password. When off, new accounts come only through Google sign-in.
     pub password_registration_enabled: bool,
+    /// `TEACHER_SELF_SIGNUP` (default off, AF-019): whether someone may sign
+    /// up as a teacher herself. When off, everyone who registers is a student;
+    /// the admin adds teachers (an account by e-mail, or a role change).
+    pub teacher_self_signup: bool,
     /// `PASSWORD_LOGIN_ROLES` (default `admin`): roles that may sign in with a
     /// password; everyone else signs in with Google.
     pub password_login_roles: Vec<String>,
@@ -142,6 +146,7 @@ impl std::fmt::Debug for AppConfig {
             .field("resend_base_url", &self.resend_base_url)
             .field("resend_rate_limit", &self.resend_rate_limit)
             .field("password_registration_enabled", &self.password_registration_enabled)
+            .field("teacher_self_signup", &self.teacher_self_signup)
             .field("password_login_roles", &self.password_login_roles)
             .finish()
     }
@@ -306,6 +311,7 @@ impl AppConfig {
                 .filter(|s| !s.is_empty()),
             resend_rate_limit: env_u32("RESEND_RATE_LIMIT", DEFAULT_RESEND_RATE_LIMIT).max(1),
             password_registration_enabled: env_flag("PASSWORD_REGISTRATION_ENABLED", false),
+            teacher_self_signup: env_flag("TEACHER_SELF_SIGNUP", false),
             password_login_roles: parse_password_login_roles(
                 std::env::var("PASSWORD_LOGIN_ROLES").ok().as_deref(),
             ),
@@ -367,6 +373,7 @@ impl AppConfig {
             resend_base_url: None,
             resend_rate_limit: DEFAULT_RESEND_RATE_LIMIT,
             password_registration_enabled: false,
+            teacher_self_signup: false,
             password_login_roles: parse_password_login_roles(None),
         }
     }
