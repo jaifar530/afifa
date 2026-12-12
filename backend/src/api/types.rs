@@ -73,6 +73,9 @@ pub struct UserPublic {
     pub third_name: Option<String>,
     pub tribe_name: Option<String>,
     pub full_name: String,
+    /// AF-019 phase 2: the account has never signed in (`last_seen_at` is
+    /// empty): staff invited by the admin until their first Google sign-in.
+    pub never_signed_in: bool,
 }
 
 #[derive(Serialize)]

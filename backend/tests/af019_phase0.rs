@@ -492,7 +492,7 @@ async fn owner_adds_a_teacher_by_account_or_by_role_change() {
     let r = call(
         &app,
         Method::PUT,
-        &format!("/api/users/{id}"),
+        &format!("/api/admin/users/{id}/role"),
         Some(json!({"role": "teacher"})),
         &[("authorization", &a)],
     )
@@ -651,6 +651,11 @@ async fn s10_role_changes_are_guarded() {
     let put_role = |id: Uuid, body: Value| {
         let a = a.clone();
         let app = w.app.clone();
+        async move { call(&app, Method::PUT, &format!("/api/admin/users/{id}/role"), Some(body), &[("authorization", &a)]).await }
+    };
+    let put_user = |id: Uuid, body: Value| {
+        let a = a.clone();
+        let app = w.app.clone();
         async move { call(&app, Method::PUT, &format!("/api/users/{id}"), Some(body), &[("authorization", &a)]).await }
     };
 
@@ -692,10 +697,10 @@ async fn s10_role_changes_are_guarded() {
     let (t3, _) = insert_password_user(&w.pool, "teacher", PW).await;
     let r = put_role(t3, json!({"role": "student"})).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    let r = put_role(w.t2, json!({"name": "Renamed Teacher"})).await;
+    let r = put_user(w.t2, json!({"name": "Renamed Teacher"})).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     // Sending the unchanged role is not a change.
-    let r = put_role(w.t2, json!({"role": "teacher", "name": "Renamed Again"})).await;
+    let r = put_user(w.t2, json!({"role": "teacher", "name": "Renamed Again"})).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
 }
 

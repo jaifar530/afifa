@@ -1144,7 +1144,8 @@ async fn t_esc_1_no_self_promotion() {
             json!({ "role": "admin" }),
         )
         .await;
-    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.text);
+    // "Nobody becomes an admin through the API" keeps its AF-012 answer.
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
     assert_eq!(f.role_of(st2).await, "student");
     let name: String = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
         .bind(st2)

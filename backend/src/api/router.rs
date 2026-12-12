@@ -101,6 +101,8 @@ pub fn build_router(state: AppState) -> Router {
             get(handlers::role_settings::get_role_settings)
                 .put(handlers::role_settings::put_role_setting),
         )
+        .route("/api/admin/staff", post(handlers::staff::invite_staff))
+        .route("/api/admin/users/{id}/role", put(handlers::users::change_role))
         .route(
             "/api/product-events",
             post(handlers::product_events::track_client_event),

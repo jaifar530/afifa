@@ -61,6 +61,8 @@ pub fn classify_template(template_key: &str) -> Option<EmailClass> {
     use EmailClass::*;
     Some(match template_key {
         "welcome_verify" | "password_reset" => Always,
+        // AF-019 phase 2: how invited staff learn how to sign in.
+        "staff_invite" => Always,
         "student_custom_message" | "teacher_custom_message" => Always,
         "halaqah_invite"
         | "enrollment_requested"
@@ -332,7 +334,7 @@ mod tests {
 
     #[test]
     fn security_emails_are_never_switchable() {
-        for k in ["welcome_verify", "password_reset"] {
+        for k in ["welcome_verify", "password_reset", "staff_invite"] {
             assert_eq!(classify_template(k), Some(EmailClass::Always));
             assert_eq!(category_for_template(k), None);
         }

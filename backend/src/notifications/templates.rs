@@ -426,6 +426,45 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 text,
             }
         }
+        "staff_invite" => {
+            // AF-019 phase 2: the admin added this address as staff. No name
+            // in it: the address was typed by the admin and is not verified.
+            let (subject, heading, p1, p2, cta_label) = match locale {
+                "ar" => (
+                    "أضافتكِ إدارة عفيفة إلى المنصة",
+                    "السلام عليكم ورحمة الله",
+                    "أضافتكِ إدارة عفيفة إلى منصة تعليم القرآن الكريم بصفة معلّمة.",
+                    "لتسجيل الدخول اضغطي الزر أدناه واختاري حساب Google بالبريد الذي وصلتكِ عليه هذه الرسالة. إن لم تتوقعي هذه الرسالة فتجاهليها.",
+                    "تسجيل الدخول",
+                ),
+                "fr" => (
+                    "Vous avez été ajoutée à Afifa",
+                    "Assalamou alaykoum",
+                    "L'administration d'Afifa vous a ajoutée à la plateforme en tant qu'enseignante.",
+                    "Pour vous connecter, utilisez le bouton ci-dessous et choisissez le compte Google de l'adresse qui a reçu cet e-mail. Si vous n'attendiez pas ce message, ignorez-le.",
+                    "Se connecter",
+                ),
+                _ => (
+                    "You have been added to Afifa",
+                    "Assalamu alaykum",
+                    "The Afifa administration has added you to the platform as a teacher.",
+                    "To sign in, use the button below and choose the Google account of the address this email was sent to. If you did not expect this message, you can ignore it.",
+                    "Sign in",
+                ),
+            };
+            let app_url = vars.values.get("app_url").cloned().unwrap_or_default();
+            let (html, text) = email_layout(
+                locale,
+                &sub(heading),
+                &[sub(p1), sub(p2)],
+                Some((cta_label, &app_url)),
+            );
+            RenderedEmail {
+                subject: subject.to_string(),
+                html,
+                text,
+            }
+        }
         "enrollment_approved" => {
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
@@ -1189,6 +1228,7 @@ mod tests {
         "enrollment_removed", "session_reminder", "teacher_session_nudge", "session_cancelled",
         "session_rescheduled", "session_summary", "recitation_feedback", "setup_incomplete",
         "share_nudge", "new_signup_digest", "student_custom_message", "teacher_custom_message",
+        "staff_invite",
     ];
 
     fn vars() -> TemplateVars {

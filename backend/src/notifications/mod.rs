@@ -15,7 +15,7 @@ mod worker;
 pub use format::{format_session_time, format_session_time_dual, grade_label, recitation_ref};
 pub use onboarding::spawn_onboarding_emails;
 pub use provider::build_provider;
-pub use queue::enqueue;
+pub use queue::{enqueue, enqueue_in_tx};
 pub use scheduler::spawn_scheduler;
 pub use session_summary::enqueue_session_summaries;
 pub use templates::{render, TemplateVars};

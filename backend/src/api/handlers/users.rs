@@ -15,6 +15,7 @@ use crate::api::demographics::{validate_demographics, DemographicsInput};
 use crate::api::extractors::{AuthenticatedUser, ClientIp};
 use crate::api::types::{Paginated, UserAdminDetail, UserPublic, UserStatsResponse};
 use crate::api::user_response::load_user_admin_detail;
+use crate::api::coded_error::CodedError;
 use crate::api::AppState;
 use crate::audit;
 use crate::auth::password;
@@ -62,10 +63,11 @@ fn push_user_filters<'a>(qb: &mut QueryBuilder<'a, Postgres>, params: &'a ListUs
 }
 
 /// Columns of [`UserPublic`], with the AF-017 name parts and `full_name`.
-fn user_public_columns() -> String {
+pub(crate) fn user_public_columns() -> String {
     format!(
         "id, name, email, role::text AS role, created_at, gender, country_code, \
-         first_name, second_name, third_name, tribe_name, {} AS full_name",
+         first_name, second_name, third_name, tribe_name, {} AS full_name, \
+         (last_seen_at IS NULL) AS never_signed_in",
         crate::name_parts::sql_full_name("")
     )
 }
@@ -124,6 +126,9 @@ pub struct CreateUserRequest {
 pub struct UpdateUserRequest {
     pub name: Option<String>,
     pub email: Option<String>,
+    /// AF-019 phase 2: no longer changes the role. The current role is
+    /// accepted and ignored (forms send the whole user); another one answers
+    /// `400 use_role_endpoint` (`PUT /api/admin/users/{id}/role`).
     pub role: Option<String>,
     #[serde(default)]
     pub gender: Option<String>,
@@ -135,9 +140,17 @@ pub struct UpdateUserRequest {
     /// derived short `name`; a `name` sent with them is ignored.
     #[serde(default)]
     pub name_parts: Option<NamePartsInput>,
-    /// AF-019 (S10): when a student with enrolments becomes a teacher, her
-    /// pending and approved enrolments are removed only if this is true
-    /// (otherwise `409 has_enrollments`). One account has one role.
+}
+
+/// `PUT /api/admin/users/{id}/role` (AF-019 phase 2).
+#[derive(Deserialize)]
+pub struct ChangeRoleRequest {
+    /// `student` or `teacher` (the supervisor comes in phase 4; `admin`
+    /// never: `403 admin_role_locked`).
+    pub role: String,
+    /// When a student with enrolments becomes a teacher, her pending and
+    /// approved enrolments are removed only if this is true (otherwise `409
+    /// has_enrollments`). One account has one role.
     #[serde(default)]
     pub drop_enrollments: bool,
 }
@@ -257,6 +270,7 @@ pub async fn get_user(
 pub async fn create_user(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
     Json(req): Json<CreateUserRequest>,
 ) -> Result<Json<UserPublic>, StatusCode> {
     require_users_manage(&auth)?;
@@ -285,6 +299,7 @@ pub async fn create_user(
     };
     let id = Uuid::new_v4();
 
+    let mut tx = state.db.begin().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     sqlx::query(
         "INSERT INTO users (id, name, email, password_hash, role, gender, birth_year, country_code, country) \
          VALUES ($1, $2, $3, $4, $5::user_role, $6, $7, $8, $8)",
@@ -297,7 +312,7 @@ pub async fn create_user(
     .bind(&demo.gender)
     .bind(demo.birth_year)
     .bind(&demo.country_code)
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await
     .map_err(|e| {
         if let Some(db) = e.as_database_error() {
@@ -308,6 +323,23 @@ pub async fn create_user(
         tracing::error!(error = ?e, "create_user insert failed");
         StatusCode::INTERNAL_SERVER_ERROR
     })?;
+    // AF-019 phase 2: adding a teacher here is adding staff, as the
+    // invitation (`POST /api/admin/staff`) is; it is audited the same way
+    // (no e-mail is sent from this form).
+    match role {
+        Role::Teacher => audit::record(
+            &mut tx,
+            audit::Who::from(&auth),
+            audit::Action::StaffInvited,
+            audit::Target::user(id, &email),
+            serde_json::json!({ "role": role.key(), "email_sent": false }),
+            audit::known_ip(ip),
+        )
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        Role::Admin | Role::Student => {}
+    }
+    tx.commit().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let user = sqlx::query_as::<_, UserPublic>(
         &format!("SELECT {USER_PUBLIC_COLUMNS} FROM users WHERE id = $1", USER_PUBLIC_COLUMNS = user_public_columns()),
@@ -320,37 +352,48 @@ pub async fn create_user(
     Ok(Json(user))
 }
 
-/// AF-019 (S10): the guards on a role change made by the admin. Returns
-/// whether the user's enrolments must be removed with the change.
+/// What an accepted role change does.
+#[derive(Debug, PartialEq, Eq)]
+enum RoleChangePlan {
+    /// The role asked for is the current one: nothing to write.
+    Unchanged,
+    /// Change it; remove her pending and approved enrolments first if true.
+    Change { drop_enrollments: bool },
+}
+
+/// AF-019 (S10, phase 2): every guard on a role change, in one place. Only
+/// `PUT /api/admin/users/{id}/role` changes roles. Runs inside the change's
+/// transaction, with the target's row locked.
 ///
-/// - an admin's role is never changed through the API (admins come from and
-///   go through the `create-admin` command), so the last admin cannot be
-///   demoted by mistake; nobody changes her own role;
+/// - nobody changes her own role (`403 own_role`);
+/// - an admin's role is never changed through the API, and nobody becomes an
+///   admin (`403 admin_role_locked`): admins come from and go through the
+///   `create-admin` command, so the last admin cannot be demoted by mistake;
 /// - a teacher who still has halaqat does not become a student
 ///   (`409 teacher_has_rooms`: the admin moves or removes them first);
 /// - a student with pending or approved enrolments becomes a teacher only
 ///   with `drop_enrollments: true` (`409 has_enrollments`).
-///
-/// Every accepted change is written to the log (target `audit`); the audit
-/// table comes with AF-019 phase 2.
 async fn check_role_change(
-    db: &sqlx::PgPool,
-    auth: &AuthenticatedUser,
+    conn: &mut sqlx::PgConnection,
+    actor_id: Uuid,
     from: Role,
     to: Role,
     target: Uuid,
     drop_enrollments: bool,
-) -> Result<bool, StatusError> {
-    if target == auth.id {
+) -> Result<RoleChangePlan, StatusError> {
+    if target == actor_id {
         return Err(StatusError::new(StatusCode::FORBIDDEN, "own_role"));
     }
     if from == Role::Admin || to == Role::Admin {
         return Err(StatusError::new(StatusCode::FORBIDDEN, "admin_role_locked"));
     }
+    if from == to {
+        return Ok(RoleChangePlan::Unchanged);
+    }
     if from == Role::Teacher {
         let rooms: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM rooms WHERE teacher_id = $1")
             .bind(target)
-            .fetch_one(db)
+            .fetch_one(&mut *conn)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         if rooms > 0 {
@@ -363,7 +406,7 @@ async fn check_role_change(
             "SELECT COUNT(*)::bigint FROM enrollments WHERE student_id = $1 AND status IN ('pending', 'approved')",
         )
         .bind(target)
-        .fetch_one(db)
+        .fetch_one(&mut *conn)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         if enrolments > 0 {
@@ -373,7 +416,74 @@ async fn check_role_change(
             dropping = true;
         }
     }
-    Ok(dropping)
+    Ok(RoleChangePlan::Change {
+        drop_enrollments: dropping,
+    })
+}
+
+/// `PUT /api/admin/users/{id}/role {role, drop_enrollments?}` (AF-019 phase
+/// 2, admin only): the one endpoint that changes a role, with the guards of
+/// [`check_role_change`] and one `role_changed` audit row per change. The
+/// same role again is not a change (`200`, nothing written).
+pub async fn change_role(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<Uuid>,
+    Json(req): Json<ChangeRoleRequest>,
+) -> Result<Json<UserPublic>, CodedError> {
+    require_users_manage(&auth)?;
+    if id == auth.id {
+        return Err(CodedError::new(StatusCode::FORBIDDEN, "own_role"));
+    }
+    let to = Role::parse(req.role.trim())
+        .ok_or(CodedError::new(StatusCode::BAD_REQUEST, "invalid_role"))?;
+
+    let mut tx = state.db.begin().await?;
+    let target: Option<(String, String)> =
+        sqlx::query_as("SELECT email, role::text FROM users WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (target_email, current) = target.ok_or(CodedError::from(StatusCode::NOT_FOUND))?;
+    let from = Role::parse(&current).ok_or(CodedError::server())?;
+    let plan = check_role_change(&mut tx, auth.id, from, to, id, req.drop_enrollments).await?;
+    if let RoleChangePlan::Change { drop_enrollments } = plan {
+        let mut dropped: u64 = 0;
+        if drop_enrollments {
+            dropped = sqlx::query(
+                "DELETE FROM enrollments WHERE student_id = $1 AND status IN ('pending', 'approved')",
+            )
+            .bind(id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        }
+        sqlx::query("UPDATE users SET role = $2::user_role WHERE id = $1")
+            .bind(id)
+            .bind(to.key())
+            .execute(&mut *tx)
+            .await?;
+        audit::record(
+            &mut tx,
+            audit::Who::from(&auth),
+            audit::Action::RoleChanged,
+            audit::Target::user(id, &target_email),
+            serde_json::json!({ "from": from.key(), "to": to.key(), "dropped_enrollments": dropped }),
+            audit::known_ip(ip),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+
+    let user = sqlx::query_as::<_, UserPublic>(&format!(
+        "SELECT {} FROM users WHERE id = $1",
+        user_public_columns()
+    ))
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
+    Ok(Json(user))
 }
 
 pub async fn update_user(
@@ -424,21 +534,20 @@ pub async fn update_user(
         .email
         .map(|e| e.trim().to_lowercase())
         .unwrap_or(existing.email.clone());
-    let from = Role::parse(&existing.role).ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-    let to = match &req.role {
-        Some(r) => parse_role(r)?,
-        None => from,
-    };
-    // Nobody becomes an admin through the API; admins come from `create-admin`.
-    if to == Role::Admin && from != Role::Admin {
-        return Err(StatusCode::FORBIDDEN.into());
+    // AF-019 phase 2: roles change only through the role endpoint. The
+    // current role is accepted (forms send the whole user) and ignored.
+    if let Some(r) = &req.role {
+        let current = Role::parse(&existing.role);
+        let asked = Role::parse(r.trim());
+        if current.is_none() || asked != current {
+            // Nobody becomes an admin through the API (AF-012): the same
+            // answer as before phase 2.
+            if asked == Some(Role::Admin) {
+                return Err(StatusCode::FORBIDDEN.into());
+            }
+            return Err(StatusError::new(StatusCode::BAD_REQUEST, "use_role_endpoint"));
+        }
     }
-    let role_changes = to != from;
-    let drop_enrollments = if role_changes {
-        check_role_change(&state.db, &auth, from, to, id, req.drop_enrollments).await?
-    } else {
-        false
-    };
 
     if name.is_empty() || email.is_empty() {
         return Err(StatusCode::BAD_REQUEST.into());
@@ -462,30 +571,20 @@ pub async fn update_user(
     // A new e-mail is not verified, and the Google link goes (AF-012): the
     // next Google sign-in must match the new address on an unlinked account.
     let mut tx = state.db.begin().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let mut dropped: u64 = 0;
-    if drop_enrollments {
-        dropped = sqlx::query("DELETE FROM enrollments WHERE student_id = $1 AND status IN ('pending', 'approved')")
-            .bind(id)
-            .execute(&mut *tx)
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-            .rows_affected();
-    }
     // AF-017: a user with the four name parts keeps the derived short name.
     sqlx::query(&format!(
-        "UPDATE users SET name = {name}, email = $2, role = $3::user_role, \
-         gender = COALESCE($4, gender), \
-         birth_year = COALESCE($5, birth_year), \
-         country_code = COALESCE($6, country_code), \
-         country = COALESCE($6, country), \
+        "UPDATE users SET name = {name}, email = $2, \
+         gender = COALESCE($3, gender), \
+         birth_year = COALESCE($4, birth_year), \
+         country_code = COALESCE($5, country_code), \
+         country = COALESCE($5, country), \
          email_verified_at = CASE WHEN lower(trim(email)) = $2 THEN email_verified_at ELSE NULL END, \
          google_sub = CASE WHEN lower(trim(email)) = $2 THEN google_sub ELSE NULL END \
-         WHERE id = $7",
+         WHERE id = $6",
         name = crate::name_parts::sql_derived_name("$1")
     ))
     .bind(&name)
     .bind(&email)
-    .bind(to.key())
     .bind(&demo.gender)
     .bind(demo.birth_year)
     .bind(&demo.country_code)
@@ -511,18 +610,6 @@ pub async fn update_user(
             audit::Action::UserEmailChanged,
             audit::Target::user(id, &email),
             serde_json::json!({ "from": existing.email, "to": email }),
-            audit::known_ip(ip),
-        )
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    }
-    if role_changes {
-        audit::record(
-            &mut tx,
-            audit::Who::from(&auth),
-            audit::Action::RoleChanged,
-            audit::Target::user(id, &email),
-            serde_json::json!({ "from": from.key(), "to": to.key(), "dropped_enrollments": dropped }),
             audit::known_ip(ip),
         )
         .await
