@@ -11,7 +11,7 @@
     "openAfifa": "Go to Afifa",
     "calendar_invites": {
       "label": "Google Calendar invitations",
-      "description": "Being added as a guest to the Google Calendar events your teacher creates for sessions, with Google's invitation email. When off, sessions and the Google Meet link still show in Afifa, and you can download the calendar file (.ics) from the session page."
+      "description": "Being added as a guest to the Google Calendar events your teacher creates for sessions, with Google's invitation email. When off, sessions and the Google Meet link still show in Afifa, and you can download the calendar file (.ics) from the session page. Google Meet may then ask the teacher to admit you, because you are not on the guest list."
     },
     "invitation_emails": {
       "label": "Invitation and enrollment emails",

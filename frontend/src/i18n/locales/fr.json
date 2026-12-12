@@ -11,7 +11,7 @@
     "openAfifa": "Aller sur Afifa",
     "calendar_invites": {
       "label": "Invitations Google Agenda",
-      "description": "Être ajouté comme invité aux événements Google Agenda que votre enseignant crée pour les séances, avec l'e-mail d'invitation de Google. Désactivé, les séances et le lien Google Meet restent visibles dans Afifa, et vous pouvez télécharger le fichier d'agenda (.ics) depuis la page de la séance."
+      "description": "Être ajouté comme invité aux événements Google Agenda que votre enseignant crée pour les séances, avec l'e-mail d'invitation de Google. Désactivé, les séances et le lien Google Meet restent visibles dans Afifa, et vous pouvez télécharger le fichier d'agenda (.ics) depuis la page de la séance. Google Meet peut alors demander à l'enseignant de vous admettre, car vous n'êtes pas sur la liste des invités."
     },
     "invitation_emails": {
       "label": "E-mails d'invitation et d'inscription",
