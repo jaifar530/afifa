@@ -827,6 +827,30 @@ async fn enqueue_halaqah_invite_email(
     .await;
 }
 
+/// AF-019 (S6): `429 invite_quota` when `wanted` more invitation e-mails
+/// would take the sender past the daily cap.
+async fn check_invite_quota(
+    state: &AppState,
+    sender: Uuid,
+    wanted: i64,
+) -> Result<(), (StatusCode, Json<ApiMessage>)> {
+    let links = crate::invite_quota::links_last_day(&state.db, sender)
+        .await
+        .map_err(|_| server_error())?;
+    let left = crate::invite_quota::remaining(links, state.invite_resends.count(sender));
+    if wanted > left {
+        tracing::warn!(%sender, links, wanted, left, "invitation e-mail quota reached");
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(ApiMessage {
+                message: "بلغتِ الحد اليومي لرسائل الدعوة (١٠٠ رسالة)، حاولي غدًا",
+                code: "invite_quota",
+            }),
+        ));
+    }
+    Ok(())
+}
+
 pub async fn send_room_invites(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
@@ -839,17 +863,33 @@ pub async fn send_room_invites(
     let locale = normalize_invite_locale(req.locale.as_deref(), &teacher_locale);
     let auto_approve = req.auto_approve;
 
+    // AF-019 (S6): the distinct valid addresses, checked against both caps
+    // before anything is sent.
     let mut seen = std::collections::HashSet::new();
-    let mut results = Vec::new();
-
+    let mut emails = Vec::new();
     for raw in &req.emails {
         let email = raw.trim().to_lowercase();
         if email.is_empty() || !is_valid_email(&email) {
             continue;
         }
-        if !seen.insert(email.clone()) {
-            continue;
+        if seen.insert(email.clone()) {
+            emails.push(email);
         }
+    }
+    if emails.len() > crate::invite_quota::INVITES_PER_REQUEST {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiMessage {
+                message: "يمكن دعوة ٣٠ بريدًا في المرة الواحدة على الأكثر",
+                code: "too_many_invites",
+            }),
+        ));
+    }
+    check_invite_quota(&state, auth.id, emails.len() as i64).await?;
+
+    let mut results = Vec::new();
+
+    for email in emails {
 
         revoke_active_invites_for_email(&state.db, room_id, &email)
             .await
@@ -962,6 +1002,9 @@ pub async fn resend_invite(
             }),
         ));
     }
+
+    check_invite_quota(&state, auth.id, 1).await?;
+    state.invite_resends.record(auth.id);
 
     let locale = normalize_invite_locale(None, &teacher_locale);
     let url = share_url(&state.config, &link.token);

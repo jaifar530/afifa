@@ -39,6 +39,8 @@ pub struct AppState {
     /// Per-address sign-up limit (`REGISTRATION_MAX_PER_IP_PER_HOUR`).
     pub registration_limiter: Arc<RegistrationLimiter>,
     pub login_limiter: Arc<LoginLimiter>,
+    /// AF-019 (S6): invitation re-sends per sender over the last day.
+    pub invite_resends: Arc<crate::invite_quota::InviteResendLog>,
     /// Shared HTTP client for outbound calls (Turnstile).
     pub http: reqwest::Client,
     /// Cloudflare siteverify endpoint; a field so tests can point it elsewhere.
@@ -74,6 +76,7 @@ impl AppState {
             entitlements: Arc::new(CommunityEntitlements),
             registration_limiter,
             login_limiter: Arc::new(LoginLimiter::default()),
+            invite_resends: Arc::new(crate::invite_quota::InviteResendLog::default()),
             http,
             turnstile_verify_url: TURNSTILE_VERIFY_URL.to_string(),
         }
