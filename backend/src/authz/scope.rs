@@ -537,6 +537,19 @@ mod tests {
         assert_eq!(s.relation, RoomRelation::None);
     }
 
+    /// `ScopeAll` (what the website sees) is exactly the `Admin` relation.
+    #[test]
+    fn scope_all_is_the_admin_relation() {
+        for role in Role::ALL {
+            let access = RoomAccess::new(actor(role), OTHER, false, true, None);
+            assert_eq!(
+                allows(role, Permission::ScopeAll, &RoleSettings::default()),
+                access.relation == RoomRelation::Admin,
+                "{role:?}"
+            );
+        }
+    }
+
     #[test]
     fn view_rule() {
         use EnrollmentStatus::*;

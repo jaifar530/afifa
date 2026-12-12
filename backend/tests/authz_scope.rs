@@ -888,7 +888,7 @@ async fn t_scope_me_lists_permissions() {
         out
     };
     let admin = owned(&[
-        "users_manage", "admin_dashboard", "app_settings", "google_admin", "website_listing",
+        "scope_all", "users_manage", "admin_dashboard", "app_settings", "google_admin", "website_listing",
         "calendar_connect", "room_create", "room_assign_teacher", "room_edit", "room_make_public",
         "room_archive", "room_purge", "enrollments_view", "enrollments_manage", "enroll_direct",
         "students_list", "invite", "instance_links", "share_links_all", "sessions_manage",

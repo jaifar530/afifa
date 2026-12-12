@@ -78,6 +78,10 @@ pub struct Actor {
 /// `GET /api/auth/me` lists in `permissions`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Permission {
+    /// Every halaqah, its students and its records are in her scope (the
+    /// room relation is `Admin`). The website tells "any halaqah" from "her
+    /// own" with it.
+    ScopeAll,
     /// Users: list, view, create, edit, delete, e-mail, notifications.
     UsersManage,
     /// Admin dashboard and funnel.
@@ -135,7 +139,8 @@ pub enum Permission {
 }
 
 impl Permission {
-    pub const ALL: [Permission; 27] = [
+    pub const ALL: [Permission; 28] = [
+        Permission::ScopeAll,
         Permission::UsersManage,
         Permission::AdminDashboard,
         Permission::AppSettings,
@@ -167,6 +172,7 @@ impl Permission {
 
     pub fn name(self) -> &'static str {
         match self {
+            Permission::ScopeAll => "scope_all",
             Permission::UsersManage => "users_manage",
             Permission::AdminDashboard => "admin_dashboard",
             Permission::AppSettings => "app_settings",
@@ -253,7 +259,8 @@ impl RoleSettings {
 pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
     match role {
         Role::Admin => match p {
-            Permission::UsersManage
+            Permission::ScopeAll
+            | Permission::UsersManage
             | Permission::AdminDashboard
             | Permission::AppSettings
             | Permission::GoogleAdmin
@@ -299,7 +306,8 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::AttendanceEdit
             | Permission::SessionRun
             | Permission::RecordsWrite => true,
-            Permission::UsersManage
+            Permission::ScopeAll
+            | Permission::UsersManage
             | Permission::AdminDashboard
             | Permission::AppSettings
             | Permission::GoogleAdmin
@@ -366,7 +374,8 @@ mod tests {
     fn allows_table_with_default_switches() {
         use Permission::*;
         // (permission, admin, teacher, student)
-        let table: [(Permission, bool, bool, bool); 27] = [
+        let table: [(Permission, bool, bool, bool); 28] = [
+            (ScopeAll, true, false, false),
             (UsersManage, true, false, false),
             (AdminDashboard, true, false, false),
             (AppSettings, true, false, false),
