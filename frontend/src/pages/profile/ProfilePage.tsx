@@ -23,6 +23,8 @@ import { TimezoneSelect } from "../../components/time/TimezoneSelect";
 import { GoogleCalendarCard } from "../../components/google/GoogleCalendarCard";
 import { detectBrowserTimezone } from "../../lib/sessionTime";
 import { passwordLoginAllowed, usePublicConfig } from "../../lib/publicConfig";
+import { emailManagedByGoogle } from "../../lib/accountEmail";
+import { registerErrorCode } from "../../lib/registerErrors";
 
 export function ProfilePage() {
   const { t } = useTranslation();
@@ -32,6 +34,8 @@ export function ProfilePage() {
   // Only roles that sign in with a password get a password section; everyone
   // else signs in with Google, and the backend refuses to set one for them.
   const showPasswordSection = passwordLoginAllowed(publicConfig, user?.role);
+  // The e-mail of an account that signs in with Google comes from Google.
+  const emailLocked = emailManagedByGoogle(user);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -88,7 +92,7 @@ export function ProfilePage() {
         url: "auth/me",
         data: {
           name: name.trim(),
-          email: email.trim(),
+          email: emailLocked ? user.email : email.trim(),
           timezone,
         },
       });
@@ -96,7 +100,11 @@ export function ProfilePage() {
       setProfileSuccess(true);
       window.setTimeout(() => setProfileSuccess(false), 4000);
     } catch (err) {
-      setProfileError(userFacingApiError(err));
+      setProfileError(
+        registerErrorCode(err) === "email_managed_by_google"
+          ? t("profile.emailManagedByGoogle")
+          : userFacingApiError(err),
+      );
     } finally {
       setProfileLoading(false);
     }
@@ -180,15 +188,25 @@ export function ProfilePage() {
             autoComplete="name"
             required
           />
-          <Input
-            label={t("auth.email")}
-            name="email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="email"
-            required
-          />
+          <div>
+            <Input
+              label={t("auth.email")}
+              name="email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              readOnly={emailLocked}
+              aria-describedby={emailLocked ? "profile-email-google-note" : undefined}
+              className={emailLocked ? "cursor-default bg-[var(--color-bg)] text-[var(--color-text-muted)]" : ""}
+              required
+            />
+            {emailLocked ? (
+              <p id="profile-email-google-note" className="mt-1 text-start text-xs text-[var(--color-text-muted)]">
+                {t("profile.emailManagedByGoogle")}
+              </p>
+            ) : null}
+          </div>
           <TimezoneSelect
             value={timezone}
             onChange={setTimezone}

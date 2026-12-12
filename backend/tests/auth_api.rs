@@ -398,3 +398,136 @@ async fn google_rejects_bad_tokens() {
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
     assert_eq!(r.json, json!({"error": "invalid_google_token"}));
 }
+
+// ---- E-mail changes and Google links (review finding 1) ----------------------
+
+async fn google_user(pool: &sqlx::PgPool, role: &str, sub: &str, email: &str) -> Uuid {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO users (id, name, email, role, google_sub, email_verified_at) \
+         VALUES ($1, 'G User', $2, $3::user_role, $4, NOW())",
+    )
+    .bind(id)
+    .bind(email)
+    .bind(role)
+    .bind(sub)
+    .execute(pool)
+    .await
+    .unwrap();
+    id
+}
+
+async fn link_state(pool: &sqlx::PgPool, id: Uuid) -> (String, Option<String>, bool) {
+    sqlx::query_as("SELECT email, google_sub, email_verified_at IS NOT NULL FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn an_e_mail_cannot_be_pre_claimed_for_someone_elses_google_sign_in() {
+    let Some(pool) = test_pool().await else { return };
+    let app = app(state_with_google(pool.clone(), default_config()));
+    let victim = unique_email("victim");
+
+    // The attacker signs up with Google, then tries to put the victim's address on the account.
+    let attacker_sub = new_sub();
+    let r = post(&app, "/api/auth/google", google(&attacker_sub, &unique_email("attacker"), Some("student")), "203.0.113.93").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let attacker_id: Uuid = r.json["user"]["id"].as_str().unwrap().parse().unwrap();
+    let bearer = format!("Bearer {}", r.json["token"].as_str().unwrap());
+    let r = call(&app, Method::PUT, "/api/auth/me", Some(json!({"name": "Attacker", "email": victim})), &[("authorization", &bearer)]).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(r.json, json!({"error": "email_managed_by_google"}));
+    assert_ne!(link_state(&pool, attacker_id).await.0, victim);
+
+    // An account that already carries the victim's address under another Google
+    // subject (left from before this rule) is not taken over by the victim's sign-in.
+    let squatter = google_user(&pool, "student", &new_sub(), &victim).await;
+    let before = link_state(&pool, squatter).await;
+    let r = post(&app, "/api/auth/google", google(&new_sub(), &victim, Some("student")), "203.0.113.93").await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.json, json!({"error": "account_linked_elsewhere"}));
+    assert_eq!(link_state(&pool, squatter).await, before, "the account was changed");
+
+    // The attacker's own name change (same e-mail) still works.
+    let own = link_state(&pool, attacker_id).await.0;
+    let r = call(&app, Method::PUT, "/api/auth/me", Some(json!({"name": "Renamed", "email": own.to_uppercase()})), &[("authorization", &bearer)]).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["email_verified"], true, "same address stays verified");
+}
+
+#[tokio::test]
+async fn changing_ones_own_e_mail_clears_its_verification() {
+    let Some(pool) = test_pool().await else { return };
+    let cfg = default_config();
+    let secret = cfg.jwt_secret.clone();
+    let app = app(state(pool.clone(), cfg));
+    let bearer = |id: Uuid, role: &str| format!("Bearer {}", maqraa::auth::jwt::create_token(id, role, &secret).unwrap());
+
+    // A password account (made by an admin, not linked to Google).
+    let (student_id, _) = insert_password_user(&pool, "student", PW).await;
+    sqlx::query("UPDATE users SET email_verified_at = NOW() WHERE id = $1").bind(student_id).execute(&pool).await.unwrap();
+    let pending = maqraa::auth::create_verification_token(&pool, student_id).await.unwrap();
+    let new_email = unique_email("moved");
+    let r = call(&app, Method::PUT, "/api/auth/me", Some(json!({"name": "Pw User", "email": new_email})), &[("authorization", &bearer(student_id, "student"))]).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["email"], new_email);
+    assert_eq!(r.json["email_verified"], false);
+    // A link sent to the old address no longer verifies the new one.
+    assert_eq!(maqraa::auth::consume_verification_token(&pool, &pending).await.unwrap(), None);
+
+    // Admins may change their own address even if a Google subject is set.
+    let (admin_id, _) = insert_password_user(&pool, "admin", PW).await;
+    sqlx::query("UPDATE users SET email_verified_at = NOW(), google_sub = $2 WHERE id = $1")
+        .bind(admin_id)
+        .bind(new_sub())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = call(&app, Method::PUT, "/api/auth/me", Some(json!({"name": "Pw User", "email": unique_email("admin-moved")})), &[("authorization", &bearer(admin_id, "admin"))]).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["email_verified"], false);
+
+    // A Google-linked teacher cannot, in any password mode.
+    let teacher = google_user(&pool, "teacher", &new_sub(), &unique_email("gt")).await;
+    let app = common::app(state(pool.clone(), config()));
+    let r = call(&app, Method::PUT, "/api/auth/me", Some(json!({"name": "G User", "email": unique_email("gt2")})), &[("authorization", &bearer(teacher, "teacher"))]).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(r.json, json!({"error": "email_managed_by_google"}));
+    assert!(link_state(&pool, teacher).await.2, "still verified");
+}
+
+#[tokio::test]
+async fn admin_e_mail_edit_clears_verification_and_the_google_link() {
+    let Some(pool) = test_pool().await else { return };
+    let cfg = default_config();
+    let secret = cfg.jwt_secret.clone();
+    let app = app(state_with_google(pool.clone(), cfg));
+    let (admin_id, _) = insert_password_user(&pool, "admin", PW).await;
+    let admin = format!("Bearer {}", maqraa::auth::jwt::create_token(admin_id, "admin", &secret).unwrap());
+
+    let old_sub = new_sub();
+    let old_email = unique_email("old");
+    let student = google_user(&pool, "student", &old_sub, &old_email).await;
+
+    // A name-only edit keeps both.
+    let r = call(&app, Method::PUT, &format!("/api/users/{student}"), Some(json!({"name": "Renamed Student"})), &[("authorization", &admin)]).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(link_state(&pool, student).await, (old_email.clone(), Some(old_sub.clone()), true));
+
+    let new_email = unique_email("new");
+    let r = call(&app, Method::PUT, &format!("/api/users/{student}"), Some(json!({"email": new_email})), &[("authorization", &admin)]).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(link_state(&pool, student).await, (new_email.clone(), None, false));
+
+    // The old Google account no longer reaches it; the new address links on sign-in.
+    let r = post(&app, "/api/auth/google", google(&old_sub, &old_email, None), "203.0.113.94").await;
+    assert_eq!(r.json, json!({"error": "role_required"}), "old identity must not sign in to the account");
+    let new_sub_value = new_sub();
+    let r = post(&app, "/api/auth/google", google(&new_sub_value, &new_email, None), "203.0.113.94").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["user"]["id"], student.to_string());
+    assert_eq!(link_state(&pool, student).await, (new_email, Some(new_sub_value), true));
+}

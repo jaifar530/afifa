@@ -35,6 +35,7 @@ describe("password sign-in access", () => {
 describe("AF-012 error messages", () => {
   it("maps Google sign-in codes, with a generic fallback", () => {
     expect(googleErrorKey("admin_password_only")).toBe("auth.errors.adminPasswordOnly");
+    expect(googleErrorKey("account_linked_elsewhere")).toBe("auth.errors.accountLinkedElsewhere");
     expect(googleErrorKey("registration_closed")).toBe("auth.errors.registrationClosed");
     expect(googleErrorKey("something_else")).toBe("auth.errors.invalidGoogleToken");
     expect(googleErrorKey(undefined)).toBe("auth.errors.invalidGoogleToken");
@@ -51,6 +52,7 @@ describe("AF-012 error messages", () => {
       "auth.errors.useGoogleLoginStaff",
       "auth.googleUnavailable",
       "auth.staffLogin.title",
+      "profile.emailManagedByGoogle",
     ];
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
       for (const key of keys) {

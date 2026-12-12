@@ -176,6 +176,7 @@
       "emailDomainNotAllowed": "لا يُسمح بعناوين البريد المؤقتة.",
       "registrationPasswordDisabled": "إنشاء الحساب بالبريد وكلمة المرور متوقف. استخدم زر Google لإنشاء حسابك.",
       "adminPasswordOnly": "حسابات الإدارة لا تدخل عبر Google. استخدم البريد الإلكتروني وكلمة المرور.",
+      "accountLinkedElsewhere": "يوجد حساب بهذا البريد مرتبط بحساب Google آخر. تواصل مع الإدارة.",
       "tooManyAttempts": "محاولات دخول كثيرة. انتظر ربع ساعة ثم حاول مجددًا.",
       "useGoogleLoginStaff": "هذه الصفحة للإدارة فقط. يدخل المعلمون والطلاب بحساب Google."
     },
@@ -239,6 +240,7 @@
     "changePassword": "تغيير كلمة المرور",
     "passwordChanged": "تم تغيير كلمة المرور.",
     "passwordMismatch": "كلمتا المرور الجديدتان غير متطابقتين.",
+    "emailManagedByGoogle": "هذا البريد من حساب Google الذي تدخل به، فلا يمكن تغييره هنا.",
     "completeTitle": "أكمل ملفك الشخصي",
     "completeSubtitle": "نحتاج بعض المعلومات قبل أن تبدأ",
     "gender": "الجنس",

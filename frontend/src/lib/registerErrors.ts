@@ -16,6 +16,7 @@ export const REGISTER_ERROR_KEYS: Record<string, string> = {
 /** Error codes from Google sign-in (`POST /auth/google`). */
 export const GOOGLE_ERROR_KEYS: Record<string, string> = {
   admin_password_only: "auth.errors.adminPasswordOnly",
+  account_linked_elsewhere: "auth.errors.accountLinkedElsewhere",
   registration_closed: "auth.errors.registrationClosed",
   too_many_registrations: "auth.errors.tooManyRegistrations",
   email_domain_not_allowed: "auth.errors.emailDomainNotAllowed",

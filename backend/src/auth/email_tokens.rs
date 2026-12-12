@@ -25,13 +25,16 @@ pub async fn create_verification_token(pool: &PgPool, user_id: Uuid) -> Result<S
     Ok(token)
 }
 
-pub async fn invalidate_verification_tokens(pool: &PgPool, user_id: Uuid) -> Result<(), sqlx::Error> {
+pub async fn invalidate_verification_tokens<'e, E>(executor: E, user_id: Uuid) -> Result<(), sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
     sqlx::query(
         "UPDATE email_verification_tokens SET consumed_at = NOW() \
          WHERE user_id = $1 AND consumed_at IS NULL",
     )
     .bind(user_id)
-    .execute(pool)
+    .execute(executor)
     .await?;
     Ok(())
 }

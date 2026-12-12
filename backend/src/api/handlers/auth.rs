@@ -428,7 +428,8 @@ pub async fn login(
     };
 
     let row: Option<(Uuid, String, String, Option<String>, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, name, email, password_hash, role::text, timezone          FROM users WHERE lower(trim(email)) = $1",
+        "SELECT id, name, email, password_hash, role::text, timezone \
+         FROM users WHERE lower(trim(email)) = $1",
     )
     .bind(&email)
     .fetch_optional(&state.db)
@@ -516,6 +517,8 @@ pub struct GoogleAuthRequest {
 pub struct KnownAccount {
     pub id: Uuid,
     pub role: String,
+    /// The account is already linked to a Google account (`google_sub` set).
+    pub google_linked: bool,
 }
 
 /// What a verified Google identity leads to.
@@ -523,7 +526,7 @@ pub struct KnownAccount {
 pub enum GoogleSignIn {
     /// Already linked (found by Google subject): sign in.
     SignIn(KnownAccount),
-    /// An account with the same e-mail, not linked yet: link it, then sign in.
+    /// An account with the same e-mail and no Google link yet: link it, then sign in.
     Link(KnownAccount),
     /// No account: create one, subject to the sign-up controls.
     SignUp,
@@ -533,7 +536,10 @@ pub enum GoogleSignIn {
 /// its subject and the one found by its e-mail. Admins never sign in or get
 /// linked through Google: they sign in with a password at `/staff-login`
 /// (`admin_password_only`), so whoever controls a Google account with an
-/// admin's e-mail cannot take the admin over.
+/// admin's e-mail cannot take the admin over. An account found by e-mail that
+/// is already linked to another Google account is not relinked
+/// (`account_linked_elsewhere`): its address may have been typed in by someone
+/// else, and taking it over would sign this person into that account.
 pub fn google_sign_in_decision(
     identity: &crate::auth::GoogleIdentity,
     by_sub: Option<KnownAccount>,
@@ -546,13 +552,16 @@ pub fn google_sign_in_decision(
         (Some(acc), _) if acc.role == "admin" => Err("admin_password_only"),
         (Some(acc), _) => Ok(GoogleSignIn::SignIn(acc)),
         (None, Some(acc)) if acc.role == "admin" => Err("admin_password_only"),
+        (None, Some(acc)) if acc.google_linked => Err("account_linked_elsewhere"),
         (None, Some(acc)) => Ok(GoogleSignIn::Link(acc)),
         (None, None) => Ok(GoogleSignIn::SignUp),
     }
 }
 
 /// `POST /api/auth/google`. Existing accounts (linked, or found by e-mail and
-/// linked now) sign in even while sign-up is closed. A new account goes
+/// linked now) sign in even while sign-up is closed. An account found by
+/// e-mail that carries another Google subject answers `409
+/// account_linked_elsewhere` and is left unchanged. A new account goes
 /// through the same controls as password sign-up: switch and circuit breaker
 /// (`503 registration_closed`), disposable domains (`400
 /// email_domain_not_allowed`) and the per-address limit (`429
@@ -582,17 +591,19 @@ pub async fn google_auth(
     let mut tx = state.db.begin().await.map_err(|_| server_error())?;
 
     // 1) Existing Google-linked user
-    let by_sub: Option<(Uuid, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, role::text, timezone FROM users WHERE google_sub = $1",
+    let by_sub: Option<(Uuid, String, Option<String>, bool)> = sqlx::query_as(
+        "SELECT id, role::text, timezone, true FROM users WHERE google_sub = $1",
     )
     .bind(&identity.sub)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|_| server_error())?;
 
-    // 2) Same e-mail, not linked yet
-    let by_email: Option<(Uuid, String, Option<String>)> = if by_sub.is_none() {
-        sqlx::query_as("SELECT id, role::text, timezone FROM users WHERE lower(trim(email)) = $1")
+    // 2) Same e-mail (linked only when it has no Google subject yet)
+    let by_email: Option<(Uuid, String, Option<String>, bool)> = if by_sub.is_none() {
+        sqlx::query_as(
+            "SELECT id, role::text, timezone, google_sub IS NOT NULL FROM users WHERE lower(trim(email)) = $1",
+        )
             .bind(&identity.email)
             .fetch_optional(&mut *tx)
             .await
@@ -601,24 +612,31 @@ pub async fn google_auth(
         None
     };
 
-    let known = |row: &Option<(Uuid, String, Option<String>)>| {
-        row.as_ref().map(|(id, role, _)| KnownAccount { id: *id, role: role.clone() })
+    let known = |row: &Option<(Uuid, String, Option<String>, bool)>| {
+        row.as_ref().map(|(id, role, _, linked)| KnownAccount {
+            id: *id,
+            role: role.clone(),
+            google_linked: *linked,
+        })
     };
     let decision = google_sign_in_decision(&identity, known(&by_sub), known(&by_email))
-        .map_err(|code| {
-            if code == "admin_password_only" {
+        .map_err(|code| match code {
+            "admin_password_only" => {
                 tracing::warn!("google sign-in refused for an admin account");
                 api_error(StatusCode::FORBIDDEN, code)
-            } else {
-                api_error(StatusCode::UNAUTHORIZED, code)
             }
+            "account_linked_elsewhere" => {
+                tracing::warn!("google sign-in refused: the account with this e-mail is linked to another Google account");
+                api_error(StatusCode::CONFLICT, code)
+            }
+            _ => api_error(StatusCode::UNAUTHORIZED, code),
         })?;
 
     let client_tz = optional_valid_timezone(req.timezone.as_deref());
 
     let (user_id, role, is_new) = match decision {
         GoogleSignIn::SignIn(acc) => {
-            let existing_tz = by_sub.as_ref().and_then(|(_, _, tz)| tz.clone());
+            let existing_tz = by_sub.as_ref().and_then(|(_, _, tz, _)| tz.clone());
             if existing_tz.is_none() {
                 if let Some(ref tz) = client_tz {
                     let _ = sqlx::query(
@@ -640,18 +658,24 @@ pub async fn google_auth(
             (acc.id, acc.role, false)
         }
         GoogleSignIn::Link(acc) => {
-            sqlx::query(
+            // `google_sub IS NULL` again here: another request may have linked
+            // the account since it was read.
+            let linked = sqlx::query(
                 "UPDATE users SET google_sub = $1, password_hash = NULL, \
                  email_verified_at = COALESCE(email_verified_at, NOW()), \
                  timezone = CASE WHEN timezone IS NULL THEN $3 ELSE timezone END \
-                 WHERE id = $2",
+                 WHERE id = $2 AND google_sub IS NULL",
             )
             .bind(&identity.sub)
             .bind(acc.id)
             .bind(&client_tz)
             .execute(&mut *tx)
             .await
-            .map_err(|_| server_error())?;
+            .map_err(|_| server_error())?
+            .rows_affected();
+            if linked != 1 {
+                return Err(api_error(StatusCode::CONFLICT, "account_linked_elsewhere"));
+            }
             (acc.id, acc.role, false)
         }
         GoogleSignIn::SignUp => {
@@ -868,6 +892,12 @@ pub struct UpdateProfileRequest {
     pub timezone: Option<String>,
 }
 
+/// `PUT /api/auth/me`: name, e-mail and timezone. The e-mail of an account
+/// linked to Google comes from Google, so a non-admin account with a Google
+/// link cannot change it (`400 email_managed_by_google`): otherwise someone
+/// could put another person's address on their own account and receive that
+/// person in it at their first Google sign-in. A changed e-mail is no longer
+/// verified, and verification links sent to the old address stop working.
 pub async fn update_profile(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
@@ -888,7 +918,19 @@ pub async fn update_profile(
     };
 
     let existing_lower = auth.email.trim().to_lowercase();
-    if email != existing_lower {
+    let email_changes = email != existing_lower;
+    if email_changes {
+        if auth.role != "admin" {
+            let google_linked: bool =
+                sqlx::query_scalar("SELECT google_sub IS NOT NULL FROM users WHERE id = $1")
+                    .bind(auth.id)
+                    .fetch_one(&state.db)
+                    .await
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            if google_linked {
+                return Err(StatusError::new(StatusCode::BAD_REQUEST, "email_managed_by_google"));
+            }
+        }
         let exists: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM users WHERE lower(trim(email)) = $1 AND id <> $2)",
         )
@@ -902,8 +944,10 @@ pub async fn update_profile(
         }
     }
 
+    let mut tx = state.db.begin().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     sqlx::query(
         "UPDATE users SET name = $1, email = $2, \
+         email_verified_at = CASE WHEN lower(trim(email)) = $2 THEN email_verified_at ELSE NULL END, \
          timezone = CASE WHEN $4::text IS NOT NULL THEN $4 ELSE timezone END \
          WHERE id = $3",
     )
@@ -911,9 +955,15 @@ pub async fn update_profile(
     .bind(&email)
     .bind(auth.id)
     .bind(&timezone)
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if email_changes {
+        invalidate_verification_tokens(&mut *tx, auth.id)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    }
+    tx.commit().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     load_user_response(&state.db, auth.id)
         .await
@@ -1339,7 +1389,11 @@ mod google_sign_in_tests {
     }
 
     fn acc(role: &str) -> KnownAccount {
-        KnownAccount { id: Uuid::nil(), role: role.into() }
+        KnownAccount { id: Uuid::nil(), role: role.into(), google_linked: false }
+    }
+
+    fn linked(role: &str) -> KnownAccount {
+        KnownAccount { google_linked: true, ..acc(role) }
     }
 
     #[test]
@@ -1366,6 +1420,26 @@ mod google_sign_in_tests {
                 Ok(GoogleSignIn::Link(acc(role)))
             );
         }
+    }
+
+    #[test]
+    fn account_linked_to_another_google_account_is_not_relinked() {
+        for role in ["teacher", "student"] {
+            assert_eq!(
+                google_sign_in_decision(&verified("t@example.com"), None, Some(linked(role))),
+                Err("account_linked_elsewhere")
+            );
+        }
+        // Admins keep their own answer.
+        assert_eq!(
+            google_sign_in_decision(&verified("a@example.com"), None, Some(linked("admin"))),
+            Err("admin_password_only")
+        );
+        // Found by subject: signs in as before.
+        assert_eq!(
+            google_sign_in_decision(&verified("t@example.com"), Some(linked("student")), None),
+            Ok(GoogleSignIn::SignIn(linked("student")))
+        );
     }
 
     #[test]

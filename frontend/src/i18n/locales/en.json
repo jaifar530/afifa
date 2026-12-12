@@ -176,6 +176,7 @@
       "emailDomainNotAllowed": "Temporary email addresses are not allowed.",
       "registrationPasswordDisabled": "Sign-up with e-mail and password is off. Use the Google button to create your account.",
       "adminPasswordOnly": "Admin accounts do not sign in with Google. Use your e-mail and password.",
+      "accountLinkedElsewhere": "An account with this e-mail is linked to another Google account. Please contact the administration.",
       "tooManyAttempts": "Too many sign-in attempts. Wait 15 minutes and try again.",
       "useGoogleLoginStaff": "This page is for staff only. Teachers and students sign in with Google."
     },
@@ -239,6 +240,7 @@
     "changePassword": "Change password",
     "passwordChanged": "Your password was changed.",
     "passwordMismatch": "New passwords do not match.",
+    "emailManagedByGoogle": "This address comes from the Google account you sign in with, so it cannot be changed here.",
     "completeTitle": "Complete your profile",
     "completeSubtitle": "We need a few details before you start",
     "gender": "Gender",

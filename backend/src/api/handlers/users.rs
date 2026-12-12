@@ -353,7 +353,8 @@ pub async fn update_user(
         return Err(StatusCode::BAD_REQUEST.into());
     }
 
-    if email != existing.email {
+    let email_changes = email != existing.email.trim().to_lowercase();
+    if email_changes {
         let exists: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM users WHERE lower(trim(email)) = $1 AND id <> $2)",
         )
@@ -367,12 +368,17 @@ pub async fn update_user(
         }
     }
 
+    // A new e-mail is not verified, and the Google link goes (AF-012): the
+    // next Google sign-in must match the new address on an unlinked account.
+    let mut tx = state.db.begin().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     sqlx::query(
         "UPDATE users SET name = $1, email = $2, role = $3::user_role, \
          gender = COALESCE($4, gender), \
          birth_year = COALESCE($5, birth_year), \
          country_code = COALESCE($6, country_code), \
-         country = COALESCE($6, country) \
+         country = COALESCE($6, country), \
+         email_verified_at = CASE WHEN lower(trim(email)) = $2 THEN email_verified_at ELSE NULL END, \
+         google_sub = CASE WHEN lower(trim(email)) = $2 THEN google_sub ELSE NULL END \
          WHERE id = $7",
     )
     .bind(&name)
@@ -382,9 +388,15 @@ pub async fn update_user(
     .bind(demo.birth_year)
     .bind(&demo.country_code)
     .bind(id)
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if email_changes {
+        crate::auth::invalidate_verification_tokens(&mut *tx, id)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    }
+    tx.commit().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let updated = sqlx::query_as::<_, UserPublic>(
         "SELECT id, name, email, role::text AS role, created_at, gender, country_code \
