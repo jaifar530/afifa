@@ -269,8 +269,14 @@ STUDENT_EMAIL=$(email)
 for side in O F; do
   status=$(seed "$side" POST /api/auth/login "$LOGIN_ADMIN"); need "$side" "admin login" "$status" 200
   admin=$(jv "$side" .token)
-  status=$(seed "$side" POST /api/auth/register "$(reg_body "$TEACHER_EMAIL" teacher "Contract Teacher")")
-  need "$side" "teacher register" "$status" 200
+  # AF-022: sign-up makes students only; the admin creates the teacher (both
+  # sides the same way), then she signs in.
+  status=$(seed "$side" POST /api/users \
+    "{\"name\":\"Contract Teacher\",\"email\":\"$TEACHER_EMAIL\",\"password\":\"$PASSWORD\",\"role\":\"teacher\"}" \
+    "Authorization: Bearer $admin")
+  need "$side" "teacher created by admin" "$status" 200
+  status=$(seed "$side" POST /api/auth/login "{\"email\":\"$TEACHER_EMAIL\",\"password\":\"$PASSWORD\"}")
+  need "$side" "teacher login" "$status" 200
   teacher=$(jv "$side" .token)
   status=$(seed "$side" POST /api/auth/register "$(reg_body "$STUDENT_EMAIL" student "Contract Student")")
   need "$side" "student register" "$status" 200
@@ -323,6 +329,7 @@ E=$(email)
 check "register student" POST /api/auth/register "$(reg_body "$E" student)"
 check "register duplicate" POST /api/auth/register "$(reg_body "$E" student)"
 check "register duplicate, other case" POST /api/auth/register "$(reg_body "$(echo "$E" | tr a-z A-Z)" student)"
+# AF-022: differs on purpose (oracle 200, fork 403 teacher_signup_closed).
 check "register teacher" POST /api/auth/register "$(reg_body "$(email)" teacher)"
 check "register Arabic name" POST /api/auth/register "$(reg_body "$(email)" student '\u0639\u0627\u0626\u0634\u0629 \u0645\u062d\u0645\u062f')"
 check "register name with spaces around" POST /api/auth/register "$(reg_body "$(email)" student '   Spaced Name   ')"
