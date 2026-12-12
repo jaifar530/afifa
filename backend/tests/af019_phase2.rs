@@ -1693,11 +1693,16 @@ async fn t_inv_3_staff_invitation_counts_against_both() {
         let res = invite_staff(&f, &email).await;
         assert_eq!(res.status, StatusCode::CREATED, "{}", res.text);
         assert_eq!(res.json["email_sent"], json!(true));
-        assert_eq!(mails_to(&f.pool, &[email]).await, 1);
+        assert_eq!(mails_to(&f.pool, &[email.clone()]).await, 1);
 
         // Her own cap is used up, for both kinds.
         staff_refused(&f, "staff-41st", "invite_quota").await;
         send_refused(&f, f.admin, r, "af", 1, "invite_quota").await;
+        // An address that already has an account still gets 409 (the screen
+        // offers a role change, which sends no e-mail).
+        let res = invite_staff(&f, &email).await;
+        assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.text);
+        assert_eq!(code(&res), "email_exists");
 
         // The platform: 40 so far. The teacher sends 20 (60), then nobody can.
         send_ok(&f, t, r, "ag", 20).await;

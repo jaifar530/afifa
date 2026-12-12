@@ -807,6 +807,8 @@ async fn insert_invite_link(
     Err(sqlx::Error::RowNotFound)
 }
 
+/// Queues the invitation e-mail; `true` when it was queued (mail is
+/// configured and the row was written), which is what the caps count.
 async fn enqueue_halaqah_invite_email(
     state: &AppState,
     to_email: &str,
@@ -814,12 +816,15 @@ async fn enqueue_halaqah_invite_email(
     teacher_name: &str,
     halaqah_name: &str,
     share_url: &str,
-) {
+) -> bool {
+    if !state.config.notifications_enabled {
+        return false;
+    }
     let vars = TemplateVars::new()
         .with("teacher_name", teacher_name)
         .with("halaqah_name", halaqah_name)
         .with("share_url", share_url);
-    let _ = enqueue(
+    match enqueue(
         &state.db,
         &state.config,
         "halaqah_invite",
@@ -828,31 +833,43 @@ async fn enqueue_halaqah_invite_email(
         None,
         vars,
     )
-    .await;
+    .await
+    {
+        Ok(()) => true,
+        Err(e) => {
+            tracing::error!(error = %e, "halaqah invitation e-mail not queued");
+            false
+        }
+    }
 }
 
-/// AF-019 (S6): `429 invite_quota` when `wanted` more invitation e-mails
-/// would take the sender past the daily cap.
+/// AF-019 (S6 and the e-mail addendum): `429 invite_quota` (the sender's
+/// daily cap) or `429 invite_quota_site` (the platform's) when `wanted` more
+/// invitation e-mails would pass it. Checked before anything is sent.
 async fn check_invite_quota(
     state: &AppState,
     sender: Uuid,
     wanted: i64,
 ) -> Result<(), (StatusCode, Json<ApiMessage>)> {
-    let links = crate::invite_quota::links_last_day(&state.db, sender)
-        .await
-        .map_err(|_| server_error())?;
-    let left = crate::invite_quota::remaining(links, state.invite_resends.count(sender));
-    if wanted > left {
-        tracing::warn!(%sender, links, wanted, left, "invitation e-mail quota reached");
-        return Err((
+    let refused = crate::invite_quota::check(
+        &state.db,
+        &state.invite_mail,
+        state.config.notifications_enabled,
+        sender,
+        wanted,
+    )
+    .await
+    .map_err(|_| server_error())?;
+    match refused {
+        Some(cap) => Err((
             StatusCode::TOO_MANY_REQUESTS,
             Json(ApiMessage {
-                message: "بلغتِ الحد اليومي لرسائل الدعوة (١٠٠ رسالة)، حاولي غدًا",
-                code: "invite_quota",
+                message: cap.message(),
+                code: cap.code(),
             }),
-        ));
+        )),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 pub async fn send_room_invites(
@@ -904,15 +921,11 @@ pub async fn send_room_invites(
             .map_err(|_| server_error())?;
 
         let url = share_url(&state.config, &link.token);
-        enqueue_halaqah_invite_email(
-            &state,
-            &email,
-            &locale,
-            &teacher_name,
-            &halaqah_name,
-            &url,
-        )
-        .await;
+        if enqueue_halaqah_invite_email(&state, &email, &locale, &teacher_name, &halaqah_name, &url)
+            .await
+        {
+            state.invite_mail.record_sent();
+        }
 
         results.push(InviteResultItem {
             id: link.id,
@@ -1008,19 +1021,14 @@ pub async fn resend_invite(
     }
 
     check_invite_quota(&state, auth.id, 1).await?;
-    state.invite_resends.record(auth.id);
 
     let locale = normalize_invite_locale(None, &teacher_locale);
     let url = share_url(&state.config, &link.token);
-    enqueue_halaqah_invite_email(
-        &state,
-        email,
-        &locale,
-        &teacher_name,
-        &halaqah_name,
-        &url,
-    )
-    .await;
+    if enqueue_halaqah_invite_email(&state, email, &locale, &teacher_name, &halaqah_name, &url)
+        .await
+    {
+        state.invite_mail.record_resend(auth.id);
+    }
 
     Ok(Json(ApiMessage {
         message: "تم إعادة الإرسال",

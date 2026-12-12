@@ -15,6 +15,11 @@
 //! mail is configured; the answer says whether it was (`email_sent`) and
 //! gives the sign-in link so the admin can share it herself. One
 //! `staff_invited` audit row, in the same transaction as the account.
+//!
+//! The e-mail counts against the invitation caps (`invite_quota`): the
+//! admin's own 40 a day and the platform's 60. Over either one the answer is
+//! `429 invite_quota` / `429 invite_quota_site` and nothing is created or
+//! sent. With mail not configured nothing counts.
 
 use axum::{extract::State, http::StatusCode, Json};
 use serde::{Deserialize, Serialize};
@@ -135,6 +140,16 @@ pub async fn invite_staff(
     if let Some(conflict) = email_exists(&mut tx, &email).await? {
         return Err(conflict);
     }
+    // AF-019 e-mail addendum: the invitation e-mail counts against the caps,
+    // checked before anything is created or sent. After the address check,
+    // so an existing account still gets `409 email_exists` (a role change
+    // sends no e-mail).
+    if let Some(cap) =
+        crate::invite_quota::check(&state.db, &state.invite_mail, mail_on, auth.id, 1).await?
+    {
+        return Err(CodedError::new(StatusCode::TOO_MANY_REQUESTS, cap.code())
+            .with("message", cap.message()));
+    }
     let id = Uuid::new_v4();
     let inserted = sqlx::query(
         "INSERT INTO users (id, name, email, password_hash, role) VALUES ($1, $2, $3, NULL, $4::user_role)",
@@ -182,6 +197,11 @@ pub async fn invite_staff(
     )
     .await?;
     tx.commit().await?;
+    if mail_on {
+        // The admin's own count is read back from the audit row; this is the
+        // platform-wide one.
+        state.invite_mail.record_sent();
+    }
 
     let user = sqlx::query_as::<_, UserPublic>(&format!(
         "SELECT {} FROM users WHERE id = $1",
