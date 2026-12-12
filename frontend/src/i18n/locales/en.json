@@ -165,9 +165,12 @@
     "continueWithGoogle": "Continue with Google",
     "chooseRoleFirst": "Choose your account type first",
     "googleChooseRole": "No account found for this email. Choose your account type to finish signing up with Google.",
+    "googleCreateStudent": "No account found for this email. Create a new student account with it through Google.",
+    "staffAddedByAdmin": "Sign-up here is for students. Teacher accounts are added by the admin; if the admin added you, sign in with the email you gave them.",
     "errors": {
       "useGoogleLogin": "This account uses Google sign-in. Use the Google button.",
       "invalidGoogleToken": "Couldn't verify your Google account. Try again.",
+      "teacherSignupClosed": "Teacher sign-up is closed. Teacher accounts are added by the admin.",
       "registrationClosed": "Registration is temporarily closed. Please try again later.",
       "tooManyRegistrations": "Too many attempts. Please try again in an hour.",
       "captchaFailed": "We couldn't verify you're human. Please try again.",
@@ -448,6 +451,15 @@
     "lastRecitation": "Last recitation"
   },
   "users": {
+    "passwordOptional": "Password (optional)",
+    "passwordOptionalHint": "Leave it empty: the person signs in with the Google account that has this email.",
+    "roleChange": {
+      "hasEnrollments": "This student is enrolled in halaqat. Changing her role removes her approved and pending enrolments (an account has one role).",
+      "dropAndContinue": "Remove her enrolments and change the role",
+      "teacherHasRooms": "This teacher has halaqat. Move them to another teacher or delete them first.",
+      "ownRole": "You cannot change the role of your own account.",
+      "adminLocked": "The admin role is not changed here; it is managed on the server."
+    },
     "title": "Users",
     "addUser": "Add user",
     "searchPlaceholder": "Search by name or email...",
@@ -1099,6 +1111,7 @@
     }
   },
   "liveSession": {
+    "observerBadge": "Admin · listening",
     "connecting": "Connecting...",
     "connected": "Connected",
     "disconnected": "Disconnected",

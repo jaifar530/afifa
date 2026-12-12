@@ -345,10 +345,13 @@ export function RoomDetailPage() {
                       <RotateCcw className="size-4" />
                       {t("common.restore")}
                     </DropdownMenuItem>
-                    <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
-                      <Trash2 className="size-4" />
-                      {t("rooms.deletePermanent")}
-                    </DropdownMenuItem>
+                    {/* AF-019 (S5): deleting for good is for the admin only. */}
+                    {isAdmin ? (
+                      <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
+                        <Trash2 className="size-4" />
+                        {t("rooms.deletePermanent")}
+                      </DropdownMenuItem>
+                    ) : null}
                   </>
                 ) : (
                   <DropdownMenuItem variant="destructive" onClick={() => setArchiveOpen(true)}>

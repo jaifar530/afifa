@@ -18,7 +18,8 @@ export type { ContentMode, SessionStroke };
 export interface SessionParticipant {
   userId: string;
   name: string;
-  role: "teacher" | "student";
+  /** AF-019: "observer" = the admin listening; no seat, no controls. */
+  role: "teacher" | "student" | "observer";
   isMuted: boolean;
   joinedAt: string;
 }
@@ -49,7 +50,7 @@ function mapParticipant(p: RoomStateMessage["participants"][0]): SessionParticip
   return {
     userId: p.user_id,
     name: p.name,
-    role: p.role === "teacher" ? "teacher" : "student",
+    role: p.role === "teacher" ? "teacher" : p.role === "observer" ? "observer" : "student",
     isMuted: p.is_muted,
     joinedAt: p.joined_at,
   };
@@ -81,7 +82,9 @@ export interface UseSessionStateReturn {
   wsStatus: import("./useSessionWebSocket").SessionWsStatus;
   /** True after the first `room-state` — content mode is server-authoritative until then. */
   hasRoomState: boolean;
-  myRole: "teacher" | "student";
+  myRole: "teacher" | "student" | "observer";
+  /** AF-019: listening only (the admin): no hand, no microphone, no controls. */
+  isObserver: boolean;
   isTeacher: boolean;
   isActiveReciter: boolean;
   isMuted: boolean;
@@ -316,9 +319,10 @@ export function useSessionState(options: UseSessionStateOptions): UseSessionStat
   });
 
   const me = state.participants.find((p) => p.userId === myUserId);
-  const myRole: "teacher" | "student" =
+  const myRole: "teacher" | "student" | "observer" =
     me?.role ?? (myUserId === teacherId ? "teacher" : "student");
   const isTeacher = myRole === "teacher";
+  const isObserver = myRole === "observer";
   const isActiveReciter = state.activeReciterId === myUserId;
   const isMuted = me?.isMuted ?? true;
 
@@ -474,6 +478,7 @@ export function useSessionState(options: UseSessionStateOptions): UseSessionStat
       hasRoomState,
       myRole,
       isTeacher,
+      isObserver,
       isActiveReciter,
       isMuted,
       setReciter,
@@ -503,6 +508,7 @@ export function useSessionState(options: UseSessionStateOptions): UseSessionStat
       hasRoomState,
       myRole,
       isTeacher,
+      isObserver,
       isActiveReciter,
       isMuted,
       setReciter,

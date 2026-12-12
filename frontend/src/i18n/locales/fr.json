@@ -165,9 +165,12 @@
     "continueWithGoogle": "Continuer avec Google",
     "chooseRoleFirst": "Choisissez d'abord le type de compte",
     "googleChooseRole": "Aucun compte trouvé pour cet e-mail. Choisissez le type de compte pour terminer l'inscription avec Google.",
+    "googleCreateStudent": "Aucun compte trouvé pour cet e-mail. Créez un nouveau compte étudiante avec Google.",
+    "staffAddedByAdmin": "L'inscription ici est pour les étudiantes. Les comptes enseignantes sont ajoutés par l'administration ; si elle vous a ajoutée, connectez-vous avec l'e-mail que vous lui avez donné.",
     "errors": {
       "useGoogleLogin": "Ce compte utilise la connexion Google. Utilisez le bouton Google.",
       "invalidGoogleToken": "Impossible de vérifier votre compte Google. Réessayez.",
+      "teacherSignupClosed": "L'inscription comme enseignante est fermée. Les comptes enseignantes sont ajoutés par l'administration.",
       "registrationClosed": "Les inscriptions sont temporairement fermées. Réessayez plus tard.",
       "tooManyRegistrations": "Trop de tentatives. Réessayez dans une heure.",
       "captchaFailed": "La vérification anti-robot a échoué. Veuillez réessayer.",
@@ -448,6 +451,15 @@
     "lastRecitation": "Dernière récitation"
   },
   "users": {
+    "passwordOptional": "Mot de passe (facultatif)",
+    "passwordOptionalHint": "Laissez vide : la personne se connecte avec le compte Google qui a cet e-mail.",
+    "roleChange": {
+      "hasEnrollments": "Cette étudiante est inscrite à des halaqat. Changer son rôle supprime ses inscriptions acceptées et en attente (un compte a un seul rôle).",
+      "dropAndContinue": "Supprimer ses inscriptions et changer le rôle",
+      "teacherHasRooms": "Cette enseignante a des halaqat. Transférez-les à une autre enseignante ou supprimez-les d'abord.",
+      "ownRole": "Vous ne pouvez pas changer le rôle de votre propre compte.",
+      "adminLocked": "Le rôle d'administration ne se change pas ici ; il est géré sur le serveur."
+    },
     "title": "Utilisateurs",
     "addUser": "Ajouter un utilisateur",
     "searchPlaceholder": "Rechercher par nom ou e-mail...",
@@ -1099,6 +1111,7 @@
     }
   },
   "liveSession": {
+    "observerBadge": "Administration · écoute",
     "connecting": "Connexion...",
     "connected": "Connecté",
     "disconnected": "Déconnecté",

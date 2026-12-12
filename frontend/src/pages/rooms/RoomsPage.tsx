@@ -379,7 +379,7 @@ export function RoomsPage() {
             onEdit={() => openEdit(r)}
             onArchive={() => openArchive(r)}
             onRestore={() => void restoreRoom(r)}
-            onDelete={() => openDelete(r)}
+            onDelete={isAdmin ? () => openDelete(r) : undefined}
           />
         ))}
       </div>

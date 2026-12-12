@@ -12,6 +12,7 @@ const staffOnly: PublicConfig = {
   password_login: "staff_only",
   password_registration: false,
   male_registration_open: false,
+  teacher_signup: false,
 };
 
 function lookup(dict: unknown, key: string): unknown {

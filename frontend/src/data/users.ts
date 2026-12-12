@@ -133,7 +133,8 @@ export function useStudentRecitations(
 interface CreateUserInput {
   name: string;
   email: string;
-  password: string;
+  /** AF-019: optional; without one the account is linked by Google sign-in. */
+  password?: string;
   role: "student" | "teacher" | "admin";
   gender?: "male" | "female" | null;
   birth_year?: number | null;
@@ -164,9 +165,14 @@ interface UpdateUserInput {
     third_name: string;
     tribe_name: string;
   };
+  /** AF-019: remove a student's enrolments when she becomes a teacher. */
+  drop_enrollments?: boolean;
 }
 
-export function useUpdateUser(onSuccess?: () => void, onError?: (message: string) => void) {
+export function useUpdateUser(
+  onSuccess?: () => void,
+  onError?: (message: string, error: unknown) => void,
+) {
   const queryClient = useQueryClient();
   return useApiMutation<unknown, UpdateUserInput>({
     mutationFn: (input) =>
@@ -181,6 +187,7 @@ export function useUpdateUser(onSuccess?: () => void, onError?: (message: string
           birth_year: input.birth_year,
           country_code: input.country_code,
           ...(input.name_parts ? { name_parts: input.name_parts } : {}),
+          ...(input.drop_enrollments ? { drop_enrollments: true } : {}),
         },
       }),
     invalidates: [userKeys.lists(), userKeys.stats()],
@@ -188,7 +195,7 @@ export function useUpdateUser(onSuccess?: () => void, onError?: (message: string
       await queryClient.invalidateQueries({ queryKey: userKeys.detail(vars.id) });
       onSuccess?.();
     },
-    onError: (message) => onError?.(message),
+    onError: (message, error) => onError?.(message, error),
   });
 }
 

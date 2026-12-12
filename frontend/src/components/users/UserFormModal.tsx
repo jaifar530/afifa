@@ -9,6 +9,7 @@ import { Input } from "../ui/Input";
 import { Modal } from "../ui/Modal";
 import { FormSelect } from "../ui/select";
 import { useCreateUser, useUpdateUser } from "../../data/users";
+import { registerErrorCode } from "../../lib/registerErrors";
 import {
   allPartsFilled,
   anyPartFilled,
@@ -26,6 +27,13 @@ import {
   emptyDemographics,
   type DemographicsValue,
 } from "./DemographicsFields";
+
+/** AF-019 (S10): role-change refusals from `PUT /api/users/{id}`. */
+const ROLE_CHANGE_ERROR_KEYS: Record<string, string> = {
+  teacher_has_rooms: "users.roleChange.teacherHasRooms",
+  own_role: "users.roleChange.ownRole",
+  admin_role_locked: "users.roleChange.adminLocked",
+};
 
 interface UserFormModalProps {
   open: boolean;
@@ -53,6 +61,9 @@ export function UserFormModal({
   const [namePartErrors, setNamePartErrors] = useState<NamePartsErrors>({});
   const nameFromParts = mode === "edit" && hasNameParts(user);
   const [error, setError] = useState<string | null>(null);
+  // AF-019 (S10): a student with enrolments becomes a teacher only after the
+  // admin confirms that her enrolments are removed.
+  const [confirmDrop, setConfirmDrop] = useState(false);
   const createMutation = useCreateUser(
     () => {
       onSaved();
@@ -66,7 +77,16 @@ export function UserFormModal({
       onSaved();
       onClose();
     },
-    (message) => setError(message),
+    (message, err) => {
+      const code = registerErrorCode(err);
+      if (code === "has_enrollments") {
+        setConfirmDrop(true);
+        setError(null);
+        return;
+      }
+      const key = code ? ROLE_CHANGE_ERROR_KEYS[code] : undefined;
+      setError(key ? t(key) : message);
+    },
   );
 
   const loading = createMutation.isPending || updateMutation.isPending;
@@ -74,6 +94,7 @@ export function UserFormModal({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setConfirmDrop(false);
     if (mode === "edit" && user) {
       setName(user.name);
       setEmail(user.email);
@@ -97,21 +118,22 @@ export function UserFormModal({
     setNamePartErrors({});
   }, [open, mode, user]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  function submit(dropEnrollments: boolean) {
     if (loading) return;
     setError(null);
     const demo = demographicsPayload(demographics, { omitEmpty: true });
 
     if (mode === "create") {
-      if (password.length < 8) {
+      // AF-019: no password needed; the person signs in with Google using
+      // this e-mail. A password, when given, still needs 8 characters.
+      if (password.length > 0 && password.length < 8) {
         setError(t("auth.passwordMin"));
         return;
       }
       createMutation.mutate({
         name: name.trim(),
         email: email.trim(),
-        password,
+        ...(password.length > 0 ? { password } : {}),
         role,
         ...demo,
       });
@@ -136,9 +158,16 @@ export function UserFormModal({
         ...(partsToSend ? { name_parts: partsToSend } : {}),
         email: email.trim(),
         role,
+        ...(dropEnrollments ? { drop_enrollments: true } : {}),
         ...demo,
       });
     }
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setConfirmDrop(false);
+    submit(false);
   }
 
   return (
@@ -198,7 +227,10 @@ export function UserFormModal({
             triggerClassName="w-full rounded-xl border border-gray-200 bg-[var(--color-surface)] py-2.5 text-start focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
             triggerStyle={{ color: "var(--color-text)" }}
             value={role}
-            onValueChange={(v: string) => setRole(v as typeof role)}
+            onValueChange={(v: string) => {
+              setRole(v as typeof role);
+              setConfirmDrop(false);
+            }}
             options={[
               { value: "student", label: t("auth.student") },
               { value: "teacher", label: t("auth.teacher") },
@@ -211,21 +243,37 @@ export function UserFormModal({
           />
         </div>
         {mode === "create" ? (
-          <Input
-            label={t("auth.password")}
-            name="password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            autoComplete="new-password"
-          />
+          <div>
+            <Input
+              label={t("users.passwordOptional")}
+              name="password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+            />
+            <p className="mt-1 text-start text-xs text-[var(--color-text-muted)]">
+              {t("users.passwordOptionalHint")}
+            </p>
+          </div>
         ) : null}
         <DemographicsFields value={demographics} onChange={setDemographics} />
         {error ? (
           <p className="text-center text-sm text-red-600" role="alert">
             {error}
           </p>
+        ) : null}
+        {confirmDrop ? (
+          <div
+            className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+            role="alert"
+            data-testid="drop-enrollments-confirm"
+          >
+            <p>{t("users.roleChange.hasEnrollments")}</p>
+            <Button type="button" variant="danger" size="sm" loading={loading} onClick={() => submit(true)}>
+              {t("users.roleChange.dropAndContinue")}
+            </Button>
+          </div>
         ) : null}
         <div className="flex flex-wrap gap-3 pt-2">
           <Button type="button" variant="secondary" className="min-w-0 flex-1" onClick={onClose}>

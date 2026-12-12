@@ -91,6 +91,11 @@ export function HalaqahParticipantRow({
             {isSelf ? " · ★" : null}
           </p>
           <div className="mt-0.5 flex items-center gap-2">
+            {participant.role === "observer" ? (
+              <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                {t("liveSession.observerBadge")}
+              </span>
+            ) : null}
             {isReciting ? (
               <span className="rounded-md bg-primary/12 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                 {t("liveSession.turn.recitingNow")}

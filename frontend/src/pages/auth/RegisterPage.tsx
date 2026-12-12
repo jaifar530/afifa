@@ -17,6 +17,7 @@ import { AuthBrandHeader } from "../../components/auth/AuthBrandHeader";
 import { Button } from "../../components/ui/Button";
 import { LanguageSwitcher } from "../../components/ui/LanguageSwitcher";
 import { googleErrorKey } from "../../lib/registerErrors";
+import { usePublicConfig } from "../../lib/publicConfig";
 
 type RegisterLocationState = {
   googleCredential?: string;
@@ -59,6 +60,11 @@ export function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
   const googleSignupStarted = useRef(false);
+  // AF-019 (S7): while teacher sign-up is closed, everyone who registers is a
+  // student and there is no role to choose; the admin adds teachers.
+  const config = usePublicConfig();
+  const teacherSignup = config?.teacher_signup === true;
+  const effectiveRole: "student" | "teacher" | null = teacherSignup ? role : "student";
 
   useEffect(() => {
     stashShareNext(searchParams.get("next"));
@@ -67,13 +73,13 @@ export function RegisterPage() {
   useRedirectIfSignedIn();
 
   async function completeGoogleSignup() {
-    if (!fromGoogleRolePrompt || !pendingGoogleCredential || !role || loading) return;
+    if (!fromGoogleRolePrompt || !pendingGoogleCredential || !effectiveRole || loading) return;
     if (googleSignupStarted.current) return;
     googleSignupStarted.current = true;
     setGoogleError(null);
     setLoading(true);
     try {
-      const data = await loginWithGoogle(pendingGoogleCredential, role);
+      const data = await loginWithGoogle(pendingGoogleCredential, effectiveRole);
       navigate(location.pathname, { replace: true, state: {} });
       finishAuthNavigation(navigate, data.user);
     } catch (err) {
@@ -103,10 +109,17 @@ export function RegisterPage() {
             className="mt-4 rounded-lg border border-[var(--color-primary)]/20 bg-[var(--color-primary)]/5 px-3 py-2 text-sm text-[var(--color-text)]"
             role="status"
           >
-            {t("auth.googleChooseRole")}
+            {teacherSignup ? t("auth.googleChooseRole") : t("auth.googleCreateStudent")}
           </p>
         ) : null}
 
+        {!teacherSignup ? (
+          <p className="mt-4 text-sm text-[var(--color-text-muted)]" data-testid="staff-invite-note">
+            {t("auth.staffAddedByAdmin")}
+          </p>
+        ) : null}
+
+        {teacherSignup ? (
         <fieldset className="mt-6 space-y-2">
           <legend
             id="register-account-type-legend"
@@ -120,6 +133,7 @@ export function RegisterPage() {
             legendId="register-account-type-legend"
           />
         </fieldset>
+        ) : null}
 
         {googleError ? (
           <p className="mt-3 text-center text-sm text-red-600" role="alert">
@@ -134,7 +148,7 @@ export function RegisterPage() {
               variant="primary"
               fullWidth
               loading={loading}
-              disabled={!role}
+              disabled={!effectiveRole}
               onClick={() => void completeGoogleSignup()}
             >
               {t("auth.createAccount")}
@@ -143,7 +157,10 @@ export function RegisterPage() {
         ) : (
           <GoogleAuthSection fallback={<GoogleUnavailableNotice />}>
             <div className="mt-6">
-              <GoogleSignInButton role={role ?? undefined} roleReady={role != null} />
+              <GoogleSignInButton
+                role={effectiveRole ?? undefined}
+                roleReady={config != null && effectiveRole != null}
+              />
             </div>
           </GoogleAuthSection>
         )}

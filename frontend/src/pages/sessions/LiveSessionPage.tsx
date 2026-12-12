@@ -532,6 +532,8 @@ function LiveSessionPageInner() {
   }, [sessionState.state.activeReciterId, sessionState.state.participants, t]);
 
   const isTeacher = sessionState.isTeacher;
+  // AF-019 (S9): the admin listens only: no hand to raise.
+  const canRaiseHand = !isTeacher && !sessionState.isObserver;
   const isActiveReciter = sessionState.state.activeReciterId === (user?.id ?? "");
   const canPublishAudio = isTeacher || isActiveReciter;
   const studentMemoryQuery = useRoomStudentMemory(
@@ -1846,7 +1848,7 @@ function LiveSessionPageInner() {
               isTeacher={isTeacher}
               handRaised={sessionState.raisedHands.includes(user?.id ?? "")}
               onToggleHand={
-                isTeacher
+                !canRaiseHand
                   ? undefined
                   : () => {
                       if (sessionState.raisedHands.includes(user?.id ?? "")) {
@@ -1880,7 +1882,7 @@ function LiveSessionPageInner() {
             annotationMode={annotationMode}
             handRaised={sessionState.raisedHands.includes(user?.id ?? "")}
             onToggleHand={
-              isTeacher
+              !canRaiseHand
                 ? undefined
                 : () => {
                     if (sessionState.raisedHands.includes(user?.id ?? "")) {

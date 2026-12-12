@@ -16,6 +16,8 @@ export interface PublicConfig {
   password_registration: boolean;
   /** AF-020: admin switch; when off the profile forms fix the gender to female. */
   male_registration_open: boolean;
+  /** AF-019: whether someone may sign up as a teacher herself (off by default). */
+  teacher_signup: boolean;
 }
 
 const FALLBACK: PublicConfig = {
@@ -23,6 +25,7 @@ const FALLBACK: PublicConfig = {
   password_login: "staff_only",
   password_registration: false,
   male_registration_open: false,
+  teacher_signup: false,
 };
 
 let cached: Promise<PublicConfig> | null = null;
@@ -42,6 +45,7 @@ export function loadPublicConfig(): Promise<PublicConfig> {
           password_login?: string;
           password_registration?: boolean;
           male_registration_open?: boolean;
+          teacher_signup?: boolean;
         };
         return {
           google_client_id: data.google_client_id?.trim() || null,
@@ -50,6 +54,7 @@ export function loadPublicConfig(): Promise<PublicConfig> {
           password_login: data.password_login === "all" ? "all" : "staff_only",
           password_registration: data.password_registration === true,
           male_registration_open: data.male_registration_open === true,
+          teacher_signup: data.teacher_signup === true,
         } satisfies PublicConfig;
       })
       .catch(() => FALLBACK);
