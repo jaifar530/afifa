@@ -38,6 +38,10 @@ pub struct ParticipantState {
     pub tx: mpsc::UnboundedSender<Message>,
 }
 
+/// AF-019 (S9): session role of someone who only listens (today the admin).
+/// Not counted against the room's seats, never the reciter, no raised hand.
+pub const OBSERVER_ROLE: &str = "observer";
+
 pub struct RoomManager {
     sessions: RwLock<HashMap<Uuid, SessionState>>,
 }
@@ -101,7 +105,10 @@ impl RoomManager {
                     message: "Connected from another tab".to_string(),
                 },
             );
-        } else if session.participants.len() >= max_participants {
+        } else if role != OBSERVER_ROLE
+            && session.participants.values().filter(|p| p.role != OBSERVER_ROLE).count() >= max_participants
+        {
+            // AF-019 (S9): observers (the admin) take no seat.
             return Err("room_full");
         }
 
@@ -316,8 +323,11 @@ impl RoomManager {
             return Err("forbidden");
         }
 
-        if !session.participants.contains_key(&new_reciter) {
-            return Err("unknown_user");
+        match session.participants.get(&new_reciter) {
+            None => return Err("unknown_user"),
+            // AF-019 (S9): an observer only listens.
+            Some(p) if p.role == OBSERVER_ROLE => return Err("forbidden"),
+            Some(_) => {}
         }
 
         session.active_reciter_id = Some(new_reciter);
@@ -523,8 +533,11 @@ impl RoomManager {
         if Self::is_teacher_user(session, user_id) {
             return Err("forbidden");
         }
-        if !session.participants.contains_key(&user_id) {
-            return Err("unknown_user");
+        match session.participants.get(&user_id) {
+            None => return Err("unknown_user"),
+            // AF-019 (S9): an observer only listens.
+            Some(p) if p.role == OBSERVER_ROLE => return Err("forbidden"),
+            Some(_) => {}
         }
         if session.raised_hands.contains(&user_id) {
             return Ok(());

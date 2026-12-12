@@ -37,11 +37,13 @@ struct SessionJoinMeta {
     halaqah_type: String,
 }
 
+/// Who may join a live session, and as what. AF-019 (S8): the account's role
+/// is read from the database, not from the 24-hour token, so a role change
+/// takes effect at the next join.
 async fn load_session_join_meta(
     pool: &PgPool,
     session_id: Uuid,
     user_id: Uuid,
-    jwt_role: &str,
 ) -> Result<SessionJoinMeta, StatusCode> {
     let row: Option<(Uuid, Uuid, String, i32, String)> = sqlx::query_as(
         "SELECT s.room_id, r.teacher_id, s.status::text, r.max_students, r.halaqah_type::text \
@@ -65,18 +67,27 @@ async fn load_session_join_meta(
         return Err(StatusCode::FORBIDDEN);
     }
 
-    if jwt_role == "admin" {
+    let account_role: String = sqlx::query_scalar("SELECT role::text FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+
+    if account_role == "admin" && user_id != teacher_id {
         let name: String = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
             .bind(user_id)
             .fetch_optional(pool)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
             .ok_or(StatusCode::NOT_FOUND)?;
+        // AF-019 (S9): the admin listens as an observer; the teacher's
+        // controls stay with the room's teacher.
         return Ok(SessionJoinMeta {
             room_id,
             teacher_id,
             user_name: name,
-            participant_role: "teacher".to_string(),
+            participant_role: crate::rooms::OBSERVER_ROLE.to_string(),
             track_attendance: false,
             max_students,
             halaqah_type,
@@ -111,7 +122,7 @@ async fn load_session_join_meta(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    if !enrolled {
+    if !enrolled || account_role != "student" {
         tracing::warn!(%user_id, %room_id, "user not enrolled");
         return Err(StatusCode::FORBIDDEN);
     }
@@ -197,7 +208,7 @@ pub async fn ws_session_handler(
         (StatusCode::UNAUTHORIZED, "Invalid or expired token".to_string())
     })?;
 
-    let meta = load_session_join_meta(&state.db, session_id, claims.sub, &claims.role)
+    let meta = load_session_join_meta(&state.db, session_id, claims.sub)
         .await
         .map_err(|s| {
             let msg = match s {
