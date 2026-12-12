@@ -317,7 +317,7 @@ pub async fn set_website_listing(
     Path(id): Path<Uuid>,
     Json(req): Json<SetWebsiteListingRequest>,
 ) -> Result<Json<WebsiteListingResponse>, StatusCode> {
-    if auth.role != "admin" {
+    if !auth.can(crate::authz::Permission::WebsiteListing) {
         return Err(StatusCode::FORBIDDEN);
     }
     let listed: Option<bool> = sqlx::query_scalar(

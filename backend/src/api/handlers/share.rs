@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use crate::api::extractors::AuthenticatedUser;
 use crate::api::AppState;
+use crate::authz::{self, Permission};
 use crate::models::share_link::ShareLink;
 use crate::notifications::{enqueue, TemplateVars};
 use crate::services::ics::{build_session_ics, ics_calendar_response, SessionIcsInput};
@@ -280,10 +281,6 @@ fn is_valid_target_type(target_type: &str) -> bool {
     )
 }
 
-fn can_manage_room(auth: &AuthenticatedUser, room_teacher_id: Uuid) -> bool {
-    auth.role == "admin" || (auth.role == "teacher" && auth.id == room_teacher_id)
-}
-
 fn server_error() -> (StatusCode, Json<ApiMessage>) {
     (
         StatusCode::INTERNAL_SERVER_ERROR,
@@ -348,7 +345,7 @@ async fn authorize_create(
     target_id: Option<Uuid>,
 ) -> Result<(), (StatusCode, Json<ApiMessage>)> {
     if target_type == "instance" {
-        if auth.role != "admin" {
+        if !auth.can(Permission::InstanceLinks) {
             return Err((
                 StatusCode::FORBIDDEN,
                 Json(ApiMessage {
@@ -399,7 +396,7 @@ async fn authorize_create(
         ));
     };
 
-    if !can_manage_room(auth, teacher_id) {
+    if !authz::may_manage_room(auth.actor(), Permission::Invite, teacher_id) {
         return Err((
             StatusCode::FORBIDDEN,
             Json(ApiMessage {
@@ -508,7 +505,7 @@ pub async fn create_link(
                         &state.db,
                         "invite_link_created",
                         Some(auth.id),
-                        Some(auth.role.as_str()),
+                        Some(auth.role.key()),
                         serde_json::json!({ "room_id": room_id }),
                     )
                     .await;
@@ -557,7 +554,7 @@ pub async fn list_links(
     auth: AuthenticatedUser,
     Query(params): Query<ListShareLinksQuery>,
 ) -> Result<Json<Vec<ShareLinkListItem>>, StatusCode> {
-    if params.target_type.as_deref() == Some("instance") && auth.role != "admin" {
+    if params.target_type.as_deref() == Some("instance") && !auth.can(Permission::InstanceLinks) {
         return Err(StatusCode::FORBIDDEN);
     }
 
@@ -632,7 +629,7 @@ pub async fn revoke_link(
         ));
     };
 
-    if auth.role != "admin" && auth.id != created_by {
+    if !auth.can(Permission::ShareLinksAll) && auth.id != created_by {
         return Err((
             StatusCode::FORBIDDEN,
             Json(ApiMessage {
@@ -729,7 +726,7 @@ async fn authorize_room_invites(
         ));
     };
 
-    if !can_manage_room(auth, teacher_id) {
+    if !authz::may_manage_room(auth.actor(), Permission::Invite, teacher_id) {
         return Err((
             StatusCode::FORBIDDEN,
             Json(ApiMessage {
@@ -1253,7 +1250,7 @@ pub async fn accept_share(
                 return Err(invalid());
             }
 
-            if auth.role == "student" {
+            if auth.can(Permission::RoomJoin) {
                 let enrollment_open: Option<bool> = sqlx::query_scalar(
                     "SELECT enrollment_open FROM rooms WHERE id = $1",
                 )
@@ -1278,7 +1275,7 @@ pub async fn accept_share(
                                 &state.db,
                                 "student_joined_via_link",
                                 Some(auth.id),
-                                Some(auth.role.as_str()),
+                                Some(auth.role.key()),
                                 serde_json::json!({ "room_id": room_id }),
                             )
                             .await;
@@ -1287,7 +1284,7 @@ pub async fn accept_share(
                                     &state.db,
                                     "student_enrolled",
                                     Some(auth.id),
-                                    Some(auth.role.as_str()),
+                                    Some(auth.role.key()),
                                     serde_json::json!({
                                         "room_id": room_id,
                                         "via": "share_link",
@@ -1358,7 +1355,7 @@ pub async fn accept_share(
             .map_err(|_| server_error())?;
 
             let can_enter_live = live_session_id.is_some()
-                && (auth.role == "admin"
+                && (auth.can(Permission::LiveObserve)
                     || enrollment_status.as_deref() == Some("approved"));
 
             let (route, session_id) = if can_enter_live {
@@ -1403,7 +1400,7 @@ pub async fn accept_share(
                 return Err(invalid());
             };
 
-            if auth.role == "student" {
+            if auth.can(Permission::RoomJoin) {
                 let enrollment_open: Option<bool> = sqlx::query_scalar(
                     "SELECT enrollment_open FROM rooms WHERE id = $1",
                 )
@@ -1426,7 +1423,7 @@ pub async fn accept_share(
                                 &state.db,
                                 "student_joined_via_link",
                                 Some(auth.id),
-                                Some(auth.role.as_str()),
+                                Some(auth.role.key()),
                                 serde_json::json!({ "room_id": row.room_id }),
                             )
                             .await;
@@ -1435,7 +1432,7 @@ pub async fn accept_share(
                                     &state.db,
                                     "student_enrolled",
                                     Some(auth.id),
-                                    Some(auth.role.as_str()),
+                                    Some(auth.role.key()),
                                     serde_json::json!({
                                         "room_id": row.room_id,
                                         "via": "share_link",
@@ -1495,7 +1492,7 @@ pub async fn accept_share(
             }
 
             let can_enter_live = row.status == "in_progress"
-                && (auth.role == "admin"
+                && (auth.can(Permission::LiveObserve)
                     || auth.id == row.teacher_id
                     || enrollment_status.as_deref() == Some("approved"));
 

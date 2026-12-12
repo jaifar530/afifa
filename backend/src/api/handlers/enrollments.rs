@@ -16,6 +16,7 @@ use crate::api::types::{
     EnrollmentCountResponse, EnrollmentPublic, EnrollmentWithStatus, JoinResult, MyEnrollmentStatus, StudentOption,
 };
 use crate::api::AppState;
+use crate::authz::{self, Permission, Role};
 use crate::notifications::{enqueue, TemplateVars};
 
 #[derive(Deserialize)]
@@ -34,24 +35,16 @@ pub struct ApiMessage {
     pub code: &'static str,
 }
 
-fn can_manage_room(auth: &AuthenticatedUser, room_teacher_id: Uuid) -> bool {
-    auth.role == "admin" || (auth.role == "teacher" && auth.id == room_teacher_id)
-}
-
 pub async fn list_students(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Query(params): Query<ListStudentsQuery>,
 ) -> Result<Json<Vec<StudentOption>>, StatusCode> {
-    if auth.role != "teacher" && auth.role != "admin" {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    authz::require(auth.actor(), Permission::StudentsList)?;
 
     // Available-for-room listing (exclude_room_id) is admin-only — teachers invite via share link.
     if let Some(rid) = params.exclude_room_id {
-        if auth.role != "admin" {
-            return Err(StatusCode::FORBIDDEN);
-        }
+        authz::require(auth.actor(), Permission::EnrollDirect)?;
         let students = sqlx::query_as::<_, StudentOption>(
             "SELECT u.id, u.name FROM users u \
              WHERE u.role = 'student'::user_role \
@@ -64,27 +57,30 @@ pub async fn list_students(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         Ok(Json(students))
-    } else if auth.role == "admin" {
-        let students = sqlx::query_as::<_, StudentOption>(
-            "SELECT id, name FROM users WHERE role = 'student'::user_role ORDER BY name ASC",
-        )
-        .fetch_all(&state.db)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        Ok(Json(students))
     } else {
-        // AF-019 (S1): a teacher lists only her own students, those with an
-        // approved enrolment in one of her halaqat.
-        let students = sqlx::query_as::<_, StudentOption>(
-            "SELECT u.id, u.name FROM users u \
-             WHERE u.role = 'student'::user_role \
-             AND EXISTS (SELECT 1 FROM enrollments e INNER JOIN rooms r ON r.id = e.room_id \
-                         WHERE e.student_id = u.id AND e.status = 'approved' AND r.teacher_id = $1) \
-             ORDER BY u.name ASC",
-        )
-        .bind(auth.id)
-        .fetch_all(&state.db)
-        .await
+        let students = match auth.role {
+            Role::Admin => {
+                sqlx::query_as::<_, StudentOption>(
+                    "SELECT id, name FROM users WHERE role = 'student'::user_role ORDER BY name ASC",
+                )
+                .fetch_all(&state.db)
+                .await
+            }
+            // AF-019 (S1): a teacher lists only her own students.
+            Role::Teacher => {
+                sqlx::query_as::<_, StudentOption>(&format!(
+                    "SELECT u.id, u.name FROM users u \
+                     WHERE u.role = 'student'::user_role AND {} \
+                     ORDER BY u.name ASC",
+                    authz::students_of_teachers_sql("u.id", "$1")
+                ))
+                .bind(auth.id)
+                .fetch_all(&state.db)
+                .await
+            }
+            // Refused above (StudentsList).
+            Role::Student => return Err(StatusCode::FORBIDDEN),
+        }
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         Ok(Json(students))
     }
@@ -134,7 +130,7 @@ pub async fn list_enrollments(
         return Err(StatusCode::NOT_FOUND);
     };
 
-    if !can_manage_room(&auth, teacher_id) {
+    if !authz::may_manage_room(auth.actor(), Permission::EnrollmentsView, teacher_id) {
         return Err(StatusCode::FORBIDDEN);
     }
 
@@ -160,7 +156,7 @@ pub async fn create_enrollment(
     Json(req): Json<CreateEnrollmentRequest>,
 ) -> Result<(StatusCode, Json<EnrollmentPublic>), (StatusCode, Json<ApiMessage>)> {
     // Direct enrollment of existing accounts is admin-only; teachers invite via share link.
-    if auth.role != "admin" {
+    if !auth.can(Permission::EnrollDirect) {
         return Err((
             StatusCode::FORBIDDEN,
             Json(ApiMessage {
@@ -233,7 +229,7 @@ pub async fn create_enrollment(
         ));
     };
 
-    if !can_manage_room(&auth, teacher_id) {
+    if !authz::may_manage_room(auth.actor(), Permission::EnrollDirect, teacher_id) {
         let _ = tx.rollback().await;
         return Err((
             StatusCode::FORBIDDEN,
@@ -370,7 +366,7 @@ pub async fn create_enrollment(
         &state.db,
         "student_enrolled",
         Some(auth.id),
-        Some(auth.role.as_str()),
+        Some(auth.role.key()),
         serde_json::json!({
             "room_id": room_id,
             "via": "teacher_added",
@@ -396,7 +392,7 @@ pub async fn delete_enrollment(
         return Err(StatusCode::NOT_FOUND);
     };
 
-    if !can_manage_room(&auth, teacher_id) {
+    if !authz::may_manage_room(auth.actor(), Permission::EnrollmentsManage, teacher_id) {
         return Err(StatusCode::FORBIDDEN);
     }
 
@@ -754,7 +750,7 @@ pub async fn join_room(
     auth: AuthenticatedUser,
     Path(room_id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<JoinResult>), (StatusCode, Json<ApiMessage>)> {
-    if auth.role != "student" {
+    if !auth.can(Permission::RoomJoin) {
         return Err((
             StatusCode::FORBIDDEN,
             Json(ApiMessage {
@@ -795,7 +791,7 @@ pub async fn join_room(
             &state.db,
             "student_enrolled",
             Some(auth.id),
-            Some(auth.role.as_str()),
+            Some(auth.role.key()),
             serde_json::json!({
                 "room_id": room_id,
                 "via": "self_join",
@@ -834,7 +830,7 @@ pub async fn list_pending_enrollments(
         return Err(StatusCode::NOT_FOUND);
     };
 
-    if !can_manage_room(&auth, teacher_id) {
+    if !authz::may_manage_room(auth.actor(), Permission::EnrollmentsView, teacher_id) {
         return Err(StatusCode::FORBIDDEN);
     }
 
@@ -873,7 +869,7 @@ pub async fn approve_enrollment(
         ));
     };
 
-    if !can_manage_room(&auth, teacher_id) {
+    if !authz::may_manage_room(auth.actor(), Permission::EnrollmentsManage, teacher_id) {
         return Err((
             StatusCode::FORBIDDEN,
             Json(ApiMessage {
@@ -1007,7 +1003,7 @@ pub async fn approve_enrollment(
         &state.db,
         "student_enrolled",
         Some(auth.id),
-        Some(auth.role.as_str()),
+        Some(auth.role.key()),
         serde_json::json!({
             "room_id": room_id,
             "via": via,
@@ -1039,7 +1035,7 @@ pub async fn reject_enrollment(
         ));
     };
 
-    if !can_manage_room(&auth, teacher_id) {
+    if !authz::may_manage_room(auth.actor(), Permission::EnrollmentsManage, teacher_id) {
         return Err((
             StatusCode::FORBIDDEN,
             Json(ApiMessage {
