@@ -232,13 +232,15 @@ async fn room(pool: &PgPool, teacher: Uuid, name: &str) -> Uuid {
 }
 
 async fn enrol(pool: &PgPool, room: Uuid, student: Uuid, status: &str) -> Uuid {
-    sqlx::query_scalar("INSERT INTO enrollments (room_id, student_id, status) VALUES ($1, $2, $3) RETURNING id")
-        .bind(room)
-        .bind(student)
-        .bind(status)
-        .fetch_one(pool)
-        .await
-        .unwrap()
+    sqlx::query_scalar(
+        "INSERT INTO enrollments (room_id, student_id, status) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(room)
+    .bind(student)
+    .bind(status)
+    .fetch_one(pool)
+    .await
+    .unwrap()
 }
 
 /// A session `hours` from now, with one attendance row per approved student.
@@ -350,23 +352,33 @@ struct Failures(Vec<String>);
 impl Failures {
     fn status(&mut self, who: Who, what: &str, got: &Reply, want: u16) {
         if got.status.as_u16() != want {
-            self.0.push(format!("{who:?} {what}: status {} (want {want}) {}", got.status, got.text));
+            self.0.push(format!(
+                "{who:?} {what}: status {} (want {want}) {}",
+                got.status, got.text
+            ));
         }
     }
 
     fn eq<T: PartialEq + std::fmt::Debug>(&mut self, who: Who, what: &str, got: T, want: T) {
         if got != want {
-            self.0.push(format!("{who:?} {what}: got {got:?}, want {want:?}"));
+            self.0
+                .push(format!("{who:?} {what}: got {got:?}, want {want:?}"));
         }
     }
 
     fn check(self) {
-        assert!(self.0.is_empty(), "{} mismatch(es):\n{}", self.0.len(), self.0.join("\n"));
+        assert!(
+            self.0.is_empty(),
+            "{} mismatch(es):\n{}",
+            self.0.len(),
+            self.0.join("\n")
+        );
     }
 }
 
 /// Status of single-object and per-halaqah endpoints, for every actor.
 #[tokio::test]
+#[rustfmt::skip]
 async fn t_scope_single_object_status() {
     let Some(f) = Fx::new().await else { return };
     let mut fail = Failures::default();
@@ -430,6 +442,7 @@ async fn t_scope_single_object_status() {
 
 /// What each actor gets back: exact ids for lists and nested lists.
 #[tokio::test]
+#[rustfmt::skip]
 async fn t_scope_list_contents() {
     let Some(f) = Fx::new().await else { return };
     let mut fail = Failures::default();
@@ -666,6 +679,7 @@ async fn t_scope_list_contents() {
 
 /// Role-level gates (no halaqah involved).
 #[tokio::test]
+#[rustfmt::skip]
 async fn t_scope_role_gates() {
     let Some(f) = Fx::new().await else { return };
     let mut fail = Failures::default();
@@ -702,6 +716,7 @@ async fn t_scope_role_gates() {
 /// Writes outside one's scope are refused with today's codes (and change
 /// nothing, so this test leaves the fixture as it was).
 #[tokio::test]
+#[rustfmt::skip]
 async fn t_scope_refused_writes() {
     let Some(f) = Fx::new().await else { return };
     let mut fail = Failures::default();
@@ -798,6 +813,7 @@ async fn t_scope_refused_writes() {
 
 /// The owner and the admin still pass the same checks.
 #[tokio::test]
+#[rustfmt::skip]
 async fn t_scope_owner_and_admin_writes() {
     let Some(f) = Fx::new().await else { return };
     let mut fail = Failures::default();
@@ -853,6 +869,7 @@ async fn t_scope_owner_and_admin_writes() {
 /// AF-019 phase 1, the one API addition: `permissions` on the user object of
 /// `GET /api/auth/me` and of the sign-in answers (snake_case names).
 #[tokio::test]
+#[rustfmt::skip]
 async fn t_scope_me_lists_permissions() {
     let Some(f) = Fx::new().await else { return };
     let names = |v: &Value| -> Vec<String> {
@@ -906,7 +923,11 @@ async fn t_scope_me_lists_permissions() {
 
 /// Opens the live-session WebSocket on a real server; returns the HTTP status
 /// of the upgrade and, on 101, the first text frame.
-fn ws_join(addr: std::net::SocketAddr, session: Uuid, token: &str) -> (u16, Option<Value>, TcpStream) {
+fn ws_join(
+    addr: std::net::SocketAddr,
+    session: Uuid,
+    token: &str,
+) -> (u16, Option<Value>, TcpStream) {
     let mut s = TcpStream::connect(addr).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let req = format!(
@@ -923,7 +944,11 @@ fn ws_join(addr: std::net::SocketAddr, session: Uuid, token: &str) -> (u16, Opti
         head.push(b[0]);
     }
     let head = String::from_utf8_lossy(&head).into_owned();
-    let code: u16 = head.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
+    let code: u16 = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(0);
     if code != 101 {
         return (code, None, s);
     }
@@ -968,6 +993,7 @@ fn own_role(state: &Value, me: Uuid) -> Option<String> {
 /// The live-session WebSocket: owner as teacher, admin as observer, approved
 /// student as student; everyone else 403.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[rustfmt::skip]
 async fn t_scope_websocket_join() {
     let Some(f) = Fx::new().await else { return };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

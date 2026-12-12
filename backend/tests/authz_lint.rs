@@ -31,12 +31,16 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 /// `src/`-relative path with forward slashes.
 fn rel(path: &Path) -> String {
-    path.strip_prefix(src_dir()).unwrap().to_string_lossy().replace('\\', "/")
+    path.strip_prefix(src_dir())
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/")
 }
 
 /// Sign-in code that still compares role names as strings: the request's
 /// role at sign-up and the "admins never sign in with Google" rule. The
 /// number is how many lines with exactly this text may exist.
+#[rustfmt::skip]
 const SIGN_IN_ALLOWED: &[(&str, &str, usize)] = &[
     (
         "api/handlers/auth.rs",
@@ -68,7 +72,9 @@ fn t_lint_no_string_role_comparisons_outside_authz() {
                 continue;
             }
             let trimmed = line.trim().to_string();
-            let allowed = SIGN_IN_ALLOWED.iter().any(|(f, l, _)| *f == name && *l == trimmed);
+            let allowed = SIGN_IN_ALLOWED
+                .iter()
+                .any(|(f, l, _)| *f == name && *l == trimmed);
             if allowed {
                 *seen.entry((name.clone(), trimmed)).or_default() += 1;
             } else {
@@ -77,9 +83,14 @@ fn t_lint_no_string_role_comparisons_outside_authz() {
         }
     }
     for (file, line, max) in SIGN_IN_ALLOWED {
-        let n = seen.get(&(file.to_string(), line.to_string())).copied().unwrap_or(0);
+        let n = seen
+            .get(&(file.to_string(), line.to_string()))
+            .copied()
+            .unwrap_or(0);
         if n == 0 {
-            bad.push(format!("stale allow-list entry (remove it): {file}: {line}"));
+            bad.push(format!(
+                "stale allow-list entry (remove it): {file}: {line}"
+            ));
         } else if n > *max {
             bad.push(format!("{file}: `{line}` appears {n} times, allowed {max}"));
         }
@@ -93,42 +104,39 @@ fn t_lint_no_string_role_comparisons_outside_authz() {
 
 /// Handler functions that read `rooms` / `recitations` without an `authz::`
 /// call, and why that is safe. Key: (file under src/, function name).
+#[rustfmt::skip]
 const SCOPE_ALLOWED: &[(&str, &str, &str)] = &[
-    ("api/handlers/rooms.rs", "fetch_first_session", "helper; its callers have checked the halaqah"),
-    ("api/handlers/rooms.rs", "fetch_primary_share_token", "helper; its callers have checked the halaqah"),
-    ("api/handlers/rooms.rs", "room_stats", "per-role figures; the arms follow the role (study 6.4 widens them in phase 4)"),
-    ("api/handlers/rooms.rs", "create_room", "reads the halaqah it has just created; the role was checked first"),
-    ("api/handlers/rooms.rs", "update_room", "re-reads the halaqah after the authz check"),
-    ("api/handlers/rooms.rs", "purge_room", "deletes after the authz check"),
-    ("api/handlers/enrollments.rs", "enroll_student", "used by join, accept and direct enrolment after their checks"),
-    ("api/handlers/enrollments.rs", "notify_pending_enrollment_request", "e-mail to the halaqah's teacher; no answer to the caller"),
-    ("api/handlers/enrollments.rs", "enrollment_count", "open to every signed-in user (counts only), unchanged"),
-    ("api/handlers/enrollments.rs", "approve_enrollment", "reads capacity after the authz check"),
-    ("api/handlers/sessions.rs", "auto_create_private_halaqah", "creates the caller's own halaqah"),
-    ("api/handlers/sessions.rs", "create_session", "reads the time zone of the halaqah it just checked or created"),
-    ("api/handlers/sessions.rs", "update_attendance", "reads the time zone after the authz check"),
-    ("api/handlers/sessions.rs", "create_instant_session", "the caller's own halaqat, after the authz check"),
+    // The scope is applied by a helper the function calls.
+    ("api/handlers/rooms.rs", "list_rooms", "push_room_list_filters calls authz::push_room_list_scope"),
+    ("api/handlers/recitations.rs", "list_recitations", "push_recitation_list_filters calls authz::push_graded_scope"),
+    ("api/handlers/recitations.rs", "reorder_session_plans", "require_session_teacher_or_admin calls authz::may_manage_room"),
+    // Per-role figures: each arm of the `match` on Role reads its own rows
+    // (study 6.4: a supervisor gets the teacher arm over her scope, phase 4).
+    ("api/handlers/rooms.rs", "room_stats", "per-role figures (match on Role)"),
+    ("api/handlers/recitations.rs", "stats", "per-role figures (match on Role)"),
+    ("api/handlers/auth.rs", "whats_new", "per-role figures (match on Role)"),
+    // Helpers whose callers check with authz first.
     ("api/handlers/recitations.rs", "fetch_recitation_public", "helper; callers check the record"),
-    ("api/handlers/recitations.rs", "create_recitation", "reads the riwaya after the authz check"),
-    ("api/handlers/recitations.rs", "top_surahs", "helper; the caller passes the scope"),
-    ("api/handlers/recitations.rs", "stats", "per-role figures; the arms follow the role"),
-    ("api/handlers/share.rs", "room_teacher_id", "helper; the caller checks the result with authz"),
-    ("api/handlers/share.rs", "target_exists", "existence check only"),
-    ("api/handlers/share.rs", "accept_share", "a valid link is the permission; joining is checked with authz"),
-    ("api/handlers/share.rs", "resolve_public", "a valid link is the permission (public preview)"),
-    ("api/handlers/share.rs", "share_landing", "a valid link is the permission (public page)"),
-    ("api/handlers/share.rs", "share_ics", "a valid link is the permission (public calendar file)"),
-    ("api/handlers/share.rs", "ensure_halaqah_share_link", "helper; the caller owns the halaqah"),
-    ("api/handlers/share.rs", "load_room_invite_context", "helper; the caller checked the halaqah"),
-    ("api/handlers/share_html.rs", "load_halaqah_preview", "public share page of a valid link"),
-    ("api/handlers/share_card/data.rs", "load_card_data", "public share card of a valid link"),
+    ("api/handlers/recitations.rs", "top_surahs", "helper; the caller passes the role's scope"),
+    ("api/handlers/error_annotations_db.rs", "fetch_recitation_context", "helper; create_annotation checks the grader"),
+    ("api/handlers/schedules.rs", "room_teacher_id", "helper; callers check the teacher with authz::may_manage_room"),
+    ("api/handlers/share.rs", "room_teacher_id", "helper; the caller checks the teacher with authz::may_manage_room"),
+    ("api/handlers/share.rs", "target_exists", "existence check of a link's target"),
+    ("api/handlers/enrollments.rs", "enroll_student", "used by join, accept and direct enrolment after their checks"),
+    // No answer to the caller: e-mails and background jobs.
+    ("api/handlers/enrollments.rs", "notify_pending_enrollment_request", "e-mail to the halaqah's teacher"),
+    ("api/handlers/sessions.rs", "notify_session_update", "e-mails to the halaqah's students"),
+    ("google/handlers.rs", "complete_stale_meet_sessions", "background job, no actor"),
+    // Public by design (a valid link, or the public website feed).
+    ("api/handlers/share.rs", "accept_share", "a valid link; joining needs RoomJoin (auth.can)"),
+    ("api/handlers/share.rs", "fetch_halaqah_teaser", "public teaser of a valid link"),
+    ("api/handlers/share_card/data.rs", "resolve_public_halaqah", "public share card of a valid link"),
     ("api/handlers/public_halaqat.rs", "list_public_halaqat", "public website feed (listed halaqat only)"),
-    ("api/handlers/public_halaqat.rs", "get_public_halaqah", "public website feed (listed halaqat only)"),
-    ("api/handlers/admin/queries.rs", "*", "admin dashboard queries; the handler checks AdminDashboard"),
-    ("api/handlers/auth.rs", "whats_new", "per-role figures; the arms follow the role"),
-    ("api/handlers/users.rs", "delete_user", "counts the target's halaqat (admin only)"),
-    ("api/handlers/users.rs", "check_role_change", "counts the target's halaqat (admin only)"),
-    ("google/handlers.rs", "set_room_venue", "updates after the authz check"),
+    ("api/handlers/enrollments.rs", "enrollment_count", "open to every signed-in user (counts only), unchanged"),
+    // Admin only, checked by the handler's own require (UsersManage / AdminDashboard).
+    ("api/handlers/admin/queries.rs", "*", "admin dashboard queries; the handler requires AdminDashboard"),
+    ("api/handlers/users.rs", "delete_user", "counts the target's halaqat; requires UsersManage"),
+    ("api/handlers/users.rs", "check_role_change", "counts the target's halaqat; requires UsersManage"),
 ];
 
 /// Files whose functions answer requests.
@@ -141,11 +149,21 @@ fn functions(text: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for line in text.lines() {
         let t = line.trim_start();
-        let after = ["pub(crate) async fn ", "pub async fn ", "async fn ", "pub(crate) fn ", "pub fn ", "fn "]
-            .iter()
-            .find_map(|p| t.strip_prefix(p));
+        let after = [
+            "pub(crate) async fn ",
+            "pub async fn ",
+            "async fn ",
+            "pub(crate) fn ",
+            "pub fn ",
+            "fn ",
+        ]
+        .iter()
+        .find_map(|p| t.strip_prefix(p));
         if let Some(rest) = after {
-            let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
             out.push((name, String::new()));
         }
         if let Some(last) = out.last_mut() {
@@ -180,7 +198,9 @@ fn t_lint_room_and_record_queries_use_a_scope() {
                 .position(|(f, n, _)| *f == name && (*n == func || *n == "*"));
             match hit {
                 Some(i) => used[i] = true,
-                None => bad.push(format!("{name}: fn {func} reads rooms/recitations without an authz:: call")),
+                None => bad.push(format!(
+                    "{name}: fn {func} reads rooms/recitations without an authz:: call"
+                )),
             }
         }
     }
