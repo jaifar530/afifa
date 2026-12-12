@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../stores/authStore";
+import { can } from "../../lib/permissions";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
 import { CreateHalaqaWizard } from "../../components/rooms/CreateHalaqaWizard";
@@ -16,7 +17,7 @@ export function CreateHalaqaPage() {
 
   useEffect(() => {
     if (!user) return;
-    if (user.role !== "teacher" && user.role !== "admin") {
+    if (!can(user, "room_create")) {
       navigate("/rooms", { replace: true });
     }
   }, [user, navigate]);

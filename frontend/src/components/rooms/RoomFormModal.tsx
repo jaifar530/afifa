@@ -10,7 +10,8 @@ interface RoomFormModalProps {
   open: boolean;
   mode: "create" | "edit";
   room: Room | null;
-  isAdmin: boolean;
+  /** AF-019: the form offers a teacher picker (`room_assign_teacher`). */
+  choosesTeacher: boolean;
   onClose: () => void;
   /** On create, receives the new room; on edit, called with no argument. */
   onSaved: (createdRoom?: Room) => void;
@@ -20,7 +21,7 @@ export function RoomFormModal({
   open,
   mode,
   room,
-  isAdmin,
+  choosesTeacher,
   onClose,
   onSaved,
 }: RoomFormModalProps) {
@@ -36,7 +37,7 @@ export function RoomFormModal({
         active={open}
         mode={mode}
         room={room}
-        isAdmin={isAdmin}
+        choosesTeacher={choosesTeacher}
         onCancel={onClose}
         onSuccess={(created) => {
           onSaved(created);

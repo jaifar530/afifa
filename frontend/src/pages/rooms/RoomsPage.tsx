@@ -7,8 +7,9 @@ import { useTranslation } from "react-i18next";
 import { Plus, DoorOpen } from "lucide-react";
 import { userFacingApiError } from "../../lib/api";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
-import type { HalaqahType, Room } from "../../types";
+import type { HalaqahType, Room, User } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
+import { can, canOnRoom } from "../../lib/permissions";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { RoomCard } from "../../components/rooms/RoomCard";
@@ -22,15 +23,13 @@ import { RoomFilters, type FilterRiwaya, type ActiveFilter } from "../../compone
 import { cn } from "@/lib/utils";
 import { useJoinRoom, useRoomsWithStats, useUnarchiveRoom } from "../../data/rooms";
 
-function canManageRoom(user: { id: string; role: string } | null, room: Room): boolean {
-  if (!user) return false;
-  if (user.role === "admin") return true;
-  return user.role === "teacher" && user.id === room.teacher_id;
+/** AF-019: edit and manage this halaqah (`room_edit` on it). */
+function canManageRoom(user: User | null, room: Room): boolean {
+  return canOnRoom(user, "room_edit", room.teacher_id);
 }
 
-function canAddRoom(user: { role: string } | null): boolean {
-  if (!user) return false;
-  return user.role === "teacher" || user.role === "admin";
+function canAddRoom(user: User | null): boolean {
+  return can(user, "room_create");
 }
 
 export function RoomsPage() {
@@ -38,7 +37,9 @@ export function RoomsPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.role === "admin";
+  // AF-019: every halaqah in scope (archive links); joins halaqat (status tabs).
+  const seesAllRooms = can(user, "scope_all");
+  const joinsRooms = can(user, "room_join");
 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -66,6 +67,7 @@ export function RoomsPage() {
     riwayaFilter,
     myStatusFilter,
     role: user?.role,
+    joinsRooms,
   });
 
   const stats = roomsQuery.data?.stats ?? null;
@@ -73,9 +75,9 @@ export function RoomsPage() {
   const loading = roomsQuery.isPending;
 
   const displayRooms = useMemo(() => {
-    if (user?.role !== "student" || myStatusFilter !== "" || showRejected) return rooms;
+    if (!joinsRooms || myStatusFilter !== "" || showRejected) return rooms;
     return rooms.filter((r) => r.my_status !== "rejected");
-  }, [rooms, user?.role, myStatusFilter, showRejected]);
+  }, [rooms, joinsRooms, myStatusFilter, showRejected]);
 
   const anyFilterApplied =
     debouncedSearch.trim() !== "" ||
@@ -85,7 +87,7 @@ export function RoomsPage() {
     myStatusFilter !== "";
 
   const allHiddenRejected =
-    user?.role === "student" &&
+    joinsRooms &&
     myStatusFilter === "" &&
     !showRejected &&
     rooms.length > 0 &&
@@ -159,11 +161,11 @@ export function RoomsPage() {
   }
 
   const hasRejectedInResults =
-    user?.role === "student" && myStatusFilter === "" && rooms.some((r) => r.my_status === "rejected");
+    joinsRooms && myStatusFilter === "" && rooms.some((r) => r.my_status === "rejected");
 
   const statsRow = stats
     ? (() => {
-        if (user?.role === "student") {
+        if (joinsRooms) {
           // Students don't need stat cards — the tabs and the room grid already show this info.
           return null;
         }
@@ -198,7 +200,7 @@ export function RoomsPage() {
       );
     }
 
-    if (user?.role === "student" && myStatusFilter === "approved" && rooms.length === 0) {
+    if (joinsRooms && myStatusFilter === "approved" && rooms.length === 0) {
       return (
         <EmptyState
           icon={<DoorOpen className="h-12 w-12" />}
@@ -212,7 +214,7 @@ export function RoomsPage() {
       );
     }
 
-    if (user?.role === "student" && myStatusFilter === "pending" && rooms.length === 0) {
+    if (joinsRooms && myStatusFilter === "pending" && rooms.length === 0) {
       return (
         <EmptyState
           icon={<DoorOpen className="h-12 w-12" />}
@@ -251,7 +253,7 @@ export function RoomsPage() {
               onClick: () => setActiveFilter("inactive"),
             }}
             secondaryAction={
-              isAdmin
+              seesAllRooms
                 ? { label: t("nav.archivedRooms"), to: "/rooms/archived" }
                 : canAddRoom(user)
                   ? { label: t("rooms.addRoom"), onClick: openCreate }
@@ -272,7 +274,7 @@ export function RoomsPage() {
               onClick: clearAllFilters,
             }}
             secondaryAction={
-              isAdmin && inactiveCount > 0
+              seesAllRooms && inactiveCount > 0
                 ? { label: t("nav.archivedRooms"), to: "/rooms/archived" }
                 : undefined
             }
@@ -280,7 +282,7 @@ export function RoomsPage() {
         );
       }
 
-      if (user?.role === "admin") {
+      if (seesAllRooms) {
         return (
           <EmptyState
             size="large"
@@ -291,7 +293,7 @@ export function RoomsPage() {
         );
       }
 
-      if (user?.role === "teacher") {
+      if (can(user, "room_edit")) {
         return (
           <EmptyState
             size="large"
@@ -341,7 +343,7 @@ export function RoomsPage() {
               onClick: clearAllFilters,
             }}
             secondaryAction={
-              isAdmin && (stats?.archived_count ?? 0) > 0
+              seesAllRooms && (stats?.archived_count ?? 0) > 0
                 ? { label: t("nav.archivedRooms"), to: "/rooms/archived" }
                 : undefined
             }
@@ -358,7 +360,7 @@ export function RoomsPage() {
             onClick: clearAllFilters,
           }}
           secondaryAction={
-            isAdmin && (stats?.archived_count ?? 0) > 0
+            seesAllRooms && (stats?.archived_count ?? 0) > 0
               ? { label: t("nav.archivedRooms"), to: "/rooms/archived" }
               : undefined
           }
@@ -374,12 +376,12 @@ export function RoomsPage() {
             room={r}
             canManage={canManageRoom(user, r)}
             user={user}
-            onJoin={user?.role === "student" ? handleJoin : undefined}
+            onJoin={joinsRooms ? handleJoin : undefined}
             joinLoadingId={joinLoading}
             onEdit={() => openEdit(r)}
             onArchive={() => openArchive(r)}
             onRestore={() => void restoreRoom(r)}
-            onDelete={isAdmin ? () => openDelete(r) : undefined}
+            onDelete={can(user, "room_purge") ? () => openDelete(r) : undefined}
           />
         ))}
       </div>
@@ -395,9 +397,9 @@ export function RoomsPage() {
       ]}
       title={t("rooms.title")}
       actions={
-        isAdmin || canAddRoom(user) ? (
+        seesAllRooms || canAddRoom(user) ? (
           <div className="grid w-full grid-cols-2 gap-2 md:flex md:w-auto md:flex-wrap md:items-center">
-            {isAdmin ? (
+            {seesAllRooms ? (
               <Button type="button" variant="secondary" fullWidth className="md:w-auto" asChild>
                 <Link to="/rooms/archived">{t("nav.archivedRooms")}</Link>
               </Button>
@@ -421,7 +423,7 @@ export function RoomsPage() {
         ) : undefined
       }
     >
-      {user?.role === "student" ? (
+      {joinsRooms ? (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap gap-2 border-b border-gray-100">
             {(
@@ -493,7 +495,7 @@ export function RoomsPage() {
         open={formOpen}
         mode="edit"
         room={editingRoom}
-        isAdmin={isAdmin}
+        choosesTeacher={can(user, "room_assign_teacher")}
         onClose={() => setFormOpen(false)}
         onSaved={() => {
           void refreshAll();

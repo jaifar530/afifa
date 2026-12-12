@@ -16,7 +16,8 @@ import { useAuthStore } from "../../stores/authStore";
 export interface RoomFormProps {
   mode: "create" | "edit";
   room: Room | null;
-  isAdmin: boolean;
+  /** AF-019: the form offers a teacher picker (`room_assign_teacher`). */
+  choosesTeacher: boolean;
   active: boolean;
   formId?: string;
   showFooter?: boolean;
@@ -28,7 +29,7 @@ export interface RoomFormProps {
 export function RoomForm({
   mode,
   room,
-  isAdmin,
+  choosesTeacher,
   active,
   formId,
   showFooter = true,
@@ -102,16 +103,16 @@ export function RoomForm({
     }
   }, [active, mode, room, user?.timezone]);
 
-  const teachersQuery = useRoomTeachers(active && isAdmin && mode === "create");
+  const teachersQuery = useRoomTeachers(active && choosesTeacher && mode === "create");
 
   const teachers = teachersQuery.data ?? [];
   const loadingTeachers = teachersQuery.isPending && teachersQuery.fetchStatus !== "idle";
 
   useEffect(() => {
-    if (!active || !isAdmin || mode !== "create") return;
+    if (!active || !choosesTeacher || mode !== "create") return;
     if (teachers.length === 0) return;
     setTeacherId((prev) => prev || teachers[0]?.id || "");
-  }, [active, isAdmin, mode, teachers]);
+  }, [active, choosesTeacher, mode, teachers]);
 
   const createMutation = useCreateRoom(
     (created) => onSuccess(created),
@@ -149,7 +150,7 @@ export function RoomForm({
     const enrollment_deadline_at = hasDeadline && deadlineLocal ? new Date(deadlineLocal).toISOString() : null;
 
     if (mode === "create") {
-      if (isAdmin && !teacherId) {
+      if (choosesTeacher && !teacherId) {
         setError(t("rooms.selectTeacher"));
         return;
       }
@@ -164,7 +165,7 @@ export function RoomForm({
         description: description.trim() || null,
         enrollment_deadline_at,
         timezone,
-        ...(isAdmin ? { teacher_id: teacherId } : {}),
+        ...(choosesTeacher ? { teacher_id: teacherId } : {}),
       });
     } else if (room) {
       updateMutation.mutate({
@@ -211,7 +212,7 @@ export function RoomForm({
         <p className="mt-1 text-xs text-[var(--color-text-muted)]">{t("rooms.descriptionHint")}</p>
       </div>
 
-      {isAdmin && mode === "create" ? (
+      {choosesTeacher && mode === "create" ? (
         <div>
           <label className="mb-1.5 block text-sm font-medium text-[var(--color-text)]">
             {t("rooms.teacher")}

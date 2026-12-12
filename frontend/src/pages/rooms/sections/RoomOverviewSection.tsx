@@ -11,6 +11,7 @@ import {
 } from "../../../lib/roomEnrollmentStatus";
 import { useLocaleDate } from "../../../hooks/useLocaleDate";
 import type { Room, RoomSchedule, User } from "../../../types";
+import { can } from "../../../lib/permissions";
 import { Button } from "../../../components/ui/Button";
 import { PageCard } from "../../../components/layout/PageCard";
 import { useRoomSchedules } from "../../../data/rooms";
@@ -41,6 +42,8 @@ export function RoomOverviewSection({
   const schedules = (schedulesQuery.data ?? []).filter((s) => s.is_active);
 
   const status = useMemo(() => computeEnrollmentStatus(room), [room]);
+  // AF-019: the join block is for users who join halaqat (`room_join`).
+  const joinsRooms = can(user, "room_join");
 
   function statusPillClass(kind: EnrollmentStatusKind): string {
     switch (kind) {
@@ -168,7 +171,7 @@ export function RoomOverviewSection({
           </div>
         </div>
 
-        {user?.role === "student" && !isArchived && status.canAct ? (
+        {joinsRooms && !isArchived && status.canAct ? (
           <div className="shrink-0 rounded-2xl border border-[var(--color-primary)]/20 bg-[var(--color-primary)]/5 p-4 text-center sm:min-w-[16rem]">
             <p className="mb-3 text-sm font-medium text-[var(--color-text)]">
               {status.kind === "approval_required"
@@ -177,7 +180,7 @@ export function RoomOverviewSection({
             </p>
             {renderStudentAction()}
           </div>
-        ) : user?.role === "student" && !isArchived ? (
+        ) : joinsRooms && !isArchived ? (
           <div className="shrink-0">{renderStudentAction()}</div>
         ) : null}
       </div>

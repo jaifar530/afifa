@@ -5,8 +5,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Calendar, ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import type { SessionPublic } from "../../types";
+import type { SessionPublic, User } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
+import { can } from "../../lib/permissions";
 import { Button } from "../../components/ui/Button";
 import { FormSelect } from "../../components/ui/select";
 import { PageCard } from "../../components/layout/PageCard";
@@ -46,8 +47,9 @@ function groupByDay(sessions: SessionPublic[]): Map<string, SessionPublic[]> {
   return m;
 }
 
-function canSchedule(user: { role: string } | null): boolean {
-  return user?.role === "teacher" || user?.role === "admin";
+/** AF-019: schedule sessions (`sessions_manage`). */
+function canSchedule(user: User | null): boolean {
+  return can(user, "sessions_manage");
 }
 
 export function CalendarPage() {
@@ -128,7 +130,7 @@ export function CalendarPage() {
   const rooms = roomsQuery.data ?? [];
 
   useEffect(() => {
-    if (!user || user.role !== "student") return;
+    if (!can(user, "room_join")) return;
     if (rooms.length === 0) return;
     if (roomFilter !== "") return;
     if (rooms.length === 1) {
@@ -212,10 +214,9 @@ export function CalendarPage() {
     new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(d);
 
   const roomSelectOptions = useMemo(() => {
-    const isStudent = user?.role === "student";
-    const allLabel = isStudent ? t("rooms.tabMyRooms") : t("sessions.allRooms");
+    const allLabel = can(user, "room_join") ? t("rooms.tabMyRooms") : t("sessions.allRooms");
     return [{ value: "", label: allLabel }, ...rooms.map((r) => ({ value: r.id, label: r.name }))];
-  }, [user?.role, rooms, t]);
+  }, [user, rooms, t]);
 
   const showPeriodEmpty =
     !loading && sessions.length === 0 && (view === "month" || view === "week");

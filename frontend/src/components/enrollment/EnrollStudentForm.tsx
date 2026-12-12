@@ -7,6 +7,7 @@ import type { StudentOption } from "../../types";
 import { Input } from "../ui/Input";
 import { useAvailableStudentsForRoom, useEnrollStudent } from "../../data/rooms";
 import { useAuthStore } from "../../stores/authStore";
+import { can } from "../../lib/permissions";
 
 export interface EnrollStudentFormProps {
   roomId: string;
@@ -27,7 +28,7 @@ export function EnrollStudentForm({
 }: EnrollStudentFormProps) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.role === "admin";
+  const mayEnrollDirect = can(user, "enroll_direct");
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -40,11 +41,11 @@ export function EnrollStudentForm({
     }
   }, [active, resetKey]);
 
-  // Admin-only endpoint — never call as teacher (403).
-  const studentsQuery = useAvailableStudentsForRoom(roomId, active && isAdmin);
+  // `enroll_direct` only — a teacher gets 403 here.
+  const studentsQuery = useAvailableStudentsForRoom(roomId, active && mayEnrollDirect);
 
   const students = studentsQuery.data ?? [];
-  const loading = studentsQuery.isPending && active && isAdmin;
+  const loading = studentsQuery.isPending && active && mayEnrollDirect;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -63,7 +64,7 @@ export function EnrollStudentForm({
   const submitting = enrollMutation.isPending;
 
   function enroll(s: StudentOption) {
-    if (!isAdmin || full || submitting) return;
+    if (!mayEnrollDirect || full || submitting) return;
     setError(null);
     enrollMutation.mutate(s, {
       onSuccess: () => {
@@ -72,7 +73,7 @@ export function EnrollStudentForm({
     });
   }
 
-  if (!isAdmin) {
+  if (!mayEnrollDirect) {
     return (
       <p className="text-center text-sm text-[var(--color-text-muted)]" role="alert">
         {t("invite.teacherEnrollForbidden")}

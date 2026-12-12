@@ -6,7 +6,8 @@ import axios from "axios";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BookMarked, BookOpen, Calendar, CalendarPlus, Clock, Pencil, Repeat, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { RecitationPublic, SessionPublic } from "../../types";
+import type { RecitationPublic, SessionPublic, User } from "../../types";
+import { canOnRoom } from "../../lib/permissions";
 import { ShareButton } from "../../components/share/ShareButton";
 import { useAuthStore } from "../../stores/authStore";
 import { Badge } from "../../components/ui/Badge";
@@ -70,10 +71,9 @@ function formatScheduledRelativeToNow(iso: string, intlLocale: string): string {
   return rtf.format(day, "day");
 }
 
-function canManage(user: { id: string; role: string } | null, session: SessionPublic): boolean {
-  if (!user) return false;
-  if (user.role === "admin") return true;
-  return user.role === "teacher" && user.id === session.teacher_id;
+/** AF-019: manage this session (`sessions_manage` on its halaqah). */
+function canManage(user: User | null, session: SessionPublic): boolean {
+  return canOnRoom(user, "sessions_manage", session.teacher_id);
 }
 
 function statusLabelKey(s: SessionPublic["status"]): string {

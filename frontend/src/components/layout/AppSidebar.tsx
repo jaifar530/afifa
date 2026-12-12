@@ -16,6 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { can, type Permission } from "../../lib/permissions";
 import {
   Sidebar,
   SidebarContent,
@@ -87,7 +88,6 @@ export function AppSidebar({
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const { isMobile, setOpenMobile, state } = useSidebar();
-  const isAdmin = user?.role === "admin";
   const localeBase = (i18n.language || "ar").split("-")[0] ?? "ar";
   const logoSrc = localeBase === "ar" ? "/logo-ar.svg" : "/logo.svg";
   const collapsed = state === "collapsed" && !isMobile;
@@ -125,33 +125,53 @@ export function AppSidebar({
     },
   ];
 
-  const adminItems: NavItem[] = [
-    { to: "/users", label: t("nav.users"), icon: Users, active: navActive.users },
-    {
-      to: "/admin/dashboard",
-      label: t("admin.dashboard.nav"),
-      icon: BarChart3,
-      active: navActive.analytics,
-    },
-    {
-      to: "/admin/funnel",
-      label: t("adminFunnel.nav"),
-      icon: Filter,
-      active: navActive.funnel,
-    },
-    {
-      to: "/admin/invites",
-      label: t("nav.instanceInvites"),
-      icon: Link2,
-      active: navActive.invites,
-    },
-    {
-      to: "/admin/settings",
-      label: t("adminSettings.nav"),
-      icon: Settings,
-      active: navActive.settings,
-    },
-  ];
+  // AF-019: each admin link shows with the permission its page needs (App.tsx).
+  const adminItems: NavItem[] = (
+    [
+      {
+        need: "users_manage",
+        item: { to: "/users", label: t("nav.users"), icon: Users, active: navActive.users },
+      },
+      {
+        need: "admin_dashboard",
+        item: {
+          to: "/admin/dashboard",
+          label: t("admin.dashboard.nav"),
+          icon: BarChart3,
+          active: navActive.analytics,
+        },
+      },
+      {
+        need: "admin_dashboard",
+        item: {
+          to: "/admin/funnel",
+          label: t("adminFunnel.nav"),
+          icon: Filter,
+          active: navActive.funnel,
+        },
+      },
+      {
+        need: "instance_links",
+        item: {
+          to: "/admin/invites",
+          label: t("nav.instanceInvites"),
+          icon: Link2,
+          active: navActive.invites,
+        },
+      },
+      {
+        need: "app_settings",
+        item: {
+          to: "/admin/settings",
+          label: t("adminSettings.nav"),
+          icon: Settings,
+          active: navActive.settings,
+        },
+      },
+    ] satisfies { need: Permission; item: NavItem }[]
+  )
+    .filter((entry) => can(user, entry.need))
+    .map((entry) => entry.item);
 
   function closeMobile() {
     if (isMobile) setOpenMobile(false);
@@ -186,7 +206,7 @@ export function AppSidebar({
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {isAdmin ? (
+        {adminItems.length > 0 ? (
           <SidebarGroup className="border-t border-black/5 pt-0">
             <p
               className={cn(

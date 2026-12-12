@@ -4,16 +4,16 @@
 import { useTranslation } from "react-i18next";
 import { UserPlus, Users } from "lucide-react";
 import type { Enrollment, Room, User } from "../../../types";
+import { can, canOnRoom } from "../../../lib/permissions";
 import { Button } from "../../../components/ui/Button";
 import { PageCard } from "../../../components/layout/PageCard";
 import { EnrolledStudentsList } from "../../../components/enrollment/EnrolledStudentsList";
 import { PendingRequestsList } from "../../../components/enrollment/PendingRequestsList";
 import { EmptyState } from "../../../components/ui/EmptyState";
 
+/** AF-019: the students and their requests on this halaqah (`enrollments_view`). */
 function canManage(user: User | null, room: Room): boolean {
-  if (!user) return false;
-  if (user.role === "admin") return true;
-  return user.role === "teacher" && user.id === room.teacher_id;
+  return canOnRoom(user, "enrollments_view", room.teacher_id);
 }
 
 export interface RoomStudentsSectionProps {
@@ -44,7 +44,7 @@ export function RoomStudentsSection({
 }: RoomStudentsSectionProps) {
   const { t } = useTranslation();
   const manage = canManage(user, room);
-  const isAdmin = user?.role === "admin";
+  const mayEnrollDirect = can(user, "enroll_direct");
 
   return (
     <>
@@ -68,7 +68,7 @@ export function RoomStudentsSection({
                   {t("invite.inviteStudents")}
                 </span>
               </Button>
-              {isAdmin && onEnrollOpen ? (
+              {mayEnrollDirect && onEnrollOpen ? (
                 <Button
                   type="button"
                   variant="secondary"
@@ -93,7 +93,7 @@ export function RoomStudentsSection({
                   : undefined
               }
               secondaryAction={
-                !isArchived && isAdmin && onEnrollOpen
+                !isArchived && mayEnrollDirect && onEnrollOpen
                   ? {
                       label: t("invite.adminDirectAdd"),
                       onClick: () => onEnrollOpen(),

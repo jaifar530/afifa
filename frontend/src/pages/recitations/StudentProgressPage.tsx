@@ -6,6 +6,7 @@ import { Link, useParams } from "react-router-dom";
 import { BookMarked, Flame } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../stores/authStore";
+import { can } from "../../lib/permissions";
 import { Badge } from "../../components/ui/Badge";
 import { PageCard } from "../../components/layout/PageCard";
 import { PageShell } from "../../components/layout/PageShell";
@@ -22,7 +23,8 @@ export function StudentProgressPage() {
   const { full } = useLocaleDate();
   const user = useAuthStore((s) => s.user);
 
-  const allowed = !!id && !!user && (user.role !== "student" || user.id === id);
+  // AF-019: her own page, or she sees students (`students_list`); the server scopes the rest.
+  const allowed = !!id && !!user && (can(user, "students_list") || user.id === id);
 
   const progressQuery = useStudentProgress(id, allowed);
   const recentQuery = useStudentRecitations(id, { enabled: allowed, selectTop: 10 });

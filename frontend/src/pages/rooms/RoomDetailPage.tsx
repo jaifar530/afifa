@@ -6,8 +6,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Archive, MoreHorizontal, Pencil, Radio, RotateCcw, Trash2, UserPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { Enrollment, Room, SessionPublic } from "../../types";
+import type { Enrollment, Room, SessionPublic, User } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
+import { can, canOnRoom } from "../../lib/permissions";
 import { Button } from "../../components/ui/Button";
 import { WhatsAppReminderButton } from "../../components/reminder/WhatsAppReminderButton";
 import {
@@ -61,10 +62,9 @@ import {
 } from "../../data/rooms";
 import { useCalendarSessions, useCreateInstantSession, useUpcomingSessions } from "../../data/sessions";
 
-function canManage(user: { id: string; role: string } | null, room: Room): boolean {
-  if (!user) return false;
-  if (user.role === "admin") return true;
-  return user.role === "teacher" && user.id === room.teacher_id;
+/** AF-019: edit and manage this halaqah (`room_edit` on it). */
+function canManage(user: User | null, room: Room): boolean {
+  return canOnRoom(user, "room_edit", room.teacher_id);
 }
 
 function capitalize(s: string): string {
@@ -89,7 +89,8 @@ export function RoomDetailPage() {
   const queryClient = useQueryClient();
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.role === "admin";
+  const mayPurge = can(user, "room_purge");
+  const mayEnrollDirect = can(user, "enroll_direct");
   const { sessions: liveSessions } = useLiveSessions();
 
   const activeTab = parseTab(searchParams.get("tab"));
@@ -220,10 +221,9 @@ export function RoomDetailPage() {
   const enrolledCount = room?.enrolled_count ?? 0;
   const isArchived = room ? !room.is_active : false;
 
-  const showStudentsSection =
-    showActions || (user?.role === "student" && room?.my_status === "approved");
-  const showRecitationsSection =
-    showActions || (user?.role === "student" && room?.my_status === "approved");
+  const joinedAsStudent = can(user, "room_join") && room?.my_status === "approved";
+  const showStudentsSection = showActions || joinedAsStudent;
+  const showRecitationsSection = showActions || joinedAsStudent;
 
   const primaryIsStart =
     !!nextSession &&
@@ -346,7 +346,7 @@ export function RoomDetailPage() {
                       {t("common.restore")}
                     </DropdownMenuItem>
                     {/* AF-019 (S5): deleting for good is for the admin only. */}
-                    {isAdmin ? (
+                    {mayPurge ? (
                       <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
                         <Trash2 className="size-4" />
                         {t("rooms.deletePermanent")}
@@ -558,7 +558,7 @@ export function RoomDetailPage() {
                 /* PendingRequestsList invalidates its own keys */
               }}
               onInviteOpen={() => setInviteOpen(true)}
-              onEnrollOpen={isAdmin ? () => setEnrollOpen(true) : undefined}
+              onEnrollOpen={mayEnrollDirect ? () => setEnrollOpen(true) : undefined}
               onRemoveEnrollment={(e) => setRemoveEnrollment(e)}
             />
           </TabsContent>
@@ -619,7 +619,7 @@ export function RoomDetailPage() {
         open={formOpen}
         mode="edit"
         room={room}
-        isAdmin={isAdmin}
+        choosesTeacher={can(user, "room_assign_teacher")}
         onClose={() => setFormOpen(false)}
         onSaved={() => {
           /* RoomFormModal invalidates room keys */
@@ -643,7 +643,7 @@ export function RoomDetailPage() {
       />
 
       <EnrollStudentModal
-        open={enrollOpen && isAdmin}
+        open={enrollOpen && mayEnrollDirect}
         roomId={room.id}
         maxStudents={room.max_students}
         currentCount={enrolledCount}

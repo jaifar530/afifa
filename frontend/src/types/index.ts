@@ -32,6 +32,12 @@ export interface User {
   name_parts_pending: boolean;
   /** AF-020: university code (`profilePolicy.ts`); null until saved. Older servers omit it. */
   university_code?: string | null;
+  /**
+   * AF-019: what this user may do now (server `authz` names, see
+   * `lib/permissions.ts`). Only on the signed-in user (`/auth/me`, sign-in
+   * answers); absent from admin user lists.
+   */
+  permissions?: string[];
 }
 
 /** Resolved entitlements from /api/auth/me. Community: empty + unlimited. */

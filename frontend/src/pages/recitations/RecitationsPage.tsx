@@ -11,6 +11,7 @@ import type {
   RecitationPublic,
 } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
+import { can, canWriteRecord } from "../../lib/permissions";
 import { Button } from "../../components/ui/Button";
 import { FormSelect } from "../../components/ui/select";
 import { Table } from "../../components/ui/Table";
@@ -55,8 +56,10 @@ export function RecitationsPage() {
   const [deleteRec, setDeleteRec] = useState<RecitationPublic | null>(null);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
 
-  const isStudent = user?.role === "student";
-  const canAdd = user?.role === "teacher" || user?.role === "admin";
+  // AF-019: who sees other students' records (`students_list`) and who adds them (`records_write`).
+  const ownRecordsOnly = !!user && !can(user, "students_list");
+  const seesStudents = can(user, "students_list");
+  const canAdd = can(user, "records_write");
 
   const activeFilterCount = useMemo(
     () =>
@@ -91,12 +94,9 @@ export function RecitationsPage() {
       grade: gradeTab || undefined,
       from: fromDate || undefined,
       to: toDate || undefined,
-      student:
-        studentFilter && (user?.role === "teacher" || user?.role === "admin")
-          ? studentFilter
-          : undefined,
+      student: studentFilter && seesStudents ? studentFilter : undefined,
     }),
-    [surahFilter, gradeTab, fromDate, toDate, studentFilter, user?.role],
+    [surahFilter, gradeTab, fromDate, toDate, studentFilter, seesStudents],
   );
 
   const listQuery = useRecitationsList(
@@ -104,7 +104,7 @@ export function RecitationsPage() {
       ...filters,
       from: fromDate ? new Date(fromDate + "T00:00:00").toISOString() : undefined,
       to: toDate ? new Date(toDate + "T23:59:59").toISOString() : undefined,
-      student: studentFilter && (user?.role === "teacher" || user?.role === "admin") ? studentFilter : undefined,
+      student: studentFilter && seesStudents ? studentFilter : undefined,
       riwaya: riwayaFilter || undefined,
     },
     { riwaya: riwayaFilter || null },
@@ -116,24 +116,17 @@ export function RecitationsPage() {
   const stats = statsQuery.data ?? null;
   const loading = listQuery.isPending && !listQuery.isPlaceholderData;
 
-  const studentsQuery = useTeacherScopedStudents(user, !!user && user.role !== "student");
+  const studentsQuery = useTeacherScopedStudents(user, seesStudents);
 
   const students = studentsQuery.data ?? [];
 
-  const canEditRow = useCallback(
-    (r: RecitationPublic) => {
-      if (!user) return false;
-      if (user.role === "admin") return true;
-      return user.role === "teacher" && r.teacher_id === user.id;
-    },
-    [user],
-  );
+  const canEditRow = useCallback((r: RecitationPublic) => canWriteRecord(user, r.teacher_id), [user]);
 
   const hasMultipleRiwayat = useMemo(() => new Set(rows.map((r) => r.riwaya)).size > 1, [rows]);
 
   const columns = useMemo(() => {
     const base = [
-      ...(isStudent
+      ...(ownRecordsOnly
         ? []
         : [
             {
@@ -238,7 +231,7 @@ export function RecitationsPage() {
       },
     ];
     return base;
-  }, [t, isStudent, loc, medium, canEditRow]);
+  }, [t, ownRecordsOnly, loc, medium, canEditRow]);
 
   const deleteMutation = useDeleteRecitation(() => setDeleteRec(null));
 
@@ -266,7 +259,7 @@ export function RecitationsPage() {
       title={t("recitations.title")}
       description={t("recitations.subtitle")}
       actions={
-        isStudent && user?.id ? (
+        ownRecordsOnly && user?.id ? (
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant={canAdd ? "secondary" : "primary"}>
               <Link to={`/students/${user.id}/progress`}>{t("home.myProgress")}</Link>
@@ -279,7 +272,7 @@ export function RecitationsPage() {
           </div>
         ) : canAdd || studentFilter ? (
           <div className="flex flex-wrap items-center gap-2">
-            {!isStudent && studentFilter ? (
+            {!ownRecordsOnly && studentFilter ? (
               <Button asChild variant="secondary">
                 <Link to={`/students/${studentFilter}/progress`}>{t("recitations.viewProgressForStudent")}</Link>
               </Button>
@@ -347,7 +340,7 @@ export function RecitationsPage() {
           studentFilter={studentFilter}
           riwayaFilter={riwayaFilter}
           students={students}
-          showStudentFilter={!isStudent}
+          showStudentFilter={!ownRecordsOnly}
           showRiwayaFilter={hasMultipleRiwayat}
           onSurahChange={setSurahFilter}
           onFromDateChange={setFromDate}
@@ -394,7 +387,7 @@ export function RecitationsPage() {
                 allowClear
               />
             </div>
-            {!isStudent ? (
+            {!ownRecordsOnly ? (
               <div>
                 <label className="mb-1 block text-xs text-[var(--color-text-muted)]">
                   {t("recitations.filterStudent")}
@@ -455,8 +448,8 @@ export function RecitationsPage() {
       ) : rows.length === 0 && !hasAnyFilter ? (
         <EmptyState
           icon={<BookMarked className="h-14 w-14" />}
-          title={isStudent ? t("recitations.emptyStudentTitle") : t("recitations.emptyTeacherTitle")}
-          description={isStudent ? t("recitations.emptyStudentDescription") : t("recitations.emptyTeacherDescription")}
+          title={ownRecordsOnly ? t("recitations.emptyStudentTitle") : t("recitations.emptyTeacherTitle")}
+          description={ownRecordsOnly ? t("recitations.emptyStudentDescription") : t("recitations.emptyTeacherDescription")}
           primaryAction={
             canAdd ? { label: t("recitations.addRecitation"), onClick: () => setFormOpen(true) } : undefined
           }

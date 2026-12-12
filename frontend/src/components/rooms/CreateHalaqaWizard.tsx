@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
 import type { Room } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
+import { can } from "../../lib/permissions";
 import { Button } from "../ui/Button";
 import { RoomForm } from "./RoomForm";
 import { cn } from "@/lib/utils";
@@ -16,7 +17,7 @@ export function CreateHalaqaWizard() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.role === "admin";
+  const choosesTeacher = can(user, "room_assign_teacher");
 
   const [createdRoom, setCreatedRoom] = useState<Room | null>(null);
   const [formPending, setFormPending] = useState(false);
@@ -74,7 +75,7 @@ export function CreateHalaqaWizard() {
         active
         mode={createdRoom ? "edit" : "create"}
         room={createdRoom}
-        isAdmin={isAdmin}
+        choosesTeacher={choosesTeacher}
         formId="wizard-room-form"
         showFooter={false}
         onSuccess={handleRoomSuccess}

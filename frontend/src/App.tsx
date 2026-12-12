@@ -14,7 +14,7 @@ import { VerifyEmailPage } from "./pages/auth/VerifyEmailPage";
 import { ProtectedRoute } from "./components/ui/ProtectedRoute";
 import { ProfileCompletionGuard } from "./components/auth/ProfileCompletionGuard";
 import { NameRequiredGuard } from "./components/auth/NameRequiredGuard";
-import { AdminRoute } from "./components/ui/AdminRoute";
+import { RequirePermission } from "./components/ui/RequirePermission";
 import { AppLayout } from "./components/layout/AppLayout";
 import { HomePage } from "./pages/HomePage";
 import { UsersPage } from "./pages/users/UsersPage";
@@ -160,49 +160,49 @@ const router = createBrowserRouter([
       {
         path: "users",
         element: (
-          <AdminRoute>
+          <RequirePermission need="users_manage">
             <UsersPage />
-          </AdminRoute>
+          </RequirePermission>
         ),
       },
       {
         path: "admin/dashboard",
         element: (
-          <AdminRoute>
+          <RequirePermission need="admin_dashboard">
             <AdminDashboardPage />
-          </AdminRoute>
+          </RequirePermission>
         ),
       },
       {
         path: "admin/funnel",
         element: (
-          <AdminRoute>
+          <RequirePermission need="admin_dashboard">
             <AdminFunnelPage />
-          </AdminRoute>
+          </RequirePermission>
         ),
       },
       {
         path: "admin/settings",
         element: (
-          <AdminRoute>
+          <RequirePermission need="app_settings">
             <AdminSettingsPage />
-          </AdminRoute>
+          </RequirePermission>
         ),
       },
       {
         path: "admin/invites",
         element: (
-          <AdminRoute>
+          <RequirePermission need="instance_links">
             <InstanceInvitesPage />
-          </AdminRoute>
+          </RequirePermission>
         ),
       },
       {
         path: "users/:id",
         element: (
-          <AdminRoute>
+          <RequirePermission need="users_manage">
             <UserDetailPage />
-          </AdminRoute>
+          </RequirePermission>
         ),
       },
       { path: "rooms", element: <RoomsPage /> },
@@ -211,9 +211,9 @@ const router = createBrowserRouter([
       {
         path: "rooms/archived",
         element: (
-          <AdminRoute>
+          <RequirePermission need="scope_all">
             <ArchivedRoomsPage />
-          </AdminRoute>
+          </RequirePermission>
         ),
       },
       { path: "rooms/:id", element: <RoomDetailPage /> },

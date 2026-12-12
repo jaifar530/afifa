@@ -15,6 +15,7 @@ import {
 import { EmptyState } from "../ui/EmptyState";
 import { SessionBlock } from "./SessionBlock";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
+import { can } from "../../lib/permissions";
 
 interface DaySessionsSheetProps {
   open: boolean;
@@ -26,8 +27,9 @@ interface DaySessionsSheetProps {
   onCreateSession: () => void;
 }
 
+/** AF-019: schedule sessions (`sessions_manage`). */
 function canScheduleCalendar(user: User | null): boolean {
-  return user?.role === "teacher" || user?.role === "admin";
+  return can(user, "sessions_manage");
 }
 
 export function DaySessionsSheet({

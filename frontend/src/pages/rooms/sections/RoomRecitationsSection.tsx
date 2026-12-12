@@ -4,15 +4,15 @@
 import { BookMarked } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { RecitationPublic, Room, User } from "../../../types";
+import { canOnRoom } from "../../../lib/permissions";
 import { Button } from "../../../components/ui/Button";
 import { PageCard } from "../../../components/layout/PageCard";
 import { RecentRecitationsList } from "../../../components/recitations/RecentRecitationsList";
 import { EmptyState } from "../../../components/ui/EmptyState";
 
+/** AF-019: record recitations on this halaqah (`records_write`). */
 function canManage(user: User | null, room: Room): boolean {
-  if (!user) return false;
-  if (user.role === "admin") return true;
-  return user.role === "teacher" && user.id === room.teacher_id;
+  return canOnRoom(user, "records_write", room.teacher_id);
 }
 
 export interface RoomRecitationsSectionProps {

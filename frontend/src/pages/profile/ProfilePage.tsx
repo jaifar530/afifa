@@ -8,6 +8,7 @@ import { BellRing } from "lucide-react";
 import { api, userFacingApiError } from "../../lib/api";
 import { useUpdatePassword } from "../../data/users";
 import { useAuthStore } from "../../stores/authStore";
+import { can } from "../../lib/permissions";
 import type { User } from "../../types";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -380,7 +381,7 @@ export function ProfilePage() {
       </PageCard>
       ) : null}
 
-      {user.role === "teacher" || user.role === "admin" ? <GoogleCalendarCard email={user.email} /> : null}
+      {can(user, "calendar_connect") ? <GoogleCalendarCard email={user.email} /> : null}
     </PageShell>
   );
 }

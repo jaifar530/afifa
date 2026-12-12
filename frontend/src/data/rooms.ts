@@ -3,6 +3,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
+import { can } from "../lib/permissions";
 import { roomKeys, scheduleKeys, sessionKeys } from "../lib/queryKeys";
 import { useApiMutation } from "../lib/useApiMutation";
 import type {
@@ -32,7 +33,10 @@ interface RoomsListFilters {
   halaqahFilter: HalaqahType | "";
   riwayaFilter: QuranRiwaya | "";
   myStatusFilter: MyStatusFilter;
+  /** Cache key only. */
   role?: string;
+  /** AF-019: the user joins halaqat (`room_join`), so the "my status" tabs apply. */
+  joinsRooms?: boolean;
 }
 
 interface RoomsListQueryParams {
@@ -85,7 +89,7 @@ export function useRoomsWithStats(filters: RoomsListFilters) {
             ...(filters.activeFilter === "all" ? {} : { active: filters.activeFilter === "active" }),
             ...(filters.halaqahFilter ? { halaqah_type: filters.halaqahFilter } : {}),
             ...(filters.riwayaFilter ? { riwaya: filters.riwayaFilter } : {}),
-            ...(filters.role === "student" && filters.myStatusFilter ? { my_status: filters.myStatusFilter } : {}),
+            ...(filters.joinsRooms && filters.myStatusFilter ? { my_status: filters.myStatusFilter } : {}),
           },
         }),
       ]);
@@ -252,11 +256,11 @@ export function useTeacherScopedStudents(user: User | null, enabled = true) {
   return useQuery({
     queryKey: [
       ...roomKeys.studentsList(),
-      { scope: user?.role === "admin" ? "all" : `teacher:${user?.id ?? ""}` },
+      { scope: can(user, "scope_all") ? "all" : `teacher:${user?.id ?? ""}` },
     ] as const,
     queryFn: async ({ signal }) => {
       if (!user) return [] as StudentOption[];
-      if (user.role === "admin") {
+      if (can(user, "scope_all")) {
         const { data } = await api.get<StudentOption[]>("students", { signal });
         return data;
       }
@@ -279,7 +283,7 @@ export function useTeacherScopedStudents(user: User | null, enabled = true) {
       }
       return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
     },
-    enabled: !!user && user.role !== "student" && enabled,
+    enabled: can(user, "students_list") && enabled,
     staleTime: 60_000,
   });
 }

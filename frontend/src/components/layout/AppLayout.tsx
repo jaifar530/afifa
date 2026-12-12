@@ -5,6 +5,7 @@ import { useMemo, type CSSProperties } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../stores/authStore";
+import { can } from "../../lib/permissions";
 import { LanguageSwitcher } from "../ui/LanguageSwitcher";
 import { cn } from "@/lib/utils";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "../ui/sidebar";
@@ -57,8 +58,7 @@ export function AppLayout() {
   /** Physical side for shadcn (layout shell is forced LTR so flex does not reverse). */
   const sidebarSide = isRtl ? "right" : "left";
 
-  const showPendingDot =
-    (user?.role === "teacher" || user?.role === "admin") && (pendingTotal ?? 0) > 0;
+  const showPendingDot = can(user, "enrollments_view") && (pendingTotal ?? 0) > 0;
 
   const liveActive = useMemo(() => location.pathname === "/live", [location.pathname]);
 

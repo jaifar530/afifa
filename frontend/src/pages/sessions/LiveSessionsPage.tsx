@@ -5,7 +5,8 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../stores/authStore";
-import type { SessionLivePublicItem, SessionPublic } from "../../types";
+import type { SessionLivePublicItem, SessionPublic, User } from "../../types";
+import { can } from "../../lib/permissions";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
 import { Button } from "../../components/ui/Button";
@@ -16,14 +17,15 @@ import { cn } from "@/lib/utils";
 import { useJoinRoom } from "../../data/rooms";
 import { useLivePublicSessions, useUpcomingSessions } from "../../data/sessions";
 
-function canEnterLiveSession(
-  item: SessionLivePublicItem,
-  role: "student" | "teacher" | "admin" | undefined,
-): boolean {
-  if (!role) return false;
-  if (role === "admin") return true;
+/**
+ * AF-019: enter a live session: observe any session (`live_observe`), teach
+ * this halaqah, or join it as an approved student (`room_join`).
+ */
+function canEnterLiveSession(item: SessionLivePublicItem, user: User | null): boolean {
+  if (!user) return false;
+  if (can(user, "live_observe")) return true;
   if (item.is_room_teacher) return true;
-  if (role === "student" && item.my_enrollment_status === "approved") return true;
+  if (can(user, "room_join") && item.my_enrollment_status === "approved") return true;
   return false;
 }
 
@@ -47,7 +49,7 @@ export function LiveSessionsPage() {
   const titleOf = (s: SessionPublic) => s.title?.trim() || t("sessions.untitledTitle");
 
   const myImminentSession = useMemo(() => {
-    if (!user || (user.role !== "teacher" && user.role !== "admin")) return null;
+    if (!user || !can(user, "session_run")) return null;
     const now = Date.now();
     const fifteenMin = 15 * 60 * 1000;
     return (
@@ -80,8 +82,7 @@ export function LiveSessionsPage() {
   }
 
   function renderLiveActions(item: SessionLivePublicItem) {
-    const role = user?.role;
-    if (canEnterLiveSession(item, role)) {
+    if (canEnterLiveSession(item, user)) {
       return (
         <Button
           type="button"
@@ -94,13 +95,13 @@ export function LiveSessionsPage() {
       );
     }
 
-    if (role === "teacher" && !item.is_room_teacher) {
+    if (can(user, "session_run") && !item.is_room_teacher) {
       return (
         <p className="max-w-xs text-end text-sm text-[var(--color-text-muted)]">{t("livePage.cannotJoinOtherTeacher")}</p>
       );
     }
 
-    if (role === "student") {
+    if (can(user, "room_join")) {
       if (item.my_enrollment_status === "pending") {
         return (
           <p className="max-w-xs text-end text-sm text-[var(--color-text-muted)]">{t("enrollment.pendingMessage")}</p>

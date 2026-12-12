@@ -13,6 +13,7 @@ import type {
   ErrorSeverity,
 } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
+import { can } from "../../lib/permissions";
 import { useMushafInteraction, type MushafWordClickData } from "../../hooks/useMushafInteraction";
 import { useSessionState, type SessionParticipant } from "../../hooks/useSessionState";
 import { MushafCanvas } from "../../components/mushaf/MushafCanvas";
@@ -169,6 +170,9 @@ function LiveSessionPageInner() {
   const { t, i18n } = useTranslation();
   const { mediumTime } = useLocaleDate();
   const user = useAuthStore((s) => s.user);
+  // AF-019: the account joins halaqat as a student (`room_join`). The session
+  // role (`isTeacher` and friends) comes from the session state, not from here.
+  const joinsRooms = can(user, "room_join");
   const token = useAuthStore((s) => s.token);
   const patchSessionRecitations = usePatchSessionRecitationsCache(id);
   const [teacherPage, setTeacherPage] = useState(1);
@@ -361,7 +365,7 @@ function LiveSessionPageInner() {
    * the teacher flips status to `in_progress`.
    */
   const sessionDetailQuery = useSessionDetail(id, !!id, {
-    refetchWhileNotInProgress: user?.role === "student",
+    refetchWhileNotInProgress: joinsRooms,
   });
 
   const sessionDetail = sessionDetailQuery.data ?? null;
@@ -374,7 +378,7 @@ function LiveSessionPageInner() {
 
   const isStudentWaitingNotStarted =
     !!user &&
-    user.role === "student" &&
+    joinsRooms &&
     !!sessionDetail &&
     sessionDetail.status !== "in_progress" &&
     user.id !== sessionDetail.teacher_id;
@@ -396,10 +400,7 @@ function LiveSessionPageInner() {
     if (sessionDetailQuery.isPending || sessionDetailQuery.isFetching) return;
     if (!sessionDetailQuery.data || sessionDetailQuery.data.status === "in_progress") return;
     // Students wait on the live page; teacher (session owner) and other roles keep redirect.
-    if (
-      user?.role === "student" &&
-      user.id !== sessionDetailQuery.data.teacher_id
-    ) {
+    if (joinsRooms && user?.id !== sessionDetailQuery.data.teacher_id) {
       return;
     }
     navigate(`/sessions/${id}`, {
@@ -409,7 +410,7 @@ function LiveSessionPageInner() {
   }, [
     id,
     user?.id,
-    user?.role,
+    joinsRooms,
     sessionDetailQuery.data,
     sessionDetailQuery.isPending,
     sessionDetailQuery.isFetching,
@@ -549,7 +550,7 @@ function LiveSessionPageInner() {
 
   const livePublicQuery = useLivePublicSessions(
     !!id &&
-      user?.role === "student" &&
+      joinsRooms &&
       (livekit.accessBlock === "forbidden" ||
         detailErrorStatus === 403 ||
         isStudentWaitingNotStarted),
@@ -597,7 +598,7 @@ function LiveSessionPageInner() {
 
   const waitingForAccessGate =
     livekit.accessBlock === "forbidden" &&
-    user?.role === "student" &&
+    joinsRooms &&
     (livePublicQuery.isPending || (!!roomIdForEnrollment && myEnrollmentQuery.isPending));
 
   const waitingForTokenGate =

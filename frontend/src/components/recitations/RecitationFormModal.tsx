@@ -14,6 +14,7 @@ import type {
   RecitationPublic,
 } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
+import { can } from "../../lib/permissions";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { FormSelect } from "../ui/select";
@@ -117,9 +118,11 @@ export function RecitationFormModal({
     setAyahEnd((e) => Math.max(ayahStart, Math.min(e, maxAyah)));
   }, [ayahStart, maxAyah]);
 
-  const roomsQuery = useRoomsList(user?.role === "admin" ? "admin-all" : `teacher:${user?.id ?? ""}`, undefined, {
+  // AF-019: every halaqah in scope (`scope_all`), otherwise the halaqat she teaches.
+  const seesAllRooms = can(user, "scope_all");
+  const roomsQuery = useRoomsList(seesAllRooms ? "admin-all" : `teacher:${user?.id ?? ""}`, undefined, {
     enabled: open && !!user,
-    select: (items) => (user?.role === "admin" ? items : items.filter((r) => r.teacher_id === user?.id)),
+    select: (items) => (seesAllRooms ? items : items.filter((r) => r.teacher_id === user?.id)),
   });
 
   const rooms = roomsQuery.data ?? [];

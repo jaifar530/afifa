@@ -6,6 +6,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Home, Sparkles } from "lucide-react";
 import { useAuthStore } from "../../stores/authStore";
+import { can } from "../../lib/permissions";
 import type {
   AnnotationKind,
   ErrorAnnotation,
@@ -476,7 +477,8 @@ export function DemoSessionPage() {
   const showStudentChrome = hasError || step === "student" || step === "finale";
 
   if (!user) return null;
-  if (user.role === "student") return <Navigate to="/" replace />;
+  // AF-019: the teaching demo is for users who run sessions (`session_run`).
+  if (!can(user, "session_run")) return <Navigate to="/" replace />;
 
   const studentPanel = (
     <StudentPanel

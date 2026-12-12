@@ -7,6 +7,7 @@ import { Archive, MoreVertical, Pencil, RotateCcw, Trash2, Users } from "lucide-
 import { useTranslation } from "react-i18next";
 import type { HalaqahType, Room } from "../../types";
 import { halaqahBadgeClass } from "../../lib/halaqahUi";
+import { can } from "../../lib/permissions";
 import { riwayaBadgeClass } from "../../lib/riwayaUi";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -34,7 +35,8 @@ interface RoomCardProps {
   onArchive: () => void;
   onRestore: () => void;
   onDelete?: () => void;
-  user?: { id: string; role: string } | null;
+  /** AF-019: `permissions` decides the join block (`room_join`). */
+  user?: { id: string; permissions?: readonly string[] | null } | null;
   onJoin?: (room: Room) => void;
   joinLoadingId?: string | null;
 }
@@ -142,7 +144,7 @@ export function RoomCard({
         </Link>
       </div>
 
-      {user?.role === "student" && onJoin ? (
+      {can(user, "room_join") && onJoin ? (
         <div className="mt-3 border-t border-gray-100 pt-3">
           {room.my_status === "approved" ? (
             <Badge variant="green">{t("enrollment.statusApproved")}</Badge>
