@@ -3,6 +3,7 @@
 
 mod format;
 mod onboarding;
+pub mod preferences;
 mod provider;
 mod queue;
 mod scheduler;

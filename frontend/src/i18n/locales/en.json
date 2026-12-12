@@ -1,4 +1,40 @@
 {
+  "notificationPrefs": {
+    "title": "Notification settings",
+    "intro": "All notifications are on by default. Turn off what you don't want; changes are saved at once.",
+    "greeting": "Hello {{name}},",
+    "profileHint": "Choose which invitations and emails Afifa sends you.",
+    "manage": "Manage notifications",
+    "backToProfile": "Profile",
+    "saved": "Saved",
+    "invalidLink": "This link is not valid. Sign in, then open notification settings from your profile.",
+    "openAfifa": "Go to Afifa",
+    "calendar_invites": {
+      "label": "Google Calendar invitations",
+      "description": "Being added as a guest to the Google Calendar events your teacher creates for sessions, with Google's invitation email. When off, sessions and the Google Meet link still show in Afifa, and you can download the calendar file (.ics) from the session page."
+    },
+    "invitation_emails": {
+      "label": "Invitation and enrollment emails",
+      "description": "Afifa's emails about being invited to a halaqah, and enrollment requests, approvals and rejections. The Google Calendar invitation itself comes from Google and follows the option above."
+    },
+    "session_reminders": {
+      "label": "Session reminders",
+      "description": "Reminders a day and an hour before a session, and the teacher's reminder before their session."
+    },
+    "session_updates": {
+      "label": "Session changes",
+      "description": "An email when a session is cancelled or moved."
+    },
+    "other_emails": {
+      "label": "Other emails",
+      "description": "Teacher feedback on recitations, session summaries, getting-started tips, and reminders to complete your profile or set up a halaqah."
+    },
+    "always": {
+      "label": "Account and security emails",
+      "description": "Email verification and password reset. Always sent, to protect your account.",
+      "badge": "Always sent"
+    }
+  },
   "common": {
     "save": "Save",
     "cancel": "Cancel",

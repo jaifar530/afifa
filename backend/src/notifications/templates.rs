@@ -235,7 +235,7 @@ fn email_layout(
          <p style=\"margin:0;font-size:13px;line-height:1.5;color:#6B7280;text-align:center;\">\
          <a href=\"{website_url}\" style=\"color:#00399E;text-decoration:none;\">{footer_label}</a>\
          </p>\
-         <p style=\"margin:8px 0 0;font-size:12px;line-height:1.5;color:#9CA3AF;text-align:center;\">{no_reply}</p>\
+         <p style=\"margin:8px 0 0;font-size:12px;line-height:1.5;color:#9CA3AF;text-align:center;\">{no_reply}</p><!--afifa:prefs-->\
          </td></tr>\
          </table></td></tr></table></body></html>",
         website_url = website_url(),

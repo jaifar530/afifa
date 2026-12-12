@@ -37,6 +37,10 @@ import { ProfilePage } from "./pages/profile/ProfilePage";
 import { ProfileCompletePage } from "./pages/profile/ProfileCompletePage";
 import { ShareAcceptPage } from "./pages/share/ShareAcceptPage";
 import { MushafPage } from "./pages/mushaf/MushafPage";
+import {
+  NotificationSettingsEntry,
+  NotificationSettingsPage,
+} from "./pages/settings/NotificationSettingsPage";
 import { useAuthStore } from "./stores/authStore";
 import { useSyncDetectedTimezone } from "./hooks/useSyncDetectedTimezone";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -81,6 +85,12 @@ const router = createBrowserRouter([
         <ProfileCompletePage />
       </ProtectedRoute>
     ),
+  },
+  {
+    // AF-013: works signed in (app layout) or from an email link with ?token= (no sign-in).
+    path: "/settings/notifications",
+    element: <NotificationSettingsEntry />,
+    children: [{ index: true, element: <NotificationSettingsPage /> }],
   },
   {
     path: "/share/:token",

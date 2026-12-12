@@ -3,6 +3,8 @@
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import { BellRing } from "lucide-react";
 import { api, userFacingApiError } from "../../lib/api";
 import { useUpdatePassword } from "../../data/users";
 import { useAuthStore } from "../../stores/authStore";
@@ -200,6 +202,24 @@ export function ProfilePage() {
             {profileLoading ? t("common.loading") : t("profile.saveProfile")}
           </Button>
         </form>
+      </PageCard>
+
+      <PageCard>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <BellRing className="mt-1 h-5 w-5 shrink-0 text-[var(--color-primary)]" aria-hidden />
+            <div>
+              <h2 className="text-lg font-semibold text-[var(--color-text)]">{t("notificationPrefs.title")}</h2>
+              <p className="mt-1 text-sm text-[var(--color-text-muted)]">{t("notificationPrefs.profileHint")}</p>
+            </div>
+          </div>
+          <Link
+            to="/settings/notifications"
+            className="inline-flex items-center rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium text-[var(--color-primary)] hover:bg-[var(--color-primary-tint)]"
+          >
+            {t("notificationPrefs.manage")}
+          </Link>
+        </div>
       </PageCard>
 
       <PageCard>

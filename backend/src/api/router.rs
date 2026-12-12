@@ -46,6 +46,16 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/auth/password", put(handlers::auth::change_password))
         .route("/api/profile", put(handlers::profile::complete_profile))
         .route(
+            "/api/notification-preferences",
+            get(handlers::notification_prefs::get_preferences)
+                .put(handlers::notification_prefs::put_preferences),
+        )
+        .route(
+            "/api/notification-preferences/token",
+            get(handlers::notification_prefs::get_preferences_by_token)
+                .put(handlers::notification_prefs::put_preferences_by_token),
+        )
+        .route(
             "/api/quran/recitations/{recitation_id}/by_chapter/{chapter}",
             get(handlers::qf::get_chapter_audio),
         )

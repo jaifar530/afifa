@@ -1,4 +1,40 @@
 {
+  "notificationPrefs": {
+    "title": "Paramètres de notification",
+    "intro": "Toutes les notifications sont activées par défaut. Désactivez ce que vous ne voulez pas recevoir ; les changements sont enregistrés immédiatement.",
+    "greeting": "Bonjour {{name}},",
+    "profileHint": "Choisissez les invitations et e-mails qu'Afifa vous envoie.",
+    "manage": "Gérer les notifications",
+    "backToProfile": "Profil",
+    "saved": "Enregistré",
+    "invalidLink": "Ce lien n'est pas valide. Connectez-vous, puis ouvrez les paramètres de notification depuis votre profil.",
+    "openAfifa": "Aller sur Afifa",
+    "calendar_invites": {
+      "label": "Invitations Google Agenda",
+      "description": "Être ajouté comme invité aux événements Google Agenda que votre enseignant crée pour les séances, avec l'e-mail d'invitation de Google. Désactivé, les séances et le lien Google Meet restent visibles dans Afifa, et vous pouvez télécharger le fichier d'agenda (.ics) depuis la page de la séance."
+    },
+    "invitation_emails": {
+      "label": "E-mails d'invitation et d'inscription",
+      "description": "Les e-mails d'Afifa concernant une invitation à une halaqah, et les demandes, acceptations ou refus d'inscription. L'invitation Google Agenda elle-même vient de Google et suit l'option précédente."
+    },
+    "session_reminders": {
+      "label": "Rappels de séance",
+      "description": "Rappels un jour et une heure avant une séance, et rappel de l'enseignant avant sa séance."
+    },
+    "session_updates": {
+      "label": "Changements de séance",
+      "description": "Un e-mail lorsqu'une séance est annulée ou déplacée."
+    },
+    "other_emails": {
+      "label": "Autres e-mails",
+      "description": "Retours de l'enseignant sur les récitations, résumés de séance, conseils de démarrage et rappels pour compléter votre profil ou configurer une halaqah."
+    },
+    "always": {
+      "label": "E-mails de compte et de sécurité",
+      "description": "Vérification de l'e-mail et réinitialisation du mot de passe. Toujours envoyés, pour protéger votre compte.",
+      "badge": "Toujours envoyés"
+    }
+  },
   "common": {
     "save": "Enregistrer",
     "cancel": "Annuler",
