@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::config::AppConfig;
 
 use super::format::{corrections_summary_line, grade_label, recitation_ref};
+use super::job_over_cap;
 use super::queue::enqueue_in_tx;
 use super::templates::TemplateVars;
 
@@ -59,7 +60,7 @@ pub async fn enqueue_session_summaries(
     .fetch_all(pool)
     .await?;
 
-    if students.is_empty() {
+    if students.is_empty() || job_over_cap("session_summary", students.len()) {
         return Ok(());
     }
 
@@ -207,7 +208,7 @@ async fn enqueue_one(
     }
 
     enqueue_in_tx(
-        &mut *tx,
+        &mut tx,
         config,
         "session_summary",
         locale,

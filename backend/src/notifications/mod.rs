@@ -19,3 +19,36 @@ pub use scheduler::spawn_scheduler;
 pub use session_summary::enqueue_session_summaries;
 pub use templates::{render, TemplateVars};
 pub use worker::spawn_worker;
+
+/// A background job that would queue more than this many emails in one run is
+/// skipped (and logged): a safety net against a bug or bad data mailing
+/// everyone. Same limit as the production backend.
+pub const JOB_ENQUEUE_CAP: usize = 1000;
+
+/// True (and logs a warning) when `count` items exceed [`JOB_ENQUEUE_CAP`].
+pub fn job_over_cap(job: &str, count: usize) -> bool {
+    job_over_cap_with(job, count, JOB_ENQUEUE_CAP)
+}
+
+fn job_over_cap_with(job: &str, count: usize, cap: usize) -> bool {
+    if count > cap {
+        tracing::warn!(job, count, cap, "job enqueue cap exceeded; skipping run");
+        true
+    } else {
+        false
+    }
+}
+
+#[cfg(test)]
+mod job_cap_tests {
+    use super::*;
+
+    #[test]
+    fn cap_is_inclusive_of_1000() {
+        assert_eq!(JOB_ENQUEUE_CAP, 1000);
+        assert!(!job_over_cap("t", 0));
+        assert!(!job_over_cap("t", 1000));
+        assert!(job_over_cap("t", 1001));
+        assert!(job_over_cap_with("t", 3, 2));
+    }
+}

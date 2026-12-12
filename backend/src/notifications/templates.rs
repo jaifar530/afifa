@@ -40,8 +40,33 @@ fn normalize_locale(locale: &str) -> &str {
     }
 }
 
+/// Template variable set by the queue: `"false"` when the recipient has not
+/// verified their address yet.
+pub const EMAIL_VERIFIED_VAR: &str = "email_verified";
+
+/// True when the email goes to an address that is not verified yet. Such
+/// emails greet without the name, because the name was typed by whoever
+/// signed up with that address (production behaves the same way).
+pub fn recipient_unverified(vars: &TemplateVars) -> bool {
+    vars.values.get(EMAIL_VERIFIED_VAR).map(String::as_str) == Some("false")
+}
+
+/// "Welcome, {{name}}" → "Welcome"; "مرحبًا {{name}}" → "مرحبًا";
+/// "السلام عليكم …، {{name}}،" → "السلام عليكم …،".
+fn without_name(template: &str) -> String {
+    template
+        .replace(", {{name}}", "")
+        .replace("، {{name}}", "")
+        .replace(" {{name}}", "")
+        .replace("{{name}}", "")
+}
+
 fn substitute(template: &str, vars: &TemplateVars) -> String {
-    let mut out = template.to_string();
+    let mut out = if recipient_unverified(vars) {
+        without_name(template)
+    } else {
+        template.to_string()
+    };
     for (key, value) in &vars.values {
         out = out.replace(&format!("{{{{{key}}}}}"), value);
     }
@@ -1178,6 +1203,36 @@ mod tests {
     fn unknown_locale_falls_back_to_arabic() {
         let r = render("password_reset", "de", &vars());
         assert!(r.html.contains("lang=\"ar\""));
+    }
+
+    #[test]
+    fn unverified_recipient_gets_no_name() {
+        let named = vars().with("name", "SPAMNAME http");
+        for locale in ["ar", "en", "fr"] {
+            for key in KEYS {
+                let unverified = named.clone().with(EMAIL_VERIFIED_VAR, "false");
+                let r = render(key, locale, &unverified);
+                for part in [&r.subject, &r.html, &r.text] {
+                    assert!(!part.contains("SPAMNAME"), "{key}/{locale}: name shown to unverified");
+                    assert!(!part.contains("{{"), "{key}/{locale}: unfilled placeholder");
+                }
+            }
+        }
+        let verified = named.clone().with(EMAIL_VERIFIED_VAR, "true");
+        assert!(render("welcome_verify", "en", &verified).html.contains("SPAMNAME"));
+        assert!(render("welcome_verify", "en", &named).html.contains("SPAMNAME"));
+    }
+
+    #[test]
+    fn nameless_greetings_keep_their_punctuation() {
+        assert_eq!(without_name("Welcome, {{name}}"), "Welcome");
+        assert_eq!(without_name("Hello {{name}}"), "Hello");
+        assert_eq!(without_name("Assalamu alaikum {{name}},"), "Assalamu alaikum,");
+        assert_eq!(
+            without_name("السلام عليكم ورحمة الله وبركاته، {{name}}،"),
+            "السلام عليكم ورحمة الله وبركاته،"
+        );
+        assert_eq!(without_name("مرحبًا {{name}}"), "مرحبًا");
     }
 
     #[test]
