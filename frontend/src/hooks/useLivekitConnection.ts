@@ -2,12 +2,15 @@ import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ConnectionState,
+  LocalTrack,
   PublishTrackError,
   RemoteParticipant,
   RemoteTrack,
   RemoteTrackPublication,
+  RemoteVideoTrack,
   Room,
   RoomEvent,
+  ScreenSharePresets,
   Track,
 } from "livekit-client";
 import { api } from "@/lib/api";
@@ -40,6 +43,62 @@ function classifyMicError(err: unknown): MicError {
     }
   }
   return "device_error";
+}
+
+export type ScreenShareError = "not_supported" | "browser_denied" | "publish_denied" | "failed";
+
+export interface ScreenShareView {
+  /** Newest remote screen-share video track, or null when nobody shares. */
+  track: RemoteVideoTrack | null;
+  trackSid: string | null;
+  sharerIdentity: string | null;
+  sharerName: string | null;
+}
+
+const NO_SCREEN_SHARE: ScreenShareView = {
+  track: null,
+  trackSid: null,
+  sharerIdentity: null,
+  sharerName: null,
+};
+
+/** LiveKit protocol `TrackSource.SCREEN_SHARE` (the enum is not exported by livekit-client). */
+const PROTO_SOURCE_SCREEN_SHARE = 3;
+
+export function displayMediaSupported(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    typeof navigator.mediaDevices?.getDisplayMedia === "function"
+  );
+}
+
+/** The token lets this participant publish a screen share (an empty source list means all). */
+export function hasScreenSharePermission(room: Room): boolean {
+  const perm = room.localParticipant.permissions;
+  if (!perm?.canPublish) return false;
+  const sources = (perm.canPublishSources ?? []) as unknown as number[];
+  return sources.length === 0 || sources.includes(PROTO_SOURCE_SCREEN_SHARE);
+}
+
+/**
+ * Screen-share errors. `null` means the teacher closed the picker: that is
+ * not an error and must stay silent.
+ */
+export function classifyScreenShareError(err: unknown): ScreenShareError | null {
+  if (err instanceof PublishTrackError) return "publish_denied";
+  if (err instanceof Error) {
+    const msg = err.message.toLowerCase();
+    if (msg.includes("insufficient permissions")) return "publish_denied";
+    if (err.name === "NotSupportedError") return "not_supported";
+    if (err.name === "AbortError") return null;
+    if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+      // Chrome/Edge: "Permission denied by system" when the OS blocks capture (macOS).
+      if (msg.includes("system")) return "browser_denied";
+      // Picker closed or "Cancel" pressed.
+      return null;
+    }
+  }
+  return "failed";
 }
 
 async function resetLocalMic(room: Room): Promise<void> {
@@ -80,6 +139,22 @@ export interface UseLivekitConnectionResult {
   clearMicError: () => void;
   setMicEnabled: (enabled: boolean) => Promise<void>;
   reconnect: () => Promise<void>;
+  /** The local participant (the teacher) is publishing a screen share. */
+  isScreenSharing: boolean;
+  screenShareError: ScreenShareError | null;
+  clearScreenShareError: () => void;
+  /** The share ended because the connection was rebuilt while sharing. */
+  screenShareInterrupted: boolean;
+  clearScreenShareInterrupted: () => void;
+  /**
+   * Start sharing, or replace the current share with a new pick. Call it
+   * directly from a click handler: the browser needs the user gesture.
+   */
+  startScreenShare: () => Promise<void>;
+  stopScreenShare: () => Promise<void>;
+  remoteScreenShare: ScreenShareView;
+  /** The browser can capture the screen and the token allows a screen share. */
+  canShareScreen: boolean;
 }
 
 interface TokenResponse {
@@ -135,6 +210,19 @@ export function useLivekitConnection(
   const [audioPlaybackBlocked, setAudioPlaybackBlocked] = useState(false);
   const [isMicEnabled, setIsMicEnabled] = useState(false);
   const [micError, setMicError] = useState<MicError | null>(null);
+  const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const [screenShareError, setScreenShareError] = useState<ScreenShareError | null>(null);
+  const [screenShareInterrupted, setScreenShareInterrupted] = useState(false);
+  const [remoteScreenShare, setRemoteScreenShare] = useState<ScreenShareView>(NO_SCREEN_SHARE);
+  const [canShareScreen, setCanShareScreen] = useState(false);
+
+  // Remote screen-share tracks in the order they arrived; the last one is shown.
+  const remoteScreenSharesRef = useRef<Map<string, ScreenShareView>>(new Map());
+  // True from a successful start until the teacher (or the browser's own
+  // "Stop sharing" bar) ends it. Still true when the room drops, which is how
+  // an interrupted share is detected.
+  const screenShareIntentRef = useRef(false);
+  const screenShareBusyRef = useRef(false);
 
   // The one and only live Room instance. Null when disconnected or between attempts.
   const roomRef = useRef<Room | null>(null);
@@ -194,6 +282,26 @@ export function useLivekitConnection(
     },
     [syncMicFromRoom],
   );
+
+  const publishNewestRemoteScreenShare = useCallback(() => {
+    const entries = Array.from(remoteScreenSharesRef.current.values());
+    setRemoteScreenShare(entries.length > 0 ? entries[entries.length - 1] : NO_SCREEN_SHARE);
+  }, []);
+
+  const syncScreenShareFromRoom = useCallback((room: Room) => {
+    setIsScreenSharing(room.localParticipant.isScreenShareEnabled);
+  }, []);
+
+  /** Called when the live room is lost: a share in progress is now over. */
+  const noteRoomLost = useCallback(() => {
+    remoteScreenSharesRef.current.clear();
+    setRemoteScreenShare(NO_SCREEN_SHARE);
+    setIsScreenSharing(false);
+    if (screenShareIntentRef.current) {
+      screenShareIntentRef.current = false;
+      setScreenShareInterrupted(true);
+    }
+  }, []);
 
   const teardownCurrentRoom = useCallback(async () => {
     for (const [, audioEl] of attachedAudioElementsRef.current) {
@@ -261,7 +369,24 @@ export function useLivekitConnection(
         room.on(
           RoomEvent.TrackSubscribed,
           (track: RemoteTrack, pub: RemoteTrackPublication, participant: RemoteParticipant) => {
-            void participant;
+            if (
+              pub.source === Track.Source.ScreenShare &&
+              track.kind === Track.Kind.Video &&
+              track instanceof RemoteVideoTrack
+            ) {
+              if (generationRef.current !== myGen) return;
+              const sid = pub.trackSid;
+              // Re-insert so this track becomes the newest.
+              remoteScreenSharesRef.current.delete(sid);
+              remoteScreenSharesRef.current.set(sid, {
+                track,
+                trackSid: sid,
+                sharerIdentity: participant.identity,
+                sharerName: participant.name || participant.identity,
+              });
+              publishNewestRemoteScreenShare();
+              return;
+            }
             if (pub.kind === Track.Kind.Audio) {
               const trackSid = track.sid;
               if (!trackSid) return;
@@ -278,7 +403,31 @@ export function useLivekitConnection(
           },
         );
 
+        const dropRemoteScreenShare = (trackSid: string) => {
+          if (generationRef.current !== myGen) return;
+          if (remoteScreenSharesRef.current.delete(trackSid)) {
+            publishNewestRemoteScreenShare();
+          }
+        };
+
+        room.on(RoomEvent.TrackUnpublished, (pub: RemoteTrackPublication) => {
+          dropRemoteScreenShare(pub.trackSid);
+        });
+
+        room.on(RoomEvent.ParticipantDisconnected, (participant: RemoteParticipant) => {
+          if (generationRef.current !== myGen) return;
+          let changed = false;
+          for (const [sid, view] of remoteScreenSharesRef.current) {
+            if (view.sharerIdentity === participant.identity) {
+              remoteScreenSharesRef.current.delete(sid);
+              changed = true;
+            }
+          }
+          if (changed) publishNewestRemoteScreenShare();
+        });
+
         room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack, pub: RemoteTrackPublication) => {
+          dropRemoteScreenShare(pub.trackSid);
           const audioEl = attachedAudioElementsRef.current.get(pub.trackSid);
           if (audioEl) {
             track.detach(audioEl);
@@ -307,26 +456,39 @@ export function useLivekitConnection(
           if (state === ConnectionState.Connected) {
             setStatus("connected");
           } else if (state === ConnectionState.Disconnected) {
+            noteRoomLost();
             setStatus("disconnected");
           }
         });
 
         room.on(RoomEvent.Disconnected, () => {
           if (generationRef.current !== myGen) return;
+          noteRoomLost();
           setStatus("disconnected");
         });
 
         room.on(RoomEvent.LocalTrackPublished, () => {
           if (generationRef.current !== myGen) return;
           syncMicFromRoom(room);
+          syncScreenShareFromRoom(room);
           if (isMicPublished(room)) {
             setMicError(null);
           }
         });
 
-        room.on(RoomEvent.LocalTrackUnpublished, () => {
+        room.on(RoomEvent.LocalTrackUnpublished, (pub) => {
           if (generationRef.current !== myGen) return;
           syncMicFromRoom(room);
+          syncScreenShareFromRoom(room);
+          // A screen share that ends while the room is up was stopped on purpose
+          // (our Stop button or the browser's own "Stop sharing" bar).
+          if (
+            pub.source === Track.Source.ScreenShare &&
+            room.state === ConnectionState.Connected &&
+            !room.localParticipant.isScreenShareEnabled
+          ) {
+            screenShareIntentRef.current = false;
+          }
         });
 
         room.on(RoomEvent.ParticipantPermissionsChanged, (_prev, participant) => {
@@ -334,6 +496,8 @@ export function useLivekitConnection(
 
           // Only act on our own permission changes.
           if (participant.identity !== room.localParticipant.identity) return;
+
+          setCanShareScreen(displayMediaSupported() && hasScreenSharePermission(room));
 
           const perm = room.localParticipant.permissions;
           const nowCanPublish = perm?.canPublish === true;
@@ -377,6 +541,8 @@ export function useLivekitConnection(
         setStatus("connected");
         setAudioPlaybackBlocked(!room.canPlaybackAudio);
         syncMicFromRoom(room);
+        syncScreenShareFromRoom(room);
+        setCanShareScreen(displayMediaSupported() && hasScreenSharePermission(room));
 
         // Auto-enable mic for publishers once LiveKit grants publish permission.
         if (canPublishRef.current) {
@@ -426,7 +592,17 @@ export function useLivekitConnection(
     // sessionId and autoConnect drive full reconnects.
     // reconnectTrigger lets the reconnect() API force a fresh attempt.
     // canPublish is NOT in deps (see canPublishRef above).
-  }, [sessionId, autoConnect, reconnectTrigger, teardownCurrentRoom, syncMicFromRoom, attemptEnableMic]);
+  }, [
+    sessionId,
+    autoConnect,
+    reconnectTrigger,
+    teardownCurrentRoom,
+    syncMicFromRoom,
+    attemptEnableMic,
+    publishNewestRemoteScreenShare,
+    syncScreenShareFromRoom,
+    noteRoomLost,
+  ]);
 
   // Sync mic state with canPublish changes mid-session. Wait for LiveKit publish
   // permission before enabling; reconnect if the token is still listener-only.
@@ -473,6 +649,10 @@ export function useLivekitConnection(
       setAudioPlaybackBlocked(false);
       setIsMicEnabled(false);
       setMicError(null);
+      setIsScreenSharing(false);
+      setCanShareScreen(false);
+      remoteScreenSharesRef.current.clear();
+      setRemoteScreenShare(NO_SCREEN_SHARE);
     }
   }, [status]);
 
@@ -552,6 +732,90 @@ export function useLivekitConnection(
     [syncMicFromRoom],
   );
 
+  const clearScreenShareError = useCallback(() => {
+    setScreenShareError(null);
+  }, []);
+
+  const clearScreenShareInterrupted = useCallback(() => {
+    setScreenShareInterrupted(false);
+  }, []);
+
+  const startScreenShare = useCallback(async () => {
+    const r = roomRef.current;
+    if (!r || screenShareBusyRef.current) return;
+    if (!displayMediaSupported()) {
+      setScreenShareError("not_supported");
+      return;
+    }
+    if (!hasScreenSharePermission(r)) {
+      setScreenShareError("publish_denied");
+      return;
+    }
+    setScreenShareError(null);
+    setScreenShareInterrupted(false);
+    screenShareBusyRef.current = true;
+    let newTracks: LocalTrack[] = [];
+    try {
+      // Open the picker first, inside the click's user gesture. The current
+      // share (if any) keeps running until the teacher has picked the new one,
+      // and a cancelled picker leaves it untouched.
+      newTracks = await r.localParticipant.createScreenTracks({
+        audio: false,
+        contentHint: "detail",
+        resolution: ScreenSharePresets.h1080fps15.resolution,
+        selfBrowserSurface: "exclude",
+        surfaceSwitching: "include",
+      });
+      if (roomRef.current !== r) {
+        newTracks.forEach((track) => track.stop());
+        return;
+      }
+      // One share at a time: the new one replaces the old one.
+      const previous = r.localParticipant.getTrackPublication(Track.Source.ScreenShare);
+      if (previous?.track) {
+        await r.localParticipant.unpublishTrack(previous.track, true);
+      }
+      for (const track of newTracks) {
+        await r.localParticipant.publishTrack(track, {
+          screenShareEncoding: ScreenSharePresets.h1080fps15.encoding,
+          screenShareSimulcastLayers: [ScreenSharePresets.h360fps3],
+          videoCodec: "vp8",
+        });
+      }
+      screenShareIntentRef.current = true;
+      syncScreenShareFromRoom(r);
+    } catch (err) {
+      // Release any captured track that did not get published.
+      const published = r.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track;
+      newTracks.forEach((track) => {
+        if (track !== published) track.stop();
+      });
+      syncScreenShareFromRoom(r);
+      const kind = classifyScreenShareError(err);
+      if (kind) {
+        console.warn("screen share failed:", err);
+        setScreenShareError(kind);
+      }
+    } finally {
+      screenShareBusyRef.current = false;
+    }
+  }, [syncScreenShareFromRoom]);
+
+  const stopScreenShare = useCallback(async () => {
+    screenShareIntentRef.current = false;
+    const r = roomRef.current;
+    if (!r) {
+      setIsScreenSharing(false);
+      return;
+    }
+    try {
+      await r.localParticipant.setScreenShareEnabled(false);
+    } catch (err) {
+      console.warn("stopping the screen share failed:", err);
+    }
+    syncScreenShareFromRoom(r);
+  }, [syncScreenShareFromRoom]);
+
   return {
     status,
     error,
@@ -565,5 +829,14 @@ export function useLivekitConnection(
     clearMicError,
     setMicEnabled,
     reconnect,
+    isScreenSharing,
+    screenShareError,
+    clearScreenShareError,
+    screenShareInterrupted,
+    clearScreenShareInterrupted,
+    startScreenShare,
+    stopScreenShare,
+    remoteScreenShare,
+    canShareScreen,
   };
 }

@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { describe, expect, it } from "vitest";
+import { AxiosError, AxiosHeaders } from "axios";
+import {
+  isValidDisplayName,
+  registerErrorCode,
+  registerErrorKey,
+} from "./registerErrors";
+
+function axiosErr(status: number, data: unknown): AxiosError {
+  const headers = new AxiosHeaders();
+  return new AxiosError("fail", "ERR", undefined, undefined, {
+    status,
+    statusText: "",
+    headers,
+    config: { headers },
+    data,
+  });
+}
+
+describe("register errors", () => {
+  it("maps every backend code to its message key", () => {
+    const codes: Record<string, string> = {
+      registration_closed: "auth.errors.registrationClosed",
+      too_many_registrations: "auth.errors.tooManyRegistrations",
+      captcha_failed: "auth.errors.captchaFailed",
+      captcha_unavailable: "auth.errors.captchaUnavailable",
+      invalid_name: "auth.errors.invalidName",
+      email_domain_not_allowed: "auth.errors.emailDomainNotAllowed",
+    };
+    for (const [code, key] of Object.entries(codes)) {
+      expect(registerErrorKey(registerErrorCode(axiosErr(400, { error: code })))).toBe(key);
+    }
+  });
+
+  it("falls back to the generic message", () => {
+    expect(registerErrorKey(registerErrorCode(axiosErr(409, "conflict")))).toBe("auth.registerFailed");
+    expect(registerErrorKey(registerErrorCode(new Error("network")))).toBe("auth.registerFailed");
+    expect(registerErrorKey("something_new")).toBe("auth.registerFailed");
+  });
+
+  it("checks display names", () => {
+    expect(isValidDisplayName("فاطمة")).toBe(true);
+    expect(isValidDisplayName("Aisha Al-Harthi")).toBe(true);
+    expect(isValidDisplayName("ف")).toBe(false);
+    expect(isValidDisplayName("x".repeat(61))).toBe(false);
+    expect(isValidDisplayName("visit http://spam")).toBe(false);
+    expect(isValidDisplayName("me@example.com")).toBe(false);
+    expect(isValidDisplayName("cheap-pills.xyz")).toBe(false);
+    expect(isValidDisplayName("join t.me/abc")).toBe(false);
+  });
+});

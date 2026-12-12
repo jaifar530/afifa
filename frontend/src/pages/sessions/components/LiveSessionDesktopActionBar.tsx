@@ -20,6 +20,7 @@ import type { MicError } from "@/hooks/useLivekitConnection";
 import { formatLocaleNumber } from "@/lib/formatLocaleNumber";
 import { getAdjacentSurahStartPage, type Riwaya } from "@/lib/quranService";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ScreenShareButton } from "@/components/session/ScreenShareButton";
 
 const DOCK_BTN =
   "relative grid size-11 shrink-0 place-items-center rounded-xl border-0 bg-[#f4f5f1] text-[#1A1A1A] transition-colors hover:bg-[#e9ebe4] disabled:pointer-events-none disabled:opacity-45 disabled:hover:bg-[#f4f5f1]";
@@ -46,6 +47,11 @@ export interface LiveSessionDesktopActionBarProps {
   onOpenParticipants: () => void;
   onOpenNavigator: () => void;
   onLeave: () => void;
+  /** Teacher: the browser can share the screen and the token allows it. */
+  canShareScreen?: boolean;
+  isScreenSharing?: boolean;
+  /** Called straight from the click (user gesture needed by the screen picker). */
+  onToggleScreenShare?: () => void;
   className?: string;
   /** Optional tour / analytics hook attribute. */
   "data-tour"?: string;
@@ -74,6 +80,9 @@ export function LiveSessionDesktopActionBar(props: LiveSessionDesktopActionBarPr
     onOpenParticipants,
     onOpenNavigator,
     onLeave,
+    canShareScreen = false,
+    isScreenSharing = false,
+    onToggleScreenShare,
   } = props;
 
   const micBlocked = micError != null;
@@ -184,6 +193,23 @@ export function LiveSessionDesktopActionBar(props: LiveSessionDesktopActionBarPr
                 <MicOff className="size-[19px]" strokeWidth={2} aria-hidden />
               )}
             </button>
+          </DockTip>
+        ) : null}
+
+        {isTeacher && canShareScreen && onToggleScreenShare ? (
+          <DockTip
+            label={
+              isScreenSharing
+                ? t("liveSession.screenShare.stop")
+                : t("liveSession.screenShare.start")
+            }
+          >
+            <ScreenShareButton
+              className={DOCK_BTN}
+              active={isScreenSharing}
+              disabled={!livekitConnected}
+              onClick={onToggleScreenShare}
+            />
           </DockTip>
         ) : null}
 

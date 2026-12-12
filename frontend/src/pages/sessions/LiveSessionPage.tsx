@@ -75,6 +75,8 @@ import type { Riwaya } from "../../lib/quranService";
 import { GradingPanel } from "../../components/session/GradingPanel";
 import { StudentResumeCard, hasMemoryContent } from "../../components/session/StudentResumeCard";
 import { ReconnectingOverlay } from "../../components/session/ReconnectingOverlay";
+import { ScreenShareStage } from "../../components/session/ScreenShareStage";
+import { ScreenSharingBanner } from "../../components/session/ScreenSharingBanner";
 import { SessionStatusCorner } from "../../components/session/SessionStatusCorner";
 import {
   StudentPlanPauseSkipNotice,
@@ -602,6 +604,43 @@ function LiveSessionPageInner() {
       setMicPermissionOpen(true);
     }
   }, [livekit.micError]);
+
+  // --- Screen sharing (teacher shares; everyone else views) ---
+  const remoteShare = livekit.remoteScreenShare;
+  const [studentView, setStudentView] = useState<"screen" | "content">("screen");
+  const prevShareSidRef = useRef<string | null>(null);
+  useEffect(() => {
+    const sid = remoteShare.trackSid;
+    const prev = prevShareSidRef.current;
+    prevShareSidRef.current = sid;
+    if (sid === prev) return;
+    // A new share always shows, even if the student had switched to the Mushaf.
+    if (sid) setStudentView("screen");
+    if (isTeacher) return;
+    if (sid && !prev) setAnnounce(t("liveSession.screenShare.startedAnnounce"));
+    else if (!sid && prev) setAnnounce(t("liveSession.screenShare.endedAnnounce"));
+  }, [remoteShare.trackSid, isTeacher, t]);
+
+  const prevSelfSharingRef = useRef(false);
+  useEffect(() => {
+    const now = livekit.isScreenSharing;
+    if (now === prevSelfSharingRef.current) return;
+    prevSelfSharingRef.current = now;
+    setAnnounce(
+      t(
+        now
+          ? "liveSession.screenShare.selfStartedAnnounce"
+          : "liveSession.screenShare.selfEndedAnnounce",
+      ),
+    );
+  }, [livekit.isScreenSharing, t]);
+
+  const { startScreenShare, stopScreenShare, isScreenSharing } = livekit;
+  // Called straight from the click: no await before the picker opens.
+  const handleToggleScreenShare = useCallback(() => {
+    if (isScreenSharing) void stopScreenShare();
+    else void startScreenShare();
+  }, [isScreenSharing, startScreenShare, stopScreenShare]);
 
   const handleToggleMic = useCallback(() => {
     if (livekit.micError === "browser_denied") {
@@ -1405,8 +1444,9 @@ function LiveSessionPageInner() {
   }, []);
 
   const disconnectWebrtc = useCallback(() => {
+    void livekit.stopScreenShare();
     void livekit.setMicEnabled(false);
-  }, [livekit.setMicEnabled]);
+  }, [livekit.setMicEnabled, livekit.stopScreenShare]);
 
   const confirmLeave = useCallback(() => {
     disconnectWebrtc();
@@ -1534,6 +1574,15 @@ function LiveSessionPageInner() {
         reconnectedToast={!!reconnectedToast}
         gradeToast={gradeToast}
         onDismissGradeToast={() => setGradeToast(null)}
+        screenShareError={isTeacher ? livekit.screenShareError : null}
+        onDismissScreenShareError={livekit.clearScreenShareError}
+        screenShareInterrupted={isTeacher && livekit.screenShareInterrupted}
+        canShareAgain={livekit.canShareScreen && livekit.status === "connected"}
+        onShareAgain={() => {
+          livekit.clearScreenShareInterrupted();
+          void livekit.startScreenShare();
+        }}
+        onDismissScreenShareInterrupted={livekit.clearScreenShareInterrupted}
       />
 
       {studentPlanNoticeKind ? <StudentPlanPauseSkipNotice kind={studentPlanNoticeKind} /> : null}
@@ -1616,6 +1665,42 @@ function LiveSessionPageInner() {
             aria-label={t("mushaf.title")}
           >
             <ReconnectingOverlay visible={sessionDegraded} />
+
+            {isTeacher && livekit.isScreenSharing ? (
+              <div className="pointer-events-none absolute inset-x-0 top-2 z-[26] flex justify-center px-3">
+                <ScreenSharingBanner
+                  className="pointer-events-auto w-full max-w-2xl"
+                  onChange={() => void livekit.startScreenShare()}
+                  onStop={() => void livekit.stopScreenShare()}
+                />
+              </div>
+            ) : null}
+
+            {!isTeacher && remoteShare.track ? (
+              <>
+                <ScreenShareStage
+                  key={remoteShare.trackSid ?? "screen"}
+                  track={remoteShare.track}
+                  sharerName={remoteShare.sharerName}
+                  hidden={studentView !== "screen"}
+                  onShowMushaf={() => setStudentView("content")}
+                  className="absolute inset-0 z-[25] md:pb-[5.5rem]"
+                />
+                {studentView !== "screen" ? (
+                  <div className="pointer-events-none absolute inset-x-0 top-2 z-[26] flex justify-center px-3">
+                    <button
+                      type="button"
+                      data-testid="back-to-screen"
+                      onClick={() => setStudentView("screen")}
+                      className="pointer-events-auto inline-flex min-h-9 items-center gap-2 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground shadow-md hover:bg-[var(--color-primary-hover)]"
+                    >
+                      <span className="size-2 rounded-full bg-[var(--color-gold)]" aria-hidden />
+                      {t("liveSession.screenShare.backToScreen")}
+                    </button>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
 
             {isTeacher &&
             room &&
@@ -1756,6 +1841,9 @@ function LiveSessionPageInner() {
               onOpenParticipants={() => setDrawerOpen(true)}
               onOpenNavigator={() => setNavigatorOpen(true)}
               onLeave={handleLeave}
+              canShareScreen={livekit.canShareScreen}
+              isScreenSharing={livekit.isScreenSharing}
+              onToggleScreenShare={handleToggleScreenShare}
             />
           </div>
 
