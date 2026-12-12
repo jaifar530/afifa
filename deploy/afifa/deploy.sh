@@ -32,10 +32,22 @@ deploy_config() {
 }
 
 deploy_frontend() {
-  echo "==> building frontend ($sha)"
+  # Public build settings (the Turnstile site key). The matching secret,
+  # TURNSTILE_SECRET_KEY, lives only in the server's .env.
+  turnstile_site_key=""
+  if [ -f "$here/frontend.env" ]; then
+    turnstile_site_key="$(grep -E '^VITE_TURNSTILE_SITE_KEY=' "$here/frontend.env" | tail -1 | cut -d= -f2- | tr -d '\r"' | xargs)"
+  fi
+  turnstile_site_key="${VITE_TURNSTILE_SITE_KEY:-$turnstile_site_key}"
+  echo "==> building frontend ($sha), Turnstile site key: ${turnstile_site_key:-none}"
   out="$(mktemp -d)"; trap 'rm -rf "$out"' RETURN
-  docker build -q -f "$root/deploy/docker/Dockerfile.frontend" --target dist --output "$out" "$root"
+  docker build -q -f "$root/deploy/docker/Dockerfile.frontend" --build-arg "VITE_TURNSTILE_SITE_KEY=$turnstile_site_key" --target dist --output "$out" "$root"
   test -f "$out/index.html"
+  # With the secret set on the server, a bundle without the site key cannot register anyone.
+  if [ -n "$turnstile_site_key" ] && ! grep -rqF "$turnstile_site_key" "$out/assets"; then
+    echo "REFUSING: the build does not contain the Turnstile site key." >&2
+    exit 1
+  fi
   echo "==> publishing to $host"
   tar -C "$out" -czf - . | $SSH "set -e; cd $APP_DIR; rm -rf frontend-dist.new; mkdir frontend-dist.new; tar -C frontend-dist.new -xzf -; rm -rf frontend-dist.prev; mv frontend-dist frontend-dist.prev; mv frontend-dist.new frontend-dist; docker compose up -d --force-recreate afifa-web >/dev/null; echo published; ls frontend-dist | head -5"
   echo "Roll back with: ssh $host 'cd $APP_DIR && rm -rf frontend-dist && mv frontend-dist.prev frontend-dist && docker compose up -d --force-recreate afifa-web'"
