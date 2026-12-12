@@ -1,0 +1,18 @@
+# Website + API on :8080, routed like production (deploy/afifa/Caddyfile).
+{
+	admin off
+}
+
+:8080 {
+	@backend path /api/* /s/* /health
+	handle @backend {
+		reverse_proxy {$BACKEND} {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -1,0 +1,251 @@
+# Contract test stack (AF-006 Phase B): the production backend image ("oracle")
+# and a backend built from this source tree, side by side, each with its own
+# empty database. deploy/afifa/tests/contract.sh sends the same requests to both
+# and compares status codes and JSON keys.
+#
+#   docker compose -p afifa-w1 -f deploy/afifa/tests/docker-compose.contract.yml up -d --build
+#   deploy/afifa/tests/contract.sh
+#   docker compose -p afifa-w1 -f deploy/afifa/tests/docker-compose.contract.yml down -v
+#
+# The oracle image is local only: load it from the private backup of the
+# production image and tag it afifa-backend:prod-oracle (see the AF-006 plan).
+# All values below are throwaway local test values, not production secrets.
+#
+# Ports (127.0.0.1 only):
+#   8091  gateway: oracle backends   /  -> oracle, /closed/ -> oracle-closed, /lowglobal/ -> oracle-lowglobal,
+#         /captcha-pass/, /captcha-fail/, /captcha-down/ -> the Turnstile variants
+#   8094  gateway: fork backends, same paths
+#   8092  fork website (this tree's frontend) -> fork backend
+#   8093  production website bundle (profile prodweb, PROD_WEB_DIR) -> fork backend
+#   8096  LiveKit signalling, 8097 LiveKit TCP, 8098/udp LiveKit media
+#   54391 fork database
+
+x-backend-env: &backend-env
+  JWT_SECRET: contract-test-jwt-secret-contract-test-jwt-secret-contract-test-0123
+  HOST: 0.0.0.0
+  PORT: "3000"
+  RECORDINGS_PATH: /app/data/recordings
+  RUST_LOG: info
+  APP_DISPLAY_TZ: Asia/Muscat
+  NOTIFICATIONS_ENABLED: "false"
+  EMAIL_PROVIDER: resend
+  QF_ENV: prelive
+  APP_MEDIA_BACKEND: livekit
+  APP_LIVEKIT_URL: ws://localhost:8096
+  APP_LIVEKIT_HTTP_URL: http://livekit:8096
+  APP_LIVEKIT_API_KEY: devkey
+  APP_LIVEKIT_API_SECRET: devsecret-devsecret-devsecret-devsecret
+  APP_BASE_URL: http://localhost:8092
+  PUBLIC_BASE_URL: http://localhost:8092
+  REGISTRATION_ENABLED: "true"
+  REGISTRATION_MAX_PER_IP_PER_HOUR: "50"
+  REGISTRATION_GLOBAL_MAX_PER_10_MIN: "1000"
+  WEBSITE_ORIGINS: "https://site.example, https://www.site.example"
+
+x-oracle: &oracle
+  image: afifa-backend:prod-oracle
+  depends_on:
+    oracle-db:
+      condition: service_healthy
+
+x-fork: &fork
+  image: afifa-backend:contract
+  depends_on:
+    fork-db:
+      condition: service_healthy
+
+services:
+  oracle-db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_DB: maqraa, POSTGRES_USER: maqraa, POSTGRES_PASSWORD: devpassword }
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maqraa -d maqraa"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  fork-db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_DB: maqraa, POSTGRES_USER: maqraa, POSTGRES_PASSWORD: devpassword }
+    ports:
+      - "127.0.0.1:54391:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maqraa -d maqraa"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  oracle:
+    <<: *oracle
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgres://maqraa:devpassword@oracle-db:5432/maqraa
+
+  oracle-closed:
+    <<: *oracle
+    depends_on: [oracle]
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgres://maqraa:devpassword@oracle-db:5432/maqraa
+      REGISTRATION_ENABLED: "false"
+
+  oracle-lowglobal:
+    <<: *oracle
+    depends_on: [oracle]
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgres://maqraa:devpassword@oracle-db:5432/maqraa
+      REGISTRATION_GLOBAL_MAX_PER_10_MIN: "3"
+
+  fork:
+    <<: *fork
+    build:
+      context: ../../..
+      dockerfile: deploy/docker/Dockerfile.backend
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgres://maqraa:devpassword@fork-db:5432/maqraa
+      PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
+      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
+
+  fork-closed:
+    <<: *fork
+    depends_on: [fork]
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgres://maqraa:devpassword@fork-db:5432/maqraa
+      REGISTRATION_ENABLED: "false"
+      PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
+      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
+
+  fork-lowglobal:
+    <<: *fork
+    depends_on: [fork]
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgres://maqraa:devpassword@fork-db:5432/maqraa
+      REGISTRATION_GLOBAL_MAX_PER_10_MIN: "3"
+      PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
+      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
+
+  # Turnstile variants. The secrets are Cloudflare's published test keys
+  # (1x... always passes, 2x... always fails); "down" points the Turnstile
+  # host at an address where nothing listens.
+  oracle-captcha-pass:
+    <<: *oracle
+    depends_on: [oracle]
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgres://maqraa:devpassword@oracle-db:5432/maqraa
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+
+  oracle-captcha-fail:
+    <<: *oracle
+    depends_on: [oracle]
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgres://maqraa:devpassword@oracle-db:5432/maqraa
+      TURNSTILE_SECRET_KEY: 2x0000000000000000000000000000000AA
+
+  oracle-captcha-down:
+    <<: *oracle
+    depends_on: [oracle]
+    extra_hosts: ["challenges.cloudflare.com:127.0.0.1"]
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgres://maqraa:devpassword@oracle-db:5432/maqraa
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+
+  fork-captcha-pass:
+    <<: *fork
+    depends_on: [fork]
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgres://maqraa:devpassword@fork-db:5432/maqraa
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+      PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
+      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
+
+  fork-captcha-fail:
+    <<: *fork
+    depends_on: [fork]
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgres://maqraa:devpassword@fork-db:5432/maqraa
+      TURNSTILE_SECRET_KEY: 2x0000000000000000000000000000000AA
+      PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
+      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
+
+  fork-captcha-down:
+    <<: *fork
+    depends_on: [fork]
+    extra_hosts: ["challenges.cloudflare.com:127.0.0.1"]
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgres://maqraa:devpassword@fork-db:5432/maqraa
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+      PASSWORD_REGISTRATION_ENABLED: ${FORK_PASSWORD_REGISTRATION_ENABLED:-true}
+      PASSWORD_LOGIN_ROLES: ${FORK_PASSWORD_LOGIN_ROLES:-admin,teacher,student}
+
+  # API gateways. They pass the client's X-Real-IP through unchanged (production's
+  # Caddy overwrites it with the real address), so the script can fake addresses.
+  gateway:
+    image: caddy:2-alpine
+    depends_on:
+      [oracle, oracle-closed, oracle-lowglobal, oracle-captcha-pass, oracle-captcha-fail, oracle-captcha-down,
+       fork, fork-closed, fork-lowglobal, fork-captcha-pass, fork-captcha-fail, fork-captcha-down]
+    ports:
+      - "127.0.0.1:8091:8091"
+      - "127.0.0.1:8094:8094"
+    volumes:
+      - ./contract.Caddyfile:/etc/caddy/Caddyfile:ro
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    command: ["--dev", "--node-ip", "127.0.0.1"]
+    environment:
+      LIVEKIT_KEYS: "devkey: devsecret-devsecret-devsecret-devsecret"
+      LIVEKIT_CONFIG: |
+        port: 8096
+        rtc:
+          tcp_port: 8097
+          udp_port: 8098
+          use_external_ip: false
+    ports:
+      - "127.0.0.1:8096:8096"
+      - "127.0.0.1:8097:8097"
+      - "127.0.0.1:8098:8098/udp"
+
+  # The website built from this tree, against the fork backend.
+  fork-web:
+    build:
+      context: ../../..
+      dockerfile: deploy/docker/Dockerfile.frontend
+    image: afifa-web:contract
+    depends_on: [fork]
+    environment: { BACKEND: "fork:3000" }
+    ports:
+      - "127.0.0.1:8092:8080"
+    volumes:
+      - ./web.Caddyfile:/etc/caddy/Caddyfile:ro
+
+  # The website as production serves it, against the fork backend. PROD_WEB_DIR
+  # is a local folder with production's index.html and app bundle (kept outside
+  # the repository) over this tree's static files:
+  #   PROD_WEB_DIR=/path/to/site docker compose ... --profile prodweb up -d prod-web
+  prod-web:
+    image: afifa-web:contract
+    profiles: [prodweb]
+    depends_on: [fork, fork-web]
+    environment: { BACKEND: "fork:3000" }
+    ports:
+      - "127.0.0.1:8093:8080"
+    volumes:
+      - ./web.Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${PROD_WEB_DIR:-./no-prod-web-dir}:/srv:ro
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.213.79.0/24
