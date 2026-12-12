@@ -66,7 +66,10 @@
       "label": "Connexion",
       "forgotLink": "Mot de passe oublié ?"
     },
-    "register": "Créer un compte",
+    "register": {
+      "label": "Créer un compte",
+      "waitCaptcha": "Vérification en cours…"
+    },
     "logout": "Déconnexion",
     "email": "E-mail",
     "password": "Mot de passe",
@@ -128,7 +131,13 @@
     "googleChooseRole": "Aucun compte trouvé pour cet e-mail. Choisissez le type de compte pour terminer l'inscription avec Google.",
     "errors": {
       "useGoogleLogin": "Ce compte utilise la connexion Google. Utilisez le bouton Google.",
-      "invalidGoogleToken": "Impossible de vérifier votre compte Google. Réessayez."
+      "invalidGoogleToken": "Impossible de vérifier votre compte Google. Réessayez.",
+      "registrationClosed": "Les inscriptions sont temporairement fermées. Réessayez plus tard.",
+      "tooManyRegistrations": "Trop de tentatives. Réessayez dans une heure.",
+      "captchaFailed": "La vérification anti-robot a échoué. Veuillez réessayer.",
+      "captchaUnavailable": "Service de vérification indisponible. Réessayez plus tard.",
+      "invalidName": "Nom invalide : 2 à 60 caractères, sans lien ni adresse e-mail.",
+      "emailDomainNotAllowed": "Les adresses e-mail temporaires ne sont pas acceptées."
     }
   },
   "nav": {
@@ -1240,6 +1249,34 @@
       "modeMushaf": "Afficher la page du Mushaf",
       "modeBoard": "Afficher un tableau blanc pour la récitation de mémoire",
       "endSessionShort": "Terminer la séance pour tous. Une confirmation sera demandée."
+    },
+    "screenShare": {
+      "start": "Partager l'écran",
+      "stop": "Arrêter le partage",
+      "stopShort": "Arrêter",
+      "change": "Changer ce qui est partagé",
+      "youAreSharing": "Vous partagez votre écran avec les élèves",
+      "teacherScreen": "Écran de l'enseignant",
+      "showMushaf": "Afficher le Mushaf",
+      "backToScreen": "Revenir à l'écran de l'enseignant",
+      "fullscreen": "Plein écran",
+      "exitFullscreen": "Quitter le plein écran",
+      "loading": "Chargement de l'écran…",
+      "rotateTip": "Pour mieux voir, tournez votre téléphone ou passez en plein écran.",
+      "dismiss": "Masquer",
+      "startedAnnounce": "L'enseignant a commencé à partager son écran",
+      "endedAnnounce": "Le partage d'écran est terminé",
+      "selfStartedAnnounce": "Vous avez commencé à partager votre écran",
+      "selfEndedAnnounce": "Vous avez arrêté de partager votre écran",
+      "errors": {
+        "notSupported": "Votre navigateur ne peut pas partager l'écran. Utilisez Chrome, Edge ou Firefox sur un ordinateur.",
+        "browserDenied": "Le partage d'écran a été bloqué. Autorisez-le dans les réglages du navigateur ou du système, puis réessayez.",
+        "macHint": "Sur macOS : Réglages Système → Confidentialité et sécurité → Enregistrement de l'écran.",
+        "publishDenied": "Vous n'avez pas l'autorisation de partager votre écran dans cette séance.",
+        "failed": "Le partage d'écran a échoué. Veuillez réessayer."
+      },
+      "interrupted": "Le partage d'écran s'est arrêté car la connexion a été coupée.",
+      "shareAgain": "Partager à nouveau"
     }
   },
   "annotation": {
@@ -1384,7 +1421,9 @@
     "status": {
       "joined": "A rejoint"
     },
-    "noInvites": "Aucune invitation"
+    "noInvites": "Aucune invitation",
+    "shareCardButton": "Carte de partage",
+    "shareCardTitle": "Carte de la halaqah & QR code"
   },
   "calendar": {
     "add": "Ajouter au calendrier"

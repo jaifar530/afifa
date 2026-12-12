@@ -124,7 +124,7 @@ export function LoginPage() {
         <p className="mt-6 text-center text-sm text-[var(--color-text-muted)]">
           {t("auth.noAccount")}{" "}
           <Link to="/register" className="font-semibold text-[var(--color-primary)] hover:underline">
-            {t("auth.register")}
+            {t("auth.register.label")}
           </Link>
         </p>
       </div>

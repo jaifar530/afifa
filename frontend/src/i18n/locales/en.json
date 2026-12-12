@@ -66,7 +66,10 @@
       "label": "Log in",
       "forgotLink": "Forgot password?"
     },
-    "register": "Register",
+    "register": {
+      "label": "Register",
+      "waitCaptcha": "Verifying…"
+    },
     "logout": "Log out",
     "email": "Email",
     "password": "Password",
@@ -128,7 +131,13 @@
     "googleChooseRole": "No account found for this email. Choose your account type to finish signing up with Google.",
     "errors": {
       "useGoogleLogin": "This account uses Google sign-in. Use the Google button.",
-      "invalidGoogleToken": "Couldn't verify your Google account. Try again."
+      "invalidGoogleToken": "Couldn't verify your Google account. Try again.",
+      "registrationClosed": "Registration is temporarily closed. Please try again later.",
+      "tooManyRegistrations": "Too many attempts. Please try again in an hour.",
+      "captchaFailed": "We couldn't verify you're human. Please try again.",
+      "captchaUnavailable": "Verification service unavailable. Please try again later.",
+      "invalidName": "Invalid name: 2–60 characters, no links or email addresses.",
+      "emailDomainNotAllowed": "Temporary email addresses are not allowed."
     }
   },
   "nav": {
@@ -1240,6 +1249,34 @@
       "modeMushaf": "Show the Mushaf page",
       "modeBoard": "Show a blank board for memory recitation",
       "endSessionShort": "End the session for everyone. You will be asked to confirm."
+    },
+    "screenShare": {
+      "start": "Share screen",
+      "stop": "Stop sharing",
+      "stopShort": "Stop",
+      "change": "Change what you share",
+      "youAreSharing": "You are sharing your screen with students",
+      "teacherScreen": "Teacher's screen",
+      "showMushaf": "Show Mushaf",
+      "backToScreen": "Back to the teacher's screen",
+      "fullscreen": "Full screen",
+      "exitFullscreen": "Exit full screen",
+      "loading": "Loading the screen…",
+      "rotateTip": "For a clearer view, turn your phone sideways or use full screen.",
+      "dismiss": "Dismiss",
+      "startedAnnounce": "The teacher started sharing their screen",
+      "endedAnnounce": "Screen sharing ended",
+      "selfStartedAnnounce": "You started sharing your screen",
+      "selfEndedAnnounce": "You stopped sharing your screen",
+      "errors": {
+        "notSupported": "Your browser can't share the screen. Use Chrome, Edge or Firefox on a computer.",
+        "browserDenied": "Screen sharing was blocked. Allow it in your browser or system settings and try again.",
+        "macHint": "On macOS: System Settings → Privacy & Security → Screen Recording.",
+        "publishDenied": "You don't have permission to share your screen in this session.",
+        "failed": "Screen sharing failed. Please try again."
+      },
+      "interrupted": "Screen sharing stopped because the connection dropped.",
+      "shareAgain": "Share again"
     }
   },
   "annotation": {
@@ -1384,7 +1421,9 @@
     "status": {
       "joined": "Joined"
     },
-    "noInvites": "No invites yet"
+    "noInvites": "No invites yet",
+    "shareCardButton": "Share card",
+    "shareCardTitle": "Halaqah card & QR code"
   },
   "calendar": {
     "add": "Add to calendar"

@@ -5,8 +5,13 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
-import { finishAuthNavigation, resolveShareTokenForRegister, stashShareNext } from "../../lib/safeNext";
-import { useAuthStore } from "../../stores/authStore";
+import {
+  finishAuthNavigation,
+  resolveShareTokenForRegister,
+  safeNext,
+  stashShareNext,
+} from "../../lib/safeNext";
+import { selectIsAuthenticated, useAuthStore } from "../../stores/authStore";
 import type { AuthResponse } from "../../types";
 import { RoleChoiceCards } from "../../components/auth/RoleChoiceCards";
 import { GoogleSignInButton } from "../../components/auth/GoogleSignInButton";
@@ -16,10 +21,33 @@ import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { LanguageSwitcher } from "../../components/ui/LanguageSwitcher";
 import { detectBrowserTimezone } from "../../lib/sessionTime";
+import { TurnstileWidget, turnstileSiteKey } from "../../components/auth/TurnstileWidget";
+import {
+  isValidDisplayName,
+  looksLikeLinkOrEmail,
+  registerErrorCode,
+  registerErrorKey,
+} from "../../lib/registerErrors";
 
 type RegisterLocationState = {
   googleCredential?: string;
 };
+
+/** A signed-in visitor who arrives with `?next=` goes straight there. */
+function useRedirectIfSignedIn() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const isLoading = useAuthStore((s) => s.isLoading);
+  const isAuthenticated = useAuthStore(selectIsAuthenticated);
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || isLoading) return;
+    done.current = true;
+    if (!isAuthenticated) return;
+    const next = safeNext(searchParams.get("next"));
+    if (next) navigate(next, { replace: true });
+  }, [isLoading, isAuthenticated, navigate, searchParams]);
+}
 
 export function RegisterPage() {
   const { t, i18n } = useTranslation();
@@ -42,11 +70,24 @@ export function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [googleError, setGoogleError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
+  const honeypotRef = useRef<HTMLInputElement | null>(null);
   const googleSignupStarted = useRef(false);
+  const captchaEnabled = turnstileSiteKey().length > 0;
+  const lang = (i18n.resolvedLanguage || i18n.language || "ar").split("-")[0] ?? "ar";
 
   useEffect(() => {
     stashShareNext(searchParams.get("next"));
   }, [searchParams]);
+
+  useEffect(() => {
+    setCaptchaToken("");
+  }, [lang]);
+
+  useRedirectIfSignedIn();
 
   const shareToken = useMemo(
     () => resolveShareTokenForRegister(searchParams.get("next")),
@@ -76,6 +117,9 @@ export function RegisterPage() {
     if (!name.trim() || !email.trim() || !password || !confirm) {
       return t("auth.fillAll");
     }
+    if (!isValidDisplayName(name)) {
+      return t("auth.errors.invalidName");
+    }
     if (password.length < 8) {
       return t("auth.passwordMin");
     }
@@ -88,9 +132,12 @@ export function RegisterPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (loading) return;
+    setNameError(null);
+    setEmailError(null);
     const v = validate();
     if (v) {
-      setFormError(v);
+      if (name.trim() && !isValidDisplayName(name)) setNameError(t("auth.errors.invalidName"));
+      else setFormError(v);
       return;
     }
     if (!role) return;
@@ -105,15 +152,23 @@ export function RegisterPage() {
           email: email.trim(),
           password,
           role,
-          locale: (i18n.language || "ar").split("-")[0],
+          locale: lang,
           timezone: detectBrowserTimezone(),
+          turnstile_token: captchaToken || undefined,
+          website: honeypotRef.current?.value ?? "",
           ...(shareToken ? { share_token: shareToken } : {}),
         },
       });
       login(data.token, data.user);
       finishAuthNavigation(navigate, data.user);
-    } catch {
-      setFormError(t("auth.registerFailed"));
+    } catch (err) {
+      setCaptchaToken("");
+      setCaptchaReset((n) => n + 1);
+      const code = registerErrorCode(err);
+      const message = t(registerErrorKey(code));
+      if (code === "invalid_name") setNameError(message);
+      else if (code === "email_domain_not_allowed") setEmailError(message);
+      else setFormError(message);
     } finally {
       setLoading(false);
     }
@@ -181,25 +236,58 @@ export function RegisterPage() {
               </div>
             </GoogleAuthSection>
 
-            <form onSubmit={handleSubmit} className="mt-5 space-y-5">
-              <Input
-                label={t("auth.name")}
-                name="name"
-                type="text"
-                autoComplete="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-              <Input
-                label={t("auth.email")}
-                name="email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
+            <form onSubmit={handleSubmit} className="relative mt-5 space-y-5">
+              <div>
+                <Input
+                  label={t("auth.name")}
+                  name="name"
+                  type="text"
+                  autoComplete="name"
+                  value={name}
+                  onBlur={() => {
+                    if (name.trim() && !isValidDisplayName(name)) {
+                      setNameError(t("auth.errors.invalidName"));
+                    }
+                  }}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setName(next);
+                    const trimmed = next.trim();
+                    if (!trimmed) {
+                      setNameError(null);
+                    } else if (looksLikeLinkOrEmail(trimmed) || Array.from(trimmed).length > 60) {
+                      setNameError(t("auth.errors.invalidName"));
+                    } else if (isValidDisplayName(next)) {
+                      setNameError(null);
+                    }
+                  }}
+                  required
+                />
+                {nameError ? (
+                  <p className="mt-1 text-start text-sm text-[#EF5350]" role="alert">
+                    {nameError}
+                  </p>
+                ) : null}
+              </div>
+              <div>
+                <Input
+                  label={t("auth.email")}
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (emailError) setEmailError(null);
+                  }}
+                  required
+                />
+                {emailError ? (
+                  <p className="mt-1 text-start text-sm text-[#EF5350]" role="alert">
+                    {emailError}
+                  </p>
+                ) : null}
+              </div>
               <Input
                 label={t("auth.password")}
                 name="password"
@@ -219,13 +307,44 @@ export function RegisterPage() {
                 required
               />
 
+              {/* Honeypot for bots. Visually hidden without an offset, so RTL pages keep their width. */}
+              <input
+                ref={honeypotRef}
+                type="text"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                className="pointer-events-none absolute start-0 top-0 h-px w-px overflow-hidden opacity-0"
+                style={{ clipPath: "inset(50%)" }}
+              />
+
+              <TurnstileWidget
+                language={lang}
+                resetSignal={captchaReset}
+                onToken={setCaptchaToken}
+                onUnavailable={() => setFormError(t("auth.errors.captchaUnavailable"))}
+              />
+              {captchaEnabled && !captchaToken ? (
+                <p className="text-center text-sm text-[var(--color-text-muted)]">
+                  {t("auth.register.waitCaptcha")}
+                </p>
+              ) : null}
+
               {formError ? (
                 <p className="text-center text-sm text-red-600" role="alert">
                   {formError}
                 </p>
               ) : null}
 
-              <Button type="submit" variant="primary" size="lg" fullWidth loading={loading}>
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={loading}
+                disabled={captchaEnabled && !captchaToken}
+              >
                 {t("auth.createAccount")}
               </Button>
             </form>
