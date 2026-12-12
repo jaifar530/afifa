@@ -944,7 +944,7 @@ pub async fn me(
         .entitlements
         .resolve(&EntitlementContext {
             user_id: auth.id,
-            role: auth.role.clone(),
+            role: auth.role.key().to_string(),
         })
         .await;
     Ok(Json(MeResponse {
@@ -1131,7 +1131,7 @@ pub async fn change_password(
     auth: AuthenticatedUser,
     Json(req): Json<ChangePasswordRequest>,
 ) -> Result<StatusCode, (StatusCode, Json<ApiMessage>)> {
-    if !state.config.password_login_allowed(&auth.role) {
+    if !state.config.password_login_allowed(auth.role.key()) {
         return Err((
             StatusCode::FORBIDDEN,
             Json(ApiMessage {

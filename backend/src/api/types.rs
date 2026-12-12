@@ -41,6 +41,10 @@ pub struct UserResponse {
     pub name_parts_pending: bool,
     /// AF-020: university code (`profile_policy::UNIVERSITY_CODES`); null until saved.
     pub university_code: Option<String>,
+    /// AF-019: the permissions this user has now (`authz::Permission` names,
+    /// snake_case). The website shows and hides actions from this list only;
+    /// the server checks every request anyway.
+    pub permissions: Vec<&'static str>,
 }
 
 /// Response for `GET /api/auth/me`. Flattens the user projection and the

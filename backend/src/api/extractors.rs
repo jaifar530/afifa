@@ -9,13 +9,27 @@ use uuid::Uuid;
 
 use crate::api::AppState;
 use crate::auth::jwt;
+use crate::authz::{Actor, Permission, Role, RoleSettings};
 
 /// Authenticated user from `Authorization: Bearer <jwt>` + database lookup.
+/// The role is the one in the database (AF-019); the JWT's is never used.
 pub struct AuthenticatedUser {
     pub id: Uuid,
     pub name: String,
     pub email: String,
-    pub role: String,
+    pub role: Role,
+}
+
+impl AuthenticatedUser {
+    /// The id and role, for the `authz` functions.
+    pub fn actor(&self) -> Actor {
+        Actor { id: self.id, role: self.role }
+    }
+
+    /// [`crate::authz::allows`] with the switches in force.
+    pub fn can(&self, p: Permission) -> bool {
+        crate::authz::allows(self.role, p, &RoleSettings::current())
+    }
 }
 
 impl FromRequestParts<AppState> for AuthenticatedUser {
@@ -44,11 +58,14 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
         .await
         .map_err(|_| StatusCode::UNAUTHORIZED)?;
 
+        // AF-019: a role this build does not know cannot act at all.
+        let role = Role::parse(&row.3).ok_or(StatusCode::UNAUTHORIZED)?;
+
         Ok(AuthenticatedUser {
             id: row.0,
             name: row.1,
             email: row.2,
-            role: row.3,
+            role,
         })
     }
 }

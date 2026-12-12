@@ -165,9 +165,11 @@ pub fn full_name_or(parts: [Option<&str>; 4], fallback: &str) -> String {
     }
 }
 
-/// `name_parts_pending`: everyone but admins must give the four parts.
-pub fn name_parts_pending(role: &str, parts: [Option<&str>; 4]) -> bool {
-    role != "admin" && !has_all_parts(parts)
+/// `name_parts_pending`: everyone but admins must give the four parts
+/// ([`crate::authz::profile_rules_apply`]). A role this build does not know
+/// (`None`) is asked for them too.
+pub fn name_parts_pending(role: Option<crate::authz::Role>, parts: [Option<&str>; 4]) -> bool {
+    role.is_none_or(crate::authz::profile_rules_apply) && !has_all_parts(parts)
 }
 
 /// SQL: true when the row (columns optionally prefixed, e.g. `u.`) has all four parts.
@@ -319,10 +321,12 @@ mod tests {
     fn pending_flag_skips_admins() {
         let none = [None, None, None, None];
         let all = [Some("aa"), Some("bb"), Some("cc"), Some("dd")];
-        assert!(name_parts_pending("student", none));
-        assert!(name_parts_pending("teacher", none));
-        assert!(!name_parts_pending("admin", none));
-        assert!(!name_parts_pending("student", all));
+        use crate::authz::Role;
+        assert!(name_parts_pending(Some(Role::Student), none));
+        assert!(name_parts_pending(Some(Role::Teacher), none));
+        assert!(!name_parts_pending(Some(Role::Admin), none));
+        assert!(!name_parts_pending(Some(Role::Student), all));
+        assert!(name_parts_pending(None, none));
     }
 
     #[test]

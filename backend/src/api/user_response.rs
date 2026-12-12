@@ -56,7 +56,13 @@ pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserRespon
         row.tribe_name.as_deref(),
     ];
     let full_name = full_name_or(parts, &row.name);
-    let pending = name_parts_pending(&row.role, parts);
+    let role = crate::authz::Role::parse(&row.role);
+    let pending = name_parts_pending(role, parts);
+    // AF-019: what this user may do now (matrix and switches); none for a
+    // role this build does not know.
+    let permissions = role
+        .map(|r| crate::authz::permission_names(r, &crate::authz::RoleSettings::current()))
+        .unwrap_or_default();
 
     Ok(UserResponse {
         id: row.id,
@@ -83,6 +89,7 @@ pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserRespon
         full_name,
         name_parts_pending: pending,
         university_code: row.university_code,
+        permissions,
     })
 }
 
