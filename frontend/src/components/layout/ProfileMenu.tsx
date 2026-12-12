@@ -20,7 +20,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "../ui/sidebar";
-import { roleTranslationKey } from "../../lib/roleLabels";
+import { roleBadgeVariant, roleTranslationKey } from "../../lib/roleLabels";
 import type { User as AppUser } from "../../types";
 
 function nameToInitials(name: string): string {
@@ -35,12 +35,6 @@ function nameToInitials(name: string): string {
   const w = parts[0] ?? trimmed;
   if (w.length <= 2) return w.toUpperCase();
   return w.slice(0, 2).toUpperCase();
-}
-
-function roleBadgeVariant(role: string): "green" | "blue" | "gold" {
-  if (role === "teacher") return "blue";
-  if (role === "admin") return "gold";
-  return "green";
 }
 
 interface ProfileMenuProps {

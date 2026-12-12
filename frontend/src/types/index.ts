@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
+/** The four roles (server `authz::Role`). AF-019 phase 4 adds the supervisor. */
+export type Role = "student" | "teacher" | "supervisor" | "admin";
+
+/** AF-019 phase 4: a supervisor as other answers name her. */
+export interface SupervisorRef {
+  id: string;
+  name: string;
+}
+
 export interface User {
   id: string;
   name: string;
   email: string;
-  role: "student" | "teacher" | "admin";
+  role: Role;
   profile_completion_pending: boolean;
   gender: "male" | "female" | null;
   date_of_birth: string | null;
@@ -38,6 +47,11 @@ export interface User {
    * answers); absent from admin user lists.
    */
   permissions?: string[];
+  /**
+   * AF-019 phase 4: a teacher's supervisor (`null`: none). Only on teachers
+   * (`/auth/me`, the user detail); absent for other roles and older servers.
+   */
+  supervisor?: SupervisorRef | null;
 }
 
 /** Resolved entitlements from /api/auth/me. Community: empty + unlimited. */
@@ -59,6 +73,8 @@ export interface UserStats {
   total: number;
   students: number;
   teachers: number;
+  /** AF-019 phase 4. Older servers omit it. */
+  supervisors?: number;
   admins: number;
 }
 

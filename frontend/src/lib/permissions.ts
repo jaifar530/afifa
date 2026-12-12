@@ -37,6 +37,8 @@ export const PERMISSIONS = [
   "session_run",
   "live_observe",
   "records_write",
+  // AF-019 phase 4: her teachers' pages (`/api/supervision/...`); the admin has it too.
+  "supervision_view",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -51,7 +53,9 @@ export function can(user: WithPermissions, permission: Permission): boolean {
 
 /**
  * `permission` on one halaqah: every halaqah is in her scope (`scope_all`), or
- * she is its teacher. Same rule as the server's `authz::may_manage_room`.
+ * she is its teacher. Same rule as the server's `authz::check_room`: a
+ * supervisor manages her own halaqat only; on her teachers' halaqat she reads
+ * (phase 4), so this stays false there.
  */
 export function canOnRoom(user: Actor, permission: Permission, roomTeacherId: string | null | undefined): boolean {
   if (!user || !can(user, permission)) return false;

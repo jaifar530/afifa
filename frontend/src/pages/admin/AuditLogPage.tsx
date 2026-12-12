@@ -19,7 +19,7 @@ import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 const AUDIT_TIME_ZONE = "Asia/Muscat";
 
 function roleWord(t: TFunction, role: unknown): string {
-  if (role === "teacher" || role === "student" || role === "admin") return t(`auth.${role}`);
+  if (role === "teacher" || role === "student" || role === "admin" || role === "supervisor") return t(`auth.${role}`);
   return typeof role === "string" ? role : "";
 }
 
@@ -37,7 +37,16 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
     case "role_changed": {
       const line = t("auditLog.details.roleChanged", { from: roleWord(t, d.from), to: roleWord(t, d.to) });
       const dropped = typeof d.dropped_enrollments === "number" ? d.dropped_enrollments : 0;
-      return dropped > 0 ? `${line} · ${t("auditLog.details.dropped", { n: dropped })}` : line;
+      const parts = [line];
+      if (dropped > 0) parts.push(t("auditLog.details.dropped", { n: dropped }));
+      // AF-019 phase 4: a supervisor's teachers moved, or left without one.
+      const teachers = typeof d.teachers === "number" ? d.teachers : 0;
+      if (teachers > 0) {
+        parts.push(
+          t(d.unassigned ? "auditLog.details.teachersUnassigned" : "auditLog.details.teachersMoved", { n: teachers }),
+        );
+      }
+      return parts.join(" · ");
     }
     case "setting_changed":
       return t(d.to ? "auditLog.details.settingOn" : "auditLog.details.settingOff", { name: settingWord(t, d.key) });

@@ -186,7 +186,8 @@
     "googleUnavailable": "Sign-in is not available yet. Please try again later.",
     "staffLogin": {
       "title": "Staff sign-in"
-    }
+    },
+    "supervisor": "Supervisor"
   },
   "nav": {
     "home": "Home",
@@ -203,7 +204,9 @@
     "liveBadge": "LIVE",
     "pendingRequests": "Pending requests",
     "pendingIndicator": "Pending enrollment requests",
-    "instanceInvites": "Invites"
+    "instanceInvites": "Invites",
+    "myTeachers": "My teachers",
+    "supervision": "Supervision"
   },
   "roomDetail": {
     "studentsEmptyTitle": "No students yet",
@@ -419,7 +422,8 @@
       "sessions_other": "{{count}} sessions completed",
       "sessionsAttended_one": "{{count}} session attended",
       "sessionsAttended_other": "{{count}} sessions attended"
-    }
+    },
+    "supervisors": "Supervisors"
   },
   "roomTabs": {
     "overview": "Overview",
@@ -459,7 +463,10 @@
       "teacherHasRooms": "This teacher has halaqat. Move them to another teacher or delete them first.",
       "ownRole": "You cannot change the role of your own account.",
       "adminLocked": "The admin role is not changed here; it is managed on the server.",
-      "invalidRole": "Only the student or teacher role is available here."
+      "invalidRole": "Only the student, teacher or supervisor role is available here.",
+      "supervisorHasTeachers": "This supervisor follows {{count}} teacher(s). Choose a supervisor to move them to, or leave them without one.",
+      "invalidReassign": "Choose another supervisor from the list.",
+      "supervisorUseDialog": "This supervisor follows teachers. Change her role with “Change role” to choose what happens to them."
     },
     "title": "Users",
     "addUser": "Add user",
@@ -569,13 +576,19 @@
       "title": "Change role",
       "current": "{{name}} — current role: {{role}}",
       "newRole": "New role",
-      "rules": "An account has one role. A teacher with halaqat cannot become a student until her halaqat are moved; a student enrolled in halaqat loses those enrolments after you confirm.",
-      "submit": "Change role"
+      "rules": "An account has one role. A teacher with halaqat cannot become a student until her halaqat are moved; a supervisor's teachers go to another supervisor or are left without one; a student enrolled in halaqat loses those enrolments after you confirm.",
+      "submit": "Change role",
+      "toSupervisorNote": "She keeps her halaqat and leaves her own supervisor, if she has one.",
+      "teachersTitle": "Her teachers",
+      "reassign": "Move them to another supervisor",
+      "unassign": "Leave them without a supervisor",
+      "reassignTo": "New supervisor",
+      "noOtherSupervisor": "There is no other supervisor; you can leave them without one."
     },
     "staffInvite": {
-      "open": "Invite a teacher",
-      "title": "Invite a teacher",
-      "intro": "The account is created from the e-mail address, without a password. The teacher signs in with the Google account that has the same address.",
+      "open": "Invite a teacher or supervisor",
+      "title": "Invite a teacher or supervisor",
+      "intro": "The account is created from the e-mail address, without a password. She signs in with the Google account that has the same address.",
       "emailLanguage": "Invitation e-mail language",
       "submit": "Send invitation",
       "done": "Account created for {{email}}.",
@@ -587,8 +600,24 @@
       "exists": "This e-mail already has an account with the role “{{role}}”.",
       "changeRoleInstead": "Change her role to teacher",
       "errors": {
-        "invalidEmail": "The e-mail address is not valid."
-      }
+        "invalidEmail": "The e-mail address is not valid.",
+        "invalidSupervisor": "Choose a supervisor from the list."
+      },
+      "roleTeacher": "Teacher",
+      "roleSupervisor": "Supervisor",
+      "supervisorLabel": "Her supervisor (optional)",
+      "noSupervisor": "No supervisor",
+      "changeRoleToSupervisor": "Change her role to supervisor"
+    },
+    "tabsSupervisors": "Supervisors",
+    "supervisor": {
+      "title": "Supervisor",
+      "none": "No supervisor",
+      "change": "Change",
+      "dialogTitle": "Supervisor of {{name}}",
+      "save": "Save",
+      "saved": "Supervisor saved.",
+      "teachersLink": "Her teachers"
     }
   },
   "rooms": {
@@ -881,7 +910,9 @@
     "invalid_university": "Invalid university",
     "permission_disabled": "The administration has turned this action off.",
     "invite_quota": "You have reached your daily limit of 40 invitation e-mails; try again tomorrow.",
-    "invite_quota_site": "The platform's daily invitation limit is reached; try again tomorrow."
+    "invite_quota_site": "The platform's daily invitation limit is reached; try again tomorrow.",
+    "not_a_teacher": "This account is not a teacher.",
+    "not_a_supervisor": "This account is not a supervisor."
   },
   "placeholder": {
     "calendar": "Calendar"
@@ -1989,7 +2020,7 @@
         "off": "Teachers can no longer archive or restore a halaqah."
       },
       "supervisor_manage": {
-        "label": "Halaqah supervisors",
+        "label": "Supervisors manage their teachers' halaqat",
         "off": "This option has no effect yet."
       }
     }
@@ -2006,12 +2037,15 @@
     "cli": "Server command line",
     "actions": {
       "role_changed": "Role changed",
-      "staff_invited": "Teacher invited",
+      "staff_invited": "Staff invited",
       "setting_changed": "Setting changed",
       "user_deleted": "Account deleted",
       "user_email_changed": "E-mail changed",
       "room_purged": "Halaqah deleted permanently",
-      "admin_created": "Admin account created"
+      "admin_created": "Admin account created",
+      "supervisor_assigned": "Teacher assigned to a supervisor",
+      "supervisor_changed": "Teacher moved to another supervisor",
+      "supervisor_unassigned": "Teacher left without a supervisor"
     },
     "details": {
       "roleChanged": "From {{from}} to {{to}}",
@@ -2020,7 +2054,112 @@
       "settingOff": "“{{name}}” off",
       "emailChanged": "From {{from}} to {{to}}",
       "emailSent": "Invitation e-mail sent",
-      "emailNotSent": "No e-mail sent"
+      "emailNotSent": "No e-mail sent",
+      "teachersMoved": "Her teachers moved: {{n}}",
+      "teachersUnassigned": "Her teachers left without a supervisor: {{n}}"
+    }
+  },
+  "supervision": {
+    "board": {
+      "title": "Supervision",
+      "intro": "Each column is a supervisor with her teachers. Move a teacher with “Move to”.",
+      "unassigned": "No supervisor",
+      "moveTo": "Move to",
+      "moveToAria": "Move {{name}} to…",
+      "moved": "{{name}} moved to {{to}}.",
+      "unassignedDone": "{{name}} now has no supervisor.",
+      "emptyColumn": "No teachers yet.",
+      "noSupervisors": "There are no supervisors yet. Invite one from the users page, or change a teacher's role to supervisor.",
+      "teachersCount": "Teachers: {{count}}",
+      "rooms": "Halaqat: {{count}}",
+      "students": "Students: {{count}}",
+      "neverSignedIn": "Not signed in yet",
+      "loadError": "Could not load supervision.",
+      "openTeacher": "Open {{name}}'s page"
+    },
+    "home": {
+      "subtitle": "Your teachers and their halaqat at a glance.",
+      "totalsTitle": "Under your supervision",
+      "myTeachers": "My teachers",
+      "allTeachers": "All my teachers",
+      "ownRooms": "My halaqat",
+      "noTeachers": "No teachers are assigned to you yet. The administration assigns them on the Supervision page.",
+      "loadError": "Could not load your teachers."
+    },
+    "totals": {
+      "teachers": "Teachers",
+      "rooms": "Halaqat",
+      "students": "Students",
+      "sessionsWeek": "Sessions in the next 7 days",
+      "pending": "Requests waiting"
+    },
+    "card": {
+      "rooms": "Halaqat",
+      "students": "Students",
+      "sessionsHeld": "Sessions held (30 days)",
+      "sessionsCancelled": "Sessions cancelled (30 days)",
+      "attendance": "Attendance (30 days)",
+      "lastSession": "Last session",
+      "nextSession": "Next session",
+      "none": "—",
+      "quiet": "No session for {{days}} days or more",
+      "neverHeld": "No session held yet",
+      "pending": "Join requests waiting: {{count}}",
+      "needsLook": "Needs a look",
+      "open": "Open",
+      "openAria": "Open the page of {{name}}"
+    },
+    "teachers": {
+      "title": "My teachers",
+      "adminTitle": "Teachers",
+      "subtitle": "The teachers you follow, with the last 30 days in figures."
+    },
+    "teacher": {
+      "notFound": "This teacher is not under your supervision.",
+      "loadError": "Could not load the teacher's page.",
+      "contact": "Contact",
+      "lastSeen": "Last seen",
+      "neverSeen": "Not signed in yet",
+      "calendar": "Google Calendar",
+      "calendarOn": "Connected",
+      "calendarOff": "Not connected",
+      "qiraat": "Qiraat she teaches",
+      "supervisor": "Supervisor",
+      "tabs": {
+        "rooms": "Halaqat",
+        "students": "Students",
+        "sessions": "Sessions"
+      },
+      "rooms": {
+        "empty": "She has no halaqat yet.",
+        "enrolled": "Students: {{count}} of {{max}}",
+        "pending": "Requests waiting: {{count}}",
+        "archived": "Archived",
+        "public": "Public",
+        "private": "Private"
+      },
+      "students": {
+        "empty": "She has no students yet.",
+        "name": "Name",
+        "halaqah": "Halaqah",
+        "since": "Since",
+        "attendance": "Attendance",
+        "lastRecitation": "Last recitation",
+        "contact": "Contact",
+        "openProgress": "Open {{name}}'s progress",
+        "loadError": "Could not load the students."
+      },
+      "sessions": {
+        "upcoming": "Upcoming (30 days)",
+        "recent": "Recent (30 days)",
+        "empty": "No sessions in this period.",
+        "attendance": "Attendance: {{attended}} of {{total}}"
+      }
+    },
+    "banner": {
+      "room": "You are viewing the halaqah of {{name}}.",
+      "session": "You are viewing a session of one of your teachers' halaqat.",
+      "teacherPage": "Teacher's page"
     }
   }
 }

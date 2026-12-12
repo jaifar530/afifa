@@ -186,7 +186,8 @@
     "googleUnavailable": "تسجيل الدخول غير متاح حاليًا. يرجى المحاولة لاحقًا.",
     "staffLogin": {
       "title": "دخول الإدارة"
-    }
+    },
+    "supervisor": "المشرفة"
   },
   "nav": {
     "home": "الرئيسية",
@@ -203,7 +204,9 @@
     "liveBadge": "مباشر",
     "pendingRequests": "طلبات قيد الانتظار",
     "pendingIndicator": "طلبات انضمام قيد الانتظار",
-    "instanceInvites": "دعوة إلى عفيفة"
+    "instanceInvites": "دعوة إلى عفيفة",
+    "myTeachers": "أميراتي",
+    "supervision": "الإشراف"
   },
   "roomDetail": {
     "studentsEmptyTitle": "لا يوجد طلاب بعد",
@@ -447,7 +450,8 @@
       "sessionsAttended_few": "حضرت {{count}} حصص",
       "sessionsAttended_many": "حضرت {{count}} حصة",
       "sessionsAttended_other": "حضرت {{count}} حصة"
-    }
+    },
+    "supervisors": "المشرفات"
   },
   "roomTabs": {
     "overview": "نظرة عامة",
@@ -491,7 +495,10 @@
       "teacherHasRooms": "لهذه الأميرة حلقات. انقلي حلقاتها إلى أميرة أخرى أو احذفيها أولًا.",
       "ownRole": "لا يمكنكِ تغيير دور حسابكِ.",
       "adminLocked": "دور الإدارة لا يتغيّر من هنا؛ يُدار من الخادم.",
-      "invalidRole": "الدور المتاح هنا: الطالبة أو الأميرة فقط."
+      "invalidRole": "الدور المتاح هنا: الطالبة أو الأميرة أو المشرفة.",
+      "supervisorHasTeachers": "تتابع هذه المشرفة {{count}} من الأميرات. اختاري مشرفة تنتقلن إليها، أو اتركيهن بلا مشرفة.",
+      "invalidReassign": "اختاري مشرفة أخرى من القائمة.",
+      "supervisorUseDialog": "تتابع هذه المشرفة أميرات. غيّري دورها من «تغيير الدور» لتختاري ما يحدث لهن."
     },
     "title": "المستخدمون",
     "addUser": "إضافة مستخدم",
@@ -601,13 +608,19 @@
       "title": "تغيير الدور",
       "current": "{{name}} — الدور الحالي: {{role}}",
       "newRole": "الدور الجديد",
-      "rules": "للحساب دور واحد. الأميرة التي لها حلقات لا تصبح طالبة قبل نقل حلقاتها، والطالبة المسجّلة في حلقات تُزال تسجيلاتها بعد التأكيد.",
-      "submit": "تغيير الدور"
+      "rules": "للحساب دور واحد. الأميرة التي لها حلقات لا تصبح طالبة قبل نقل حلقاتها، والمشرفة التي تتابع أميرات تختارين لهن مشرفة أخرى أو تتركينهن بلا مشرفة، والطالبة المسجّلة في حلقات تُزال تسجيلاتها بعد التأكيد.",
+      "submit": "تغيير الدور",
+      "toSupervisorNote": "تبقى حلقاتها معها، وتخرج من إشراف مشرفتها إن كانت لها مشرفة.",
+      "teachersTitle": "أميراتها",
+      "reassign": "نقلهن إلى مشرفة أخرى",
+      "unassign": "تركهن بلا مشرفة",
+      "reassignTo": "المشرفة الجديدة",
+      "noOtherSupervisor": "لا توجد مشرفة أخرى؛ يمكنكِ تركهن بلا مشرفة."
     },
     "staffInvite": {
-      "open": "دعوة أميرة حلقة",
-      "title": "دعوة أميرة حلقة",
-      "intro": "يُنشأ الحساب بالبريد الإلكتروني دون كلمة مرور، وتدخل الأميرة بحساب Google الذي يحمل العنوان نفسه.",
+      "open": "دعوة أميرة أو مشرفة",
+      "title": "دعوة أميرة أو مشرفة",
+      "intro": "يُنشأ الحساب بالبريد الإلكتروني دون كلمة مرور، وتدخل صاحبته بحساب Google الذي يحمل العنوان نفسه.",
       "emailLanguage": "لغة رسالة الدعوة",
       "submit": "إرسال الدعوة",
       "done": "أُنشئ حساب {{email}}.",
@@ -619,8 +632,24 @@
       "exists": "لهذا البريد حساب مسجّل بدور «{{role}}».",
       "changeRoleInstead": "تغيير دورها إلى أميرة حلقة",
       "errors": {
-        "invalidEmail": "البريد الإلكتروني غير صالح."
-      }
+        "invalidEmail": "البريد الإلكتروني غير صالح.",
+        "invalidSupervisor": "اختاري مشرفة من القائمة."
+      },
+      "roleTeacher": "أميرة",
+      "roleSupervisor": "مشرفة",
+      "supervisorLabel": "مشرفتها (اختياري)",
+      "noSupervisor": "بلا مشرفة",
+      "changeRoleToSupervisor": "تغيير دورها إلى مشرفة"
+    },
+    "tabsSupervisors": "المشرفات",
+    "supervisor": {
+      "title": "المشرفة",
+      "none": "بلا مشرفة",
+      "change": "تغيير",
+      "dialogTitle": "مشرفة {{name}}",
+      "save": "حفظ",
+      "saved": "حُفظت المشرفة.",
+      "teachersLink": "أميراتها"
     }
   },
   "rooms": {
@@ -913,7 +942,9 @@
     "invalid_university": "الجامعة غير صالحة",
     "permission_disabled": "أوقفت الإدارة هذا الإجراء.",
     "invite_quota": "بلغتِ الحد اليومي لرسائل الدعوة (٤٠ رسالة)، حاولي غدًا.",
-    "invite_quota_site": "تم بلوغ الحد اليومي لرسائل الدعوة على المنصة، حاولي غدًا."
+    "invite_quota_site": "تم بلوغ الحد اليومي لرسائل الدعوة على المنصة، حاولي غدًا.",
+    "not_a_teacher": "هذا الحساب ليس أميرة حلقة.",
+    "not_a_supervisor": "هذا الحساب ليس مشرفة."
   },
   "placeholder": {
     "calendar": "الجدول"
@@ -2021,7 +2052,7 @@
         "off": "لن تستطيع الأميرات أرشفة حلقة أو استعادتها."
       },
       "supervisor_manage": {
-        "label": "إدارة مشرفي الحلقات",
+        "label": "إدارة المشرفات لحلقات أميراتهن",
         "off": "لا أثر لهذا الخيار بعد."
       }
     }
@@ -2038,12 +2069,15 @@
     "cli": "سطر الأوامر على الخادم",
     "actions": {
       "role_changed": "تغيير دور",
-      "staff_invited": "دعوة أميرة حلقة",
+      "staff_invited": "دعوة إلى الفريق",
       "setting_changed": "تغيير إعداد",
       "user_deleted": "حذف حساب",
       "user_email_changed": "تغيير بريد إلكتروني",
       "room_purged": "حذف حلقة نهائيًا",
-      "admin_created": "إنشاء حساب إدارة"
+      "admin_created": "إنشاء حساب إدارة",
+      "supervisor_assigned": "إسناد أميرة إلى مشرفة",
+      "supervisor_changed": "نقل أميرة إلى مشرفة أخرى",
+      "supervisor_unassigned": "أميرة بلا مشرفة"
     },
     "details": {
       "roleChanged": "من {{from}} إلى {{to}}",
@@ -2052,7 +2086,112 @@
       "settingOff": "«{{name}}» متوقف",
       "emailChanged": "من {{from}} إلى {{to}}",
       "emailSent": "أُرسلت رسالة الدعوة",
-      "emailNotSent": "لم تُرسل رسالة"
+      "emailNotSent": "لم تُرسل رسالة",
+      "teachersMoved": "نُقلت أميراتها: {{n}}",
+      "teachersUnassigned": "بقيت أميراتها بلا مشرفة: {{n}}"
+    }
+  },
+  "supervision": {
+    "board": {
+      "title": "الإشراف",
+      "intro": "كل عمود مشرفة وأميراتها. انقلي الأميرة إلى مشرفة أخرى من «نقل إلى».",
+      "unassigned": "بلا مشرفة",
+      "moveTo": "نقل إلى",
+      "moveToAria": "نقل {{name}} إلى…",
+      "moved": "نُقلت {{name}} إلى {{to}}.",
+      "unassignedDone": "أصبحت {{name}} بلا مشرفة.",
+      "emptyColumn": "لا أميرات بعد.",
+      "noSupervisors": "لا توجد مشرفات بعد. ادعي مشرفة من صفحة المستخدمين، أو غيّري دور أميرة إلى مشرفة.",
+      "teachersCount": "الأميرات: {{count}}",
+      "rooms": "الحلقات: {{count}}",
+      "students": "الطالبات: {{count}}",
+      "neverSignedIn": "لم تدخل بعد",
+      "loadError": "تعذّر تحميل الإشراف.",
+      "openTeacher": "عرض صفحة {{name}}"
+    },
+    "home": {
+      "subtitle": "أميراتكِ وحلقاتهن في نظرة واحدة.",
+      "totalsTitle": "في إشرافكِ",
+      "myTeachers": "أميراتي",
+      "allTeachers": "كل أميراتي",
+      "ownRooms": "حلقاتي",
+      "noTeachers": "لم تُسند إليكِ أميرات بعد. تُسندهن الإدارة من صفحة «الإشراف».",
+      "loadError": "تعذّر تحميل أميراتكِ."
+    },
+    "totals": {
+      "teachers": "الأميرات",
+      "rooms": "الحلقات",
+      "students": "الطالبات",
+      "sessionsWeek": "حصص الأيام السبعة القادمة",
+      "pending": "طلبات تنتظر"
+    },
+    "card": {
+      "rooms": "الحلقات",
+      "students": "الطالبات",
+      "sessionsHeld": "حصص عُقدت (٣٠ يومًا)",
+      "sessionsCancelled": "حصص أُلغيت (٣٠ يومًا)",
+      "attendance": "الحضور (٣٠ يومًا)",
+      "lastSession": "آخر حصة",
+      "nextSession": "الحصة القادمة",
+      "none": "—",
+      "quiet": "لا حصة منذ {{days}} يومًا أو أكثر",
+      "neverHeld": "لم تعقد حصة بعد",
+      "pending": "طلبات انضمام تنتظر: {{count}}",
+      "needsLook": "تحتاج متابعة",
+      "open": "عرض",
+      "openAria": "عرض صفحة الأميرة {{name}}"
+    },
+    "teachers": {
+      "title": "أميراتي",
+      "adminTitle": "الأميرات",
+      "subtitle": "الأميرات اللاتي تتابعينهن، وأرقام آخر ٣٠ يومًا."
+    },
+    "teacher": {
+      "notFound": "لا تظهر هذه الأميرة في إشرافكِ.",
+      "loadError": "تعذّر تحميل صفحة الأميرة.",
+      "contact": "التواصل",
+      "lastSeen": "آخر ظهور",
+      "neverSeen": "لم تدخل بعد",
+      "calendar": "تقويم Google",
+      "calendarOn": "مربوط",
+      "calendarOff": "غير مربوط",
+      "qiraat": "القراءات التي تُدرّسها",
+      "supervisor": "المشرفة",
+      "tabs": {
+        "rooms": "الحلقات",
+        "students": "الطالبات",
+        "sessions": "الحصص"
+      },
+      "rooms": {
+        "empty": "لا حلقات لها بعد.",
+        "enrolled": "الطالبات: {{count}} من {{max}}",
+        "pending": "طلبات تنتظر: {{count}}",
+        "archived": "مؤرشفة",
+        "public": "عامة",
+        "private": "خاصة"
+      },
+      "students": {
+        "empty": "لا طالبات لها بعد.",
+        "name": "الاسم",
+        "halaqah": "الحلقة",
+        "since": "منذ",
+        "attendance": "الحضور",
+        "lastRecitation": "آخر تلاوة",
+        "contact": "التواصل",
+        "openProgress": "عرض تقدّم {{name}}",
+        "loadError": "تعذّر تحميل الطالبات."
+      },
+      "sessions": {
+        "upcoming": "القادمة (٣٠ يومًا)",
+        "recent": "الأخيرة (٣٠ يومًا)",
+        "empty": "لا حصص في هذه الفترة.",
+        "attendance": "الحضور: {{attended}} من {{total}}"
+      }
+    },
+    "banner": {
+      "room": "تعرضين حلقة الأميرة {{name}}.",
+      "session": "تعرضين حصة من حلقة إحدى أميراتكِ.",
+      "teacherPage": "صفحة الأميرة"
     }
   }
 }

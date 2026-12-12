@@ -109,9 +109,14 @@ describe("AF-019 phase 3 role names", () => {
     const values = arabicValues(ar);
     expect(values.length).toBeGreaterThan(1000);
     expect(values.filter(([, v]) => plain(v).includes("معلم")).map(([k]) => k)).toEqual([]);
-    // Only the future supervisor switch (phase 4/5) may say «مشرف».
-    expect(values.filter(([, v]) => v.includes("مشرف")).map(([k]) => k)).toEqual([
-      "rolePermissions.switches.supervisor_manage.label",
-    ]);
+    // Phase 4: «مشرف» names the supervisor only, always in the feminine
+    // (مشرفة، المشرفات، مشرفتها); never the admin.
+    const masculine = values.filter(([, v]) => /مشرف(?![ةاتي])/.test(plain(v))).map(([k]) => k);
+    expect(masculine).toEqual([]);
+    for (const key of ["auth.admin", "nav.groupAdmin", "home.admins", "users.tabsAdmins"]) {
+      expect(lookup(ar, key)).not.toContain("مشرف");
+    }
+    expect(lookup(ar, "auth.supervisor")).toBe("المشرفة");
+    expect(lookup(ar, "rolePermissions.switches.supervisor_manage.label")).toBe("إدارة المشرفات لحلقات أميراتهن");
   });
 });

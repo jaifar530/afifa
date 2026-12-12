@@ -8,9 +8,11 @@ import { useAuthStore } from "../../stores/authStore";
 import { Button } from "../ui/Button";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 import { useWhatsNew } from "../../data/home";
+import { isTeachingRole } from "../../lib/roleLabels";
+import type { Role } from "../../types";
 
 export interface WhatsNewStripProps {
-  role: "student" | "teacher" | "admin";
+  role: Role;
 }
 
 function formatRelative(iso: string, locale: string): string {
@@ -44,7 +46,8 @@ export function WhatsNewStrip({ role }: WhatsNewStripProps) {
   const summaryParts = useMemo(() => {
     if (!data) return [];
     const parts: string[] = [];
-    if (role === "teacher") {
+    // AF-019 phase 4: the supervisor gets the teacher's figures over her scope.
+    if (isTeachingRole(role)) {
       if (data.new_recitations > 0) {
         parts.push(t("home.whatsNew.recitationsTeacher", { count: data.new_recitations }));
       }

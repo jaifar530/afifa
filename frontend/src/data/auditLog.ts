@@ -14,6 +14,10 @@ export const AUDIT_ACTIONS = [
   "user_email_changed",
   "room_purged",
   "admin_created",
+  // AF-019 phase 4: one row per teacher whose supervisor changes.
+  "supervisor_assigned",
+  "supervisor_changed",
+  "supervisor_unassigned",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

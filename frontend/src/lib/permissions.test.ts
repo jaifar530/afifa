@@ -32,8 +32,9 @@ const otherTeacher = { id: "t2", permissions: TEACHER };
 const student = { id: "s1", permissions: STUDENT };
 
 describe("permission names", () => {
-  it("are the 28 server names, snake_case and unique", () => {
-    expect(PERMISSIONS).toHaveLength(28);
+  it("are the 29 server names, snake_case and unique", () => {
+    // AF-019 phase 4 added `supervision_view`.
+    expect(PERMISSIONS).toHaveLength(29);
     expect(new Set(PERMISSIONS).size).toBe(PERMISSIONS.length);
     for (const p of PERMISSIONS) expect(p).toMatch(/^[a-z]+(_[a-z]+)*$/);
   });

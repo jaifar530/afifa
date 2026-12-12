@@ -3,7 +3,7 @@
 // AF-019 phase 2: «صلاحيات الأدوار». The admin's switches for the teacher role
 // (`GET/PUT /api/admin/role-settings`). Each toggle first says what changes
 // and asks for confirmation. `supervisor_manage` is stored on the server but
-// gates nothing until the supervisor exists, so it is not shown yet.
+// gates nothing in phase 4 (supervisors only read), so it is not shown.
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";

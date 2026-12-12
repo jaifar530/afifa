@@ -16,6 +16,7 @@ import { usePublicConfig } from "../../lib/publicConfig";
 import { QIRAAT_OPTIONS, QIRAAT_VISIBLE_COUNT } from "../../data/qiraat";
 import { cn } from "@/lib/utils";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
+import { isTeachingRole } from "../../lib/roleLabels";
 import type { User } from "../../types";
 import {
   birthYearOptions,
@@ -49,7 +50,7 @@ export function ProfileDetailsForm({
 }: ProfileDetailsFormProps) {
   const { t, i18n } = useTranslation();
   const locale = intlLocaleForAppLanguage(i18n.language);
-  const isTeacher = user.role === "teacher";
+  const isTeacher = isTeachingRole(user.role);
   const genderMode = useGenderMode(user);
   const shownGender = effectiveGender(values, genderMode);
   const years = useMemo(() => birthYearOptions(), []);
@@ -300,7 +301,7 @@ export function useGenderMode(user: User | null): GenderMode {
 
 export function useProfileDetailsValidation(user: User | null, values: ProfileDetailsValues) {
   const { t } = useTranslation();
-  const isTeacher = user?.role === "teacher";
+  const isTeacher = isTeachingRole(user?.role);
   const genderMode = useGenderMode(user);
 
   function validate(): Record<string, string> {

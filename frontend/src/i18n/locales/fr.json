@@ -186,7 +186,8 @@
     "googleUnavailable": "La connexion n'est pas encore disponible. Veuillez réessayer plus tard.",
     "staffLogin": {
       "title": "Connexion administration"
-    }
+    },
+    "supervisor": "Superviseure"
   },
   "nav": {
     "home": "Accueil",
@@ -203,7 +204,9 @@
     "liveBadge": "LIVE",
     "pendingRequests": "Demandes en attente",
     "pendingIndicator": "Demandes d’inscription en attente",
-    "instanceInvites": "Invitations"
+    "instanceInvites": "Invitations",
+    "myTeachers": "Mes enseignantes",
+    "supervision": "Supervision"
   },
   "roomDetail": {
     "studentsEmptyTitle": "Aucun élève pour l'instant",
@@ -419,7 +422,8 @@
       "sessions_other": "{{count}} séances terminées",
       "sessionsAttended_one": "{{count}} séance suivie",
       "sessionsAttended_other": "{{count}} séances suivies"
-    }
+    },
+    "supervisors": "Superviseures"
   },
   "roomTabs": {
     "overview": "Vue d'ensemble",
@@ -459,7 +463,10 @@
       "teacherHasRooms": "Cette enseignante a des halaqat. Transférez-les à une autre enseignante ou supprimez-les d'abord.",
       "ownRole": "Vous ne pouvez pas changer le rôle de votre propre compte.",
       "adminLocked": "Le rôle d'administration ne se change pas ici ; il est géré sur le serveur.",
-      "invalidRole": "Seuls les rôles étudiante et enseignante sont disponibles ici."
+      "invalidRole": "Seuls les rôles étudiante, enseignante et superviseure sont disponibles ici.",
+      "supervisorHasTeachers": "Cette superviseure suit {{count}} enseignante(s). Choisissez une superviseure pour les reprendre, ou laissez-les sans superviseure.",
+      "invalidReassign": "Choisissez une autre superviseure dans la liste.",
+      "supervisorUseDialog": "Cette superviseure suit des enseignantes. Changez son rôle avec « Changer le rôle » pour choisir ce qu'elles deviennent."
     },
     "title": "Utilisateurs",
     "addUser": "Ajouter un utilisateur",
@@ -569,13 +576,19 @@
       "title": "Changer le rôle",
       "current": "{{name}} — rôle actuel : {{role}}",
       "newRole": "Nouveau rôle",
-      "rules": "Un compte a un seul rôle. Une enseignante qui a des halaqat ne peut devenir étudiante qu'après leur transfert ; une étudiante inscrite perd ses inscriptions après confirmation.",
-      "submit": "Changer le rôle"
+      "rules": "Un compte a un seul rôle. Une enseignante qui a des halaqat ne peut devenir étudiante qu'après leur transfert ; les enseignantes d'une superviseure passent à une autre superviseure ou restent sans superviseure ; une étudiante inscrite perd ses inscriptions après confirmation.",
+      "submit": "Changer le rôle",
+      "toSupervisorNote": "Elle garde ses halaqat et quitte sa propre superviseure, si elle en a une.",
+      "teachersTitle": "Ses enseignantes",
+      "reassign": "Les confier à une autre superviseure",
+      "unassign": "Les laisser sans superviseure",
+      "reassignTo": "Nouvelle superviseure",
+      "noOtherSupervisor": "Il n'y a pas d'autre superviseure ; vous pouvez les laisser sans superviseure."
     },
     "staffInvite": {
-      "open": "Inviter une enseignante",
-      "title": "Inviter une enseignante",
-      "intro": "Le compte est créé à partir de l'adresse e-mail, sans mot de passe. L'enseignante se connecte avec le compte Google qui porte la même adresse.",
+      "open": "Inviter une enseignante ou une superviseure",
+      "title": "Inviter une enseignante ou une superviseure",
+      "intro": "Le compte est créé à partir de l'adresse e-mail, sans mot de passe. Elle se connecte avec le compte Google qui porte la même adresse.",
       "emailLanguage": "Langue de l'e-mail d'invitation",
       "submit": "Envoyer l'invitation",
       "done": "Compte créé pour {{email}}.",
@@ -587,8 +600,24 @@
       "exists": "Cette adresse a déjà un compte avec le rôle « {{role}} ».",
       "changeRoleInstead": "Passer son rôle à enseignante",
       "errors": {
-        "invalidEmail": "L'adresse e-mail n'est pas valide."
-      }
+        "invalidEmail": "L'adresse e-mail n'est pas valide.",
+        "invalidSupervisor": "Choisissez une superviseure dans la liste."
+      },
+      "roleTeacher": "Enseignante",
+      "roleSupervisor": "Superviseure",
+      "supervisorLabel": "Sa superviseure (facultatif)",
+      "noSupervisor": "Sans superviseure",
+      "changeRoleToSupervisor": "Passer son rôle à superviseure"
+    },
+    "tabsSupervisors": "Superviseures",
+    "supervisor": {
+      "title": "Superviseure",
+      "none": "Sans superviseure",
+      "change": "Modifier",
+      "dialogTitle": "Superviseure de {{name}}",
+      "save": "Enregistrer",
+      "saved": "Superviseure enregistrée.",
+      "teachersLink": "Ses enseignantes"
     }
   },
   "rooms": {
@@ -881,7 +910,9 @@
     "invalid_university": "Université invalide",
     "permission_disabled": "L'administration a désactivé cette action.",
     "invite_quota": "Vous avez atteint votre limite quotidienne de 40 e-mails d'invitation ; réessayez demain.",
-    "invite_quota_site": "La limite quotidienne d'invitations de la plateforme est atteinte ; réessayez demain."
+    "invite_quota_site": "La limite quotidienne d'invitations de la plateforme est atteinte ; réessayez demain.",
+    "not_a_teacher": "Ce compte n'est pas une enseignante.",
+    "not_a_supervisor": "Ce compte n'est pas une superviseure."
   },
   "placeholder": {
     "calendar": "Calendrier"
@@ -1989,7 +2020,7 @@
         "off": "Les enseignantes ne peuvent plus archiver ni restaurer une halaqah."
       },
       "supervisor_manage": {
-        "label": "Superviseurs de halaqat",
+        "label": "Les superviseures gèrent les halaqat de leurs enseignantes",
         "off": "Cette option n'a pas encore d'effet."
       }
     }
@@ -2006,12 +2037,15 @@
     "cli": "Ligne de commande du serveur",
     "actions": {
       "role_changed": "Rôle modifié",
-      "staff_invited": "Enseignante invitée",
+      "staff_invited": "Invitation à l'équipe",
       "setting_changed": "Réglage modifié",
       "user_deleted": "Compte supprimé",
       "user_email_changed": "E-mail modifié",
       "room_purged": "Halaqah supprimée définitivement",
-      "admin_created": "Compte administrateur créé"
+      "admin_created": "Compte administrateur créé",
+      "supervisor_assigned": "Enseignante confiée à une superviseure",
+      "supervisor_changed": "Enseignante confiée à une autre superviseure",
+      "supervisor_unassigned": "Enseignante sans superviseure"
     },
     "details": {
       "roleChanged": "De {{from}} à {{to}}",
@@ -2020,7 +2054,112 @@
       "settingOff": "« {{name}} » désactivé",
       "emailChanged": "De {{from}} à {{to}}",
       "emailSent": "E-mail d'invitation envoyé",
-      "emailNotSent": "Aucun e-mail envoyé"
+      "emailNotSent": "Aucun e-mail envoyé",
+      "teachersMoved": "Ses enseignantes transférées : {{n}}",
+      "teachersUnassigned": "Ses enseignantes laissées sans superviseure : {{n}}"
+    }
+  },
+  "supervision": {
+    "board": {
+      "title": "Supervision",
+      "intro": "Chaque colonne est une superviseure avec ses enseignantes. Déplacez une enseignante avec « Déplacer vers ».",
+      "unassigned": "Sans superviseure",
+      "moveTo": "Déplacer vers",
+      "moveToAria": "Déplacer {{name}} vers…",
+      "moved": "{{name}} confiée à {{to}}.",
+      "unassignedDone": "{{name}} n'a plus de superviseure.",
+      "emptyColumn": "Pas encore d'enseignantes.",
+      "noSupervisors": "Aucune superviseure pour l'instant. Invitez-en une depuis la page des utilisateurs, ou passez une enseignante au rôle de superviseure.",
+      "teachersCount": "Enseignantes : {{count}}",
+      "rooms": "Halaqat : {{count}}",
+      "students": "Étudiantes : {{count}}",
+      "neverSignedIn": "Pas encore connectée",
+      "loadError": "Impossible de charger la supervision.",
+      "openTeacher": "Ouvrir la page de {{name}}"
+    },
+    "home": {
+      "subtitle": "Vos enseignantes et leurs halaqat en un coup d'œil.",
+      "totalsTitle": "Sous votre supervision",
+      "myTeachers": "Mes enseignantes",
+      "allTeachers": "Toutes mes enseignantes",
+      "ownRooms": "Mes halaqat",
+      "noTeachers": "Aucune enseignante ne vous est encore confiée. L'administration les confie depuis la page Supervision.",
+      "loadError": "Impossible de charger vos enseignantes."
+    },
+    "totals": {
+      "teachers": "Enseignantes",
+      "rooms": "Halaqat",
+      "students": "Étudiantes",
+      "sessionsWeek": "Séances des 7 prochains jours",
+      "pending": "Demandes en attente"
+    },
+    "card": {
+      "rooms": "Halaqat",
+      "students": "Étudiantes",
+      "sessionsHeld": "Séances tenues (30 jours)",
+      "sessionsCancelled": "Séances annulées (30 jours)",
+      "attendance": "Présence (30 jours)",
+      "lastSession": "Dernière séance",
+      "nextSession": "Prochaine séance",
+      "none": "—",
+      "quiet": "Aucune séance depuis {{days}} jours ou plus",
+      "neverHeld": "Aucune séance tenue",
+      "pending": "Demandes d'inscription en attente : {{count}}",
+      "needsLook": "À suivre",
+      "open": "Ouvrir",
+      "openAria": "Ouvrir la page de {{name}}"
+    },
+    "teachers": {
+      "title": "Mes enseignantes",
+      "adminTitle": "Enseignantes",
+      "subtitle": "Les enseignantes que vous suivez, avec les chiffres des 30 derniers jours."
+    },
+    "teacher": {
+      "notFound": "Cette enseignante n'est pas sous votre supervision.",
+      "loadError": "Impossible de charger la page de l'enseignante.",
+      "contact": "Contact",
+      "lastSeen": "Vue pour la dernière fois",
+      "neverSeen": "Pas encore connectée",
+      "calendar": "Google Agenda",
+      "calendarOn": "Connecté",
+      "calendarOff": "Non connecté",
+      "qiraat": "Qiraat enseignées",
+      "supervisor": "Superviseure",
+      "tabs": {
+        "rooms": "Halaqat",
+        "students": "Étudiantes",
+        "sessions": "Séances"
+      },
+      "rooms": {
+        "empty": "Elle n'a pas encore de halaqat.",
+        "enrolled": "Étudiantes : {{count}} sur {{max}}",
+        "pending": "Demandes en attente : {{count}}",
+        "archived": "Archivée",
+        "public": "Publique",
+        "private": "Privée"
+      },
+      "students": {
+        "empty": "Elle n'a pas encore d'étudiantes.",
+        "name": "Nom",
+        "halaqah": "Halaqah",
+        "since": "Depuis",
+        "attendance": "Présence",
+        "lastRecitation": "Dernière récitation",
+        "contact": "Contact",
+        "openProgress": "Voir la progression de {{name}}",
+        "loadError": "Impossible de charger les étudiantes."
+      },
+      "sessions": {
+        "upcoming": "À venir (30 jours)",
+        "recent": "Récentes (30 jours)",
+        "empty": "Aucune séance sur cette période.",
+        "attendance": "Présence : {{attended}} sur {{total}}"
+      }
+    },
+    "banner": {
+      "room": "Vous consultez la halaqah de {{name}}.",
+      "session": "Vous consultez une séance de la halaqah d'une de vos enseignantes.",
+      "teacherPage": "Page de l'enseignante"
     }
   }
 }

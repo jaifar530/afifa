@@ -9,6 +9,7 @@ import { getCountryName, normalizeCountryCode } from "../../data/countries";
 import { QIRAAT_OPTIONS } from "../../data/qiraat";
 import type { SpokenLanguageCode } from "../../data/languages";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
+import { isTeachingRole } from "../../lib/roleLabels";
 import type { UserPublic } from "../../types";
 
 interface ProfileDetailsSummaryProps {
@@ -82,7 +83,7 @@ export function ProfileDetailsSummary({ user }: ProfileDetailsSummaryProps) {
             : notProvided
         }
       />
-      {user.role === "teacher" ? (
+      {isTeachingRole(user.role) ? (
         <DetailRow
           label={t("profile.qiraat.title")}
           value={
