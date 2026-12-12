@@ -5,15 +5,34 @@ import { loadPublicConfig } from "./publicConfig";
 
 const GSI_SRC = "https://accounts.google.com/gsi/client";
 
+/**
+ * AF-012: the GIS script URL with the page language. Google's docs say the button
+ * language follows the browser or the signed-in Google account unless the script is
+ * loaded with `hl` *and* the button gets `locale`; with only `locale`, a visitor signed
+ * in to an English Google account saw the English button on the Arabic page.
+ */
+export function gsiScriptSrc(appLocale: string): string {
+  return `${GSI_SRC}?hl=${gsiLocale(appLocale)}`;
+}
+
+/** The page language as the app set it on <html lang> (e.g. "ar-u-nu-latn", "en"). */
+function pageLocale(): string {
+  return document.documentElement.lang || "ar";
+}
+
 let scriptPromise: Promise<void> | null = null;
 
-function loadGsiScript(): Promise<void> {
+/**
+ * Loads GIS once, with `hl` from the page language at that moment. A later in-app
+ * language switch keeps the script's `hl`; the button's own `locale` still follows it.
+ */
+function loadGsiScript(appLocale: string = pageLocale()): Promise<void> {
   if (window.google?.accounts?.id) {
     return Promise.resolve();
   }
   if (scriptPromise) return scriptPromise;
   scriptPromise = new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(`script[src="${GSI_SRC}"]`);
+    const existing = document.querySelector<HTMLScriptElement>(`script[src^="${GSI_SRC}"]`);
     if (existing) {
       existing.addEventListener("load", () => resolve());
       existing.addEventListener("error", () => reject(new Error("gsi load failed")));
@@ -21,7 +40,7 @@ function loadGsiScript(): Promise<void> {
       return;
     }
     const script = document.createElement("script");
-    script.src = GSI_SRC;
+    script.src = gsiScriptSrc(appLocale);
     script.async = true;
     script.defer = true;
     script.onload = () => resolve();
@@ -52,7 +71,7 @@ export async function renderGoogleButton(
   const { google_client_id } = await loadPublicConfig();
   if (!google_client_id) return false;
 
-  await loadGsiScript();
+  await loadGsiScript(options.locale);
   if (!window.google?.accounts?.id) return false;
 
   el.innerHTML = "";
