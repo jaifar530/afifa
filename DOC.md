@@ -208,6 +208,6 @@ Hamza uses **Cursor** as his primary IDE. Prompts are pasted directly into Curso
 
 - **Backend**: `AuthenticatedUser` extractor for auth. Admin routes check role → 403. Errors return JSON. sqlx compile-time queries. `RoomManager` behind `Arc<RwLock<>>`.
 - **Frontend**: Zustand for auth state, React hooks for session state. Axios with interceptor. react-router-dom v7. Components in `components/`, pages in `pages/`. All text via `t('namespace.key')`.
-- **Roles**: student → طالب, teacher → معلّم, admin → مشرف
+- **Roles** (Arabic labels, AF-019 phase 3; the keys stay `student`, `teacher`, `admin`): student → الطالبة (الطالبات), teacher → الأميرة (الأميرات; long form أميرة الحلقة), admin → الإدارة
 - **API**: REST, JSON, UUIDs, snake_case fields, created_at on all entities.
 - **WebSocket**: JSON messages with `type` field. Client → server: mute, set-reciter, current-ayah, answer, ice-candidate. Server → client: room-state, user-joined, user-left, reciter-changed, current-ayah, offer, ice-candidate, session-ended, grade-notification.
