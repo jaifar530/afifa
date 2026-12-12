@@ -52,10 +52,15 @@ deploy_backend() {
   fi
   echo "==> building backend ($sha)"
   docker build -q -f "$root/deploy/docker/Dockerfile.backend" -t "afifa-backend:$sha" "$root"
+  # Rollback note: the new image applies its migrations on start. If it then fails the
+  # health check, the migration records above $db_max are deleted before the previous
+  # image starts (sqlx refuses to start when the database knows a migration the code
+  # does not). The new tables and columns stay; new migrations are written idempotent
+  # (IF NOT EXISTS) so a later deploy can apply them again.
   echo "==> backup, ship, switch"
   $SSH "$APP_DIR/scripts/backup.sh"
   docker save "afifa-backend:$sha" | gzip -1 | $SSH "gunzip | docker load"
-  $SSH "set -e; cd $APP_DIR; prev=\$(grep -E '^AFIFA_BACKEND_IMAGE=' .env | cut -d= -f2-); sed -i 's|^AFIFA_BACKEND_IMAGE=.*|AFIFA_BACKEND_IMAGE=afifa-backend:$sha|' .env; docker compose up -d afifa-backend; sleep 8; curl -fsS -m 10 http://127.0.0.1:3400/health >/dev/null && echo 'backend healthy' || { echo 'backend NOT healthy, rolling back'; sed -i \"s|^AFIFA_BACKEND_IMAGE=.*|AFIFA_BACKEND_IMAGE=\$prev|\" .env; docker compose up -d afifa-backend; exit 1; }"
+  $SSH "set -e; cd $APP_DIR; prev=\$(grep -E '^AFIFA_BACKEND_IMAGE=' .env | cut -d= -f2-); sed -i 's|^AFIFA_BACKEND_IMAGE=.*|AFIFA_BACKEND_IMAGE=afifa-backend:$sha|' .env; docker compose up -d afifa-backend; sleep 8; curl -fsS -m 10 http://127.0.0.1:3400/health >/dev/null && echo 'backend healthy' || { echo 'backend NOT healthy, rolling back'; docker exec afifa-db psql -U maqraa -d maqraa -qc 'DELETE FROM _sqlx_migrations WHERE version > $db_max'; sed -i \"s|^AFIFA_BACKEND_IMAGE=.*|AFIFA_BACKEND_IMAGE=\$prev|\" .env; docker compose up -d afifa-backend; exit 1; }"
 }
 
 # frontend/backend replace what users run, so they need an explicit opt-in.
