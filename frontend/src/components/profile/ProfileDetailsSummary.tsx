@@ -74,6 +74,14 @@ export function ProfileDetailsSummary({ user }: ProfileDetailsSummaryProps) {
           )
         }
       />
+      <DetailRow
+        label={t("profile.oman.university")}
+        value={
+          user.university_code
+            ? t(`profile.universities.${user.university_code}`, { defaultValue: user.university_code })
+            : notProvided
+        }
+      />
       {user.role === "teacher" ? (
         <DetailRow
           label={t("profile.qiraat.title")}

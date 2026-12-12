@@ -11,6 +11,7 @@ const staffOnly: PublicConfig = {
   google_client_id: "id",
   password_login: "staff_only",
   password_registration: false,
+  male_registration_open: false,
 };
 
 function lookup(dict: unknown, key: string): unknown {

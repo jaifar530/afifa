@@ -4,18 +4,31 @@
 import type { User, UserPublic } from "../types";
 import type { QiraatSlug } from "../data/qiraat";
 import type { SpokenLanguageCode } from "../data/languages";
-import { normalizeCountryCode } from "../data/countries";
-import { composePhoneNumber, getDialCode, splitPhoneLocalPart } from "../data/dialCodes";
+import {
+  DEFAULT_UNIVERSITY,
+  PHONE_DIAL_CODE,
+  PROFILE_COUNTRY,
+  isOfferedLanguage,
+  isUniversityCode,
+  isValidOmanLocalPhone,
+  omanLocalPhone,
+  type GenderMode,
+  type UniversityCode,
+} from "../data/profilePolicy";
 
 export type ProfileGender = "male" | "female";
 
 export interface ProfileDetailsValues {
   gender: ProfileGender | "";
   birthYear: number | null;
+  /** AF-020: always Oman (shown read-only). */
   country: string;
-  phone: string;
+  /** AF-020: the 8 local digits; +968 is fixed. */
+  phoneLocal: string;
   spokenLanguages: SpokenLanguageCode[];
   qiraatTaught: QiraatSlug[];
+  /** AF-020: shown read-only; the default university for now. */
+  universityCode: UniversityCode;
 }
 
 /** Shared year list for profile completion + optional demographics. */
@@ -32,10 +45,9 @@ export function toggleProfileListItem<T extends string>(list: T[], item: T): T[]
   return list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
 }
 
-export function validateProfilePhone(value: string): boolean {
-  if (!value.startsWith("+")) return false;
-  const digits = value.replace(/\D/g, "");
-  return digits.length >= 8 && digits.length <= 16;
+/** AF-020: an Omani mobile number (+968 and 8 digits from 7 or 9). */
+export function validateProfilePhone(local: string): boolean {
+  return isValidOmanLocalPhone(local);
 }
 
 function birthYearFromUser(user: User | null): number | null {
@@ -48,26 +60,21 @@ function birthYearFromUser(user: User | null): number | null {
   return null;
 }
 
+/**
+ * Form values from the stored profile. AF-020: the country is Oman; a stored
+ * phone that is not an Omani mobile number leaves the field empty; spoken
+ * languages outside the offered list (older `fr`, `id`, `ru`) are left out, so
+ * saving drops them.
+ */
 export function profileDetailsFromUser(user: User | null): ProfileDetailsValues {
-  const country = normalizeCountryCode(user?.country ?? "SA");
-  let phone = getDialCode(country);
-  if (user?.phone != null) {
-    if (user.country?.toUpperCase() === "IL") {
-      const local = user.phone.replace(/\D/g, "").replace(/^972/, "");
-      phone = composePhoneNumber("PS", local);
-    } else {
-      phone = composePhoneNumber(country, splitPhoneLocalPart(user.phone, country));
-    }
-  }
   return {
     gender: user?.gender === "male" || user?.gender === "female" ? user.gender : "",
     birthYear: birthYearFromUser(user),
-    country,
-    phone,
-    spokenLanguages: (user?.spoken_languages ?? []).filter((c): c is SpokenLanguageCode =>
-      ["ar", "en", "fr", "id", "ru"].includes(c),
-    ),
+    country: PROFILE_COUNTRY,
+    phoneLocal: omanLocalPhone(user?.phone),
+    spokenLanguages: (user?.spoken_languages ?? []).filter(isOfferedLanguage),
     qiraatTaught: (user?.qiraat_taught ?? []) as QiraatSlug[],
+    universityCode: isUniversityCode(user?.university_code) ? user.university_code : DEFAULT_UNIVERSITY,
   };
 }
 
@@ -91,6 +98,7 @@ export function normalizeUserFromApi(data: User): User {
     preferred_language: data.preferred_language ?? "ar",
     has_password: data.has_password !== false,
     timezone: typeof data.timezone === "string" && data.timezone.trim() ? data.timezone.trim() : null,
+    university_code: textOrNull(data.university_code),
     first_name: textOrNull(data.first_name),
     second_name: textOrNull(data.second_name),
     third_name: textOrNull(data.third_name),
@@ -112,40 +120,54 @@ export function normalizeUserPublic(data: UserPublic): UserPublic {
   };
 }
 
+/** The gender sent: fixed by the mode, or the user's choice. */
+export function effectiveGender(values: ProfileDetailsValues, mode: GenderMode): ProfileGender | "" {
+  if (mode === "fixedFemale") return "female";
+  if (mode === "fixedMale") return "male";
+  return values.gender;
+}
+
 export function validateProfileDetails(
   values: ProfileDetailsValues,
   isTeacher: boolean,
   t: (key: string) => string,
+  genderMode: GenderMode = "fixedFemale",
 ): Record<string, string> {
   const next: Record<string, string> = {};
   const allowedYears = new Set(birthYearOptions());
 
-  if (!values.gender) next.gender = t("profile.errRequired");
+  if (!effectiveGender(values, genderMode)) next.gender = t("profile.errRequired");
   if (values.birthYear == null) {
     next.birthYear = t("profile.errRequired");
   } else if (!allowedYears.has(values.birthYear)) {
     next.birthYear = t("profile.errDob");
   }
-  if (!values.country) next.country = t("profile.errRequired");
-  if (!values.phone.trim() || !validateProfilePhone(values.phone.trim())) {
+  if (!values.phoneLocal) {
     next.phone = t("profile.errRequired");
+  } else if (!validateProfilePhone(values.phoneLocal)) {
+    next.phone = t("profile.oman.errPhone");
   }
-  if (values.spokenLanguages.length === 0) next.languages = t("profile.errLanguages");
+  // AF-020: spoken languages are optional.
   if (isTeacher && values.qiraatTaught.length === 0) next.qiraat = t("profile.errQiraat");
 
   return next;
 }
 
-export function profileDetailsPayload(values: ProfileDetailsValues, isTeacher: boolean) {
+export function profileDetailsPayload(
+  values: ProfileDetailsValues,
+  isTeacher: boolean,
+  genderMode: GenderMode = "fixedFemale",
+) {
   const year = values.birthYear;
   return {
-    gender: values.gender,
+    gender: effectiveGender(values, genderMode),
     birth_year: year,
     // Back-compat: older servers still require date_of_birth (year-only as Jan 1).
     ...(year != null ? { date_of_birth: `${year}-01-01` } : {}),
-    country: values.country,
-    phone: values.phone.trim(),
-    spoken_languages: values.spokenLanguages,
+    country: PROFILE_COUNTRY,
+    phone: `${PHONE_DIAL_CODE}${values.phoneLocal}`,
+    spoken_languages: values.spokenLanguages.filter(isOfferedLanguage),
     qiraat_taught: isTeacher ? values.qiraatTaught : [],
+    university_code: isUniversityCode(values.universityCode) ? values.universityCode : DEFAULT_UNIVERSITY,
   };
 }

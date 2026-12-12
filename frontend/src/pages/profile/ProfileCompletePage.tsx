@@ -21,7 +21,7 @@ import {
   useProfileDetailsState,
   useProfileDetailsValidation,
 } from "../../components/profile/ProfileDetailsForm";
-import { normalizeUserFromApi, profileDetailsPayload } from "../../lib/profileDetails";
+import { normalizeUserFromApi } from "../../lib/profileDetails";
 
 export function ProfileCompletePage() {
   const { t } = useTranslation();
@@ -31,7 +31,7 @@ export function ProfileCompletePage() {
   const setUser = useAuthStore((s) => s.setUser);
 
   const [values, setValues] = useProfileDetailsState(user);
-  const { validate, isTeacher } = useProfileDetailsValidation(user, values);
+  const { validate, payload } = useProfileDetailsValidation(user, values);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -68,7 +68,7 @@ export function ProfileCompletePage() {
       const { data } = await api.request<User>({
         method: "put",
         url: "profile",
-        data: profileDetailsPayload(values, isTeacher),
+        data: payload(),
       });
       setUser(normalizeUserFromApi(data));
       if (deferLive) {

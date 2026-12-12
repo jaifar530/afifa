@@ -286,7 +286,9 @@
       "en": "Anglais",
       "fr": "Français",
       "id": "Indonésien",
-      "ru": "Russe"
+      "ru": "Russe",
+      "sw": "Swahili",
+      "bal": "Baloutchi"
     },
     "submit": "Enregistrer et continuer",
     "errRequired": "Ce champ est requis",
@@ -310,6 +312,16 @@
       "saved": "Enregistré",
       "country_group_priority": "Pays fréquents",
       "country_group_other": "Autres pays"
+    },
+    "universities": {
+      "a_sharqiyah": "Université A'Sharqiyah"
+    },
+    "oman": {
+      "femaleOnlyNote": "La plateforme est réservée aux étudiantes",
+      "optional": "(facultatif)",
+      "university": "Université",
+      "universityNotice": "Bientôt dans d'autres universités et collèges d'Oman, puis dans les pays du Golfe et dans le monde",
+      "errPhone": "Saisissez un numéro mobile omanais de 8 chiffres commençant par 7 ou 9"
     }
   },
   "home": {
@@ -824,7 +836,10 @@
     "invalid_country": "Pays invalide",
     "qiraat_required": "Sélectionnez au moins une qira'a",
     "invalid_qiraat": "Qira'a invalide",
-    "languages_required": "Sélectionnez au moins une langue"
+    "languages_required": "Sélectionnez au moins une langue",
+    "male_registration_closed": "L'inscription est réservée aux étudiantes",
+    "invalid_language": "Langue invalide",
+    "invalid_university": "Université invalide"
   },
   "placeholder": {
     "calendar": "Calendrier"
@@ -1882,5 +1897,17 @@
     "attempts": "Tentatives : {{count}}",
     "retry": "Réessayer",
     "loadFailed": "Impossible de charger l'état Google."
+  },
+  "adminSettings": {
+    "nav": "Paramètres",
+    "title": "Paramètres",
+    "subtitle": "Options d'inscription de la plateforme",
+    "maleSwitch": "Autoriser l'inscription des hommes",
+    "maleSwitchHelp": "Désactivé : le genre est fixé à « Femme » avec une note indiquant que la plateforme est réservée aux étudiantes, et « Homme » est refusé. Les comptes existants ne changent pas.",
+    "on": "Activé",
+    "off": "Désactivé",
+    "saved": "Paramètres enregistrés",
+    "loadError": "Impossible de charger les paramètres",
+    "saveError": "Impossible d'enregistrer les paramètres"
   }
 }

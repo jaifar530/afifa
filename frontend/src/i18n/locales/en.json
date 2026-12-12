@@ -286,7 +286,9 @@
       "en": "English",
       "fr": "French",
       "id": "Indonesian",
-      "ru": "Russian"
+      "ru": "Russian",
+      "sw": "Swahili",
+      "bal": "Balochi"
     },
     "submit": "Save and continue",
     "errRequired": "This field is required",
@@ -310,6 +312,16 @@
       "saved": "Saved",
       "country_group_priority": "Common countries",
       "country_group_other": "Other countries"
+    },
+    "universities": {
+      "a_sharqiyah": "A'Sharqiyah University"
+    },
+    "oman": {
+      "femaleOnlyNote": "The system is open to female students only",
+      "optional": "(optional)",
+      "university": "University",
+      "universityNotice": "Coming soon to other universities and colleges in Oman, and later in the Gulf countries and the world",
+      "errPhone": "Enter an 8-digit Omani mobile number starting with 7 or 9"
     }
   },
   "home": {
@@ -824,7 +836,10 @@
     "invalid_country": "Invalid country",
     "qiraat_required": "Select at least one qira'a",
     "invalid_qiraat": "Invalid qira'a",
-    "languages_required": "Select at least one language"
+    "languages_required": "Select at least one language",
+    "male_registration_closed": "Registration is open to female students only",
+    "invalid_language": "Invalid language",
+    "invalid_university": "Invalid university"
   },
   "placeholder": {
     "calendar": "Calendar"
@@ -1882,5 +1897,17 @@
     "attempts": "Attempts: {{count}}",
     "retry": "Retry",
     "loadFailed": "Could not load the Google status."
+  },
+  "adminSettings": {
+    "nav": "Settings",
+    "title": "Settings",
+    "subtitle": "Registration options for the platform",
+    "maleSwitch": "Allow male registration",
+    "maleSwitchHelp": "When off, the gender is fixed to \"Female\" with a note that the system is open to female students only, and \"Male\" is refused. Existing accounts are not changed.",
+    "on": "On",
+    "off": "Off",
+    "saved": "Settings saved",
+    "loadError": "Could not load the settings",
+    "saveError": "Could not save the settings"
   }
 }

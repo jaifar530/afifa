@@ -14,12 +14,15 @@ export interface PublicConfig {
   password_login: "all" | "staff_only";
   /** Whether e-mail and password sign-up is open. */
   password_registration: boolean;
+  /** AF-020: admin switch; when off the profile forms fix the gender to female. */
+  male_registration_open: boolean;
 }
 
 const FALLBACK: PublicConfig = {
   google_client_id: null,
   password_login: "staff_only",
   password_registration: false,
+  male_registration_open: false,
 };
 
 let cached: Promise<PublicConfig> | null = null;
@@ -38,6 +41,7 @@ export function loadPublicConfig(): Promise<PublicConfig> {
           google_meet_enabled?: boolean;
           password_login?: string;
           password_registration?: boolean;
+          male_registration_open?: boolean;
         };
         return {
           google_client_id: data.google_client_id?.trim() || null,
@@ -45,11 +49,17 @@ export function loadPublicConfig(): Promise<PublicConfig> {
           google_meet_enabled: data.google_meet_enabled === true,
           password_login: data.password_login === "all" ? "all" : "staff_only",
           password_registration: data.password_registration === true,
+          male_registration_open: data.male_registration_open === true,
         } satisfies PublicConfig;
       })
       .catch(() => FALLBACK);
   }
   return cached;
+}
+
+/** Forget the cached config (after an admin changes a setting it reports). */
+export function clearPublicConfigCache(): void {
+  cached = null;
 }
 
 /** The public config once loaded (null while loading). */

@@ -30,6 +30,8 @@ export interface User {
   full_name: string;
   /** Non-admin with a missing part: the name step comes before anything else. */
   name_parts_pending: boolean;
+  /** AF-020: university code (`profilePolicy.ts`); null until saved. Older servers omit it. */
+  university_code?: string | null;
 }
 
 /** Resolved entitlements from /api/auth/me. Community: empty + unlimited. */

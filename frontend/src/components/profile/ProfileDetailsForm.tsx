@@ -3,21 +3,24 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FormSelect } from "../ui/select";
-import { getSortedCountries } from "../../data/countries";
-import {
-  composePhoneNumber,
-  getDialCode,
-  splitPhoneLocalPart,
-} from "../../data/dialCodes";
+import { getCountryName } from "../../data/countries";
 import { SPOKEN_LANGUAGE_CODES } from "../../data/languages";
+import {
+  PHONE_DIAL_CODE,
+  cleanOmanLocalPhone,
+  genderModeFor,
+  type GenderMode,
+} from "../../data/profilePolicy";
+import { usePublicConfig } from "../../lib/publicConfig";
 import { QIRAAT_OPTIONS, QIRAAT_VISIBLE_COUNT } from "../../data/qiraat";
 import { cn } from "@/lib/utils";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 import type { User } from "../../types";
 import {
   birthYearOptions,
+  effectiveGender,
   profileDetailsFromUser,
+  profileDetailsPayload,
   toggleProfileListItem,
   type ProfileDetailsValues,
   validateProfileDetails,
@@ -46,12 +49,14 @@ export function ProfileDetailsForm({
   const { t, i18n } = useTranslation();
   const locale = intlLocaleForAppLanguage(i18n.language);
   const isTeacher = user.role === "teacher";
+  const genderMode = useGenderMode(user);
+  const shownGender = effectiveGender(values, genderMode);
   const years = useMemo(() => birthYearOptions(), []);
   const [qiraatExpanded, setQiraatExpanded] = useState(() =>
     hasCollapsedQiraatSelection(values.qiraatTaught),
   );
 
-  const countries = useMemo(() => getSortedCountries(locale), [locale]);
+  const countryLabel = useMemo(() => getCountryName(values.country, locale), [values.country, locale]);
   const visibleQiraat = useMemo(
     () =>
       qiraatExpanded ? QIRAAT_OPTIONS : QIRAAT_OPTIONS.slice(0, QIRAAT_VISIBLE_COUNT),
@@ -59,45 +64,48 @@ export function ProfileDetailsForm({
   );
   const hiddenQiraatCount = QIRAAT_OPTIONS.length - QIRAAT_VISIBLE_COUNT;
 
-  const dialCode = getDialCode(values.country);
-  const localPhone = splitPhoneLocalPart(values.phone, values.country);
-
   function patch(partial: Partial<ProfileDetailsValues>) {
     onChange({ ...values, ...partial });
   }
 
-  function handleCountryChange(country: string) {
-    const local = splitPhoneLocalPart(values.phone, values.country);
-    patch({ country, phone: composePhoneNumber(country, local) });
-  }
-
-  function handleLocalPhoneChange(local: string) {
-    patch({ phone: composePhoneNumber(values.country, local) });
-  }
-
   return (
     <div className="space-y-5">
-      <fieldset>
+      <fieldset data-testid="profile-gender" data-gender-mode={genderMode}>
         <legend className="mb-2 block text-sm font-medium text-[var(--color-text)]">
           {t("profile.gender")}
         </legend>
-        <div className="flex flex-wrap gap-2">
-          {(["male", "female"] as const).map((g) => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => patch({ gender: g })}
-              className={cn(
-                "rounded-full border px-4 py-2 text-sm font-medium transition",
-                values.gender === g
-                  ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
-                  : "border-gray-200 bg-white text-[var(--color-text)] hover:border-[var(--color-primary)]/40",
-              )}
-            >
-              {t(g === "male" ? "profile.male" : "profile.female")}
-            </button>
-          ))}
-        </div>
+        {genderMode === "choice" ? (
+          <div className="flex flex-wrap gap-2">
+            {(["male", "female"] as const).map((g) => (
+              <button
+                key={g}
+                type="button"
+                aria-pressed={values.gender === g}
+                onClick={() => patch({ gender: g })}
+                className={cn(
+                  "rounded-full border px-4 py-2 text-sm font-medium transition",
+                  values.gender === g
+                    ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
+                    : "border-gray-200 bg-white text-[var(--color-text)] hover:border-[var(--color-primary)]/40",
+                )}
+              >
+                {t(g === "male" ? "profile.male" : "profile.female")}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div
+            className="inline-flex rounded-full border border-gray-200 bg-gray-50 px-4 py-2 text-sm font-medium text-[var(--color-text)]"
+            data-testid="profile-gender-fixed"
+          >
+            {t(shownGender === "male" ? "profile.male" : "profile.female")}
+          </div>
+        )}
+        {genderMode === "fixedFemale" ? (
+          <p className="mt-1 text-sm text-[var(--color-text-muted)]" data-testid="profile-female-only-note">
+            {t("profile.oman.femaleOnlyNote")}
+          </p>
+        ) : null}
         {fieldErrors.gender ? <p className="mt-1 text-sm text-red-600">{fieldErrors.gender}</p> : null}
       </fieldset>
 
@@ -130,15 +138,13 @@ export function ProfileDetailsForm({
         <label htmlFor="profile-country" className="mb-1 block text-sm font-medium text-[var(--color-text)]">
           {t("profile.country")}
         </label>
-        <FormSelect
+        <input
           id="profile-country"
-          triggerClassName="w-full rounded-xl border border-gray-200 bg-white py-2.5 text-start"
-          value={values.country}
-          onValueChange={handleCountryChange}
-          options={countries.map((c) => ({
-            value: c.code,
-            label: `${c.name} (${c.code})`,
-          }))}
+          type="text"
+          readOnly
+          aria-readonly="true"
+          value={countryLabel}
+          className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-[var(--color-text)]"
         />
         {fieldErrors.country ? <p className="mt-1 text-sm text-red-600">{fieldErrors.country}</p> : null}
       </div>
@@ -152,17 +158,18 @@ export function ProfileDetailsForm({
             className="flex shrink-0 items-center rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-medium text-[var(--color-text)]"
             aria-hidden
           >
-            {dialCode}
+            {PHONE_DIAL_CODE}
           </div>
           <input
             id="profile-phone"
             name="phone"
             type="tel"
-            inputMode="tel"
+            inputMode="numeric"
             autoComplete="tel-national"
-            value={localPhone}
-            onChange={(e) => handleLocalPhoneChange(e.target.value)}
-            placeholder="500000000"
+            maxLength={8}
+            value={values.phoneLocal}
+            onChange={(e) => patch({ phoneLocal: cleanOmanLocalPhone(e.target.value) })}
+            placeholder="9XXXXXXX"
             className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-start text-sm text-[var(--color-text)]"
           />
         </div>
@@ -171,7 +178,8 @@ export function ProfileDetailsForm({
 
       <fieldset>
         <legend className="mb-2 block text-sm font-medium text-[var(--color-text)]">
-          {t("profile.languages")}
+          {t("profile.languages")}{" "}
+          <span className="font-normal text-[var(--color-text-muted)]">{t("profile.oman.optional")}</span>
         </legend>
         <div className="flex flex-wrap gap-2">
           {SPOKEN_LANGUAGE_CODES.map((code) => {
@@ -180,6 +188,7 @@ export function ProfileDetailsForm({
               <button
                 key={code}
                 type="button"
+                aria-pressed={selected}
                 onClick={() =>
                   patch({
                     spokenLanguages: toggleProfileListItem(values.spokenLanguages, code),
@@ -201,6 +210,23 @@ export function ProfileDetailsForm({
           <p className="mt-1 text-sm text-red-600">{fieldErrors.languages}</p>
         ) : null}
       </fieldset>
+
+      <div>
+        <label htmlFor="profile-university" className="mb-1 block text-sm font-medium text-[var(--color-text)]">
+          {t("profile.oman.university")}
+        </label>
+        <input
+          id="profile-university"
+          type="text"
+          readOnly
+          aria-readonly="true"
+          value={t(`profile.universities.${values.universityCode}`)}
+          className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-[var(--color-text)]"
+        />
+        <p className="mt-1 text-sm text-[var(--color-text-muted)]" data-testid="profile-university-notice">
+          {t("profile.oman.universityNotice")}
+        </p>
+      </div>
 
       {isTeacher ? (
         <fieldset>
@@ -265,14 +291,26 @@ export function useProfileDetailsState(user: User | null) {
   return [values, setValues] as const;
 }
 
+/** AF-020: how the gender appears for this user (admin switch from `/api/config`). */
+export function useGenderMode(user: User | null): GenderMode {
+  const config = usePublicConfig();
+  return genderModeFor(user, config ? config.male_registration_open : null);
+}
+
 export function useProfileDetailsValidation(user: User | null, values: ProfileDetailsValues) {
   const { t } = useTranslation();
   const isTeacher = user?.role === "teacher";
+  const genderMode = useGenderMode(user);
 
   function validate(): Record<string, string> {
     if (!user) return { form: t("profile.errRequired") };
-    return validateProfileDetails(values, isTeacher ?? false, t);
+    return validateProfileDetails(values, isTeacher ?? false, t, genderMode);
   }
 
-  return { validate, isTeacher: Boolean(isTeacher) };
+  /** The `PUT /api/profile` body (gender as the mode fixes it, Oman, offered languages only). */
+  function payload() {
+    return profileDetailsPayload(values, isTeacher ?? false, genderMode);
+  }
+
+  return { validate, payload, isTeacher: Boolean(isTeacher), genderMode };
 }

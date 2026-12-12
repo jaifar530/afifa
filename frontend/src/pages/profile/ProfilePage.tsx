@@ -18,7 +18,7 @@ import {
   useProfileDetailsState,
   useProfileDetailsValidation,
 } from "../../components/profile/ProfileDetailsForm";
-import { normalizeUserFromApi, profileDetailsPayload } from "../../lib/profileDetails";
+import { normalizeUserFromApi } from "../../lib/profileDetails";
 import { TimezoneSelect } from "../../components/time/TimezoneSelect";
 import { GoogleCalendarCard } from "../../components/google/GoogleCalendarCard";
 import { detectBrowserTimezone } from "../../lib/sessionTime";
@@ -60,7 +60,10 @@ export function ProfilePage() {
   const [detailsFieldErrors, setDetailsFieldErrors] = useState<Record<string, string>>({});
 
   const [detailsValues, setDetailsValues] = useProfileDetailsState(user);
-  const { validate: validateDetails, isTeacher } = useProfileDetailsValidation(user, detailsValues);
+  const { validate: validateDetails, payload: detailsPayload } = useProfileDetailsValidation(
+    user,
+    detailsValues,
+  );
 
   const updatePasswordMutation = useUpdatePassword(
     () => {
@@ -128,7 +131,7 @@ export function ProfilePage() {
       const { data } = await api.request<User>({
         method: "put",
         url: "profile",
-        data: profileDetailsPayload(detailsValues, isTeacher),
+        data: detailsPayload(),
       });
       setUser(normalizeUserFromApi(data));
       setDetailsSuccess(true);
