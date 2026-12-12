@@ -187,7 +187,8 @@ export function LiveSessionMobileBottomBar({
         >
           <MousePointer2 className="h-5 w-5" strokeWidth={2.25} />
         </button>
-      ) : (
+      ) : onToggleHand ? (
+        // AF-019 (S9): no hand for an observer (onToggleHand is not given).
         <button
           type="button"
           onClick={onToggleHand}
@@ -204,7 +205,7 @@ export function LiveSessionMobileBottomBar({
         >
           <Hand className="h-5 w-5" strokeWidth={2.25} />
         </button>
-      )}
+      ) : null}
 
       <button
         type="button"

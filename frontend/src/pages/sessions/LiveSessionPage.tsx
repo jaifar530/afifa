@@ -534,6 +534,8 @@ function LiveSessionPageInner() {
   const isTeacher = sessionState.isTeacher;
   // AF-019 (S9): the admin listens only: no hand to raise.
   const canRaiseHand = !isTeacher && !sessionState.isObserver;
+  // Teacher and students, without observers: "you are alone" ignores the admin.
+  const classParticipantCount = sessionState.state.participants.filter((p) => p.role !== "observer").length;
   const isActiveReciter = sessionState.state.activeReciterId === (user?.id ?? "");
   const canPublishAudio = isTeacher || isActiveReciter;
   const studentMemoryQuery = useRoomStudentMemory(
@@ -1625,7 +1627,7 @@ function LiveSessionPageInner() {
           />
         ) : null}
 
-        {isTeacher && room && sessionState.state.participants.length <= 1 ? (
+        {isTeacher && room && classParticipantCount <= 1 ? (
           <AloneTeacherInviteBar onInvite={() => setInviteOpen(true)} />
         ) : null}
 
@@ -1727,7 +1729,7 @@ function LiveSessionPageInner() {
 
             {isTeacher &&
             room &&
-            sessionState.state.participants.length <= 1 &&
+            classParticipantCount <= 1 &&
             !inviteNudgeDismissed &&
             !liveTourOpen ? (
               <AloneTeacherInviteNudge
