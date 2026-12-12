@@ -165,7 +165,7 @@ export function AppSidebar({
             decoding="async"
             className={cn(
               "object-contain object-start",
-              collapsed ? "size-7" : "h-7 w-auto max-w-[min(100%,11rem)]",
+              collapsed ? "size-8" : "h-12 w-auto max-w-[min(100%,11rem)]",
             )}
           />
         </NavLink>

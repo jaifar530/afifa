@@ -22,7 +22,7 @@ export function AuthBrandHeader({
         src={logoSrc}
         alt={t("common.appName")}
         decoding="async"
-        className="mx-auto h-10 w-auto max-w-[min(100%,14rem)] object-contain sm:h-12"
+        className="mx-auto h-20 w-auto max-w-[min(100%,14rem)] object-contain sm:h-24"
       />
       <p className={`text-lg text-[var(--color-text-muted)] ${subtitleClassName}`}>{subtitle}</p>
     </div>
