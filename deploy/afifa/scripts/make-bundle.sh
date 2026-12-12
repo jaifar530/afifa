@@ -19,6 +19,7 @@ echo "$image" > "$work/backend-image.name"
 extra=""
 [ -d demo-seed ] && extra="$extra demo-seed"
 [ -d monitoring ] && extra="$extra monitoring"
+[ -d landing ] && extra="$extra landing"
 if [ -f /etc/default/alloy ] && grep -q '^GCLOUD_RW_API_KEY=' /etc/default/alloy && ! grep -q 'REPLACE_ME' /etc/default/alloy; then
   echo "==> monitoring credentials"
   cp /etc/default/alloy "$work/alloy.env"

@@ -16,6 +16,38 @@
 		}
 	}
 
+	# AF-014: public landing page at /, plus /about, /privacy and /terms (files in
+	# /srv-landing, from deploy/afifa/landing/site). The landing page sends signed-in
+	# users to /?app=1, which falls through to the app below (its router sees /).
+	@home {
+		path /
+		not query app=*
+	}
+	handle @home {
+		root * /srv-landing
+		header Cache-Control "no-cache"
+		rewrite * /index.html
+		file_server
+	}
+	handle /about {
+		root * /srv-landing
+		header Cache-Control "no-cache"
+		rewrite * /index.html
+		file_server
+	}
+	@legal path /privacy /terms
+	handle @legal {
+		root * /srv-landing
+		header Cache-Control "no-cache"
+		rewrite * {path}.html
+		file_server
+	}
+	handle /landing/* {
+		root * /srv-landing
+		header Cache-Control "public, max-age=86400"
+		file_server
+	}
+
 	handle {
 		root * /srv
 		@assets path /assets/* /fonts/*

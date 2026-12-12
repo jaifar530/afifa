@@ -59,6 +59,7 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./frontend-dist:/srv:ro
+      - ./landing:/srv-landing:ro
       - afifa-caddy-data:/data
       - afifa-caddy-config:/config
 
