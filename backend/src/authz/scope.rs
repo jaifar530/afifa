@@ -327,6 +327,27 @@ pub fn push_record_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, rec_
     }
 }
 
+/// One record as the feeds see it ([`push_graded_scope`]): the admin, the
+/// teacher who graded it, the student it belongs to.
+pub fn sees_graded_record(actor: Actor, student_id: Option<Uuid>, grader_id: Option<Uuid>) -> bool {
+    match actor.role {
+        Role::Admin => true,
+        Role::Teacher => grader_id == Some(actor.id),
+        Role::Student => student_id == Some(actor.id),
+    }
+}
+
+/// Edit or delete a record, step its plan, delete its annotations: the admin,
+/// or the teacher who graded it.
+pub fn may_write_record(actor: Actor, grader_id: Option<Uuid>) -> bool {
+    allows(actor.role, Permission::RecordsWrite, &RoleSettings::current())
+        && match actor.role {
+            Role::Admin => true,
+            Role::Teacher => grader_id == Some(actor.id),
+            Role::Student => false,
+        }
+}
+
 /// The teacher whose halaqat bound [`push_record_scope`], or None when
 /// nothing is narrowed (the admin; the student herself, already checked by
 /// [`student_relation`]). Bind it where [`record_scope_sql`] is used.

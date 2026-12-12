@@ -17,6 +17,7 @@ use crate::api::handlers::error_annotations_db::{
 };
 use crate::api::types::{CategoryCount, ErrorAnnotationPublic, ErrorSummary};
 use crate::api::AppState;
+use crate::authz::{self, Permission};
 
 #[derive(Deserialize)]
 pub struct CreateAnnotationRequest {
@@ -45,13 +46,6 @@ pub struct ListAnnotationsQuery {
     pub kind: Option<String>,
 }
 
-fn require_teacher_or_admin(auth: &AuthenticatedUser) -> Result<(), StatusCode> {
-    match auth.role.as_str() {
-        "teacher" | "admin" => Ok(()),
-        _ => Err(StatusCode::FORBIDDEN),
-    }
-}
-
 fn parse_error_severity(s: &str) -> Result<&str, StatusCode> {
     match s.trim() {
         "jali" | "khafi" => Ok(s.trim()),
@@ -78,26 +72,6 @@ fn parse_annotation_status(s: &str) -> Result<&str, StatusCode> {
     match s.trim() {
         "open" | "resolved" | "auto_resolved" => Ok(s.trim()),
         _ => Err(StatusCode::BAD_REQUEST),
-    }
-}
-
-fn push_annotation_scope(
-    qb: &mut QueryBuilder<'_, sqlx::Postgres>,
-    auth: &AuthenticatedUser,
-) -> Result<(), StatusCode> {
-    match auth.role.as_str() {
-        "admin" => Ok(()),
-        "teacher" => {
-            qb.push(" AND rec.teacher_id = ");
-            qb.push_bind(auth.id);
-            Ok(())
-        }
-        "student" => {
-            qb.push(" AND rec.student_id = ");
-            qb.push_bind(auth.id);
-            Ok(())
-        }
-        _ => Err(StatusCode::FORBIDDEN),
     }
 }
 
@@ -150,7 +124,7 @@ pub async fn create_annotation(
     auth: AuthenticatedUser,
     Json(req): Json<CreateAnnotationRequest>,
 ) -> Result<(StatusCode, Json<ErrorAnnotationPublic>), StatusCode> {
-    require_teacher_or_admin(&auth)?;
+    authz::require(auth.actor(), Permission::RecordsWrite)?;
     let sev = parse_error_severity(&req.error_severity)?;
     let cat = parse_error_category(&req.error_category)?;
     let kind_str = req.annotation_kind.trim();
@@ -167,12 +141,10 @@ pub async fn create_annotation(
     let Some((row_teacher_id, _student_id, _session_id)) = ctx else {
         return Err(StatusCode::NOT_FOUND);
     };
-    if auth.role == "teacher" {
-        if let Some(tid) = row_teacher_id {
-            if tid != auth.id {
-                return Err(StatusCode::FORBIDDEN);
-            }
-        }
+    // The grader (or the admin); a record with no grader may be annotated
+    // by any teacher, as before (study 2.4, "minor gap", left for later).
+    if row_teacher_id.is_some() && !authz::may_write_record(auth.actor(), row_teacher_id) {
+        return Err(StatusCode::FORBIDDEN);
     }
 
     let input = CreateAnnotationInput {
@@ -205,7 +177,7 @@ pub async fn list_annotations(
          INNER JOIN recitations rec ON rec.id = e.recitation_id \
          WHERE 1=1",
     );
-    push_annotation_scope(&mut qb, &auth)?;
+    authz::push_graded_scope(&mut qb, auth.actor(), "rec");
     push_list_filters(&mut qb, &params, false);
     qb.push(" ORDER BY e.created_at DESC");
     let rows = qb
@@ -233,7 +205,7 @@ pub async fn annotation_summary(
          WHERE 1=1 \
          AND e.annotation_kind = 'error'::annotation_kind",
     );
-    push_annotation_scope(&mut qb, &auth)?;
+    authz::push_graded_scope(&mut qb, auth.actor(), "rec");
     push_list_filters(&mut qb, &params, true);
 
     #[derive(sqlx::FromRow)]
@@ -255,7 +227,7 @@ pub async fn annotation_summary(
          WHERE 1=1 \
          AND e.annotation_kind = 'error'::annotation_kind",
     );
-    push_annotation_scope(&mut qb_cat, &auth)?;
+    authz::push_graded_scope(&mut qb_cat, auth.actor(), "rec");
     push_list_filters(&mut qb_cat, &params, true);
     qb_cat.push(" GROUP BY e.error_category ORDER BY count DESC");
 
@@ -278,14 +250,14 @@ pub async fn delete_annotation(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, StatusCode> {
-    require_teacher_or_admin(&auth)?;
+    authz::require(auth.actor(), Permission::RecordsWrite)?;
     let row = fetch_annotation_for_delete(&state.db, id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let Some((_, teacher_id, _session_id)) = row else {
         return Err(StatusCode::NOT_FOUND);
     };
-    if auth.role == "teacher" && Some(auth.id) != teacher_id {
+    if !authz::may_write_record(auth.actor(), teacher_id) {
         return Err(StatusCode::FORBIDDEN);
     }
     let n = delete_annotation_row(&state.db, id)

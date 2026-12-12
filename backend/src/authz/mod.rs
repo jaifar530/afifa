@@ -22,9 +22,9 @@
 pub mod scope;
 
 pub use scope::{
-    is_room_member, may_manage_room, may_record_for, push_graded_scope, push_record_scope, push_room_list_scope,
+    is_room_member, may_manage_room, may_record_for, may_write_record, push_graded_scope, push_record_scope, push_room_list_scope,
     push_room_scope, record_scope_sql, record_scope_teacher, require_room, room_relation,
-    student_relation, students_of_teachers_sql, EnrollmentStatus, LiveRole, RoomAccess,
+    sees_graded_record, student_relation, students_of_teachers_sql, EnrollmentStatus, LiveRole, RoomAccess,
     RoomRelation, StudentRelation,
 };
 
