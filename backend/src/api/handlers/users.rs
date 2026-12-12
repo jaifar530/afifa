@@ -107,7 +107,11 @@ fn users_order_by(sort: Option<&str>, order: Option<&str>) -> &'static str {
 pub struct CreateUserRequest {
     pub name: String,
     pub email: String,
-    pub password: String,
+    /// AF-019: optional. Teachers and students sign in with Google; an
+    /// account made by the admin without a password is linked by the first
+    /// Google sign-in with the same (Google-verified) e-mail.
+    #[serde(default)]
+    pub password: Option<String>,
     pub role: String,
     #[serde(default)]
     pub gender: Option<String>,
@@ -132,6 +136,11 @@ pub struct UpdateUserRequest {
     /// derived short `name`; a `name` sent with them is ignored.
     #[serde(default)]
     pub name_parts: Option<NamePartsInput>,
+    /// AF-019 (S10): when a student with enrolments becomes a teacher, her
+    /// pending and approved enrolments are removed only if this is true
+    /// (otherwise `409 has_enrollments`). One account has one role.
+    #[serde(default)]
+    pub drop_enrollments: bool,
 }
 
 #[derive(Serialize)]
@@ -274,7 +283,10 @@ pub async fn create_user(
         country_code: req.country_code.clone(),
     })?;
 
-    let hash = password::hash_password(&req.password).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let hash = match req.password.as_deref().filter(|p| !p.is_empty()) {
+        Some(pw) => Some(password::hash_password(pw).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?),
+        None => None,
+    };
     let id = Uuid::new_v4();
 
     sqlx::query(
@@ -310,6 +322,62 @@ pub async fn create_user(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(Json(user))
+}
+
+/// AF-019 (S10): the guards on a role change made by the admin. Returns
+/// whether the user's enrolments must be removed with the change.
+///
+/// - an admin's role is never changed through the API (admins come from and
+///   go through the `create-admin` command), so the last admin cannot be
+///   demoted by mistake; nobody changes her own role;
+/// - a teacher who still has halaqat does not become a student
+///   (`409 teacher_has_rooms`: the admin moves or removes them first);
+/// - a student with pending or approved enrolments becomes a teacher only
+///   with `drop_enrollments: true` (`409 has_enrollments`).
+///
+/// Every accepted change is written to the log (target `audit`); the audit
+/// table comes with AF-019 phase 2.
+async fn check_role_change(
+    db: &sqlx::PgPool,
+    auth: &AuthenticatedUser,
+    from: &str,
+    to: &str,
+    target: Uuid,
+    drop_enrollments: bool,
+) -> Result<bool, StatusError> {
+    if target == auth.id {
+        return Err(StatusError::new(StatusCode::FORBIDDEN, "own_role"));
+    }
+    if from == "admin" || to == "admin" {
+        return Err(StatusError::new(StatusCode::FORBIDDEN, "admin_role_locked"));
+    }
+    if from == "teacher" {
+        let rooms: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM rooms WHERE teacher_id = $1")
+            .bind(target)
+            .fetch_one(db)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if rooms > 0 {
+            return Err(StatusError::new(StatusCode::CONFLICT, "teacher_has_rooms"));
+        }
+    }
+    let mut dropping = false;
+    if from == "student" {
+        let enrolments: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*)::bigint FROM enrollments WHERE student_id = $1 AND status IN ('pending', 'approved')",
+        )
+        .bind(target)
+        .fetch_one(db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if enrolments > 0 {
+            if !drop_enrollments {
+                return Err(StatusError::new(StatusCode::CONFLICT, "has_enrollments"));
+            }
+            dropping = true;
+        }
+    }
+    Ok(dropping)
 }
 
 pub async fn update_user(
@@ -368,6 +436,12 @@ pub async fn update_user(
     if role_str == "admin" && existing.role != "admin" {
         return Err(StatusCode::FORBIDDEN.into());
     }
+    let role_changes = role_str != existing.role;
+    let drop_enrollments = if role_changes {
+        check_role_change(&state.db, &auth, &existing.role, &role_str, id, req.drop_enrollments).await?
+    } else {
+        false
+    };
 
     if name.is_empty() || email.is_empty() {
         return Err(StatusCode::BAD_REQUEST.into());
@@ -391,6 +465,13 @@ pub async fn update_user(
     // A new e-mail is not verified, and the Google link goes (AF-012): the
     // next Google sign-in must match the new address on an unlinked account.
     let mut tx = state.db.begin().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if drop_enrollments {
+        sqlx::query("DELETE FROM enrollments WHERE student_id = $1 AND status IN ('pending', 'approved')")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    }
     // AF-017: a user with the four name parts keeps the derived short name.
     sqlx::query(&format!(
         "UPDATE users SET name = {name}, email = $2, role = $3::user_role, \
@@ -424,6 +505,22 @@ pub async fn update_user(
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     }
     tx.commit().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if role_changes {
+        // AF-019 (S10): a trace of every role change until the audit table
+        // of phase 2 exists.
+        tracing::info!(
+            target: "audit",
+            action = "role_changed",
+            actor_id = %auth.id,
+            actor_email = %auth.email,
+            target_id = %id,
+            target_email = %email,
+            from = %existing.role,
+            to = %role_str,
+            dropped_enrollments = drop_enrollments,
+            "role changed by admin"
+        );
+    }
 
     let updated = sqlx::query_as::<_, UserPublic>(
         &format!("SELECT {USER_PUBLIC_COLUMNS} FROM users WHERE id = $1", USER_PUBLIC_COLUMNS = user_public_columns()),
