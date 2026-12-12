@@ -162,9 +162,9 @@ pub fn format_count(n: usize, locale: &str) -> String {
 
 pub fn role_label(role: &str, locale: &str) -> String {
     match (locale, role) {
-        ("ar", "student") => "طالب".to_string(),
-        ("ar", "teacher") => "معلّم".to_string(),
-        ("ar", "admin") => "مشرف".to_string(),
+        ("ar", "student") => "الطالبة".to_string(),
+        ("ar", "teacher") => "الأميرة".to_string(),
+        ("ar", "admin") => "الإدارة".to_string(),
         ("fr", "student") => "Étudiant".to_string(),
         ("fr", "teacher") => "Enseignant".to_string(),
         ("fr", "admin") => "Admin".to_string(),
@@ -280,5 +280,21 @@ pub fn recitation_ref(surah: i32, ayah_start: i32, ayah_end: i32, locale: &str) 
                 format!("{name} {ayah_start}–{ayah_end}")
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod role_label_tests {
+    use super::role_label;
+
+    /// AF-019 phase 3: Arabic role names; the keys and English stay.
+    #[test]
+    fn arabic_role_names() {
+        assert_eq!(role_label("admin", "ar"), "الإدارة");
+        assert_eq!(role_label("teacher", "ar"), "الأميرة");
+        assert_eq!(role_label("student", "ar"), "الطالبة");
+        assert_eq!(role_label("admin", "en"), "Admin");
+        assert_eq!(role_label("teacher", "en"), "Teacher");
+        assert_eq!(role_label("student", "en"), "Student");
     }
 }

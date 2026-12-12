@@ -9,13 +9,13 @@
 //! `<template_key>.txt` with the subject and plain-text part. Uses sample data only.
 
 use chrono::{Duration, Utc};
-use maqraa::notifications::{format_session_time, grade_label, recitation_ref, render, TemplateVars};
+use maqraa::notifications::{format_session_time, grade_label, recitation_ref, render, role_label, TemplateVars};
 
 fn samples(locale: &str) -> Vec<(&'static str, TemplateVars)> {
     let base = "https://afifa.om";
     let ar = locale == "ar";
     let name = if ar { "فاطمة" } else { "Fatima" };
-    let teacher = if ar { "أ. مريم" } else { "Ms. Maryam" };
+    let teacher = if ar { "مريم" } else { "Ms. Maryam" };
     let student = if ar { "عائشة" } else { "Aisha" };
     let room = if ar { "حلقة النور" } else { "Al-Nour circle" };
     let when = format_session_time(Utc::now() + Duration::hours(20), locale, "Asia/Muscat");
@@ -51,8 +51,8 @@ fn samples(locale: &str) -> Vec<(&'static str, TemplateVars)> {
             .with("card_url", "").with("whatsapp_url", "https://wa.me/?text=...").with("app_url", base)),
         ("new_signup_digest", v().with("count", if ar { "٣" } else { "3" }).with("app_url", format!("{base}/users"))
             .with_list_lines(vec![
-                format!("{name} — student@example.com — {} — {when}", if ar { "طالبة" } else { "Student" }),
-                format!("{teacher} — teacher@example.com — {} — {when}", if ar { "معلّمة" } else { "Teacher" }),
+                format!("{name} — student@example.com — {} — {when}", role_label("student", locale)),
+                format!("{teacher} — teacher@example.com — {} — {when}", role_label("teacher", locale)),
             ])),
         ("student_custom_message", v().with("name", name)
             .with("subject", if ar { "تذكير بموعد الاختبار" } else { "Exam reminder" })

@@ -160,7 +160,7 @@ pub async fn create_enrollment(
         return Err((
             StatusCode::FORBIDDEN,
             Json(ApiMessage {
-                message: "إضافة الطلاب مباشرة متاحة للمشرف فقط. ادعُ طلابك عبر رابط الحلقة.",
+                message: "إضافة الطالبات مباشرة متاحة للإدارة فقط. ادعي طالباتك عبر رابط الحلقة.",
                 code: "teacher_enroll_forbidden",
             }),
         ));
@@ -810,7 +810,7 @@ pub async fn join_room(
     }
 
     let message = if status == "pending" {
-        "تم إرسال طلب التحاق وبانتظار موافقة المعلّم".to_string()
+        "تم إرسال طلب التحاق وبانتظار موافقة أميرة الحلقة".to_string()
     } else {
         "تم التسجيل بنجاح".to_string()
     };

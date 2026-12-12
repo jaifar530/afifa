@@ -67,7 +67,7 @@ pub fn event_description(input: &DescriptionInput<'_>) -> String {
     }
     let teacher = input.teacher_name.trim();
     if !teacher.is_empty() {
-        ar.push(format!("المعلّم: {teacher}"));
+        ar.push(format!("أميرة الحلقة: {teacher}"));
         en.push(format!("Teacher: {teacher}"));
     }
     ar.push("تُعدَّل الحصص من عفيفة؛ التعديل هنا في التقويم لا يصل إلى عفيفة.".to_string());
@@ -191,10 +191,13 @@ mod tests {
             afifa_link: "https://afifa.example/sessions/1",
             is_series: false,
             meet_url: Some("https://meet.google.com/abc-defg-hij"),
-            teacher_name: "أحمد",
+            teacher_name: "مريم",
         });
         let lines: Vec<&str> = d.lines().collect();
         assert!(lines[0].starts_with("رابط الحصة في عفيفة"));
+        // AF-019 phase 3: the teacher is «أميرة الحلقة».
+        assert!(lines.contains(&"أميرة الحلقة: مريم"));
+        assert!(lines.contains(&"Teacher: مريم"));
         assert!(lines[0].ends_with("https://afifa.example/sessions/1"));
         assert!(lines[1].contains("https://meet.google.com/abc-defg-hij"));
         let sep = lines.iter().position(|l| *l == "—").unwrap();

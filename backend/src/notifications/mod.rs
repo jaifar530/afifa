@@ -12,7 +12,9 @@ mod surah_names;
 mod templates;
 mod worker;
 
-pub use format::{format_session_time, format_session_time_dual, grade_label, recitation_ref};
+pub use format::{
+    format_session_time, format_session_time_dual, grade_label, recitation_ref, role_label,
+};
 pub use onboarding::spawn_onboarding_emails;
 pub use provider::build_provider;
 pub use queue::{enqueue, enqueue_in_tx};
