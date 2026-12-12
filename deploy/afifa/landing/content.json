@@ -2,7 +2,7 @@
   "_note": "AF-014: every text of the landing page lives in this file. Placeholder content (2026-12-12) until the owner sends the final text. Edit, then run: python deploy/afifa/landing/build.py",
   "meta": {
     "title": "عفيفة — منصة لتعليم القرآن الكريم للنساء",
-    "description": "عفيفة منصة عربية لتعليم القرآن الكريم للنساء: حلقات صوتية مباشرة مع معلمات مجازات، تسميع وتصحيح للتلاوة، وجدولة وتذكير بالمواعيد."
+    "description": "عفيفة منصة عربية لتعليم القرآن الكريم للنساء: حلقات صوتية مباشرة مع معلمات القرآن، تسميع وتصحيح للتلاوة، وجدولة وتذكير بالمواعيد."
   },
   "nav": {
     "login": "تسجيل الدخول",
