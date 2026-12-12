@@ -5,6 +5,8 @@
 // invitation e-mail goes out only when mail is configured, so the dialog
 // always shows the sign-in link to share. An address that already has an
 // account (409 email_exists) is offered the role-change dialog instead.
+// Phase 4: the role is a choice (أميرة / مشرفة), and a teacher may be given her
+// supervisor at once (`supervisor_id`).
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,22 +16,26 @@ import { Input } from "../ui/Input";
 import { Modal } from "../ui/Modal";
 import { FormSelect } from "../ui/select";
 import { useInviteStaff, type StaffInviteResult } from "../../data/users";
+import { useSupervisionBoard } from "../../data/supervision";
 import { registerErrorCode } from "../../lib/registerErrors";
 import { roleTranslationKey } from "../../lib/roleLabels";
-import type { User } from "../../types";
+import type { Role } from "../../types";
+import { SupervisorSelect } from "../supervision/SupervisorSelect";
 import axios from "axios";
 
 export interface ExistingAccount {
   id: string;
-  role: User["role"];
+  role: Role;
   email: string;
 }
+
+export type StaffRole = "teacher" | "supervisor";
 
 interface StaffInviteModalProps {
   open: boolean;
   onClose: () => void;
-  /** The address already has an account: open the role-change dialog for it. */
-  onChangeRole: (account: ExistingAccount) => void;
+  /** The address already has an account: open the role-change dialog for it, with the role chosen here. */
+  onChangeRole: (account: ExistingAccount, role: StaffRole) => void;
 }
 
 const INVITE_ERROR_KEYS: Record<string, string> = {
@@ -37,13 +43,15 @@ const INVITE_ERROR_KEYS: Record<string, string> = {
   invalid_name: "auth.errors.invalidName",
   invalid_role: "users.roleChange.invalidRole",
   admin_role_locked: "users.roleChange.adminLocked",
+  invalid_supervisor: "users.staffInvite.errors.invalidSupervisor",
 };
 
 function existingAccount(err: unknown, email: string): ExistingAccount | null {
   if (!axios.isAxiosError(err) || err.response?.status !== 409) return null;
   const data = err.response.data as { id?: unknown; role?: unknown } | undefined;
   if (typeof data?.id !== "string") return null;
-  const role = data.role === "teacher" || data.role === "admin" ? data.role : "student";
+  const role =
+    data.role === "teacher" || data.role === "supervisor" || data.role === "admin" ? data.role : "student";
   return { id: data.id, role, email };
 }
 
@@ -52,10 +60,15 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [locale, setLocale] = useState("ar");
+  const [role, setRole] = useState<StaffRole>("teacher");
+  const [supervisorId, setSupervisorId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [existing, setExisting] = useState<ExistingAccount | null>(null);
   const [result, setResult] = useState<StaffInviteResult | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const board = useSupervisionBoard(open);
+  const supervisors = (board.data?.supervisors ?? []).map((s) => ({ id: s.id, name: s.name }));
 
   const invite = useInviteStaff(
     (r) => setResult(r),
@@ -77,6 +90,8 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
     setName("");
     setEmail("");
     setLocale(i18n.language === "en" ? "en" : "ar");
+    setRole("teacher");
+    setSupervisorId("");
     setError(null);
     setExisting(null);
     setResult(null);
@@ -88,7 +103,13 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
     if (invite.isPending) return;
     setError(null);
     setExisting(null);
-    invite.mutate({ name: name.trim(), email: email.trim(), role: "teacher", locale });
+    invite.mutate({
+      name: name.trim(),
+      email: email.trim(),
+      role,
+      locale,
+      ...(role === "teacher" && supervisorId ? { supervisor_id: supervisorId } : {}),
+    });
   }
 
   async function copyLink() {
@@ -150,11 +171,49 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
             }}
             required
           />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <span className="mb-1.5 block text-sm font-medium text-[var(--color-text)]">{t("users.roleField")}</span>
-              <p className="rounded-xl border border-gray-200 bg-[var(--color-bg)] px-3 py-2.5 text-sm">{t("auth.teacher")}</p>
+          <fieldset>
+            <legend className="mb-1.5 block text-sm font-medium text-[var(--color-text)]">{t("users.roleField")}</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["teacher", t("users.staffInvite.roleTeacher")],
+                  ["supervisor", t("users.staffInvite.roleSupervisor")],
+                ] as const
+              ).map(([value, label]) => (
+                <label
+                  key={value}
+                  className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${
+                    role === value
+                      ? "border-[var(--color-primary)] bg-[var(--color-primary)]/10 font-medium"
+                      : "border-gray-200"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="staff-invite-role"
+                    value={value}
+                    checked={role === value}
+                    onChange={() => {
+                      setRole(value);
+                      setExisting(null);
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
             </div>
+          </fieldset>
+          {role === "teacher" ? (
+            <SupervisorSelect
+              id="staff-invite-supervisor"
+              label={t("users.staffInvite.supervisorLabel")}
+              value={supervisorId}
+              onChange={setSupervisorId}
+              supervisors={supervisors}
+              noneLabel={t("users.staffInvite.noSupervisor")}
+            />
+          ) : null}
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="staff-invite-locale" className="mb-1.5 block text-sm font-medium text-[var(--color-text)]">
                 {t("users.staffInvite.emailLanguage")}
@@ -184,9 +243,11 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
               data-testid="staff-email-exists"
             >
               <p>{t("users.staffInvite.exists", { role: t(roleTranslationKey(existing.role)) })}</p>
-              {existing.role === "student" ? (
-                <Button type="button" variant="primary" size="sm" onClick={() => onChangeRole(existing)}>
-                  {t("users.staffInvite.changeRoleInstead")}
+              {existing.role === "student" || (existing.role === "teacher" && role === "supervisor") ? (
+                <Button type="button" variant="primary" size="sm" onClick={() => onChangeRole(existing, role)}>
+                  {role === "supervisor"
+                    ? t("users.staffInvite.changeRoleToSupervisor")
+                    : t("users.staffInvite.changeRoleInstead")}
                 </Button>
               ) : null}
             </div>

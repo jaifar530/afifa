@@ -3,40 +3,74 @@
 // AF-019 phase 2: «تغيير الدور». The role changes only through
 // `PUT /api/admin/users/{id}/role`; the server's guards are shown as messages,
 // and a student with enrolments needs a confirmation (they are removed).
+// Phase 4: the supervisor. A supervisor who follows teachers leaves only once
+// the admin says where they go: to another supervisor (`reassign_to`) or to
+// no one (`unassign`); the server answers `409 supervisor_has_teachers` with
+// the count until then.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import axios from "axios";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { FormSelect } from "../ui/select";
-import { useChangeUserRole } from "../../data/users";
+import { useChangeUserRole, type ChangeableRole } from "../../data/users";
+import { useSupervisionBoard } from "../../data/supervision";
 import { userFacingApiError } from "../../lib/api";
 import { registerErrorCode } from "../../lib/registerErrors";
 import { roleTranslationKey } from "../../lib/roleLabels";
-import type { User } from "../../types";
+import type { Role } from "../../types";
+import { SupervisorSelect } from "../supervision/SupervisorSelect";
 import { ROLE_CHANGE_ERROR_KEYS } from "./UserFormModal";
 
 export interface RoleChangeTarget {
   id: string;
   /** Name or e-mail, for the sentence at the top. */
   label: string;
-  role: User["role"];
+  role: Role;
 }
 
 interface RoleChangeModalProps {
   open: boolean;
   target: RoleChangeTarget | null;
   /** The role to preselect (e.g. "teacher" when offered from the staff invitation). */
-  suggestedRole?: "student" | "teacher";
+  suggestedRole?: ChangeableRole;
   onClose: () => void;
   onChanged?: () => void;
 }
 
+type TeachersPlan = "reassign" | "unassign";
+
+/** `count` of a `409 supervisor_has_teachers` answer. */
+function teachersCountOf(err: unknown): number | null {
+  if (!axios.isAxiosError(err)) return null;
+  const count = (err.response?.data as { count?: unknown } | undefined)?.count;
+  return typeof count === "number" ? count : null;
+}
+
 export function RoleChangeModal({ open, target, suggestedRole, onClose, onChanged }: RoleChangeModalProps) {
   const { t } = useTranslation();
-  const [role, setRole] = useState<"student" | "teacher">("teacher");
+  const [role, setRole] = useState<ChangeableRole>("teacher");
   const [error, setError] = useState<string | null>(null);
   const [confirmDrop, setConfirmDrop] = useState(false);
+  const [refusedCount, setRefusedCount] = useState<number | null>(null);
+  const [plan, setPlan] = useState<TeachersPlan>("reassign");
+  const [reassignTo, setReassignTo] = useState("");
+  const isSupervisor = target?.role === "supervisor";
+  const board = useSupervisionBoard(open && isSupervisor);
+
+  const otherSupervisors = useMemo(
+    () =>
+      (board.data?.supervisors ?? [])
+        .filter((s) => s.id !== target?.id)
+        .map((s) => ({ id: s.id, name: s.name })),
+    [board.data, target?.id],
+  );
+  const boardCount = board.data?.supervisors.find((s) => s.id === target?.id)?.teachers.length ?? null;
+  const teachersCount = refusedCount ?? boardCount ?? 0;
+  const leavingSupervisor = isSupervisor && role !== "supervisor";
+  const askTeachers = leavingSupervisor && teachersCount > 0;
+
   const change = useChangeUserRole(
     () => {
       onChanged?.();
@@ -49,6 +83,11 @@ export function RoleChangeModal({ open, target, suggestedRole, onClose, onChange
         setError(null);
         return;
       }
+      if (code === "supervisor_has_teachers") {
+        setRefusedCount(teachersCountOf(err) ?? Math.max(teachersCount, 1));
+        setError(t("users.roleChange.supervisorHasTeachers", { count: teachersCountOf(err) ?? teachersCount }));
+        return;
+      }
       const key = code ? ROLE_CHANGE_ERROR_KEYS[code] : undefined;
       setError(key ? t(key) : message || userFacingApiError(err));
     },
@@ -58,14 +97,31 @@ export function RoleChangeModal({ open, target, suggestedRole, onClose, onChange
     if (!open || !target) return;
     setError(null);
     setConfirmDrop(false);
+    setRefusedCount(null);
+    setReassignTo("");
     const other = target.role === "teacher" ? "student" : "teacher";
     setRole(suggestedRole ?? other);
   }, [open, target, suggestedRole]);
 
+  useEffect(() => {
+    // Nobody to move them to: leaving them without a supervisor is the only way.
+    setPlan(otherSupervisors.length > 0 ? "reassign" : "unassign");
+  }, [otherSupervisors.length]);
+
   function submit(dropEnrollments: boolean) {
     if (!target || change.isPending) return;
     setError(null);
-    change.mutate({ id: target.id, role, ...(dropEnrollments ? { drop_enrollments: true } : {}) });
+    if (askTeachers && plan === "reassign" && !reassignTo) {
+      setError(t("users.roleChange.invalidReassign"));
+      return;
+    }
+    change.mutate({
+      id: target.id,
+      role,
+      ...(dropEnrollments ? { drop_enrollments: true } : {}),
+      ...(askTeachers && plan === "reassign" ? { reassign_to: reassignTo } : {}),
+      ...(askTeachers && plan === "unassign" ? { unassign: true } : {}),
+    });
   }
 
   const locked = target?.role === "admin";
@@ -101,18 +157,65 @@ export function RoleChangeModal({ open, target, suggestedRole, onClose, onChange
                 triggerStyle={{ color: "var(--color-text)" }}
                 value={role}
                 onValueChange={(v) => {
-                  setRole(v as "student" | "teacher");
+                  setRole(v as ChangeableRole);
                   setConfirmDrop(false);
                   setError(null);
                 }}
                 options={[
                   { value: "student", label: t("auth.student") },
                   { value: "teacher", label: t("auth.teacher") },
+                  { value: "supervisor", label: t("auth.supervisor") },
                 ]}
               />
               <p className="mt-2 text-xs text-[var(--color-text-muted)]">{t("users.roleDialog.rules")}</p>
+              {target.role === "teacher" && role === "supervisor" ? (
+                <p className="mt-2 text-xs text-[var(--color-text-muted)]" role="note">
+                  {t("users.roleDialog.toSupervisorNote")}
+                </p>
+              ) : null}
             </div>
           )}
+          {askTeachers && !locked ? (
+            <fieldset className="space-y-3 rounded-lg border border-gray-200 p-3" data-testid="supervisor-teachers">
+              <legend className="px-1 text-sm font-medium text-[var(--color-text)]">
+                {t("users.roleDialog.teachersTitle")} ({teachersCount})
+              </legend>
+              <label className="flex items-center gap-2 text-sm text-[var(--color-text)]">
+                <input
+                  type="radio"
+                  name="supervisor-teachers-plan"
+                  value="reassign"
+                  checked={plan === "reassign"}
+                  disabled={otherSupervisors.length === 0}
+                  onChange={() => setPlan("reassign")}
+                />
+                {t("users.roleDialog.reassign")}
+              </label>
+              {plan === "reassign" ? (
+                <SupervisorSelect
+                  id="role-change-reassign"
+                  label={t("users.roleDialog.reassignTo")}
+                  value={reassignTo}
+                  onChange={setReassignTo}
+                  supervisors={otherSupervisors}
+                  placeholder={t("users.roleDialog.reassignTo")}
+                />
+              ) : null}
+              {otherSupervisors.length === 0 ? (
+                <p className="text-xs text-[var(--color-text-muted)]">{t("users.roleDialog.noOtherSupervisor")}</p>
+              ) : null}
+              <label className="flex items-center gap-2 text-sm text-[var(--color-text)]">
+                <input
+                  type="radio"
+                  name="supervisor-teachers-plan"
+                  value="unassign"
+                  checked={plan === "unassign"}
+                  onChange={() => setPlan("unassign")}
+                />
+                {t("users.roleDialog.unassign")}
+              </label>
+            </fieldset>
+          ) : null}
           {error ? (
             <p className="text-sm text-red-600" role="alert">
               {error}

@@ -3,12 +3,12 @@
 
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import { userKeys } from "../lib/queryKeys";
+import { supervisionKeys, userKeys } from "../lib/queryKeys";
 import { normalizeUserFromApi, normalizeUserPublic } from "../lib/profileDetails";
 import { useApiMutation } from "../lib/useApiMutation";
-import type { Paginated, RecitationPublic, StudentProgress, User, UserNotificationItem, UserPublic, UserStats } from "../types";
+import type { Paginated, RecitationPublic, Role, StudentProgress, User, UserNotificationItem, UserPublic, UserStats } from "../types";
 
-type RoleFilter = "" | "student" | "teacher" | "admin";
+type RoleFilter = "" | Role;
 
 export type UsersListSortKey =
   | "name"
@@ -135,7 +135,7 @@ interface CreateUserInput {
   email: string;
   /** AF-019: optional; without one the account is linked by Google sign-in. */
   password?: string;
-  role: "student" | "teacher" | "admin";
+  role: Role;
   gender?: "male" | "female" | null;
   birth_year?: number | null;
   country_code?: string | null;
@@ -195,18 +195,26 @@ export function useUpdateUser(
   });
 }
 
+export type ChangeableRole = "student" | "teacher" | "supervisor";
+
 export interface ChangeRoleInput {
   id: string;
-  role: "student" | "teacher";
+  role: ChangeableRole;
   /** Remove a student's pending and approved enrolments when she becomes a teacher. */
   drop_enrollments?: boolean;
+  /** AF-019 phase 4: a supervisor's teachers move to this supervisor... */
+  reassign_to?: string;
+  /** ...or are left without a supervisor. */
+  unassign?: boolean;
 }
 
 /**
  * AF-019 phase 2: `PUT /api/admin/users/{id}/role`, the only way to change a
  * role. Refusals come back as `{error, code}`: `has_enrollments` (ask, then
  * resend with `drop_enrollments`), `teacher_has_rooms`, `own_role`,
- * `admin_role_locked`, `invalid_role`.
+ * `admin_role_locked`, `invalid_role`; phase 4: `supervisor_has_teachers`
+ * (409 with `count`: resend with `reassign_to` or `unassign`) and
+ * `invalid_reassign`.
  */
 export function useChangeUserRole(
   onSuccess?: (user: UserPublic) => void,
@@ -218,10 +226,12 @@ export function useChangeUserRole(
       const { data } = await api.put<UserPublic>(`admin/users/${input.id}/role`, {
         role: input.role,
         ...(input.drop_enrollments ? { drop_enrollments: true } : {}),
+        ...(input.reassign_to ? { reassign_to: input.reassign_to } : {}),
+        ...(input.unassign ? { unassign: true } : {}),
       });
       return data;
     },
-    invalidates: [userKeys.lists(), userKeys.stats()],
+    invalidates: [userKeys.lists(), userKeys.stats(), supervisionKeys.all],
     onSuccess: async (user, vars) => {
       await queryClient.invalidateQueries({ queryKey: userKeys.detail(vars.id) });
       onSuccess?.(user);
@@ -233,7 +243,9 @@ export function useChangeUserRole(
 export interface StaffInviteInput {
   email: string;
   name: string;
-  role: "teacher";
+  role: "teacher" | "supervisor";
+  /** AF-019 phase 4: a new teacher's supervisor. */
+  supervisor_id?: string;
   /** Language of the invitation e-mail. */
   locale?: string;
 }
@@ -259,7 +271,7 @@ export function useInviteStaff(
       const { data } = await api.post<StaffInviteResult>("admin/staff", input);
       return data;
     },
-    invalidates: [userKeys.lists(), userKeys.stats()],
+    invalidates: [userKeys.lists(), userKeys.stats(), supervisionKeys.all],
     onSuccess: (result) => onSuccess?.(result),
     onError: (message, error) => onError?.(message, error),
   });

@@ -155,6 +155,18 @@ export const adminKeys = {
   auditLogAll: () => ["admin", "audit-log"] as const,
 };
 
+// ─── Supervision (AF-019 phase 4) ───────────────────────────────────────
+
+export const supervisionKeys = {
+  all: ["supervision"] as const,
+  /** The admin's board: supervisors with their teachers, and the unassigned. */
+  board: () => ["supervision", "board"] as const,
+  /** Her teachers (the admin: all, or one supervisor's). */
+  teachers: (supervisorId?: string) => ["supervision", "teachers", supervisorId ?? null] as const,
+  teacher: (id: string) => ["supervision", "teacher", id] as const,
+  teacherStudents: (id: string) => ["supervision", "teacher", id, "students"] as const,
+};
+
 // ─── Google Calendar / Meet (AF-009) ────────────────────────────────────
 
 export const googleKeys = {

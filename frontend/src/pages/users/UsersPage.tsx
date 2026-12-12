@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pencil, Plus, Trash2, UserPlus, Users, Mars, Venus } from "lucide-react";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
-import type { UserPublic } from "../../types";
+import type { Role, UserPublic } from "../../types";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -18,10 +18,10 @@ import { PageShell } from "../../components/layout/PageShell";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { UserFormModal } from "../../components/users/UserFormModal";
 import { DeleteConfirmModal } from "../../components/users/DeleteConfirmModal";
-import { StaffInviteModal, type ExistingAccount } from "../../components/users/StaffInviteModal";
+import { StaffInviteModal, type ExistingAccount, type StaffRole } from "../../components/users/StaffInviteModal";
 import { RoleChangeModal, type RoleChangeTarget } from "../../components/users/RoleChangeModal";
 import { fullName, shortName } from "../../lib/personName";
-import { roleTranslationKey } from "../../lib/roleLabels";
+import { roleBadgeVariant, roleTranslationKey } from "../../lib/roleLabels";
 import {
   USERS_PAGE_SIZE,
   useUsersList,
@@ -29,13 +29,7 @@ import {
   type UsersListSortKey,
 } from "../../data/users";
 
-type RoleFilter = "" | "student" | "teacher" | "admin";
-
-function badgeVariant(role: UserPublic["role"]): "green" | "blue" | "gold" {
-  if (role === "teacher") return "blue";
-  if (role === "admin") return "gold";
-  return "green";
-}
+type RoleFilter = "" | Role;
 
 const SORTABLE_KEYS = new Set<string>([
   "name",
@@ -67,6 +61,7 @@ export function UsersPage() {
   // address that already belongs to a student.
   const [inviteOpen, setInviteOpen] = useState(false);
   const [roleTarget, setRoleTarget] = useState<RoleChangeTarget | null>(null);
+  const [suggestedRole, setSuggestedRole] = useState<StaffRole>("teacher");
 
   useEffect(() => {
     setOffset(0);
@@ -115,8 +110,9 @@ export function UsersPage() {
     setDeleteOpen(true);
   }, []);
 
-  const offerRoleChange = useCallback((account: ExistingAccount) => {
+  const offerRoleChange = useCallback((account: ExistingAccount, role: StaffRole) => {
     setInviteOpen(false);
+    setSuggestedRole(role);
     setRoleTarget({ id: account.id, label: account.email, role: account.role });
   }, []);
 
@@ -159,7 +155,7 @@ export function UsersPage() {
         header: t("users.role"),
         sortable: true,
         render: (row) => (
-          <Badge variant={badgeVariant(row.role)}>{t(roleTranslationKey(row.role))}</Badge>
+          <Badge variant={roleBadgeVariant(row.role)}>{t(roleTranslationKey(row.role))}</Badge>
         ),
       },
       {
@@ -227,11 +223,12 @@ export function UsersPage() {
   );
 
   const statsRow = stats ? (
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
       {[
         { label: t("home.totalUsers"), value: stats.total },
         { label: t("home.students"), value: stats.students },
         { label: t("home.teachers"), value: stats.teachers },
+        { label: t("home.supervisors"), value: stats.supervisors ?? 0 },
         { label: t("home.admins"), value: stats.admins },
       ].map((s) => (
         <div
@@ -286,6 +283,7 @@ export function UsersPage() {
               ["", t("users.tabsAll")],
               ["student", t("users.tabsStudents")],
               ["teacher", t("users.tabsTeachers")],
+              ["supervisor", t("users.tabsSupervisors")],
               ["admin", t("users.tabsAdmins")],
             ] as const
           ).map(([value, label]) => (
@@ -357,7 +355,7 @@ export function UsersPage() {
       <RoleChangeModal
         open={roleTarget !== null}
         target={roleTarget}
-        suggestedRole="teacher"
+        suggestedRole={suggestedRole}
         onClose={() => setRoleTarget(null)}
       />
 

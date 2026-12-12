@@ -3,7 +3,7 @@
 
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import type { UserPublic } from "../../types";
+import type { Role, UserPublic } from "../../types";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Modal } from "../ui/Modal";
@@ -35,6 +35,9 @@ export const ROLE_CHANGE_ERROR_KEYS: Record<string, string> = {
   own_role: "users.roleChange.ownRole",
   admin_role_locked: "users.roleChange.adminLocked",
   invalid_role: "users.roleChange.invalidRole",
+  // AF-019 phase 4: her teachers need a decision, which the role dialog asks.
+  supervisor_has_teachers: "users.roleChange.supervisorUseDialog",
+  invalid_reassign: "users.roleChange.invalidReassign",
 };
 
 interface UserFormModalProps {
@@ -55,7 +58,7 @@ export function UserFormModal({
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"student" | "teacher" | "admin">("student");
+  const [role, setRole] = useState<Role>("student");
   const [password, setPassword] = useState("");
   const [demographics, setDemographics] = useState<DemographicsValue>(emptyDemographics);
   // AF-017: the four name parts (edit mode); sent only when all four are filled.
@@ -247,6 +250,7 @@ export function UserFormModal({
             options={[
               { value: "student", label: t("auth.student") },
               { value: "teacher", label: t("auth.teacher") },
+              { value: "supervisor", label: t("auth.supervisor") },
               // Admins are created on the server (create-admin), not here; an
               // existing admin keeps the option so the form shows their role.
               ...(mode === "edit" && user?.role === "admin"
