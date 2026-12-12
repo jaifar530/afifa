@@ -557,8 +557,11 @@ fn attendance_sql() -> String {
 }
 
 /// Full names are for teachers and admins; a student sees the short names.
+/// AF-019 (S12): a student gets her own row only, never the class sheet with
+/// the teacher's notes about the others.
 fn attendance_for_viewer(mut rows: Vec<SessionAttendanceRow>, auth: &AuthenticatedUser) -> Vec<SessionAttendanceRow> {
     if auth.role == "student" {
+        rows.retain(|row| row.student_id == auth.id);
         for row in &mut rows {
             row.student_full_name = row.student_name.clone();
         }
