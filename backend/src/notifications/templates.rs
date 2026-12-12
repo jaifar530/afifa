@@ -36,7 +36,7 @@ pub struct RenderedEmail {
 fn normalize_locale(locale: &str) -> &str {
     match locale {
         "ar" | "en" | "fr" => locale,
-        _ => "en",
+        _ => "ar",
     }
 }
 
@@ -48,8 +48,21 @@ fn substitute(template: &str, vars: &TemplateVars) -> String {
     out
 }
 
-const LOGO_URL: &str = "https://maqraa.org/_next/static/media/lockup-text-left.4585c85b.svg";
-const WEBSITE_URL: &str = "https://maqraa.org/";
+/// Public site URL used for the logo and footer links (same variable the email links use).
+fn website_url() -> String {
+    let base = std::env::var("APP_BASE_URL").unwrap_or_default();
+    let base = base.trim().trim_end_matches('/');
+    if base.is_empty() || base.contains("localhost") {
+        "https://afifa.om/".to_string()
+    } else {
+        format!("{base}/")
+    }
+}
+
+/// PNG, not SVG: Gmail and Outlook do not display SVG images.
+fn logo_url() -> String {
+    format!("{}logo-email.png", website_url())
+}
 
 fn html_escape_attr(value: &str) -> String {
     value
@@ -87,6 +100,22 @@ fn message_to_html_paragraphs(message: &str) -> Vec<String> {
         .collect()
 }
 
+/// Plain-text version of a body paragraph: drops HTML tags, turns <br> into new lines.
+fn strip_tags(html: &str) -> String {
+    let html = html.replace("<br>", "\n");
+    let mut out = String::with_capacity(html.len());
+    let mut in_tag = false;
+    for c in html.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => in_tag = false,
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&").trim().to_string()
+}
+
 fn message_to_text_paragraphs(message: &str) -> Vec<String> {
     message
         .trim()
@@ -107,10 +136,22 @@ fn cta_fallback_copy(locale: &str) -> &'static str {
 
 fn footer_copy(locale: &str) -> &'static str {
     match locale {
-        "ar" => "عفيفة — منصة تعليم القرآن مفتوحة المصدر",
-        "fr" => "Afifa — plateforme éducative coranique open source",
-        _ => "Afifa — open-source Quran education",
+        "ar" => "عفيفة — منصة لتعليم القرآن الكريم",
+        "fr" => "Afifa — plateforme d'enseignement du Coran",
+        _ => "Afifa — Quran education platform",
     }
+}
+
+fn no_reply_copy(locale: &str) -> &'static str {
+    match locale {
+        "ar" => "هذه رسالة آلية، يُرجى عدم الرد عليها.",
+        "fr" => "Ceci est un message automatique, merci de ne pas y répondre.",
+        _ => "This is an automated message, please do not reply.",
+    }
+}
+
+fn brand_name(locale: &str) -> &'static str {
+    if locale == "ar" { "عفيفة" } else { "Afifa" }
 }
 
 fn email_layout(
@@ -149,12 +190,12 @@ fn email_layout(
         let href = html_escape_attr(url);
         format!(
             "<div style=\"margin:24px 0 32px;text-align:center;\">\
-             <a href=\"{href}\" style=\"display:inline-block;background:#1B5E20;color:#FFFFFF;\
+             <a href=\"{href}\" style=\"display:inline-block;background:#00399E;color:#FFFFFF;\
              text-decoration:none;font-size:16px;font-weight:600;padding:12px 24px;border-radius:8px;\">\
              {label}</a>\
              <p style=\"margin:24px 0 0;font-size:13px;line-height:1.6;color:#6B7280;\">{fallback}</p>\
-             <p style=\"margin:8px 0 0;font-size:13px;line-height:1.6;color:#1B5E20;word-break:break-all;\">\
-             {url}</p></div>"
+             <p dir=\"ltr\" style=\"margin:8px 0 0;font-size:13px;line-height:1.6;color:#00399E;word-break:break-all;\
+             direction:ltr;text-align:center;\">{url}</p></div>"
         )
     }).unwrap_or_default();
 
@@ -170,17 +211,19 @@ fn email_layout(
     let footer_label = footer_copy(locale);
 
     let html = format!(
-        "<!DOCTYPE html><html dir=\"{dir}\" lang=\"{lang}\"><body style=\"margin:0;padding:0;background:#FAFAF5;\
+        "<!DOCTYPE html><html dir=\"{dir}\" lang=\"{lang}\"><head><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
+         <title>{heading}</title></head><body style=\"margin:0;padding:0;background:#F8F9FC;\
          font-family:{font_family};direction:{dir};\">\
          <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" \
-         style=\"background:#FAFAF5;padding:32px 16px;direction:{dir};\">\
+         style=\"background:#F8F9FC;padding:32px 16px;direction:{dir};\">\
          <tr><td align=\"center\">\
          <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" \
          style=\"max-width:560px;background:#FFFFFF;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,0.06);padding:32px 28px;direction:{dir};\">\
          <tr><td style=\"text-align:center;padding-bottom:24px;\">\
          <a href=\"{website_url}\" style=\"text-decoration:none;\">\
-         <img src=\"{logo_url}\" alt=\"Afifa\" width=\"180\" \
-         style=\"display:block;margin:0 auto;max-width:180px;height:auto;border:0;\" />\
+         <img src=\"{logo_url}\" alt=\"{brand}\" width=\"96\" height=\"96\" \
+         style=\"display:block;margin:0 auto;width:96px;height:96px;border:0;\" />\
          </a></td></tr>\
          <tr><td dir=\"{dir}\" style=\"direction:{dir};text-align:{text_align};\">\
          <h1 style=\"margin:0 0 20px;font-size:22px;line-height:1.4;color:#1A1A1A;\
@@ -190,17 +233,26 @@ fn email_layout(
          </td></tr>\
          <tr><td style=\"padding-top:32px;border-top:1px solid #E5E7EB;\">\
          <p style=\"margin:0;font-size:13px;line-height:1.5;color:#6B7280;text-align:center;\">\
-         <a href=\"{website_url}\" style=\"color:#1B5E20;text-decoration:none;\">{footer_label}</a>\
-         </p></td></tr>\
+         <a href=\"{website_url}\" style=\"color:#00399E;text-decoration:none;\">{footer_label}</a>\
+         </p>\
+         <p style=\"margin:8px 0 0;font-size:12px;line-height:1.5;color:#9CA3AF;text-align:center;\">{no_reply}</p>\
+         </td></tr>\
          </table></td></tr></table></body></html>",
-        website_url = WEBSITE_URL,
-        logo_url = LOGO_URL,
+        website_url = website_url(),
+        logo_url = logo_url(),
+        brand = brand_name(locale),
+        no_reply = no_reply_copy(locale),
     );
 
-    let text_body: String = body_paragraphs.join("\n\n");
+    let text_body: String = body_paragraphs
+        .iter()
+        .map(|p| strip_tags(p))
+        .collect::<Vec<_>>()
+        .join("\n\n");
     let text = format!(
-        "{heading}\n\n{text_body}{cta_text}\n\n{footer_label}: {website_url}",
-        website_url = WEBSITE_URL,
+        "{heading}\n\n{text_body}{cta_text}\n\n{footer_label}: {website_url}\n{no_reply}",
+        website_url = website_url(),
+        no_reply = no_reply_copy(locale),
     );
 
     (html, text)
@@ -234,9 +286,10 @@ fn render_custom_message(locale: &str, vars: &TemplateVars, sub: &dyn Fn(&str) -
     let (html, _) = email_layout(locale, &subject, &html_paragraphs, None);
     let text_body = text_paragraphs.join("\n\n");
     let text = format!(
-        "{subject}\n\n{text_body}\n\n{footer_label}: {website_url}",
+        "{subject}\n\n{text_body}\n\n{footer_label}: {website_url}\n{no_reply}",
         footer_label = footer_copy(locale),
-        website_url = WEBSITE_URL,
+        website_url = website_url(),
+        no_reply = no_reply_copy(locale),
     );
 
     RenderedEmail {
@@ -328,7 +381,7 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "enrollment_approved" => {
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
-                    "تم قبول انضمامك إلى حلقة {{room_name}}",
+                    "تم قبول انضمامك إلى حلقة «{{room_name}}»",
                     "تهانينا {{name}}",
                     "تم قبول طلب انضمامك إلى حلقة «{{room_name}}» مع المعلّم {{teacher_name}}.",
                     "يمكنك الآن الدخول إلى الحلقة ومتابعة جلساتها.",
@@ -365,7 +418,7 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "enrollment_rejected" => {
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
-                    "بخصوص طلب انضمامك إلى {{room_name}}",
+                    "بخصوص طلب انضمامك إلى حلقة «{{room_name}}»",
                     "مرحبًا {{name}}",
                     "نعتذر، لم يُقبل طلب انضمامك إلى حلقة «{{room_name}}» هذه المرة.",
                     "يمكنك تصفّح حلقات أخرى متاحة والانضمام إليها في أي وقت.",
@@ -402,7 +455,7 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "enrollment_requested" => {
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
-                    "طلب انضمام جديد إلى حلقة {{room_name}}",
+                    "طلب انضمام جديد إلى حلقة «{{room_name}}»",
                     "مرحبًا {{name}}",
                     "قدّم الطالب {{student_name}} طلبًا للانضمام إلى حلقتك «{{room_name}}».",
                     "يمكنك قبول الطلب أو رفضه من صفحة الحلقة.",
@@ -446,9 +499,9 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                     "الدخول إلى الحصة",
                 ),
                 "fr" => (
-                    "Rappel : حصة « {{room_name}} » approche",
+                    "Rappel : séance « {{room_name}} » bientôt",
                     "Rappel de séance",
-                    "Vous avez une حصة dans « {{room_name}} » — {{session_time}}.",
+                    "Vous avez une séance dans « {{room_name}} » — {{session_time}}.",
                     "Ouvrez le lien pour rejoindre à l'heure.",
                     "Rejoindre la séance",
                 ),
@@ -483,9 +536,9 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                     "الذهاب إلى الحلقة",
                 ),
                 "fr" => (
-                    "Votre حصة commence bientôt — rappelez vos étudiants",
+                    "Votre séance commence bientôt — rappelez vos étudiants",
                     "Rappelez vos étudiants",
-                    "Votre حصة dans « {{room_name}} » commence {{session_time}}.",
+                    "Votre séance dans « {{room_name}} » commence {{session_time}}.",
                     "Rappelez vos étudiants sur WhatsApp ou le canal qu'ils utilisent.",
                     "Voir la halaqa",
                 ),
@@ -511,11 +564,30 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             }
         }
         "session_cancelled" => {
+            let untitled = vars.values.get("session_title").map_or(true, |t| t.trim().is_empty());
             let (subject, heading, p1, cta_label) = match locale {
+                "ar" if untitled => (
+                    "إلغاء حصة في حلقة «{{room_name}}»",
+                    "إلغاء الحصة",
+                    "نأسف لإبلاغك بأن الحصة المقرّرة {{session_time}} في حلقة «{{room_name}}» قد أُلغيت.",
+                    "الذهاب إلى الحلقة",
+                ),
+                "fr" if untitled => (
+                    "Séance annulée — {{room_name}}",
+                    "Séance annulée",
+                    "La séance de « {{room_name}} » prévue le {{session_time}} a été annulée.",
+                    "Voir la halaqah",
+                ),
+                _ if untitled => (
+                    "Session cancelled — {{room_name}}",
+                    "Session cancelled",
+                    "We're sorry to let you know that the \"{{room_name}}\" session scheduled for {{session_time}} has been cancelled.",
+                    "View halaqah",
+                ),
                 "ar" => (
-                    "إلغاء جلسة {{session_title}}",
-                    "إلغاء جلسة",
-                    "نأسف لإبلاغك بأن جلسة «{{session_title}}» في حلقة «{{room_name}}» المقرّرة بتاريخ {{session_time}} قد أُلغيت.",
+                    "إلغاء حصة «{{session_title}}»",
+                    "إلغاء الحصة",
+                    "نأسف لإبلاغك بأن حصة «{{session_title}}» في حلقة «{{room_name}}» المقرّرة {{session_time}} قد أُلغيت.",
                     "الذهاب إلى الحلقة",
                 ),
                 "fr" => (
@@ -545,12 +617,31 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             }
         }
         "session_rescheduled" => {
+            let untitled = vars.values.get("session_title").map_or(true, |t| t.trim().is_empty());
             let (subject, heading, p1, cta_label) = match locale {
+                "ar" if untitled => (
+                    "تغيير موعد حصة في حلقة «{{room_name}}»",
+                    "تغيير موعد الحصة",
+                    "تم تغيير موعد الحصة في حلقة «{{room_name}}» إلى {{session_time}}.",
+                    "الذهاب إلى الحصة",
+                ),
+                "fr" if untitled => (
+                    "Séance reprogrammée — {{room_name}}",
+                    "Séance reprogrammée",
+                    "La séance de « {{room_name}} » a été déplacée au {{session_time}}.",
+                    "Aller à la séance",
+                ),
+                _ if untitled => (
+                    "Session rescheduled — {{room_name}}",
+                    "Session rescheduled",
+                    "The \"{{room_name}}\" session has been moved to {{session_time}}.",
+                    "Go to session",
+                ),
                 "ar" => (
-                    "تغيير موعد جلسة {{session_title}}",
-                    "تغيير موعد الجلسة",
-                    "تم تغيير موعد جلسة «{{session_title}}» في حلقة «{{room_name}}» إلى {{session_time}}.",
-                    "الذهاب إلى الجلسة",
+                    "تغيير موعد حصة «{{session_title}}»",
+                    "تغيير موعد الحصة",
+                    "تم تغيير موعد حصة «{{session_title}}» في حلقة «{{room_name}}» إلى {{session_time}}.",
+                    "الذهاب إلى الحصة",
                 ),
                 "fr" => (
                     "{{session_title}} a été reprogrammée",
@@ -628,8 +719,8 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                         "عرض تقدّمك",
                     ),
                     "fr" => (
-                        "Résumé de votre حصة — {{halaqah_name}}",
-                        "Résumé de votre حصة",
+                        "Résumé de votre séance — {{halaqah_name}}",
+                        "Résumé de votre séance",
                         "Aujourd'hui vous avez récité : {{recited_line}}",
                         "Principales corrections : {{corrections_summary}}",
                         "Note : {{grade_label}}",
@@ -784,7 +875,7 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "enrollment_removed" => {
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
-                    "انتهاء اشتراكك في حلقة {{room_name}}",
+                    "انتهاء اشتراكك في حلقة «{{room_name}}»",
                     "مرحبًا {{name}}",
                     "نودّ إعلامك بأنه تم إنهاء اشتراكك في حلقة «{{room_name}}».",
                     "إن كان لديك أي استفسار يمكنك التواصل مع معلّم الحلقة، كما يمكنك تصفّح حلقات أخرى والانضمام إليها في أي وقت.",
@@ -936,7 +1027,7 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 "<div style=\"margin:24px 0;text-align:center;\">\
                  <a href=\"{wa}\" style=\"display:inline-block;background:#25D366;color:#fff;text-decoration:none;\
                  font-size:15px;font-weight:600;padding:12px 20px;border-radius:8px;margin:4px;\">{wa_label}</a>\
-                 <a href=\"{room}\" style=\"display:inline-block;background:#1B5E20;color:#fff;text-decoration:none;\
+                 <a href=\"{room}\" style=\"display:inline-block;background:#00399E;color:#fff;text-decoration:none;\
                  font-size:15px;font-weight:600;padding:12px 20px;border-radius:8px;margin:4px;\">{open_label}</a>\
                  </div>",
                 wa = html_escape_attr(&wa_url),
@@ -944,8 +1035,8 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             );
             let url_block = format!(
                 "<p style=\"margin:0 0 8px;font-size:14px;color:#6B7280;\">{url_label}</p>\
-                 <p style=\"margin:0 0 16px;font-family:ui-monospace,Menlo,monospace;font-size:13px;\
-                 background:#FAFAF5;padding:12px;border-radius:8px;word-break:break-all;\">{url}</p>",
+                 <p dir=\"ltr\" style=\"margin:0 0 16px;font-family:ui-monospace,Menlo,monospace;font-size:13px;direction:ltr;text-align:left;\
+                 background:#F8F9FC;padding:12px;border-radius:8px;word-break:break-all;\">{url}</p>",
                 url = html_escape_body(&share_url),
             );
             let (html, _) = email_layout(
@@ -962,15 +1053,20 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 None,
             );
             let text = format!(
-                "{}\n\n{}\n\n{}\n\n{}: {}\n\nWhatsApp: {}\n{}: {}",
+                "{}\n\n{}\n\n{}\n\n{}\n\n{}: {}\n\n{}: {}\n{}: {}\n\n{}: {}\n{}",
                 sub(subject),
                 sub(greeting),
-                sub(body).replace("<strong>", "").replace("</strong>", ""),
+                strip_tags(&sub(date_line)),
+                sub(body),
                 url_label,
                 share_url,
+                wa_label,
                 wa_url,
                 open_label,
                 room_url,
+                footer_copy(locale),
+                website_url(),
+                no_reply_copy(locale),
             );
             RenderedEmail {
                 subject: sub(subject),
@@ -981,9 +1077,9 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "new_signup_digest" => {
             let (subject, heading, intro, cta_label) = match locale {
                 "ar" => (
-                    "ملخص التسجيلات الجديدة — {{count}} مستخدم",
+                    "تسجيلات جديدة في عفيفة: {{count}}",
                     "تسجيلات آخر ٢٤ ساعة",
-                    "انضم {{count}} مستخدم جديد خلال آخر ٢٤ ساعة:",
+                    "عدد المستخدمين الجدد خلال آخر ٢٤ ساعة: {{count}}",
                     "إدارة المستخدمين",
                 ),
                 "fr" => (
@@ -1016,12 +1112,79 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         }
         other => {
             tracing::warn!(template_key = %other, "unknown email template");
-            let (html, text) = email_layout(locale, "Notification", &[], None);
+            let title = match locale {
+                "ar" => "إشعار من عفيفة",
+                "fr" => "Notification d'Afifa",
+                _ => "Notification from Afifa",
+            };
+            let (html, text) = email_layout(locale, title, &[], None);
             RenderedEmail {
-                subject: "Notification".to_string(),
+                subject: title.to_string(),
                 html,
                 text,
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KEYS: &[&str] = &[
+        "welcome_verify", "password_reset", "profile_completion_reminder", "first_session_guide",
+        "halaqah_invite", "enrollment_requested", "enrollment_approved", "enrollment_rejected",
+        "enrollment_removed", "session_reminder", "teacher_session_nudge", "session_cancelled",
+        "session_rescheduled", "session_summary", "recitation_feedback", "setup_incomplete",
+        "share_nudge", "new_signup_digest", "student_custom_message", "teacher_custom_message",
+    ];
+
+    fn vars() -> TemplateVars {
+        let mut v = TemplateVars::new();
+        for k in [
+            "name", "teacher_name", "student_name", "room_name", "halaqah_name", "session_title",
+            "session_time", "session_date", "weekday", "recitation_ref", "grade_label", "recited_line",
+            "corrections_summary", "next_target_line", "count", "subject", "message",
+        ] {
+            v = v.with(k, "س");
+        }
+        for k in [
+            "verify_url", "reset_url", "app_url", "session_url", "room_url", "share_url",
+            "setup_url", "card_url", "whatsapp_url",
+        ] {
+            v = v.with(k, "https://afifa.om/x");
+        }
+        v
+    }
+
+    #[test]
+    fn every_email_is_arabic_rtl_and_branded() {
+        for key in KEYS {
+            let r = render(key, "ar", &vars());
+            for part in [&r.subject, &r.html, &r.text] {
+                assert!(!part.contains("{{"), "{key}: unfilled placeholder");
+                assert!(!part.to_lowercase().contains("maqraa"), "{key}: old brand");
+                assert!(!part.contains("المقرأة"), "{key}: old Arabic name");
+            }
+            assert!(r.html.contains("dir=\"rtl\" lang=\"ar\""), "{key}: not RTL");
+            assert!(r.html.contains("<meta charset=\"utf-8\">"), "{key}: no charset");
+            assert!(r.html.contains("logo-email.png"), "{key}: no PNG logo");
+            assert!(r.html.contains("عفيفة"), "{key}: no brand name");
+            assert!(!r.text.contains('<'), "{key}: HTML in plain-text part");
+        }
+    }
+
+    #[test]
+    fn unknown_locale_falls_back_to_arabic() {
+        let r = render("password_reset", "de", &vars());
+        assert!(r.html.contains("lang=\"ar\""));
+    }
+
+    #[test]
+    fn untitled_session_has_no_empty_quotes() {
+        for key in ["session_cancelled", "session_rescheduled"] {
+            let r = render(key, "ar", &vars().with("session_title", ""));
+            assert!(!r.subject.contains("«»") && !r.html.contains("«»"), "{key}");
         }
     }
 }

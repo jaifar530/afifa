@@ -21,51 +21,46 @@ pub fn parse_tz(s: &str) -> Tz {
         .unwrap_or(chrono_tz::Asia::Riyadh)
 }
 
+/// Arabic and English names for the zones Afifa's users are most likely in.
+const CITY_LABELS: &[(&str, &str, &str)] = &[
+    ("Asia/Muscat", "مسقط", "Muscat"),
+    ("Asia/Riyadh", "الرياض", "Riyadh"),
+    ("Asia/Dubai", "دبي", "Dubai"),
+    ("Asia/Qatar", "الدوحة", "Doha"),
+    ("Asia/Bahrain", "المنامة", "Manama"),
+    ("Asia/Kuwait", "الكويت", "Kuwait"),
+    ("Asia/Baghdad", "بغداد", "Baghdad"),
+    ("Asia/Amman", "عمّان", "Amman"),
+    ("Asia/Damascus", "دمشق", "Damascus"),
+    ("Asia/Beirut", "بيروت", "Beirut"),
+    ("Asia/Jerusalem", "القدس", "Jerusalem"),
+    ("Asia/Gaza", "غزة", "Gaza"),
+    ("Asia/Aden", "عدن", "Aden"),
+    ("Asia/Karachi", "كراتشي", "Karachi"),
+    ("Asia/Kuala_Lumpur", "كوالالمبور", "Kuala Lumpur"),
+    ("Asia/Jakarta", "جاكرتا", "Jakarta"),
+    ("Europe/Istanbul", "إسطنبول", "Istanbul"),
+    ("Africa/Cairo", "القاهرة", "Cairo"),
+    ("Africa/Khartoum", "الخرطوم", "Khartoum"),
+    ("Africa/Tripoli", "طرابلس", "Tripoli"),
+    ("Africa/Tunis", "تونس", "Tunis"),
+    ("Africa/Algiers", "الجزائر", "Algiers"),
+    ("Africa/Casablanca", "الدار البيضاء", "Casablanca"),
+    ("Africa/Nouakchott", "نواكشوط", "Nouakchott"),
+    ("Europe/Paris", "باريس", "Paris"),
+    ("Europe/London", "لندن", "London"),
+    ("Europe/Berlin", "برلين", "Berlin"),
+    ("America/New_York", "نيويورك", "New York"),
+    ("America/Toronto", "تورونتو", "Toronto"),
+];
+
 /// City label for common zones; otherwise the IANA city segment (underscores → spaces).
 pub fn tz_city_label(locale: &str, tz: &str) -> String {
-    let is_ar = locale == "ar";
-    match tz.trim() {
-        "Asia/Riyadh" => {
-            if is_ar {
-                "الرياض".to_string()
-            } else {
-                "Riyadh".to_string()
-            }
-        }
-        "Africa/Cairo" => {
-            if is_ar {
-                "القاهرة".to_string()
-            } else {
-                "Cairo".to_string()
-            }
-        }
-        "Africa/Algiers" => {
-            if is_ar {
-                "الجزائر".to_string()
-            } else {
-                "Algiers".to_string()
-            }
-        }
-        "Africa/Casablanca" => {
-            if is_ar {
-                "الدار البيضاء".to_string()
-            } else {
-                "Casablanca".to_string()
-            }
-        }
-        "Europe/Paris" => {
-            if is_ar {
-                "باريس".to_string()
-            } else {
-                "Paris".to_string()
-            }
-        }
-        other => other
-            .rsplit('/')
-            .next()
-            .unwrap_or(other)
-            .replace('_', " "),
+    let tz = tz.trim();
+    if let Some((_, ar, en)) = CITY_LABELS.iter().find(|(name, _, _)| *name == tz) {
+        return if locale == "ar" { (*ar).to_string() } else { (*en).to_string() };
     }
+    tz.rsplit('/').next().unwrap_or(tz).replace('_', " ")
 }
 
 /// Default IANA zone used when none is provided.

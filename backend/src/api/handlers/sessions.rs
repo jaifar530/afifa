@@ -1247,7 +1247,8 @@ async fn notify_session_update(
     };
 
     let base = state.config.app_base_url.trim_end_matches('/');
-    let session_title = after.title.clone().unwrap_or_else(|| "Session".to_string());
+    // No title: the templates then name the halaqah instead (never an English placeholder).
+    let session_title = after.title.clone().unwrap_or_default();
     let template_key = if cancelled {
         "session_cancelled"
     } else {
