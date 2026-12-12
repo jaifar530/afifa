@@ -270,7 +270,11 @@ impl Fx {
     /// Turns a role switch on or off through the admin's API.
     async fn switch(&self, key: &str, on: bool) {
         let r = self
-            .put("/api/admin/role-settings", json!({ "key": key, "enabled": on }), A)
+            .put(
+                "/api/admin/role-settings",
+                json!({ "key": key, "enabled": on }),
+                A,
+            )
             .await;
         assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     }
@@ -487,6 +491,7 @@ struct Ids {
     link: Uuid,
 }
 
+#[rustfmt::skip]
 fn manage_actions(ids: &Ids) -> Vec<(Method, String, Option<Value>, u16)> {
     let soon = (chrono::Utc::now() + chrono::Duration::days(5)).to_rfc3339();
     let r = ids.r;
@@ -629,31 +634,66 @@ async fn t_sw_create_for_her_teacher() {
     f.switch("teacher_public_rooms", false).await;
     let a = f.post("/api/rooms", for_t1.clone(), S1).await;
     let b = f.post("/api/rooms", json!({ "name": "P5 own" }), S1).await;
-    let c = f.post("/api/rooms", json!({ "name": "P5 T1 own" }), T1).await;
+    let c = f
+        .post("/api/rooms", json!({ "name": "P5 T1 own" }), T1)
+        .await;
     f.switch("teacher_create_rooms", true).await;
     f.switch("teacher_public_rooms", true).await;
     f.switch("supervisor_manage", false).await;
     let d = f.post("/api/rooms", for_t1.clone(), S1).await;
-    let e = f.post("/api/rooms", json!({ "name": "P5 own 2", "teacher_id": f.s1 }), S1).await;
+    let e = f
+        .post(
+            "/api/rooms",
+            json!({ "name": "P5 own 2", "teacher_id": f.s1 }),
+            S1,
+        )
+        .await;
     f.switch("supervisor_manage", true).await;
 
-    assert_eq!(a.status, StatusCode::OK, "for T1, teacher switches off: {}", a.text);
+    assert_eq!(
+        a.status,
+        StatusCode::OK,
+        "for T1, teacher switches off: {}",
+        a.text
+    );
     assert_eq!(a.json["teacher_id"], json!(f.t1.to_string()));
     assert_eq!(a.json["is_public"], json!(true));
-    assert_eq!((b.status, code(&b)), (StatusCode::FORBIDDEN, "permission_disabled".into()));
-    assert_eq!((c.status, code(&c)), (StatusCode::FORBIDDEN, "permission_disabled".into()));
-    assert_eq!((d.status, code(&d)), (StatusCode::FORBIDDEN, "permission_disabled".into()));
-    assert_eq!(e.status, StatusCode::OK, "for herself, manage off: {}", e.text);
+    assert_eq!(
+        (b.status, code(&b)),
+        (StatusCode::FORBIDDEN, "permission_disabled".into())
+    );
+    assert_eq!(
+        (c.status, code(&c)),
+        (StatusCode::FORBIDDEN, "permission_disabled".into())
+    );
+    assert_eq!(
+        (d.status, code(&d)),
+        (StatusCode::FORBIDDEN, "permission_disabled".into())
+    );
+    assert_eq!(
+        e.status,
+        StatusCode::OK,
+        "for herself, manage off: {}",
+        e.text
+    );
     assert_eq!(e.json["teacher_id"], json!(f.s1.to_string()));
     // A teacher's `teacher_id` is still ignored (as before phase 1).
     let r = f
-        .post("/api/rooms", json!({ "name": "P5 T1 for T2", "teacher_id": f.t2 }), T1)
+        .post(
+            "/api/rooms",
+            json!({ "name": "P5 T1 for T2", "teacher_id": f.t2 }),
+            T1,
+        )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["teacher_id"], json!(f.t1.to_string()));
     // Changing a halaqah's teacher is not possible: the key is ignored.
     let r = f
-        .put(&format!("/api/rooms/{}", f.r1), json!({ "name": "P5 R1", "teacher_id": f.s1 }), S1)
+        .put(
+            &format!("/api/rooms/{}", f.r1),
+            json!({ "name": "P5 R1", "teacher_id": f.s1 }),
+            S1,
+        )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["teacher_id"], json!(f.t1.to_string()));
@@ -800,17 +840,37 @@ async fn t_sw_enroll_direct_in_scope() {
         .await;
     let off_add = f.post(&path, json!({ "student_id": f.st5 }), S1).await;
     let off_own = f
-        .post(&format!("/api/rooms/{}/enrollments", f.rs), json!({ "student_id": f.st1 }), S1)
+        .post(
+            &format!("/api/rooms/{}/enrollments", f.rs),
+            json!({ "student_id": f.st1 }),
+            S1,
+        )
         .await;
     f.switch("supervisor_manage", true).await;
-    fail.eq("off: picker", (off_picker.status.as_u16(), code(&off_picker)), (403, "permission_disabled".into()));
-    fail.eq("off: add", (off_add.status.as_u16(), code(&off_add)), (403, "permission_disabled".into()));
-    fail.eq("off: add to her own", (off_own.status.as_u16(), code(&off_own)), (403, "permission_disabled".into()));
+    fail.eq(
+        "off: picker",
+        (off_picker.status.as_u16(), code(&off_picker)),
+        (403, "permission_disabled".into()),
+    );
+    fail.eq(
+        "off: add",
+        (off_add.status.as_u16(), code(&off_add)),
+        (403, "permission_disabled".into()),
+    );
+    fail.eq(
+        "off: add to her own",
+        (off_own.status.as_u16(), code(&off_own)),
+        (403, "permission_disabled".into()),
+    );
     // On: St5 (her own halaqah's student) into T1's halaqah, St1 into her own.
     let r = f.post(&path, json!({ "student_id": f.st5 }), S1).await;
     fail.status("S1 adds St5 to R1", &r, 201);
     let r = f
-        .post(&format!("/api/rooms/{}/enrollments", f.rs), json!({ "student_id": f.st1 }), S1)
+        .post(
+            &format!("/api/rooms/{}/enrollments", f.rs),
+            json!({ "student_id": f.st1 }),
+            S1,
+        )
         .await;
     fail.status("S1 adds St1 to RS", &r, 201);
     // The admin: anyone, anywhere (unchanged).
@@ -950,7 +1010,11 @@ async fn t_move_2() {
 
 // ---------------------------------------------------------- live: WebSocket
 
-fn ws_join(addr: std::net::SocketAddr, session: Uuid, token: &str) -> (u16, Option<Value>, TcpStream) {
+fn ws_join(
+    addr: std::net::SocketAddr,
+    session: Uuid,
+    token: &str,
+) -> (u16, Option<Value>, TcpStream) {
     let mut s = TcpStream::connect(addr).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let req = format!(
@@ -967,7 +1031,11 @@ fn ws_join(addr: std::net::SocketAddr, session: Uuid, token: &str) -> (u16, Opti
         head.push(b[0]);
     }
     let head = String::from_utf8_lossy(&head).into_owned();
-    let code: u16 = head.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
+    let code: u16 = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(0);
     if code != 101 {
         return (code, None, s);
     }
@@ -1058,15 +1126,24 @@ async fn serve(f: &Fx) -> std::net::SocketAddr {
     let addr = listener.local_addr().unwrap();
     let router = maqraa::api::router::build_router(f.st.clone());
     tokio::spawn(async move {
-        axum::serve(listener, router.into_make_service_with_connect_info::<std::net::SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
     addr
 }
 
-async fn join(addr: std::net::SocketAddr, session: Uuid, token: String) -> (u16, Option<Value>, TcpStream) {
-    tokio::task::spawn_blocking(move || ws_join(addr, session, &token)).await.unwrap()
+async fn join(
+    addr: std::net::SocketAddr,
+    session: Uuid,
+    token: String,
+) -> (u16, Option<Value>, TcpStream) {
+    tokio::task::spawn_blocking(move || ws_join(addr, session, &token))
+        .await
+        .unwrap()
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
@@ -1087,7 +1164,11 @@ async fn t_live_observer_websocket() {
     reset_switches(&f.pool).await;
     let addr = serve(&f).await;
     // R2 is full with St2: an observer takes no seat.
-    sqlx::query("UPDATE rooms SET max_students = 1 WHERE id = $1").bind(f.r2).execute(&f.pool).await.unwrap();
+    sqlx::query("UPDATE rooms SET max_students = 1 WHERE id = $1")
+        .bind(f.r2)
+        .execute(&f.pool)
+        .await
+        .unwrap();
 
     let (code, _, mut teacher) = join(addr, f.l2, f.token(T2)).await;
     assert_eq!(code, 101);
@@ -1106,8 +1187,10 @@ async fn t_live_observer_websocket() {
     // Everyone sees her arrive, with her account role.
     let s1 = f.s1.to_string();
     let seen = blocking(move || {
-        wait_for(&mut student, |v| v["type"] == json!("user-joined") && v["user"]["user_id"] == json!(s1))
-            .map(|v| (v, student))
+        wait_for(&mut student, |v| {
+            v["type"] == json!("user-joined") && v["user"]["user_id"] == json!(s1)
+        })
+        .map(|v| (v, student))
     })
     .await
     .expect("the student is told");
@@ -1118,7 +1201,10 @@ async fn t_live_observer_websocket() {
     let (code, state, admin_sock) = join(addr, f.l2, f.token(A)).await;
     assert_eq!(code, 101);
     let a = participant(state.as_ref().unwrap(), f.a).unwrap();
-    assert_eq!((a["role"].clone(), a["account_role"].clone()), (json!("observer"), json!("admin")));
+    assert_eq!(
+        (a["role"].clone(), a["account_role"].clone()),
+        (json!("observer"), json!("admin"))
+    );
     // Her messages: every teacher message and the hand are refused.
     let st2 = f.st2;
     let (errors, mut sup) = blocking(move || {
@@ -1131,7 +1217,9 @@ async fn t_live_observer_websocket() {
             json!({ "type": "strokes-clear", "page": 1 }),
         ] {
             send_text(&mut sup, &msg.to_string());
-            errors.push(wait_for(&mut sup, |v| v["type"] == json!("error")).map(|v| v["message"].clone()));
+            errors.push(
+                wait_for(&mut sup, |v| v["type"] == json!("error")).map(|v| v["message"].clone()),
+            );
         }
         (errors, sup)
     })
@@ -1141,9 +1229,14 @@ async fn t_live_observer_websocket() {
     }
     // Nothing reached the class: no reciter, no hand, no page.
     let changed = blocking(move || {
-        student.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
+        student
+            .set_read_timeout(Some(Duration::from_millis(400)))
+            .unwrap();
         let got = wait_for(&mut student, |v| {
-            matches!(v["type"].as_str(), Some("reciter-changed" | "hand-changed" | "current-page" | "content-mode-changed"))
+            matches!(
+                v["type"].as_str(),
+                Some("reciter-changed" | "hand-changed" | "current-page" | "content-mode-changed")
+            )
         });
         (got, student)
     })
@@ -1165,28 +1258,50 @@ async fn t_live_observer_websocket() {
     assert_eq!(join(addr, f.l2, f.token(S2)).await.0, 404);
     let (code, state, _own) = join(addr, f.ls, f.token(S1)).await;
     assert_eq!(code, 101);
-    assert_eq!(participant(state.as_ref().unwrap(), f.s1).unwrap()["role"], json!("teacher"));
+    assert_eq!(
+        participant(state.as_ref().unwrap(), f.s1).unwrap()["role"],
+        json!("teacher")
+    );
     // Teachers keep their 403 on another teacher's session.
     assert_eq!(join(addr, f.l2, f.token(T1)).await.0, 403);
 
     // A LiveKit token while she is in the session.
-    let r = f.post("/api/livekit/token", json!({ "session_id": f.l2 }), S1).await;
+    let r = f
+        .post("/api/livekit/token", json!({ "session_id": f.l2 }), S1)
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
 
     // T2 is unassigned: S1 loses her at once.
-    let r = f.put(&format!("/api/admin/supervision/{}", f.t2), json!({ "supervisor_id": null }), A).await;
+    let r = f
+        .put(
+            &format!("/api/admin/supervision/{}", f.t2),
+            json!({ "supervisor_id": null }),
+            A,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     let closed = blocking(move || closed_by_server(&mut sup)).await;
     assert!(closed, "the server closes her socket");
-    assert!(f.removed_from_livekit(f.l2, f.s1).await, "she is removed from the LiveKit room");
+    assert!(
+        f.removed_from_livekit(f.l2, f.s1).await,
+        "she is removed from the LiveKit room"
+    );
     assert_eq!(join(addr, f.l2, f.token(S1)).await.0, 404);
-    let r = f.post("/api/livekit/token", json!({ "session_id": f.l2 }), S1).await;
+    let r = f
+        .post("/api/livekit/token", json!({ "session_id": f.l2 }), S1)
+        .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.text);
     // The others stay.
     assert_eq!(f.livekit_removals(f.l2, f.a).await, 0, "the admin stays");
-    assert_eq!(f.livekit_removals(f.l2, f.st2).await, 0, "the student stays");
+    assert_eq!(
+        f.livekit_removals(f.l2, f.st2).await,
+        0,
+        "the student stays"
+    );
     let t = blocking(move || {
-        teacher.set_read_timeout(Some(Duration::from_millis(300))).unwrap();
+        teacher
+            .set_read_timeout(Some(Duration::from_millis(300)))
+            .unwrap();
         let mut buf = [0u8; 1];
         // Still open: a read times out instead of ending.
         matches!(teacher.read(&mut buf), Err(_) | Ok(1..))
@@ -1206,19 +1321,40 @@ async fn t_live_observer_dropped_on_reassign_and_role_change() {
     let addr = serve(&f).await;
     let (code, _, mut sup) = join(addr, f.l2, f.token(S1)).await;
     assert_eq!(code, 101);
-    let r = f.put(&format!("/api/admin/supervision/{}", f.t2), json!({ "supervisor_id": f.s2 }), A).await;
+    let r = f
+        .put(
+            &format!("/api/admin/supervision/{}", f.t2),
+            json!({ "supervisor_id": f.s2 }),
+            A,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert!(blocking(move || closed_by_server(&mut sup)).await, "S1 is dropped");
+    assert!(
+        blocking(move || closed_by_server(&mut sup)).await,
+        "S1 is dropped"
+    );
     assert!(f.removed_from_livekit(f.l2, f.s1).await);
     // S2 now listens.
     let (code, state, mut sup2) = join(addr, f.l2, f.token(S2)).await;
     assert_eq!(code, 101);
-    assert_eq!(participant(state.as_ref().unwrap(), f.s2).unwrap()["role"], json!("observer"));
+    assert_eq!(
+        participant(state.as_ref().unwrap(), f.s2).unwrap()["role"],
+        json!("observer")
+    );
     // T2 becomes a supervisor herself: her own supervision row goes, so S2
     // loses her.
-    let r = f.put(&format!("/api/admin/users/{}/role", f.t2), json!({ "role": "supervisor" }), A).await;
+    let r = f
+        .put(
+            &format!("/api/admin/users/{}/role", f.t2),
+            json!({ "role": "supervisor" }),
+            A,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert!(blocking(move || closed_by_server(&mut sup2)).await, "S2 is dropped");
+    assert!(
+        blocking(move || closed_by_server(&mut sup2)).await,
+        "S2 is dropped"
+    );
     assert!(f.removed_from_livekit(f.l2, f.s2).await);
     assert_eq!(join(addr, f.l2, f.token(S2)).await.0, 404);
 }
@@ -1227,7 +1363,9 @@ async fn t_live_observer_dropped_on_reassign_and_role_change() {
 
 fn jwt_claims(token: &str) -> Value {
     let payload = token.split('.').nth(1).unwrap();
-    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload).unwrap();
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(payload)
+        .unwrap();
     serde_json::from_slice(&bytes).unwrap()
 }
 
@@ -1244,28 +1382,46 @@ async fn t_live_no_hidden_listening() {
     let body = json!({ "session_id": f.l2 });
     for who in [S1, A] {
         let r = f.post("/api/livekit/token", body.clone(), who).await;
-        assert_eq!(r.status, StatusCode::CONFLICT, "{who:?} without a WebSocket: {}", r.text);
+        assert_eq!(
+            r.status,
+            StatusCode::CONFLICT,
+            "{who:?} without a WebSocket: {}",
+            r.text
+        );
         assert_eq!(code(&r), "join_session_first", "{who:?}");
 
         let (c, _, sock) = join(addr, f.l2, f.token(who)).await;
         assert_eq!(c, 101, "{who:?}");
         let r = f.post("/api/livekit/token", body.clone(), who).await;
-        assert_eq!(r.status, StatusCode::OK, "{who:?} in the session: {}", r.text);
+        assert_eq!(
+            r.status,
+            StatusCode::OK,
+            "{who:?} in the session: {}",
+            r.text
+        );
         let claims = jwt_claims(r.json["token"].as_str().unwrap());
         let video = &claims["video"];
         assert_eq!(video["canSubscribe"], json!(true), "{who:?} {claims}");
         assert_eq!(video["canPublish"], json!(false), "{who:?} {claims}");
         assert_eq!(video["canPublishData"], json!(false), "{who:?} {claims}");
         assert!(
-            video["canPublishSources"].as_array().is_none_or(|a| a.is_empty()),
+            video["canPublishSources"]
+                .as_array()
+                .is_none_or(|a| a.is_empty()),
             "{who:?} {claims}"
         );
         let ttl = claims["exp"].as_i64().unwrap() - claims["nbf"].as_i64().unwrap();
-        assert!(ttl <= 120, "{who:?}: an observer's token is short-lived ({ttl} s)");
+        assert!(
+            ttl <= 120,
+            "{who:?}: an observer's token is short-lived ({ttl} s)"
+        );
 
         // She leaves the WebSocket: out of the LiveKit room, no new token.
         blocking(move || close(sock)).await;
-        assert!(f.removed_from_livekit(f.l2, f.id(who)).await, "{who:?} removed from LiveKit");
+        assert!(
+            f.removed_from_livekit(f.l2, f.id(who)).await,
+            "{who:?} removed from LiveKit"
+        );
         let mut refused = false;
         for _ in 0..40 {
             let r = f.post("/api/livekit/token", body.clone(), who).await;
@@ -1310,7 +1466,9 @@ async fn t_live_second_tab_stays_listed() {
         "the second tab is still listed: {state:?}"
     );
     assert_eq!(f.livekit_removals(f.l2, f.s1).await, 0);
-    let r = f.post("/api/livekit/token", json!({ "session_id": f.l2 }), S1).await;
+    let r = f
+        .post("/api/livekit/token", json!({ "session_id": f.l2 }), S1)
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     // The second tab still works: a ping is answered.
     let pong = blocking(move || {
@@ -1336,9 +1494,23 @@ async fn t_live_share_link_routes_observer() {
         .execute(&f.pool)
         .await
         .unwrap();
-    let r = f.post(&format!("/api/share-links/{token}/accept"), json!({}), S1).await;
+    let r = f
+        .post(&format!("/api/share-links/{token}/accept"), json!({}), S1)
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert_eq!(r.json["route"], json!(format!("/sessions/{}/live", f.l2)), "{}", r.json);
-    let r = f.post(&format!("/api/share-links/{token}/accept"), json!({}), S2).await;
-    assert_ne!(r.json["route"], json!(format!("/sessions/{}/live", f.l2)), "{}", r.json);
+    assert_eq!(
+        r.json["route"],
+        json!(format!("/sessions/{}/live", f.l2)),
+        "{}",
+        r.json
+    );
+    let r = f
+        .post(&format!("/api/share-links/{token}/accept"), json!({}), S2)
+        .await;
+    assert_ne!(
+        r.json["route"],
+        json!(format!("/sessions/{}/live", f.l2)),
+        "{}",
+        r.json
+    );
 }
