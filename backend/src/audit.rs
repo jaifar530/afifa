@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! AF-019 phase 2: the audit log (`audit_log`, migration 041; study 9.3).
+//!
+//! One row per audited change, written by [`record`] **in the same
+//! transaction as the change**, so a change that rolls back leaves no row and
+//! a row never describes a change that did not happen. Nothing in the
+//! application updates or deletes a row (a test greps the source for it); the
+//! admin reads them through `GET /api/admin/audit-log` ([`list`]).
+//!
+//! Sign-ins, grades and ordinary teaching actions are not audited (the
+//! product-events table counts those). Supervisor actions come in phases 4-5.
+
+use std::net::IpAddr;
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use serde_json::Value;
+use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
+use uuid::Uuid;
+
+use crate::api::extractors::AuthenticatedUser;
+use crate::authz::Role;
+
+/// The audited actions. The stored text is [`Action::as_str`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// `{from, to, dropped_enrollments}`
+    RoleChanged,
+    /// `{role, email_sent}`
+    StaffInvited,
+    /// `{key, from, to}`: a role switch or an application setting.
+    SettingChanged,
+    /// `{role}`
+    UserDeleted,
+    /// `{from, to}`
+    UserEmailChanged,
+    /// `{name, teacher_id}`
+    RoomPurged,
+    /// `{}`; the actor is the `create-admin` command.
+    AdminCreated,
+}
+
+impl Action {
+    pub const ALL: [Action; 7] = [
+        Action::RoleChanged,
+        Action::StaffInvited,
+        Action::SettingChanged,
+        Action::UserDeleted,
+        Action::UserEmailChanged,
+        Action::RoomPurged,
+        Action::AdminCreated,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Action::RoleChanged => "role_changed",
+            Action::StaffInvited => "staff_invited",
+            Action::SettingChanged => "setting_changed",
+            Action::UserDeleted => "user_deleted",
+            Action::UserEmailChanged => "user_email_changed",
+            Action::RoomPurged => "room_purged",
+            Action::AdminCreated => "admin_created",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Action> {
+        Action::ALL.into_iter().find(|a| a.as_str() == s)
+    }
+}
+
+/// Who made the change.
+#[derive(Clone, Copy, Debug)]
+pub enum Who<'a> {
+    /// A signed-in user (today always an admin).
+    User {
+        id: Uuid,
+        email: &'a str,
+        role: Role,
+    },
+    /// The `create-admin` command: no account, stored as e-mail and role `cli`.
+    Cli,
+}
+
+impl<'a> From<&'a AuthenticatedUser> for Who<'a> {
+    fn from(auth: &'a AuthenticatedUser) -> Self {
+        Who::User {
+            id: auth.id,
+            email: &auth.email,
+            role: auth.role,
+        }
+    }
+}
+
+/// What was changed. `label` is the e-mail or name at the time.
+#[derive(Clone, Copy, Debug)]
+pub struct Target<'a> {
+    pub kind: &'static str,
+    pub id: Option<Uuid>,
+    pub label: Option<&'a str>,
+}
+
+impl<'a> Target<'a> {
+    pub fn user(id: Uuid, email: &'a str) -> Self {
+        Target {
+            kind: "user",
+            id: Some(id),
+            label: Some(email),
+        }
+    }
+
+    pub fn room(id: Uuid, name: &'a str) -> Self {
+        Target {
+            kind: "room",
+            id: Some(id),
+            label: Some(name),
+        }
+    }
+
+    /// A setting has no id; `key` is the stored key (`role.…` for a switch).
+    pub fn setting(key: &'a str) -> Self {
+        Target {
+            kind: "setting",
+            id: None,
+            label: Some(key),
+        }
+    }
+}
+
+/// The client address for the `ip` column: `None` when unknown (the
+/// `client_ip` helper answers `0.0.0.0` then).
+pub fn known_ip(ip: IpAddr) -> Option<IpAddr> {
+    if ip.is_unspecified() {
+        None
+    } else {
+        Some(ip)
+    }
+}
+
+/// Writes one row. Call it on the transaction that makes the change, after
+/// the change itself, so both commit or neither does.
+pub async fn record(
+    conn: &mut PgConnection,
+    who: Who<'_>,
+    action: Action,
+    target: Target<'_>,
+    details: Value,
+    ip: Option<IpAddr>,
+) -> Result<(), sqlx::Error> {
+    let (actor_id, actor_email, actor_role) = match who {
+        Who::User { id, email, role } => (Some(id), email, role.key()),
+        Who::Cli => (None, "cli", "cli"),
+    };
+    sqlx::query(
+        "INSERT INTO audit_log (actor_id, actor_email, actor_role, action, target_type, target_id, \
+         target_label, details, ip) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text::inet)",
+    )
+    .bind(actor_id)
+    .bind(actor_email)
+    .bind(actor_role)
+    .bind(action.as_str())
+    .bind(target.kind)
+    .bind(target.id)
+    .bind(target.label)
+    .bind(&details)
+    .bind(ip.map(|i| i.to_string()))
+    .execute(&mut *conn)
+    .await?;
+    tracing::info!(
+        target: "audit",
+        action = action.as_str(),
+        actor_id = ?actor_id,
+        actor_email,
+        target_type = target.kind,
+        target_id = ?target.id,
+        %details,
+        "audited change"
+    );
+    Ok(())
+}
+
+/// One row as the admin reads it.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct Entry {
+    pub id: i64,
+    pub at: DateTime<Utc>,
+    pub actor_id: Option<Uuid>,
+    pub actor_email: String,
+    pub actor_role: String,
+    /// The actor's current name, when the account still exists.
+    pub actor_name: Option<String>,
+    pub action: String,
+    pub target_type: Option<String>,
+    pub target_id: Option<Uuid>,
+    pub target_label: Option<String>,
+    pub details: Value,
+    pub ip: Option<String>,
+}
+
+/// Filters of `GET /api/admin/audit-log`.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Filter {
+    pub action: Option<Action>,
+    pub target_id: Option<Uuid>,
+    pub actor_id: Option<Uuid>,
+}
+
+pub const PER_PAGE: i64 = 50;
+
+fn push_filter<'a>(qb: &mut QueryBuilder<'a, Postgres>, f: Filter) {
+    qb.push(" WHERE 1=1");
+    if let Some(a) = f.action {
+        qb.push(" AND a.action = ");
+        qb.push_bind(a.as_str());
+    }
+    if let Some(t) = f.target_id {
+        qb.push(" AND a.target_id = ");
+        qb.push_bind(t);
+    }
+    if let Some(u) = f.actor_id {
+        qb.push(" AND a.actor_id = ");
+        qb.push_bind(u);
+    }
+}
+
+/// One page (from 1), newest first, and the total number of matching rows.
+pub async fn list(db: &PgPool, f: Filter, page: i64) -> Result<(Vec<Entry>, i64), sqlx::Error> {
+    let page = page.max(1);
+    let mut count = QueryBuilder::new("SELECT COUNT(*)::bigint FROM audit_log a");
+    push_filter(&mut count, f);
+    let total: i64 = count.build_query_scalar().fetch_one(db).await?;
+
+    let mut qb = QueryBuilder::new(
+        "SELECT a.id, a.at, a.actor_id, a.actor_email, a.actor_role, u.name AS actor_name, a.action, \
+         a.target_type, a.target_id, a.target_label, a.details, host(a.ip) AS ip \
+         FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id",
+    );
+    push_filter(&mut qb, f);
+    qb.push(" ORDER BY a.at DESC, a.id DESC LIMIT ");
+    qb.push_bind(PER_PAGE);
+    qb.push(" OFFSET ");
+    qb.push_bind((page - 1).saturating_mul(PER_PAGE));
+    let items = qb.build_query_as::<Entry>().fetch_all(db).await?;
+    Ok((items, total))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn actions_round_trip_and_are_unique() {
+        let mut names: Vec<&str> = Action::ALL.iter().map(|a| a.as_str()).collect();
+        for a in Action::ALL {
+            assert_eq!(Action::parse(a.as_str()), Some(a));
+        }
+        assert_eq!(Action::parse("role_deleted"), None);
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), Action::ALL.len());
+    }
+
+    #[test]
+    fn unknown_address_is_not_stored() {
+        assert_eq!(known_ip(IpAddr::from([0, 0, 0, 0])), None);
+        assert_eq!(
+            known_ip(IpAddr::from([10, 1, 2, 3])),
+            Some(IpAddr::from([10, 1, 2, 3]))
+        );
+    }
+}

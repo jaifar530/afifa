@@ -972,6 +972,7 @@ pub struct UpdateProfileRequest {
 pub async fn update_profile(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
     Json(req): Json<UpdateProfileRequest>,
 ) -> Result<Json<UserResponse>, StatusError> {
     let name = validate_display_name(&req.name)
@@ -1036,6 +1037,17 @@ pub async fn update_profile(
         invalidate_verification_tokens(&mut *tx, auth.id)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        // AF-019 phase 2: her own e-mail change is audited too.
+        crate::audit::record(
+            &mut tx,
+            crate::audit::Who::from(&auth),
+            crate::audit::Action::UserEmailChanged,
+            crate::audit::Target::user(auth.id, &email),
+            serde_json::json!({ "from": auth.email, "to": email }),
+            crate::audit::known_ip(ip),
+        )
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     }
     tx.commit().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 

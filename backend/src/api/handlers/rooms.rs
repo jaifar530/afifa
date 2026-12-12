@@ -11,7 +11,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::{FromRow, QueryBuilder};
 use uuid::Uuid;
 
-use crate::api::extractors::AuthenticatedUser;
+use crate::api::extractors::{AuthenticatedUser, ClientIp};
 use crate::api::types::{Paginated, RoomFirstSession, RoomPublic, RoomStatsResponse, TeacherOption};
 use crate::api::AppState;
 use crate::authz::{self, Permission, Role, RoomAccess};
@@ -938,19 +938,21 @@ pub async fn delete_room(
 pub async fn purge_room(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, StatusCode> {
     // AF-019 (S5): deleting a halaqah with its sessions, attendance and
     // recitations for good is for the admin only; a teacher archives.
     authz::require(auth.actor(), Permission::RoomPurge)?;
 
-    let row: Option<(Uuid, bool)> = sqlx::query_as("SELECT teacher_id, is_active FROM rooms WHERE id = $1")
-        .bind(id)
-        .fetch_optional(&state.db)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let row: Option<(Uuid, bool, String)> =
+        sqlx::query_as("SELECT teacher_id, is_active, name FROM rooms WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    let Some((_teacher_id, is_active)) = row else {
+    let Some((teacher_id, is_active, room_name)) = row else {
         return Err(StatusCode::NOT_FOUND);
     };
 
@@ -1003,6 +1005,18 @@ pub async fn purge_room(
     if result.rows_affected() == 0 {
         return Err(StatusCode::NOT_FOUND);
     }
+
+    // AF-019 phase 2: the purge is audited in the same transaction.
+    crate::audit::record(
+        &mut tx,
+        crate::audit::Who::from(&auth),
+        crate::audit::Action::RoomPurged,
+        crate::audit::Target::room(id, &room_name),
+        serde_json::json!({ "name": room_name, "teacher_id": teacher_id }),
+        crate::audit::known_ip(ip),
+    )
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     tx.commit()
         .await

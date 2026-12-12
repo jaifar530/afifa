@@ -6,6 +6,7 @@ use clap::{Parser, Subcommand};
 use uuid::Uuid;
 
 use maqraa::api::router::build_router;
+use maqraa::audit;
 use maqraa::auth::password::hash_password;
 use maqraa::config::AppConfig;
 use maqraa::db::create_pool;
@@ -53,6 +54,8 @@ async fn create_admin(name: String, email: String, password: String) -> Result<(
     let hash = hash_password(&password)?;
     let id = Uuid::new_v4();
 
+    // AF-019 phase 2: the new admin and its audit row commit together.
+    let mut tx = pool.begin().await?;
     sqlx::query(
         "INSERT INTO users (id, name, email, password_hash, role) \
          VALUES ($1, $2, $3, $4, 'admin'::user_role)",
@@ -61,8 +64,18 @@ async fn create_admin(name: String, email: String, password: String) -> Result<(
     .bind(name.trim())
     .bind(&email_norm)
     .bind(&hash)
-    .execute(&pool)
+    .execute(&mut *tx)
     .await?;
+    audit::record(
+        &mut tx,
+        audit::Who::Cli,
+        audit::Action::AdminCreated,
+        audit::Target::user(id, &email_norm),
+        serde_json::json!({}),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
 
     println!("✅ Admin user created: {id}");
     Ok(())

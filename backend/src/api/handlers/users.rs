@@ -12,10 +12,11 @@ use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::api::demographics::{validate_demographics, DemographicsInput};
-use crate::api::extractors::AuthenticatedUser;
+use crate::api::extractors::{AuthenticatedUser, ClientIp};
 use crate::api::types::{Paginated, UserAdminDetail, UserPublic, UserStatsResponse};
 use crate::api::user_response::load_user_admin_detail;
 use crate::api::AppState;
+use crate::audit;
 use crate::auth::password;
 use crate::api::handlers::auth::StatusError;
 use crate::authz::{self, Permission, Role};
@@ -378,6 +379,7 @@ async fn check_role_change(
 pub async fn update_user(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateUserRequest>,
 ) -> Result<Json<UserPublic>, StatusError> {
@@ -460,12 +462,14 @@ pub async fn update_user(
     // A new e-mail is not verified, and the Google link goes (AF-012): the
     // next Google sign-in must match the new address on an unlinked account.
     let mut tx = state.db.begin().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let mut dropped: u64 = 0;
     if drop_enrollments {
-        sqlx::query("DELETE FROM enrollments WHERE student_id = $1 AND status IN ('pending', 'approved')")
+        dropped = sqlx::query("DELETE FROM enrollments WHERE student_id = $1 AND status IN ('pending', 'approved')")
             .bind(id)
             .execute(&mut *tx)
             .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .rows_affected();
     }
     // AF-017: a user with the four name parts keeps the derived short name.
     sqlx::query(&format!(
@@ -499,23 +503,32 @@ pub async fn update_user(
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     }
-    tx.commit().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    if role_changes {
-        // AF-019 (S10): a trace of every role change until the audit table
-        // of phase 2 exists.
-        tracing::info!(
-            target: "audit",
-            action = "role_changed",
-            actor_id = %auth.id,
-            actor_email = %auth.email,
-            target_id = %id,
-            target_email = %email,
-            from = from.key(),
-            to = to.key(),
-            dropped_enrollments = drop_enrollments,
-            "role changed by admin"
-        );
+    // AF-019 phase 2: audit rows in the same transaction.
+    if email_changes {
+        audit::record(
+            &mut tx,
+            audit::Who::from(&auth),
+            audit::Action::UserEmailChanged,
+            audit::Target::user(id, &email),
+            serde_json::json!({ "from": existing.email, "to": email }),
+            audit::known_ip(ip),
+        )
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     }
+    if role_changes {
+        audit::record(
+            &mut tx,
+            audit::Who::from(&auth),
+            audit::Action::RoleChanged,
+            audit::Target::user(id, &email),
+            serde_json::json!({ "from": from.key(), "to": to.key(), "dropped_enrollments": dropped }),
+            audit::known_ip(ip),
+        )
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    }
+    tx.commit().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let updated = sqlx::query_as::<_, UserPublic>(
         &format!("SELECT {USER_PUBLIC_COLUMNS} FROM users WHERE id = $1", USER_PUBLIC_COLUMNS = user_public_columns()),
@@ -531,6 +544,7 @@ pub async fn update_user(
 pub async fn delete_user(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, (StatusCode, Json<DeleteSelfError>)> {
     require_users_manage(&auth).map_err(|_| {
@@ -587,21 +601,14 @@ pub async fn delete_user(
         )
     };
     let mut tx = state.db.begin().await.map_err(|_| delete_err())?;
-    // AF-009: revoke a Google Calendar grant and drop the user from guest lists.
-    crate::google::sync::queue_revocation_for_user(&mut tx, id)
-        .await
-        .map_err(|_| delete_err())?;
-    crate::google::sync::enqueue_user_rooms_attendees_sync(&mut *tx, id, crate::google::SendUpdates::All)
-        .await
-        .map_err(|_| delete_err())?;
-    let result = sqlx::query("DELETE FROM users WHERE id = $1")
-        .bind(id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|_| delete_err())?;
-    tx.commit().await.map_err(|_| delete_err())?;
-
-    if result.rows_affected() == 0 {
+    // AF-019 phase 2: the e-mail and role at the time, for the audit row.
+    let target: Option<(String, String)> =
+        sqlx::query_as("SELECT email, role::text FROM users WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|_| delete_err())?;
+    let Some((target_email, target_role)) = target else {
         return Err((
             StatusCode::NOT_FOUND,
             Json(DeleteSelfError {
@@ -609,7 +616,30 @@ pub async fn delete_user(
                 code: "not_found",
             }),
         ));
-    }
+    };
+    // AF-009: revoke a Google Calendar grant and drop the user from guest lists.
+    crate::google::sync::queue_revocation_for_user(&mut tx, id)
+        .await
+        .map_err(|_| delete_err())?;
+    crate::google::sync::enqueue_user_rooms_attendees_sync(&mut *tx, id, crate::google::SendUpdates::All)
+        .await
+        .map_err(|_| delete_err())?;
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| delete_err())?;
+    audit::record(
+        &mut tx,
+        audit::Who::from(&auth),
+        audit::Action::UserDeleted,
+        audit::Target::user(id, &target_email),
+        serde_json::json!({ "role": target_role }),
+        audit::known_ip(ip),
+    )
+    .await
+    .map_err(|_| delete_err())?;
+    tx.commit().await.map_err(|_| delete_err())?;
 
     Ok(StatusCode::NO_CONTENT)
 }

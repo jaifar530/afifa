@@ -94,6 +94,8 @@ pub fn build_router(state: AppState) -> Router {
             "/api/admin/settings",
             get(handlers::app_settings::get_settings).put(handlers::app_settings::put_settings),
         )
+        // AF-019 phase 2: read only (no route updates or deletes audit rows).
+        .route("/api/admin/audit-log", get(handlers::audit_log::list_audit_log))
         .route(
             "/api/product-events",
             post(handlers::product_events::track_client_event),
