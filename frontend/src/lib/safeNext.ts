@@ -86,11 +86,16 @@ export function navigateAfterAuth(navigate: (path: string, opts?: { replace?: bo
   return false;
 }
 
-/** After login/register: honor onboarding guards before consuming share_next. */
+/** After login/register: honor onboarding guards before consuming share_next.
+ * Order (AF-017): the four-part name step, then the demographics step, then the link. */
 export function finishAuthNavigation(
   navigate: (path: string, opts?: { replace?: boolean }) => void,
   user: User,
 ): void {
+  if (user.name_parts_pending) {
+    navigate("/profile/name", { replace: true });
+    return;
+  }
   if (user.profile_completion_pending) {
     navigate("/profile/complete", { replace: true });
     return;

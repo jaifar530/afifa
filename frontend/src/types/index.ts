@@ -21,6 +21,15 @@ export interface User {
   has_password: boolean;
   /** IANA timezone; null until detected or set in settings. */
   timezone: string | null;
+  /** AF-017: the four name parts (null until given). `name` is then first + tribe. */
+  first_name: string | null;
+  second_name: string | null;
+  third_name: string | null;
+  tribe_name: string | null;
+  /** The four parts joined, or `name` while a part is missing. */
+  full_name: string;
+  /** Non-admin with a missing part: the name step comes before anything else. */
+  name_parts_pending: boolean;
 }
 
 /** Resolved entitlements from /api/auth/me. Community: empty + unlimited. */
@@ -275,6 +284,8 @@ export interface GenerateResult {
 export interface SessionAttendance {
   student_id: string;
   student_name: string;
+  /** AF-017: the four name parts joined (staff only; the short name otherwise). Absent on older servers. */
+  student_full_name?: string;
   attended: boolean;
   attendance_note: string | null;
   joined_at: string | null;

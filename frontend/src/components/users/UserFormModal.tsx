@@ -10,6 +10,16 @@ import { Modal } from "../ui/Modal";
 import { FormSelect } from "../ui/select";
 import { useCreateUser, useUpdateUser } from "../../data/users";
 import {
+  allPartsFilled,
+  anyPartFilled,
+  emptyNameParts,
+  hasNameParts,
+  namePartsPayload,
+  validateNameParts,
+  type NamePartsValues,
+} from "../../lib/personName";
+import { NamePartsFields, namePartsErrorMessages, type NamePartsErrors } from "../profile/NamePartsFields";
+import {
   DemographicsFields,
   demographicsFromUser,
   demographicsPayload,
@@ -38,6 +48,10 @@ export function UserFormModal({
   const [role, setRole] = useState<"student" | "teacher" | "admin">("student");
   const [password, setPassword] = useState("");
   const [demographics, setDemographics] = useState<DemographicsValue>(emptyDemographics);
+  // AF-017: the four name parts (edit mode); sent only when all four are filled.
+  const [nameParts, setNameParts] = useState<NamePartsValues>(emptyNameParts);
+  const [namePartErrors, setNamePartErrors] = useState<NamePartsErrors>({});
+  const nameFromParts = mode === "edit" && hasNameParts(user);
   const [error, setError] = useState<string | null>(null);
   const createMutation = useCreateUser(
     () => {
@@ -66,13 +80,21 @@ export function UserFormModal({
       setRole(user.role);
       setPassword("");
       setDemographics(demographicsFromUser(user));
+      setNameParts({
+        first_name: user.first_name ?? "",
+        second_name: user.second_name ?? "",
+        third_name: user.third_name ?? "",
+        tribe_name: user.tribe_name ?? "",
+      });
     } else {
       setName("");
       setEmail("");
       setRole("student");
       setPassword("");
       setDemographics(emptyDemographics());
+      setNameParts(emptyNameParts());
     }
+    setNamePartErrors({});
   }, [open, mode, user]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -94,9 +116,24 @@ export function UserFormModal({
         ...demo,
       });
     } else if (user) {
+      let partsToSend: NamePartsValues | undefined;
+      if (anyPartFilled(nameParts)) {
+        if (!allPartsFilled(nameParts)) {
+          setNamePartErrors({});
+          setError(t("nameParts.adminAllOrNone"));
+          return;
+        }
+        const messages = namePartsErrorMessages(validateNameParts(nameParts), t);
+        setNamePartErrors(messages);
+        if (Object.keys(messages).length > 0) return;
+        partsToSend = namePartsPayload(nameParts);
+      } else {
+        setNamePartErrors({});
+      }
       updateMutation.mutate({
         id: user.id,
-        name: name.trim(),
+        name: nameFromParts ? user.name : name.trim(),
+        ...(partsToSend ? { name_parts: partsToSend } : {}),
         email: email.trim(),
         role,
         ...demo,
@@ -111,13 +148,40 @@ export function UserFormModal({
       title={mode === "create" ? t("users.addUserModal") : t("users.editUserModal")}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <Input
-          label={t("auth.name")}
-          name="name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-        />
+        {nameFromParts ? (
+          <div>
+            <Input
+              label={t("auth.name")}
+              name="name"
+              value={user?.name ?? ""}
+              readOnly
+              className="cursor-default bg-[var(--color-bg)] text-[var(--color-text-muted)]"
+            />
+            <p className="mt-1 text-start text-xs text-[var(--color-text-muted)]">{t("nameParts.nameFromParts")}</p>
+          </div>
+        ) : (
+          <Input
+            label={t("auth.name")}
+            name="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+        )}
+        {mode === "edit" ? (
+          <fieldset className="space-y-2 rounded-xl border border-[var(--border)] p-3">
+            <legend className="px-1 text-sm font-medium text-[var(--color-text)]">
+              {t("nameParts.profileSection")}
+            </legend>
+            <p className="text-start text-xs text-[var(--color-text-muted)]">{t("nameParts.adminHint")}</p>
+            <NamePartsFields
+              values={nameParts}
+              onChange={setNameParts}
+              errors={namePartErrors}
+              idPrefix="admin-name-part"
+            />
+          </fieldset>
+        ) : null}
         <Input
           label={t("auth.email")}
           name="email"

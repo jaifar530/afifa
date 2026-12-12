@@ -18,6 +18,7 @@ import { ProfileDetailsSummary } from "../../components/profile/ProfileDetailsSu
 import { roleTranslationKey } from "../../lib/roleLabels";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { useUser } from "../../data/users";
+import { fullName, shortName } from "../../lib/personName";
 
 type RoleBadge = "green" | "blue" | "gold";
 
@@ -66,10 +67,10 @@ export function UserDetailPage() {
       backTo={{ to: "/users", label: t("users.backToList") }}
       breadcrumb={[
         { label: t("users.title"), to: "/users" },
-        { label: user.name },
+        { label: fullName(user) },
       ]}
-      title={user.name}
-      description={user.email}
+      title={fullName(user)}
+      description={fullName(user) !== shortName(user) ? `${shortName(user)} · ${user.email}` : user.email}
       titleAside={<Badge variant={badgeVariant(user.role)}>{t(roleTranslationKey(user.role))}</Badge>}
       meta={`${t("users.registrationDate")}: ${full(user.created_at)}`}
       actions={

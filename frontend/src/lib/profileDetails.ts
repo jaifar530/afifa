@@ -91,7 +91,18 @@ export function normalizeUserFromApi(data: User): User {
     preferred_language: data.preferred_language ?? "ar",
     has_password: data.has_password !== false,
     timezone: typeof data.timezone === "string" && data.timezone.trim() ? data.timezone.trim() : null,
+    first_name: textOrNull(data.first_name),
+    second_name: textOrNull(data.second_name),
+    third_name: textOrNull(data.third_name),
+    tribe_name: textOrNull(data.tribe_name),
+    full_name: typeof data.full_name === "string" && data.full_name.trim() ? data.full_name : data.name,
+    // Older servers do not send the flag: never gate on its absence.
+    name_parts_pending: data.name_parts_pending === true,
   };
+}
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
 }
 
 export function normalizeUserPublic(data: UserPublic): UserPublic {

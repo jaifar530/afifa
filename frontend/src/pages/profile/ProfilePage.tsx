@@ -25,6 +25,8 @@ import { detectBrowserTimezone } from "../../lib/sessionTime";
 import { passwordLoginAllowed, usePublicConfig } from "../../lib/publicConfig";
 import { emailManagedByGoogle } from "../../lib/accountEmail";
 import { registerErrorCode } from "../../lib/registerErrors";
+import { fullName, hasNameParts, namePartsFromUser, shortName } from "../../lib/personName";
+import { NamePartsForm } from "../../components/profile/NamePartsForm";
 
 export function ProfilePage() {
   const { t } = useTranslation();
@@ -36,6 +38,8 @@ export function ProfilePage() {
   const showPasswordSection = passwordLoginAllowed(publicConfig, user?.role);
   // The e-mail of an account that signs in with Google comes from Google.
   const emailLocked = emailManagedByGoogle(user);
+  // AF-017: with the four parts saved, the name is derived from them (read-only here).
+  const nameFromParts = hasNameParts(user);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -91,7 +95,7 @@ export function ProfilePage() {
         method: "put",
         url: "auth/me",
         data: {
-          name: name.trim(),
+          name: nameFromParts ? user.name : name.trim(),
           email: emailLocked ? user.email : email.trim(),
           timezone,
         },
@@ -178,16 +182,58 @@ export function ProfilePage() {
       contentClassName="space-y-10"
     >
       <PageCard>
+        <h2 className="mb-1 text-lg font-semibold text-[var(--color-text)]">{t("nameParts.profileSection")}</h2>
+        <p className="mb-4 text-sm text-[var(--color-text-muted)]">
+          {nameFromParts ? t("nameParts.profileHint") : t("nameParts.profileHintEmpty")}
+        </p>
+        {nameFromParts ? (
+          <dl className="mb-4 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-[var(--color-text-muted)]">{t("nameParts.shortLabel")}</dt>
+              <dd className="font-medium text-[var(--color-text)]">{shortName(user)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[var(--color-text-muted)]">{t("nameParts.fullLabel")}</dt>
+              <dd className="font-medium text-[var(--color-text)]">{fullName(user)}</dd>
+            </div>
+          </dl>
+        ) : null}
+        <NamePartsForm
+          key={user.id}
+          initialValues={namePartsFromUser(user)}
+          submitLabel={t("nameParts.save")}
+          successMessage={t("nameParts.saved")}
+          onSaved={(saved) => setUser(saved)}
+        />
+      </PageCard>
+
+      <PageCard>
         <h2 className="mb-4 text-lg font-semibold text-[var(--color-text)]">{t("profile.accountSection")}</h2>
         <form onSubmit={handleProfile} className="space-y-4">
-          <Input
-            label={t("auth.name")}
-            name="name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            autoComplete="name"
-            required
-          />
+          {nameFromParts ? (
+            <div>
+              <Input
+                label={t("auth.name")}
+                name="name"
+                value={user.name}
+                readOnly
+                aria-describedby="profile-name-from-parts-note"
+                className="cursor-default bg-[var(--color-bg)] text-[var(--color-text-muted)]"
+              />
+              <p id="profile-name-from-parts-note" className="mt-1 text-start text-xs text-[var(--color-text-muted)]">
+                {t("nameParts.nameFromParts")}
+              </p>
+            </div>
+          ) : (
+            <Input
+              label={t("auth.name")}
+              name="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoComplete="name"
+              required
+            />
+          )}
           <div>
             <Input
               label={t("auth.email")}

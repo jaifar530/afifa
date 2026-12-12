@@ -18,6 +18,7 @@ import { PageShell } from "../../components/layout/PageShell";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { UserFormModal } from "../../components/users/UserFormModal";
 import { DeleteConfirmModal } from "../../components/users/DeleteConfirmModal";
+import { fullName, shortName } from "../../lib/personName";
 import { roleTranslationKey } from "../../lib/roleLabels";
 import {
   USERS_PAGE_SIZE,
@@ -125,9 +126,14 @@ export function UsersPage() {
         header: t("users.name"),
         sortable: true,
         render: (row) => (
-          <Link to={`/users/${row.id}`} className="font-medium text-[var(--color-primary)] hover:underline">
-            {row.name}
-          </Link>
+          <div className="min-w-0">
+            <Link to={`/users/${row.id}`} className="font-medium text-[var(--color-primary)] hover:underline">
+              {fullName(row)}
+            </Link>
+            {fullName(row) !== shortName(row) ? (
+              <div className="text-xs text-[var(--color-text-muted)]">{shortName(row)}</div>
+            ) : null}
+          </div>
         ),
       },
       { key: "email", header: t("users.email"), sortable: true, render: (row) => row.email },

@@ -99,7 +99,12 @@ export function AttendanceSheet({
               />
 
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="font-medium text-[var(--color-text)]">{row.student_name}</span>
+                <span className="font-medium text-[var(--color-text)]">
+                  {row.student_full_name || row.student_name}
+                </span>
+                {row.student_full_name && row.student_full_name !== row.student_name ? (
+                  <span className="text-xs text-[var(--color-text-muted)]">{row.student_name}</span>
+                ) : null}
                 {showJoinClicks ? (
                   <span className="text-xs text-[var(--color-text-muted)]">
                     {t("venue.joinClicks")}

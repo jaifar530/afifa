@@ -13,6 +13,7 @@ import { ResetPasswordPage } from "./pages/auth/ResetPasswordPage";
 import { VerifyEmailPage } from "./pages/auth/VerifyEmailPage";
 import { ProtectedRoute } from "./components/ui/ProtectedRoute";
 import { ProfileCompletionGuard } from "./components/auth/ProfileCompletionGuard";
+import { NameRequiredGuard } from "./components/auth/NameRequiredGuard";
 import { AdminRoute } from "./components/ui/AdminRoute";
 import { AppLayout } from "./components/layout/AppLayout";
 import { HomePage } from "./pages/HomePage";
@@ -36,6 +37,7 @@ import { RecitationsPage } from "./pages/recitations/RecitationsPage";
 import { StudentProgressPage } from "./pages/recitations/StudentProgressPage";
 import { ProfilePage } from "./pages/profile/ProfilePage";
 import { ProfileCompletePage } from "./pages/profile/ProfileCompletePage";
+import { ProfileNamePage } from "./pages/profile/ProfileNamePage";
 import { ShareAcceptPage } from "./pages/share/ShareAcceptPage";
 import { MushafPage } from "./pages/mushaf/MushafPage";
 import {
@@ -81,10 +83,21 @@ const router = createBrowserRouter([
   { path: "/verify-email/:token", element: <VerifyEmailPage /> },
   { path: "/verify-email", element: <VerifyEmailPage /> },
   {
+    // AF-017: four-part name step, before everything else (no deferral).
+    path: "/profile/name",
+    element: (
+      <ProtectedRoute>
+        <ProfileNamePage />
+      </ProtectedRoute>
+    ),
+  },
+  {
     path: "/profile/complete",
     element: (
       <ProtectedRoute>
-        <ProfileCompletePage />
+        <NameRequiredGuard>
+          <ProfileCompletePage />
+        </NameRequiredGuard>
       </ProtectedRoute>
     ),
   },
@@ -98,9 +111,11 @@ const router = createBrowserRouter([
     path: "/share/:token",
     element: (
       <ProtectedRoute>
-        <ProfileCompletionGuard>
-          <ShareAcceptPage />
-        </ProfileCompletionGuard>
+        <NameRequiredGuard>
+          <ProfileCompletionGuard>
+            <ShareAcceptPage />
+          </ProfileCompletionGuard>
+        </NameRequiredGuard>
       </ProtectedRoute>
     ),
   },
@@ -108,9 +123,11 @@ const router = createBrowserRouter([
     path: "/sessions/:id/live",
     element: (
       <ProtectedRoute>
-        <ProfileCompletionGuard>
-          <LiveSessionPage />
-        </ProfileCompletionGuard>
+        <NameRequiredGuard>
+          <ProfileCompletionGuard>
+            <LiveSessionPage />
+          </ProfileCompletionGuard>
+        </NameRequiredGuard>
       </ProtectedRoute>
     ),
   },
@@ -118,9 +135,11 @@ const router = createBrowserRouter([
     path: "/demo",
     element: (
       <ProtectedRoute>
-        <ProfileCompletionGuard>
-          <DemoSessionPage />
-        </ProfileCompletionGuard>
+        <NameRequiredGuard>
+          <ProfileCompletionGuard>
+            <DemoSessionPage />
+          </ProfileCompletionGuard>
+        </NameRequiredGuard>
       </ProtectedRoute>
     ),
   },
@@ -128,9 +147,11 @@ const router = createBrowserRouter([
     path: "/",
     element: (
       <ProtectedRoute>
-        <ProfileCompletionGuard>
-          <AppLayout />
-        </ProfileCompletionGuard>
+        <NameRequiredGuard>
+          <ProfileCompletionGuard>
+            <AppLayout />
+          </ProfileCompletionGuard>
+        </NameRequiredGuard>
       </ProtectedRoute>
     ),
     children: [

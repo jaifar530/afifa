@@ -157,6 +157,13 @@ interface UpdateUserInput {
   gender?: "male" | "female" | null;
   birth_year?: number | null;
   country_code?: string | null;
+  /** AF-017: all four parts, or absent. */
+  name_parts?: {
+    first_name: string;
+    second_name: string;
+    third_name: string;
+    tribe_name: string;
+  };
 }
 
 export function useUpdateUser(onSuccess?: () => void, onError?: (message: string) => void) {
@@ -173,6 +180,7 @@ export function useUpdateUser(onSuccess?: () => void, onError?: (message: string
           gender: input.gender,
           birth_year: input.birth_year,
           country_code: input.country_code,
+          ...(input.name_parts ? { name_parts: input.name_parts } : {}),
         },
       }),
     invalidates: [userKeys.lists(), userKeys.stats()],
