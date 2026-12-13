@@ -179,10 +179,34 @@ pub enum Permission {
     /// AF-024: mark a student's university e-mail verified by hand (a code
     /// cannot reach her; study D18). The admin only.
     UniversityEmailVerifyManual,
+    /// AF-024: create, edit, publish, archive a مقرر, its breaks, the launch
+    /// e-mail and the date change. The admin only.
+    CoursesManage,
+    /// AF-024: add, edit, confirm and delete a series (course room) of one's
+    /// own. Room-scoped: a teacher on her own series, until the مقرر's
+    /// registration opens (the date rule is in `courses`); a supervisor on
+    /// her own at any time and, organising, on her teachers'.
+    SeriesManage,
+    /// AF-024 (C2, D24, D25): add or change a series for an أميرة after
+    /// registration opened. The admin (anyone, any time); a supervisor in
+    /// her scope behind `supervisor_manage`. Never the أميرة herself.
+    SeriesAddForTeacher,
+    /// AF-024 (D13): change a series' capacity. The admin; a supervisor in
+    /// her scope behind `supervisor_manage`. Never the أميرة.
+    SeriesCapacityEdit,
+    /// AF-024: places of حضوري series. The admin any institution; a
+    /// supervisor the institutions of her أميرات (checked by the handler).
+    PlacesManage,
+    /// AF-024 (R6, D7): the titles of a series' حلقات. Room-scoped: the
+    /// أميرة on her own, her supervisor (organising), the admin.
+    SessionTitles,
+    /// AF-024 (R5, D5): change the place of one حلقة or of all future ones.
+    /// Room-scoped; a teacher behind `teacher_change_place`.
+    SeriesPlaceChange,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 35] = [
+    pub const ALL: [Permission; 42] = [
         Permission::ScopeAll,
         Permission::UsersManage,
         Permission::AdminDashboard,
@@ -218,6 +242,13 @@ impl Permission {
         Permission::CertificatesIssue,
         Permission::CertificatesAll,
         Permission::UniversityEmailVerifyManual,
+        Permission::CoursesManage,
+        Permission::SeriesManage,
+        Permission::SeriesAddForTeacher,
+        Permission::SeriesCapacityEdit,
+        Permission::PlacesManage,
+        Permission::SessionTitles,
+        Permission::SeriesPlaceChange,
     ];
 
     pub fn name(self) -> &'static str {
@@ -257,6 +288,13 @@ impl Permission {
             Permission::CertificatesIssue => "certificates_issue",
             Permission::CertificatesAll => "certificates_all",
             Permission::UniversityEmailVerifyManual => "university_email_verify_manual",
+            Permission::CoursesManage => "courses_manage",
+            Permission::SeriesManage => "series_manage",
+            Permission::SeriesAddForTeacher => "series_add_for_teacher",
+            Permission::SeriesCapacityEdit => "series_capacity_edit",
+            Permission::PlacesManage => "places_manage",
+            Permission::SessionTitles => "session_titles",
+            Permission::SeriesPlaceChange => "series_place_change",
         }
     }
 
@@ -274,6 +312,9 @@ impl Permission {
                 | Permission::SessionsManage
                 | Permission::AttendanceEdit
                 | Permission::SessionRun
+                | Permission::SeriesManage
+                | Permission::SessionTitles
+                | Permission::SeriesPlaceChange
         )
     }
 
@@ -313,11 +354,17 @@ pub enum RoleSwitch {
     /// ([`Permission::SupervisionManage`]). Off: she only views and listens
     /// (study 5.1); listening is not behind it.
     SupervisorManage,
+    /// AF-024 (R8, D10): the أميرة may ask to move a whole series. Off by
+    /// default; read by the change-request phase, gates nothing yet.
+    TeacherChangeSeriesTime,
+    /// AF-024 (R5, D5): the أميرة changes the place of one حلقة or of all
+    /// future ones without approval ([`Permission::SeriesPlaceChange`]).
+    TeacherChangePlace,
 }
 
 impl RoleSwitch {
     /// Every switch, in the order of the admin screen.
-    pub const ALL: [RoleSwitch; 7] = [
+    pub const ALL: [RoleSwitch; 9] = [
         RoleSwitch::TeacherCreateRooms,
         RoleSwitch::TeacherPublicRooms,
         RoleSwitch::TeacherInviteStudents,
@@ -325,6 +372,8 @@ impl RoleSwitch {
         RoleSwitch::TeacherManageSessions,
         RoleSwitch::TeacherArchiveRooms,
         RoleSwitch::SupervisorManage,
+        RoleSwitch::TeacherChangeSeriesTime,
+        RoleSwitch::TeacherChangePlace,
     ];
 
     /// The key in the API (`PUT /api/admin/role-settings {key, enabled}`).
@@ -337,6 +386,8 @@ impl RoleSwitch {
             RoleSwitch::TeacherManageSessions => "teacher_manage_sessions",
             RoleSwitch::TeacherArchiveRooms => "teacher_archive_rooms",
             RoleSwitch::SupervisorManage => "supervisor_manage",
+            RoleSwitch::TeacherChangeSeriesTime => "teacher_change_series_time",
+            RoleSwitch::TeacherChangePlace => "teacher_change_place",
         }
     }
 
@@ -352,9 +403,20 @@ impl RoleSwitch {
         RoleSwitch::ALL.into_iter().find(|s| s.key() == key)
     }
 
-    /// Every switch is on by default: today's behaviour.
+    /// AF-019's switches are on by default (the behaviour before them);
+    /// AF-024's `teacher_change_series_time` is off (study 4.2).
     pub fn default_value(self) -> bool {
-        true
+        match self {
+            RoleSwitch::TeacherCreateRooms
+            | RoleSwitch::TeacherPublicRooms
+            | RoleSwitch::TeacherInviteStudents
+            | RoleSwitch::TeacherManageEnrollments
+            | RoleSwitch::TeacherManageSessions
+            | RoleSwitch::TeacherArchiveRooms
+            | RoleSwitch::SupervisorManage
+            | RoleSwitch::TeacherChangePlace => true,
+            RoleSwitch::TeacherChangeSeriesTime => false,
+        }
     }
 
     /// The role whose rights the switch narrows (`"teacher"`, or
@@ -368,7 +430,9 @@ impl RoleSwitch {
             | RoleSwitch::TeacherInviteStudents
             | RoleSwitch::TeacherManageEnrollments
             | RoleSwitch::TeacherManageSessions
-            | RoleSwitch::TeacherArchiveRooms => "teacher",
+            | RoleSwitch::TeacherArchiveRooms
+            | RoleSwitch::TeacherChangeSeriesTime
+            | RoleSwitch::TeacherChangePlace => "teacher",
             RoleSwitch::SupervisorManage => "supervisor",
         }
     }
@@ -386,11 +450,14 @@ pub struct RoleSettings {
     pub teacher_manage_sessions: bool,
     pub teacher_archive_rooms: bool,
     pub supervisor_manage: bool,
+    pub teacher_change_series_time: bool,
+    pub teacher_change_place: bool,
 }
 
+/// The defaults ([`RoleSwitch::default_value`]): what a fresh installation has.
 impl Default for RoleSettings {
     fn default() -> Self {
-        RoleSettings::ALL_ON
+        RoleSettings::DEFAULTS
     }
 }
 
@@ -405,6 +472,14 @@ impl RoleSettings {
         teacher_manage_sessions: true,
         teacher_archive_rooms: true,
         supervisor_manage: true,
+        teacher_change_series_time: true,
+        teacher_change_place: true,
+    };
+
+    /// Every switch at its default ([`RoleSwitch::default_value`]).
+    pub const DEFAULTS: RoleSettings = RoleSettings {
+        teacher_change_series_time: false,
+        ..RoleSettings::ALL_ON
     };
 
     pub fn get(&self, switch: RoleSwitch) -> bool {
@@ -416,6 +491,8 @@ impl RoleSettings {
             RoleSwitch::TeacherManageSessions => self.teacher_manage_sessions,
             RoleSwitch::TeacherArchiveRooms => self.teacher_archive_rooms,
             RoleSwitch::SupervisorManage => self.supervisor_manage,
+            RoleSwitch::TeacherChangeSeriesTime => self.teacher_change_series_time,
+            RoleSwitch::TeacherChangePlace => self.teacher_change_place,
         }
     }
 
@@ -428,6 +505,8 @@ impl RoleSettings {
             RoleSwitch::TeacherManageSessions => &mut self.teacher_manage_sessions,
             RoleSwitch::TeacherArchiveRooms => &mut self.teacher_archive_rooms,
             RoleSwitch::SupervisorManage => &mut self.supervisor_manage,
+            RoleSwitch::TeacherChangeSeriesTime => &mut self.teacher_change_series_time,
+            RoleSwitch::TeacherChangePlace => &mut self.teacher_change_place,
         };
         *field = on;
     }
@@ -493,7 +572,14 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::CertificateTemplates
             | Permission::CertificatesIssue
             | Permission::CertificatesAll
-            | Permission::UniversityEmailVerifyManual => true,
+            | Permission::UniversityEmailVerifyManual
+            | Permission::CoursesManage
+            | Permission::SeriesManage
+            | Permission::SeriesAddForTeacher
+            | Permission::SeriesCapacityEdit
+            | Permission::PlacesManage
+            | Permission::SessionTitles
+            | Permission::SeriesPlaceChange => true,
             // An admin is not enrolled, and a session without a halaqah
             // needs one: she picks the halaqah (400 room_required).
             Permission::RoomJoin | Permission::SessionAutoRoom => false,
@@ -518,6 +604,10 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             // AF-018: in her own halaqat, from templates an admin opened to
             // teachers (`teachers_can_issue`; checked by the handler).
             Permission::CertificatesIssue => true,
+            // AF-024: her own series (until registration opens: `courses`)
+            // and their titles; the place behind `teacher_change_place`.
+            Permission::SeriesManage | Permission::SessionTitles => true,
+            Permission::SeriesPlaceChange => s.teacher_change_place,
             Permission::ScopeAll
             | Permission::UsersManage
             | Permission::AdminDashboard
@@ -536,7 +626,11 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::EnrollmentMove
             | Permission::CertificateTemplates
             | Permission::CertificatesAll
-            | Permission::UniversityEmailVerifyManual => false,
+            | Permission::UniversityEmailVerifyManual
+            | Permission::CoursesManage
+            | Permission::SeriesAddForTeacher
+            | Permission::SeriesCapacityEdit
+            | Permission::PlacesManage => false,
         },
         // Phase 4 (study D3): on the halaqat she teaches herself she has the
         // teacher's rights, under the teacher switches; she also sees her
@@ -571,6 +665,14 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             // AF-018 (study 12.1): in her scope, from any published template;
             // not behind `supervisor_manage` (it is not organising).
             Permission::CertificatesIssue => true,
+            // AF-024: her own series like a teacher (at any time, D25); on
+            // her teachers' series the room relation asks
+            // `supervisor_manage`. Adding for an أميرة and the capacity are
+            // organising (C2, D13). Places: not organising a halaqah (owner
+            // question 12), so not behind the switch.
+            Permission::SeriesManage | Permission::SessionTitles | Permission::PlacesManage => true,
+            Permission::SeriesPlaceChange => s.teacher_change_place,
+            Permission::SeriesAddForTeacher | Permission::SeriesCapacityEdit => s.supervisor_manage,
             Permission::ScopeAll
             | Permission::UsersManage
             | Permission::AdminDashboard
@@ -584,7 +686,8 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::ShareLinksAll
             | Permission::CertificateTemplates
             | Permission::CertificatesAll
-            | Permission::UniversityEmailVerifyManual => false,
+            | Permission::UniversityEmailVerifyManual
+            | Permission::CoursesManage => false,
         },
         Role::Student => matches!(p, Permission::RoomJoin),
     }
@@ -669,7 +772,7 @@ mod tests {
         // room-scoped cells are "on her own halaqat" (the room relation
         // decides); on her teachers' halaqat the relation gives her
         // `SupervisionManage`'s actions (phase 5).
-        let table: [(Permission, bool, bool, bool, bool); 35] = [
+        let table: [(Permission, bool, bool, bool, bool); 42] = [
             (ScopeAll, true, false, false, false),
             (UsersManage, true, false, false, false),
             (AdminDashboard, true, false, false, false),
@@ -707,6 +810,13 @@ mod tests {
             (CertificatesAll, true, false, false, false),
             // AF-024.
             (UniversityEmailVerifyManual, true, false, false, false),
+            (CoursesManage, true, false, false, false),
+            (SeriesManage, true, true, true, false),
+            (SeriesAddForTeacher, true, true, false, false),
+            (SeriesCapacityEdit, true, true, false, false),
+            (PlacesManage, true, true, false, false),
+            (SessionTitles, true, true, true, false),
+            (SeriesPlaceChange, true, true, true, false),
         ];
         let s = RoleSettings::default();
         // Every permission is in the table exactly once.
@@ -729,7 +839,7 @@ mod tests {
     fn switches_only_narrow_the_teacher() {
         use Permission::*;
         type Off = fn(&mut RoleSettings);
-        let cases: [(&str, Off, &[Permission]); 7] = [
+        let cases: [(&str, Off, &[Permission]); 9] = [
             (
                 "teacher_create_rooms",
                 |s| s.teacher_create_rooms = false,
@@ -763,7 +873,24 @@ mod tests {
             (
                 "supervisor_manage",
                 |s| s.supervisor_manage = false,
-                &[SupervisionManage, EnrollDirect, EnrollmentMove],
+                &[
+                    SupervisionManage,
+                    EnrollDirect,
+                    EnrollmentMove,
+                    SeriesAddForTeacher,
+                    SeriesCapacityEdit,
+                ],
+            ),
+            // AF-024: read by the change-request phase; narrows nothing yet.
+            (
+                "teacher_change_series_time",
+                |s| s.teacher_change_series_time = false,
+                &[],
+            ),
+            (
+                "teacher_change_place",
+                |s| s.teacher_change_place = false,
+                &[SeriesPlaceChange],
             ),
         ];
         let on = RoleSettings::default();
@@ -804,7 +931,8 @@ mod tests {
         for sw in RoleSwitch::ALL {
             assert_eq!(RoleSwitch::parse(sw.key()), Some(sw));
             assert_eq!(sw.storage_key(), format!("role.{}", sw.key()));
-            assert!(sw.default_value());
+            assert_eq!(RoleSettings::DEFAULTS.get(sw), sw.default_value(), "{sw:?}");
+            assert_eq!(RoleSettings::default().get(sw), sw.default_value(), "{sw:?}");
             assert!(RoleSettings::ALL_ON.get(sw));
             let mut s = RoleSettings::ALL_ON;
             s.set(sw, false);
@@ -812,6 +940,9 @@ mod tests {
                 assert_eq!(s.get(other), other != sw, "{sw:?} {other:?}");
             }
         }
+        // AF-024: only the series-time switch is off by default.
+        let off: Vec<RoleSwitch> = RoleSwitch::ALL.into_iter().filter(|s| !s.default_value()).collect();
+        assert_eq!(off, vec![RoleSwitch::TeacherChangeSeriesTime]);
         assert_eq!(RoleSwitch::parse("teacher_self_signup"), None);
         assert_eq!(RoleSwitch::parse("role.teacher_create_rooms"), None);
         keys.sort();
@@ -871,7 +1002,17 @@ mod tests {
         // (phase 5) organising her teachers' halaqat.
         let mut supervisor = permission_names(Role::Supervisor, &s);
         let mut want = teacher.clone();
-        want.extend(["supervision_view", "supervision_manage", "enroll_direct", "enrollment_move", "live_observe"]);
+        want.extend([
+            "supervision_view",
+            "supervision_manage",
+            "enroll_direct",
+            "enrollment_move",
+            "live_observe",
+            // AF-024.
+            "series_add_for_teacher",
+            "series_capacity_edit",
+            "places_manage",
+        ]);
         supervisor.sort();
         want.sort();
         assert_eq!(supervisor, want);
@@ -881,7 +1022,7 @@ mod tests {
         off.supervisor_manage = false;
         let mut supervisor = permission_names(Role::Supervisor, &off);
         let mut want = teacher.clone();
-        want.extend(["supervision_view", "live_observe"]);
+        want.extend(["supervision_view", "live_observe", "places_manage"]);
         supervisor.sort();
         want.sort();
         assert_eq!(supervisor, want);

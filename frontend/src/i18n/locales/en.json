@@ -1872,7 +1872,8 @@
   "sessionForm": {
     "autoHalaqah": "New halaqah automatically",
     "groupName": "Group name (optional)",
-    "groupNamePlaceholder": "{{name}}'s halaqah"
+    "groupNamePlaceholder": "{{name}}'s halaqah",
+    "timesInZone": "Times are in {{city}} time."
   },
   "agenda": {
     "emptyDay": "No sessions on this day",
@@ -2070,11 +2071,22 @@
         "label": "Supervisors manage their teachers' halaqat",
         "off": "Supervisors can no longer organise their teachers' halaqat. Viewing them and listening to live sessions stay.",
         "description": "Organising their teachers' halaqat: creating one for a teacher, editing and archiving, enrolments, invitations, sessions, and moving students between halaqat."
+      },
+      "teacher_change_place": {
+        "label": "Teachers change the place of their in-person sessions",
+        "off": "Teachers can no longer change the place of their sessions. The supervisor or the admin changes it.",
+        "description": "Changing the place of an in-person series or of one of its sessions, with an e-mail to the students."
+      },
+      "teacher_change_series_time": {
+        "label": "Teachers change the time of their series",
+        "off": "A teacher cannot move her series after registration opens. Change requests stay.",
+        "description": "Moving the day or time of a series after registration opens (change requests build on it later)."
       }
     },
     "groups": {
       "teachers": "Teachers",
-      "supervisors": "Supervisors"
+      "supervisors": "Supervisors",
+      "courses": "Courses"
     }
   },
   "auditLog": {
@@ -2800,5 +2812,241 @@
     "institutionLabel": "Place of study",
     "saveInstitution": "Save",
     "cancel": "Cancel"
+  },
+  "courses": {
+    "nav": {
+      "courses": "Courses",
+      "mySeries": "My series",
+      "places": "Places"
+    },
+    "create": "Create course",
+    "loadError": "Could not load. Please try again.",
+    "sessionN": "Session {{n}}",
+    "untitledSession": "Untitled session",
+    "weekdays": {
+      "mon": "Monday",
+      "tue": "Tuesday",
+      "wed": "Wednesday",
+      "thu": "Thursday",
+      "fri": "Friday",
+      "sat": "Saturday",
+      "sun": "Sunday"
+    },
+    "mode": {
+      "online": "Online",
+      "in_person": "In person"
+    },
+    "states": {
+      "draft": "Draft",
+      "preparing": "Preparing",
+      "registration": "Registration open",
+      "running": "Teaching",
+      "finished": "Finished",
+      "archived": "Archived"
+    },
+    "fields": {
+      "nameAr": "Course name (Arabic)",
+      "nameEn": "English name (optional)",
+      "year": "Academic year",
+      "timezone": "Time zone",
+      "registration": "Registration",
+      "registrationOpens": "Registration opens",
+      "registrationCloses": "Registration closes",
+      "teaching": "Teaching",
+      "teachingFrom": "Teaching starts",
+      "teachingTo": "Teaching ends",
+      "breaks": "Breaks",
+      "noBreaks": "No breaks",
+      "breakFrom": "From",
+      "breakTo": "To",
+      "breakLabel": "Name (optional)",
+      "addBreak": "Add break",
+      "removeBreak": "Remove",
+      "capacity": "Default seats per series",
+      "duration": "Default session length (minutes)",
+      "defaults": "Defaults",
+      "defaultsValue": "{{capacity}} seats, {{minutes}} minutes per session",
+      "timesInZone": "Times are in {{zone}}.",
+      "datesUseScheduleChange": "Teaching dates and breaks change through “Change teaching dates” below."
+    },
+    "admin": {
+      "description": "A course sets the registration and teaching dates and the breaks; series are built on it.",
+      "newCourse": "New course",
+      "empty": "No courses yet.",
+      "publish": "Publish",
+      "archive": "Archive",
+      "unarchive": "Unarchive",
+      "archiveConfirm": "Archive this course? It becomes read-only.",
+      "deleteConfirm": "Delete this course for good?",
+      "saved": "Saved.",
+      "allSeries": "Series ({{n}})",
+      "noSeries": "No series in this course yet."
+    },
+    "totals": {
+      "teachers": "Teachers",
+      "teachersConfirmed": "Teachers confirmed",
+      "seriesConfirmed": "Confirmed series",
+      "seriesDraft": "Drafts",
+      "seats": "Seats",
+      "enrolled": "Students enrolled"
+    },
+    "schedule": {
+      "title": "Change teaching dates",
+      "hint": "Change the start, the end or the breaks, then preview the effect before applying it.",
+      "preview": "Preview",
+      "apply": "Apply change",
+      "previewTotals": "Sessions added: {{added}} · cancelled: {{cancelled}} · renumbered: {{changed}}",
+      "previewLine": "+{{added}} / −{{cancelled}} / renumbered {{changed}}",
+      "pastKept": "Past sessions do not change.",
+      "applied": "Applied. Added: {{added}} · cancelled: {{cancelled}} · renumbered: {{changed}}"
+    },
+    "invite": {
+      "title": "Teachers and the launch e-mail",
+      "hint": "Each teacher gets at most one e-mail per hour.",
+      "publishFirst": "Publish the course first to send the launch e-mail.",
+      "all": "Send to all teachers",
+      "withoutSeries": "Re-send to those without a series",
+      "chosen": "Send to selected ({{n}})",
+      "result": "Sent: {{sent}} · skipped, sent less than an hour ago: {{recent}} · skipped, already have a series: {{hasSeries}}",
+      "lastSent": "Last sent: {{when}} (times: {{n}})",
+      "notSent": "Not sent yet",
+      "seriesCounts": "Confirmed {{confirmed}} · Draft {{draft}}",
+      "noTeachers": "No teachers yet."
+    },
+    "series": {
+      "weekday": "Day",
+      "time": "Time",
+      "duration": "Length (minutes)",
+      "zoneHint": "Time in the course zone ({{zone}}).",
+      "mode": "Attendance",
+      "place": "Place",
+      "choosePlace": "Choose the place",
+      "noPlaces": "No enabled places for this institution. A supervisor or the admin adds them.",
+      "name": "Series name (optional)",
+      "namePlaceholder": "Filled from the day and time",
+      "saveAsDraft": "Save as a draft (confirm later)",
+      "confirmedAtOnce": "The series is added confirmed and its sessions are created.",
+      "preview": "Show sessions",
+      "previewCount": "Sessions: {{n}}",
+      "add": "Add series",
+      "addNew": "Add a series",
+      "addForHer": "Add the series for her",
+      "saveDraft": "Save draft",
+      "stateDraft": "Draft",
+      "stateConfirmed": "Confirmed",
+      "when": "When",
+      "minutes": "{{n}} min",
+      "students": "Students",
+      "seats": "{{enrolled}} of {{max}}",
+      "sessions": "Sessions",
+      "untitled": "Untitled: {{n}}",
+      "capacity": "Seats",
+      "editCapacity": "Edit seats",
+      "confirm": "Confirm",
+      "titles": "Session titles",
+      "deleteConfirm": "Delete the series “{{name}}”?"
+    },
+    "mySeries": {
+      "title": "Add your sessions",
+      "description": "Choose the day and time; a session is created every week from the start of teaching to its end.",
+      "noCourse": "No course is open now",
+      "noCourseHint": "You will get an e-mail when the next course opens.",
+      "lastDay": "Last day to add",
+      "mine": "My series",
+      "none": "You have not added a series yet.",
+      "closed": "After registration opens, a new series is added through your supervisor"
+    },
+    "teacherSeries": {
+      "title": "Series in {{course}}",
+      "hint": "{{name}}'s series in the course.",
+      "addFor": "Add a series for {{name}}",
+      "add": "Add series",
+      "none": "She has no series in this course."
+    },
+    "titles": {
+      "title": "Session titles",
+      "titleOf": "Session titles of {{name}}",
+      "description": "Write a title for each session. A session without one shows as “Session” and its number.",
+      "number": "No.",
+      "when": "When",
+      "titleColumn": "Title",
+      "titleFor": "Title of session {{n}}",
+      "placeOf": "Place of session {{n}}",
+      "cancelled": "Cancelled",
+      "save": "Save titles ({{n}})",
+      "saved": "Titles saved.",
+      "placeAll": "Change the place of all upcoming sessions",
+      "placeAllHint": "Past sessions keep their place. Students get an e-mail with the new place.",
+      "applyPlace": "Change place",
+      "placeChanged": "Place changed. Students notified: {{n}}"
+    },
+    "places": {
+      "title": "Places",
+      "description": "Places of in-person sessions, per institution.",
+      "supervisorDescription": "Places of in-person sessions at your teachers' institutions.",
+      "institution": "Institution",
+      "name": "Place name",
+      "namePlaceholder": "e.g. Hall 3",
+      "add": "Add place",
+      "added": "Place added.",
+      "saved": "Saved.",
+      "usedBy": "Used by: {{n}}",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "enable": "Enable",
+      "disable": "Disable",
+      "deleteConfirm": "Delete “{{name}}”?",
+      "empty": "No institutions in your scope.",
+      "noneYet": "No places yet."
+    },
+    "errors": {
+      "course_overlap": "These dates overlap another course.",
+      "course_read_only": "The course is finished or archived, so it is read-only.",
+      "registration_order": "Registration must close after it opens.",
+      "teaching_order": "Teaching must end after it starts.",
+      "registration_after_teaching": "Registration must open before teaching ends.",
+      "break_order": "Each break must start before it ends and fall inside the teaching dates.",
+      "invalid_name": "The name is not valid.",
+      "invalid_value": "A value is not valid.",
+      "missing_dates": "Fill in the name, the year and the dates.",
+      "course_not_published": "The course is not published yet.",
+      "course_published": "A published course cannot be deleted. Archive it instead.",
+      "course_not_empty": "A course with series cannot be deleted.",
+      "course_has_series": "The time zone cannot change once series are added.",
+      "series_add_closed": "After registration opens, a new series is added through your supervisor",
+      "use_change_request": "After registration opens, sessions are moved or deleted only through a change request.",
+      "capacity_locked": "Seats are set by the supervisor or the admin.",
+      "capacity_below_count": "Seats are fewer than the students enrolled.",
+      "place_required": "Choose the place.",
+      "place_not_allowed": "This place is not available for this series.",
+      "teacher_without_institution": "The teacher has no institution, so an in-person series cannot be added.",
+      "not_in_person": "This series is online.",
+      "series_has_students": "A series with students cannot be deleted.",
+      "series_has_history": "A series with held sessions cannot be deleted.",
+      "series_already_confirmed": "The series is already confirmed.",
+      "use_place_change": "The place of a confirmed series changes on the session titles page.",
+      "invalid_slot": "The day, time or length is not valid.",
+      "invalid_teacher": "The teacher is not valid.",
+      "duplicate_place": "A place with this name exists at the institution.",
+      "place_in_use": "The place is in use. Disable it instead.",
+      "institution_out_of_scope": "This institution is outside your scope.",
+      "unknown_institution": "Unknown institution.",
+      "session_past": "The place of a past session cannot change.",
+      "permission_disabled": "This permission is turned off.",
+      "in_person_session": "This session is in person; there is no online join.",
+      "course_series_generated": "The sessions of this series come from the course; they cannot be added by hand.",
+      "course_room_locked": "The settings of a course series are fixed.",
+      "invalid_title": "The title is too long (200 characters at most).",
+      "session_not_in_series": "The session is not part of this series.",
+      "use_schedule_change": "Teaching dates change through “Change teaching dates”.",
+      "invalid_timezone": "Invalid time zone.",
+      "invalid_delivery_mode": "Invalid attendance mode.",
+      "not_a_series": "This is not a course series.",
+      "too_many_titles": "Too many titles in one request."
+    },
+    "inPerson": {
+      "at": "In-person session at: {{place}}",
+      "noJoin": "It is held at its place; there is no online join."
+    }
   }
 }

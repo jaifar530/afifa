@@ -40,6 +40,8 @@ pub enum TokenRefusal {
     /// An observer asks for a token without being in the session's
     /// participant list (the WebSocket): she would listen unseen.
     JoinSessionFirst,
+    /// AF-024 (B9): a حضوري حلقة has no audio room.
+    InPerson,
 }
 
 impl From<StatusCode> for TokenRefusal {
@@ -60,6 +62,8 @@ impl IntoResponse for TokenRefusal {
                     "message": "ادخلي الجلسة أولًا",
                 })),
             )
+                .into_response(),
+            TokenRefusal::InPerson => crate::courses::Guard::new(StatusCode::CONFLICT, crate::courses::CODE_IN_PERSON)
                 .into_response(),
         }
     }
@@ -83,6 +87,12 @@ pub async fn mint_token(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     .map(|(id, room_id, _teacher_id)| SessionAccessRow { id, room_id })
     .ok_or(StatusCode::NOT_FOUND)?;
+    if crate::courses::session_in_person(&state.db, session.id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    {
+        return Err(TokenRefusal::InPerson);
+    }
 
     let session_role = determine_session_role(&state, &user, &session).await?;
 

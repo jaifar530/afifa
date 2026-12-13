@@ -71,6 +71,13 @@ async fn load_session_join_meta(
         tracing::warn!(%session_id, %status, "session not in progress");
         return Err(StatusCode::FORBIDDEN);
     }
+    // AF-024 (B9): a حضوري حلقة has no live room.
+    if crate::courses::session_in_person(pool, session_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    {
+        return Err(StatusCode::CONFLICT);
+    }
 
     let account_role: String = sqlx::query_scalar("SELECT role::text FROM users WHERE id = $1")
         .bind(user_id)
@@ -255,6 +262,7 @@ pub async fn ws_session_handler(
         .await
         .map_err(|s| {
             let msg = match s {
+                StatusCode::CONFLICT => crate::courses::CODE_IN_PERSON,
                 StatusCode::NOT_FOUND => "not_found",
                 StatusCode::FORBIDDEN => "forbidden",
                 StatusCode::UNAUTHORIZED => "unauthorized",

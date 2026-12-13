@@ -26,7 +26,7 @@ import {
   shareOrDownloadPng,
   shareTeaserUrl,
 } from "../../lib/shareIntents";
-import { formatSessionTimeInviteLine } from "../../lib/sessionTime";
+import { formatSessionTimeInviteLine, DEFAULT_TIMEZONE } from "../../lib/sessionTime";
 import { useAuthStore } from "../../stores/authStore";
 import { can } from "../../lib/permissions";
 import { cn } from "@/lib/utils";
@@ -94,7 +94,7 @@ function ShareCardBody({
   const dateLabel = firstSession
     ? formatSessionTimeInviteLine(
         firstSession.scheduled_at,
-        room?.timezone ?? "Asia/Riyadh",
+        room?.timezone ?? DEFAULT_TIMEZONE,
         user?.timezone,
         i18n.language,
         t,

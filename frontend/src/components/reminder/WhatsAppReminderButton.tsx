@@ -9,7 +9,7 @@ import { Button } from "../ui/Button";
 import { findPrimaryShareLink, useShareLinks } from "../../data/share";
 import { trackProductEvent } from "../../data/productEvents";
 import { openWhatsAppText, shareTeaserUrl } from "../../lib/shareIntents";
-import { formatSessionTimeInviteLine } from "../../lib/sessionTime";
+import { formatSessionTimeInviteLine, DEFAULT_TIMEZONE } from "../../lib/sessionTime";
 import { useAuthStore } from "../../stores/authStore";
 import { sessionDetailPath } from "../../lib/sessionNav";
 
@@ -43,7 +43,7 @@ export function WhatsAppReminderButton({
   }, [activeLink, room?.share_token, session.id]);
 
   const halaqahName = room?.name ?? session.room_name;
-  const roomTz = room?.timezone || session.room_timezone || "Asia/Riyadh";
+  const roomTz = room?.timezone || session.room_timezone || DEFAULT_TIMEZONE;
 
   function handleClick() {
     const when = formatSessionTimeInviteLine(

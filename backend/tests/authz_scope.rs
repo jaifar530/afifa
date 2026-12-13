@@ -903,6 +903,9 @@ async fn t_scope_me_lists_permissions() {
         "certificate_templates", "certificates_issue", "certificates_all",
         // AF-024: confirming a student's university e-mail by hand.
         "university_email_verify_manual",
+        // AF-024 phase B: courses, series, places, titles.
+        "courses_manage", "series_manage", "series_add_for_teacher", "series_capacity_edit",
+        "places_manage", "session_titles", "series_place_change",
     ]);
     let teacher = owned(&[
         "calendar_connect", "room_create", "room_edit", "room_make_public", "room_archive",
@@ -910,6 +913,8 @@ async fn t_scope_me_lists_permissions() {
         "session_instant", "session_auto_room", "attendance_edit", "session_run", "records_write",
         // AF-018: in her own halaqat, from templates opened to teachers.
         "certificates_issue",
+        // AF-024 phase B: her own series, their titles and (switch on) place.
+        "series_manage", "session_titles", "series_place_change",
     ]);
     let student = owned(&["room_join"]);
     for (who, want) in [(A, &admin), (T1, &teacher), (St1, &student)] {

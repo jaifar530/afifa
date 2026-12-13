@@ -259,7 +259,7 @@ fn assert_ok(r: &Reply, what: &str) {
 
 // ------------------------------------------------------------------ T-SW
 
-/// The switch screen's API: seven switches with their defaults, admin only,
+/// The switch screen's API: nine switches with their defaults, admin only,
 /// unknown keys refused. The AF-020 settings and `/api/config` never carry
 /// a `role.*` key.
 #[tokio::test]
@@ -288,14 +288,19 @@ async fn t_sw_role_settings_api() {
             "teacher_manage_sessions",
             "teacher_archive_rooms",
             "supervisor_manage",
+            // AF-024 phase B.
+            "teacher_change_series_time",
+            "teacher_change_place",
         ];
         assert_eq!(
             keys.iter().map(|k| k.0.as_str()).collect::<Vec<_>>(),
             want.to_vec()
         );
+        // Each at its default; AF-024's series-time switch is the only one
+        // off by default.
         assert!(
-            keys.iter().all(|k| k.1 && k.2),
-            "all on by default: {keys:?}"
+            keys.iter().all(|k| k.1 == k.2 && k.2 == (k.0 != "teacher_change_series_time")),
+            "defaults: {keys:?}"
         );
         assert!(
             !r.text.contains("teacher_self_signup"),

@@ -165,11 +165,11 @@ fn t(lang: &str, key: &str) -> &'static str {
     match (lang, key) {
         ("en", "teaser.join_halaqah") => "Join the circle",
         ("fr", "teaser.join_halaqah") => "Rejoindre le cercle",
-        (_, "teaser.join_halaqah") => "انضمّ إلى الحلقة",
+        (_, "teaser.join_halaqah") => "انضمّ إلى سلسلة الحلقات",
 
         ("en", "teaser.teacher") => "Teacher",
         ("fr", "teaser.teacher") => "Enseignant",
-        (_, "teaser.teacher") => "أميرة الحلقة",
+        (_, "teaser.teacher") => "أميرة سلسلة الحلقات",
 
         ("en", "teaser.available") => "Available",
         ("fr", "teaser.available") => "Disponible",
@@ -197,7 +197,7 @@ fn t(lang: &str, key: &str) -> &'static str {
 
         ("en", "teaser.session_at") => "Session time",
         ("fr", "teaser.session_at") => "Heure de la séance",
-        (_, "teaser.session_at") => "موعد الحصّة",
+        (_, "teaser.session_at") => "موعد الحلقة",
 
         ("en", "teaser.duration") => "Duration",
         ("fr", "teaser.duration") => "Durée",
@@ -209,7 +209,7 @@ fn t(lang: &str, key: &str) -> &'static str {
 
         ("en", "teaser.room") => "Circle",
         ("fr", "teaser.room") => "Cercle",
-        (_, "teaser.room") => "الحلقة",
+        (_, "teaser.room") => "سلسلة الحلقات",
 
         ("en", "share.liveNow") => "Live now",
         ("fr", "share.liveNow") => "En direct",
@@ -281,7 +281,7 @@ pub fn html_escape(s: &str) -> String {
 }
 
 fn format_session_time_in_tz(at: DateTime<Utc>, lang: &str, tz_name: &str) -> String {
-    let tz: Tz = tz_name.parse().unwrap_or(chrono_tz::Asia::Riyadh);
+    let tz: Tz = tz_name.parse().unwrap_or(chrono_tz::Asia::Muscat);
     let local = at.with_timezone(&tz);
     match lang {
         "en" => local.format("%A %d %B %Y, %H:%M").to_string(),
@@ -647,7 +647,7 @@ fn render_halaqah_body(
     let room_tz_label = match locale.lang {
         "en" => format!("halaqah time ({city})"),
         "fr" => format!("heure de la halaqa ({city})"),
-        _ => format!("بتوقيت الحلقة ({city})"),
+        _ => format!("بتوقيت سلسلة الحلقات ({city})"),
     };
     let session_block = match card_data.and_then(|c| c.first_session_at) {
         Some(at) => {
@@ -708,7 +708,7 @@ fn render_halaqah_body(
         .map(|at| format_session_ar(at, tz))
         .unwrap_or_else(|| "قريبًا".to_string());
     let meta_desc = format!(
-        "أميرة الحلقة: {} · الحصة الأولى {} بتوقيت {} · {} مقعدًا متاحًا",
+        "أميرة سلسلة الحلقات: {} · الحلقة الأولى {} بتوقيت {} · {} مقعدًا متاحًا",
         teaser.teacher_name,
         date_for_og,
         city,
@@ -779,7 +779,7 @@ fn render_session_body(
         let room_tz_label = match locale.lang {
             "en" => format!("halaqah time ({city})"),
             "fr" => format!("heure de la halaqa ({city})"),
-            _ => format!("بتوقيت الحلقة ({city})"),
+            _ => format!("بتوقيت سلسلة الحلقات ({city})"),
         };
         let duration = format!("{} {}", teaser.duration_minutes, t(locale.lang, "teaser.minutes"));
         let base = state.config.public_base_url.trim_end_matches('/');

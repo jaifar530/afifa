@@ -80,7 +80,10 @@ pub fn classify(template_key: &str) -> Option<EmailClass> {
         | "student_custom_message"
         | "teacher_custom_message"
         | "recitation_feedback"
-        | "certificate_issued" => Change,
+        | "certificate_issued"
+        // AF-024 phase B: the launch e-mail to أميرات and a place change.
+        | "course_launch"
+        | "place_changed" => Change,
         // Timely: useless a day late.
         "session_reminder" | "session_summary" => Reminder,
         // Encouragement and digests.

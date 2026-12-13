@@ -398,6 +398,52 @@ pub fn build_router(state: AppState) -> Router {
             "/api/share-links/{token}/accept",
             post(handlers::share::accept_share),
         )
+        // AF-024 phase B: المقررات, series, places, titles.
+        .route(
+            "/api/admin/courses",
+            get(handlers::courses::list_courses).post(handlers::courses::create_course),
+        )
+        .route(
+            "/api/admin/courses/{id}",
+            get(handlers::courses::get_course)
+                .put(handlers::courses::update_course)
+                .delete(handlers::courses::delete_course),
+        )
+        .route("/api/admin/courses/{id}/publish", post(handlers::courses::publish_course))
+        .route("/api/admin/courses/{id}/archive", post(handlers::courses::archive_course))
+        .route("/api/admin/courses/{id}/unarchive", post(handlers::courses::unarchive_course))
+        .route("/api/admin/courses/{id}/teachers", get(handlers::courses::course_teachers))
+        .route("/api/admin/courses/{id}/invitations", post(handlers::courses::send_invitations))
+        .route(
+            "/api/admin/courses/{id}/schedule-change/preview",
+            post(handlers::courses::preview_schedule_change),
+        )
+        .route(
+            "/api/admin/courses/{id}/schedule-change/apply",
+            post(handlers::courses::apply_schedule_change),
+        )
+        .route("/api/courses/current", get(handlers::courses::current_course))
+        .route("/api/courses/{course_id}/series", get(handlers::series::list_series).post(handlers::series::create_series))
+        .route("/api/courses/{course_id}/series/preview", post(handlers::series::preview_series))
+        .route(
+            "/api/series/{id}",
+            put(handlers::series::update_series).delete(handlers::series::delete_series),
+        )
+        .route("/api/series/{id}/confirm", post(handlers::series::confirm_series))
+        .route("/api/series/{id}/capacity", put(handlers::series::update_capacity))
+        .route("/api/series/{id}/place", put(handlers::series::change_series_place))
+        .route("/api/series/{id}/sessions", get(handlers::series::list_series_sessions))
+        .route("/api/series/{id}/titles", put(handlers::series::update_titles))
+        .route("/api/sessions/{id}/title", put(handlers::series::update_session_title))
+        .route("/api/sessions/{id}/place", put(handlers::series::change_session_place))
+        .route(
+            "/api/places",
+            get(handlers::places::list_places).post(handlers::places::create_place),
+        )
+        .route(
+            "/api/places/{id}",
+            put(handlers::places::update_place).delete(handlers::places::delete_place),
+        )
         // AF-018: certificates (templates, images, previews).
         .route(
             "/api/certificate-fonts",

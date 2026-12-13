@@ -56,6 +56,8 @@ export interface TeacherCard {
   attendance_rate_30d: number | null;
   last_session_at: string | null;
   next_session_at: string | null;
+  /** AF-024: her institution (the places of her حضوري series). */
+  institution_code?: string | null;
 }
 
 export interface TeachersTotals {

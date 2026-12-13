@@ -11,6 +11,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::{FromRow, QueryBuilder};
 use uuid::Uuid;
 
+use crate::api::coded_error::CodedError;
 use crate::api::extractors::{AuthenticatedUser, ClientIp};
 use crate::api::types::{Paginated, RoomFirstSession, RoomPublic, RoomStatsResponse, TeacherOption};
 use crate::api::AppState;
@@ -98,6 +99,89 @@ where
     D: Deserializer<'de>,
 {
     Ok(Some(Option::deserialize(deserializer)?))
+}
+
+/// AF-024: the answer of a refused room change. The bare statuses and the
+/// switch refusal of AF-019 stay as they were ([`Refused`]); the course rules
+/// answer `{"error", "code"}` ([`CodedError`]).
+pub enum RoomError {
+    Refused(Refused),
+    Coded(CodedError),
+}
+
+impl From<StatusCode> for RoomError {
+    fn from(s: StatusCode) -> Self {
+        RoomError::Refused(Refused::Status(s))
+    }
+}
+
+impl From<Refused> for RoomError {
+    fn from(r: Refused) -> Self {
+        RoomError::Refused(r)
+    }
+}
+
+impl From<CodedError> for RoomError {
+    fn from(e: CodedError) -> Self {
+        RoomError::Coded(e)
+    }
+}
+
+impl From<crate::courses::Guard> for RoomError {
+    fn from(g: crate::courses::Guard) -> Self {
+        RoomError::Coded(CodedError::new(g.status, g.code))
+    }
+}
+
+impl axum::response::IntoResponse for RoomError {
+    fn into_response(self) -> axum::response::Response {
+        match self {
+            RoomError::Refused(r) => r.into_response(),
+            RoomError::Coded(e) => e.into_response(),
+        }
+    }
+}
+
+/// AF-024 (B10, D13, D23): what the old room routes may change on a course
+/// series. The capacity follows the series rule (never the أميرة, never
+/// below the approved count); the zone, visibility, approval and enrolment
+/// switch come from the مقرر; archiving is deleting the series.
+async fn course_room_guard(
+    state: &AppState,
+    actor: authz::Actor,
+    existing: &RoomPublic,
+    req: &UpdateRoomRequest,
+) -> Result<(), RoomError> {
+    let Some(facts) = crate::courses::series_of_room(&state.db, existing.id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    else {
+        return Ok(());
+    };
+    let Some(course) = &facts.course else { return Ok(()) };
+    let now = Utc::now();
+    if crate::courses::read_only(course, now) {
+        return Err(CodedError::new(StatusCode::CONFLICT, crate::courses::CODE_COURSE_READ_ONLY).into());
+    }
+    let locked = |changed: bool| -> Result<(), RoomError> {
+        if changed {
+            Err(CodedError::new(StatusCode::BAD_REQUEST, crate::courses::CODE_COURSE_ROOM_LOCKED).into())
+        } else {
+            Ok(())
+        }
+    };
+    locked(req.timezone.as_deref().is_some_and(|tz| tz.trim() != existing.timezone))?;
+    locked(req.is_public == Some(true) && !existing.is_public)?;
+    locked(req.requires_approval == Some(true) && !existing.requires_approval)?;
+    locked(req.enrollment_open.is_some_and(|o| o != existing.enrollment_open))?;
+    if req.is_active.is_some_and(|a| a != existing.is_active) {
+        crate::courses::guard_series_archive(&facts, actor, now)?;
+    }
+    if let Some(max) = req.max_students.filter(|m| *m != existing.max_students) {
+        let rel = authz::teacher_relation(&state.db, actor, facts.teacher_id).await?;
+        crate::api::handlers::series::check_capacity(&state.db, rel, actor, &facts, max, now).await?;
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -418,7 +502,7 @@ pub async fn list_rooms(
                  e_my.status AS my_status, \
                  r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-                 r.timezone, r.venue, r.website_listed \
+                 r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
                  FROM rooms r \
                  INNER JOIN users u ON u.id = r.teacher_id \
                  LEFT JOIN enrollments e_my ON e_my.room_id = r.id AND e_my.student_id = ",
@@ -437,7 +521,7 @@ pub async fn list_rooms(
              CAST(NULL AS TEXT) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone, r.venue, r.website_listed \
+             r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE 1=1",
@@ -492,7 +576,7 @@ pub async fn get_room(
              (SELECT e.status FROM enrollments e WHERE e.room_id = r.id AND e.student_id = $2 LIMIT 1) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone, r.venue, r.website_listed \
+             r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE r.id = $1",
@@ -511,7 +595,7 @@ pub async fn get_room(
              CAST(NULL AS TEXT) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone, r.venue, r.website_listed \
+             r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE r.id = $1",
@@ -684,7 +768,7 @@ pub async fn create_room(
          CAST(NULL AS TEXT) AS my_status, \
          r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-         r.timezone, r.venue, r.website_listed \
+         r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
          FROM rooms r \
          INNER JOIN users u ON u.id = r.teacher_id \
          WHERE r.id = $1",
@@ -714,7 +798,7 @@ pub async fn update_room(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateRoomRequest>,
-) -> Result<Json<RoomPublic>, Refused> {
+) -> Result<Json<RoomPublic>, RoomError> {
     let existing = sqlx::query_as::<_, RoomPublic>(
         "SELECT r.id, r.name, r.teacher_id, u.name AS teacher_name, r.max_students, r.is_active, r.created_at, \
          r.riwaya::text AS riwaya, r.halaqah_type::text AS halaqah_type, \
@@ -725,7 +809,7 @@ pub async fn update_room(
          CAST(NULL AS TEXT) AS my_status, \
          r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-         r.timezone, r.venue, r.website_listed \
+         r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
          FROM rooms r \
          INNER JOIN users u ON u.id = r.teacher_id \
          WHERE r.id = $1",
@@ -749,6 +833,8 @@ pub async fn update_room(
     if req.is_public == Some(true) && !existing.is_public {
         authz::check_room(&state.db, actor, Permission::RoomMakePublic, existing.teacher_id).await?;
     }
+    // AF-024: a course series keeps the مقرر's rules.
+    course_room_guard(&state, actor, &existing, &req).await?;
 
     if req.name.is_none()
         && req.max_students.is_none()
@@ -899,7 +985,7 @@ pub async fn update_room(
          CAST(NULL AS TEXT) AS my_status, \
          r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-         r.timezone, r.venue, r.website_listed \
+         r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
          FROM rooms r \
          INNER JOIN users u ON u.id = r.teacher_id \
          WHERE r.id = $1",
@@ -950,7 +1036,7 @@ pub async fn delete_room(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
-) -> Result<StatusCode, Refused> {
+) -> Result<StatusCode, RoomError> {
     let row: Option<(Uuid, bool)> = sqlx::query_as("SELECT teacher_id, is_active FROM rooms WHERE id = $1")
         .bind(id)
         .fetch_optional(&state.db)
@@ -962,6 +1048,15 @@ pub async fn delete_room(
     };
 
     authz::check_room(&state.db, auth.actor(), Permission::RoomArchive, teacher_id).await?;
+    // AF-024: archiving a course series is deleting it (series rules).
+    if was_active {
+        if let Some(facts) = crate::courses::series_of_room(&state.db, id)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        {
+            crate::courses::guard_series_archive(&facts, auth.actor(), Utc::now())?;
+        }
+    }
 
     if !was_active {
         return Ok(StatusCode::NO_CONTENT);

@@ -92,7 +92,14 @@ fn supervisor_right(p: Permission) -> SupervisorRight {
         | Permission::EnrollmentMove
         | Permission::Invite
         | Permission::SessionsManage
-        | Permission::SupervisionManage => SupervisorRight::Manage,
+        | Permission::SupervisionManage
+        // AF-024: organising her teachers' series: adding one for an أميرة
+        // (C2), its slot, capacity (D13), titles and place.
+        | Permission::SeriesManage
+        | Permission::SeriesAddForTeacher
+        | Permission::SeriesCapacityEdit
+        | Permission::SessionTitles
+        | Permission::SeriesPlaceChange => SupervisorRight::Manage,
         Permission::ScopeAll
         | Permission::UsersManage
         | Permission::AdminDashboard
@@ -114,7 +121,10 @@ fn supervisor_right(p: Permission) -> SupervisorRight {
         | Permission::SupervisionView
         | Permission::CertificateTemplates
         | Permission::CertificatesAll
-        | Permission::UniversityEmailVerifyManual => SupervisorRight::No,
+        | Permission::UniversityEmailVerifyManual
+        // AF-024: not tied to a halaqah (the handler checks the institution).
+        | Permission::CoursesManage
+        | Permission::PlacesManage => SupervisorRight::No,
     }
 }
 
@@ -1166,6 +1176,12 @@ mod tests {
             Invite,
             SessionsManage,
             SupervisionManage,
+            // AF-024.
+            SeriesManage,
+            SeriesAddForTeacher,
+            SeriesCapacityEdit,
+            SessionTitles,
+            SeriesPlaceChange,
         ];
         let sup = actor(Role::Supervisor);
         let mut off_settings = RoleSettings::ALL_ON;
@@ -1179,6 +1195,7 @@ mod tests {
         teacher_off.teacher_manage_enrollments = false;
         teacher_off.teacher_manage_sessions = false;
         teacher_off.teacher_archive_rooms = false;
+        teacher_off.teacher_change_place = false;
         let sup_teacher_off = Actor { settings: teacher_off, ..sup };
         let theirs = RoomAccess::new(sup, OTHER, false, true, None, true);
         let theirs_off = RoomAccess::new(sup_off, OTHER, false, true, None, true);

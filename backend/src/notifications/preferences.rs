@@ -73,6 +73,10 @@ pub fn classify_template(template_key: &str) -> Option<EmailClass> {
         | "enrollment_removed" => Switchable(InvitationEmails),
         "session_reminder" | "teacher_session_nudge" => Switchable(SessionReminders),
         "session_cancelled" | "session_rescheduled" => Switchable(SessionUpdates),
+        // AF-024 phase B: the launch e-mail is work for the أميرة (always
+        // sent); a changed place is a change of her students' حلقة.
+        "course_launch" => Always,
+        "place_changed" => Switchable(SessionUpdates),
         "recitation_feedback"
         | "session_summary"
         | "profile_completion_reminder"

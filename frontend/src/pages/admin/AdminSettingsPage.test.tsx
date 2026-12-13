@@ -37,6 +37,7 @@ vi.mock("react-i18next", () => ({
 }));
 // AF-023: the institutions card has its own tests (InstitutionsCard.test.tsx).
 vi.mock("../../components/admin/InstitutionsCard", () => ({ InstitutionsCard: () => null }));
+vi.mock("../../components/courses/PlacesCard", () => ({ PlacesCard: () => null }));
 
 import { AdminSettingsPage } from "./AdminSettingsPage";
 

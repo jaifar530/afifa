@@ -1872,7 +1872,8 @@
   "sessionForm": {
     "autoHalaqah": "Nouvelle halaqa automatique",
     "groupName": "Nom du groupe (optionnel)",
-    "groupNamePlaceholder": "Halaqa {{name}}"
+    "groupNamePlaceholder": "Halaqa {{name}}",
+    "timesInZone": "Heures de {{city}}."
   },
   "agenda": {
     "emptyDay": "Pas de حصص ce jour-là",
@@ -2070,11 +2071,22 @@
         "label": "Les superviseures gèrent les halaqat de leurs enseignantes",
         "off": "Les superviseures ne peuvent plus organiser les halaqat de leurs enseignantes. La consultation et l'écoute des séances en direct restent.",
         "description": "Organiser les halaqat de leurs enseignantes : en créer une pour une enseignante, les modifier et les archiver, les inscriptions, les invitations, les séances, et déplacer des étudiantes d'une halaqah à l'autre."
+      },
+      "teacher_change_place": {
+        "label": "Les enseignantes changent le lieu de leurs séances en présentiel",
+        "off": "Les enseignantes ne changent plus le lieu. La superviseure ou l'admin le change.",
+        "description": "Changer le lieu d'une série en présentiel ou d'une de ses séances, avec un e-mail aux élèves."
+      },
+      "teacher_change_series_time": {
+        "label": "Les enseignantes changent l'horaire de leur série",
+        "off": "Une enseignante ne déplace plus sa série après l'ouverture des inscriptions. Les demandes de changement restent.",
+        "description": "Déplacer le jour ou l'heure d'une série après l'ouverture des inscriptions (les demandes de changement s'appuieront dessus)."
       }
     },
     "groups": {
       "teachers": "Enseignantes",
-      "supervisors": "Superviseures"
+      "supervisors": "Superviseures",
+      "courses": "Cursus"
     }
   },
   "auditLog": {
@@ -2800,5 +2812,241 @@
     "institutionLabel": "Établissement",
     "saveInstitution": "Enregistrer",
     "cancel": "Annuler"
+  },
+  "courses": {
+    "nav": {
+      "courses": "Cursus",
+      "mySeries": "Mes séries",
+      "places": "Lieux"
+    },
+    "create": "Créer un cursus",
+    "loadError": "Chargement impossible. Réessayez.",
+    "sessionN": "Séance {{n}}",
+    "untitledSession": "Séance sans titre",
+    "weekdays": {
+      "mon": "Lundi",
+      "tue": "Mardi",
+      "wed": "Mercredi",
+      "thu": "Jeudi",
+      "fri": "Vendredi",
+      "sat": "Samedi",
+      "sun": "Dimanche"
+    },
+    "mode": {
+      "online": "En ligne",
+      "in_person": "En présentiel"
+    },
+    "states": {
+      "draft": "Brouillon",
+      "preparing": "Préparation",
+      "registration": "Inscriptions ouvertes",
+      "running": "En cours",
+      "finished": "Terminé",
+      "archived": "Archivé"
+    },
+    "fields": {
+      "nameAr": "Nom du cursus (arabe)",
+      "nameEn": "Nom anglais (facultatif)",
+      "year": "Année scolaire",
+      "timezone": "Fuseau horaire",
+      "registration": "Inscriptions",
+      "registrationOpens": "Ouverture des inscriptions",
+      "registrationCloses": "Clôture des inscriptions",
+      "teaching": "Enseignement",
+      "teachingFrom": "Début de l'enseignement",
+      "teachingTo": "Fin de l'enseignement",
+      "breaks": "Vacances",
+      "noBreaks": "Pas de vacances",
+      "breakFrom": "Du",
+      "breakTo": "Au",
+      "breakLabel": "Nom (facultatif)",
+      "addBreak": "Ajouter des vacances",
+      "removeBreak": "Retirer",
+      "capacity": "Places par série (par défaut)",
+      "duration": "Durée d'une séance (minutes)",
+      "defaults": "Par défaut",
+      "defaultsValue": "{{capacity}} places, {{minutes}} minutes par séance",
+      "timesInZone": "Heures dans le fuseau {{zone}}.",
+      "datesUseScheduleChange": "Les dates d'enseignement et les vacances se modifient via « Changer les dates » ci-dessous."
+    },
+    "admin": {
+      "description": "Un cursus fixe les dates d'inscription, d'enseignement et les vacances ; les séries s'y rattachent.",
+      "newCourse": "Nouveau cursus",
+      "empty": "Aucun cursus.",
+      "publish": "Publier",
+      "archive": "Archiver",
+      "unarchive": "Désarchiver",
+      "archiveConfirm": "Archiver ce cursus ? Il passe en lecture seule.",
+      "deleteConfirm": "Supprimer définitivement ce cursus ?",
+      "saved": "Enregistré.",
+      "allSeries": "Séries ({{n}})",
+      "noSeries": "Aucune série dans ce cursus."
+    },
+    "totals": {
+      "teachers": "Enseignantes",
+      "teachersConfirmed": "Enseignantes confirmées",
+      "seriesConfirmed": "Séries confirmées",
+      "seriesDraft": "Brouillons",
+      "seats": "Places",
+      "enrolled": "Élèves inscrites"
+    },
+    "schedule": {
+      "title": "Changer les dates d'enseignement",
+      "hint": "Modifiez le début, la fin ou les vacances, puis prévisualisez l'effet avant de l'appliquer.",
+      "preview": "Prévisualiser",
+      "apply": "Appliquer",
+      "previewTotals": "Séances ajoutées : {{added}} · annulées : {{cancelled}} · renumérotées : {{changed}}",
+      "previewLine": "+{{added}} / −{{cancelled}} / renumérotées {{changed}}",
+      "pastKept": "Les séances passées ne changent pas.",
+      "applied": "Appliqué. Ajoutées : {{added}} · annulées : {{cancelled}} · renumérotées : {{changed}}"
+    },
+    "invite": {
+      "title": "Enseignantes et e-mail de lancement",
+      "hint": "Chaque enseignante reçoit au plus un e-mail par heure.",
+      "publishFirst": "Publiez d'abord le cursus pour envoyer l'e-mail de lancement.",
+      "all": "Envoyer à toutes",
+      "withoutSeries": "Renvoyer à celles sans série",
+      "chosen": "Envoyer à la sélection ({{n}})",
+      "result": "Envoyés : {{sent}} · ignorés, envoyés il y a moins d'une heure : {{recent}} · ignorés, série déjà ajoutée : {{hasSeries}}",
+      "lastSent": "Dernier envoi : {{when}} (fois : {{n}})",
+      "notSent": "Pas encore envoyé",
+      "seriesCounts": "Confirmées {{confirmed}} · Brouillons {{draft}}",
+      "noTeachers": "Aucune enseignante."
+    },
+    "series": {
+      "weekday": "Jour",
+      "time": "Heure",
+      "duration": "Durée (minutes)",
+      "zoneHint": "Heure du fuseau du cursus ({{zone}}).",
+      "mode": "Présence",
+      "place": "Lieu",
+      "choosePlace": "Choisir le lieu",
+      "noPlaces": "Aucun lieu actif pour cet établissement. La superviseure ou l'admin les ajoute.",
+      "name": "Nom de la série (facultatif)",
+      "namePlaceholder": "Rempli à partir du jour et de l'heure",
+      "saveAsDraft": "Enregistrer en brouillon (confirmer plus tard)",
+      "confirmedAtOnce": "La série est ajoutée confirmée et ses séances sont créées.",
+      "preview": "Voir les séances",
+      "previewCount": "Séances : {{n}}",
+      "add": "Ajouter la série",
+      "addNew": "Ajouter une série",
+      "addForHer": "Ajouter la série pour elle",
+      "saveDraft": "Enregistrer le brouillon",
+      "stateDraft": "Brouillon",
+      "stateConfirmed": "Confirmée",
+      "when": "Horaire",
+      "minutes": "{{n}} min",
+      "students": "Élèves",
+      "seats": "{{enrolled}} sur {{max}}",
+      "sessions": "Séances",
+      "untitled": "Sans titre : {{n}}",
+      "capacity": "Places",
+      "editCapacity": "Modifier les places",
+      "confirm": "Confirmer",
+      "titles": "Titres des séances",
+      "deleteConfirm": "Supprimer la série « {{name}} » ?"
+    },
+    "mySeries": {
+      "title": "Ajoutez vos séances",
+      "description": "Choisissez le jour et l'heure ; une séance est créée chaque semaine du début à la fin de l'enseignement.",
+      "noCourse": "Aucun cursus ouvert",
+      "noCourseHint": "Vous recevrez un e-mail à l'ouverture du prochain cursus.",
+      "lastDay": "Dernier jour pour ajouter",
+      "mine": "Mes séries",
+      "none": "Vous n'avez pas encore ajouté de série.",
+      "closed": "Après l'ouverture des inscriptions, une nouvelle série s'ajoute via votre superviseure"
+    },
+    "teacherSeries": {
+      "title": "Séries de {{course}}",
+      "hint": "Les séries de {{name}} dans le cursus.",
+      "addFor": "Ajouter une série pour {{name}}",
+      "add": "Ajouter une série",
+      "none": "Aucune série pour elle dans ce cursus."
+    },
+    "titles": {
+      "title": "Titres des séances",
+      "titleOf": "Titres des séances de {{name}}",
+      "description": "Écrivez un titre pour chaque séance. Sans titre, elle s'affiche « Séance » et son numéro.",
+      "number": "N°",
+      "when": "Horaire",
+      "titleColumn": "Titre",
+      "titleFor": "Titre de la séance {{n}}",
+      "placeOf": "Lieu de la séance {{n}}",
+      "cancelled": "Annulée",
+      "save": "Enregistrer les titres ({{n}})",
+      "saved": "Titres enregistrés.",
+      "placeAll": "Changer le lieu de toutes les séances à venir",
+      "placeAllHint": "Les séances passées gardent leur lieu. Les élèves reçoivent un e-mail.",
+      "applyPlace": "Changer le lieu",
+      "placeChanged": "Lieu changé. Élèves prévenues : {{n}}"
+    },
+    "places": {
+      "title": "Lieux",
+      "description": "Lieux des séances en présentiel, par établissement.",
+      "supervisorDescription": "Lieux des séances en présentiel dans les établissements de vos enseignantes.",
+      "institution": "Établissement",
+      "name": "Nom du lieu",
+      "namePlaceholder": "ex. Salle 3",
+      "add": "Ajouter un lieu",
+      "added": "Lieu ajouté.",
+      "saved": "Enregistré.",
+      "usedBy": "Utilisé par : {{n}}",
+      "enabled": "Actif",
+      "disabled": "Inactif",
+      "enable": "Activer",
+      "disable": "Désactiver",
+      "deleteConfirm": "Supprimer « {{name}} » ?",
+      "empty": "Aucun établissement dans votre périmètre.",
+      "noneYet": "Aucun lieu."
+    },
+    "errors": {
+      "course_overlap": "Ces dates chevauchent un autre cursus.",
+      "course_read_only": "Le cursus est terminé ou archivé : lecture seule.",
+      "registration_order": "Les inscriptions doivent fermer après leur ouverture.",
+      "teaching_order": "L'enseignement doit finir après son début.",
+      "registration_after_teaching": "Les inscriptions doivent ouvrir avant la fin de l'enseignement.",
+      "break_order": "Chaque période de vacances doit commencer avant sa fin et tomber dans l'enseignement.",
+      "invalid_name": "Nom invalide.",
+      "invalid_value": "Valeur invalide.",
+      "missing_dates": "Renseignez le nom, l'année et les dates.",
+      "course_not_published": "Le cursus n'est pas encore publié.",
+      "course_published": "Un cursus publié ne se supprime pas. Archivez-le.",
+      "course_not_empty": "Un cursus avec des séries ne se supprime pas.",
+      "course_has_series": "Le fuseau ne change plus une fois des séries ajoutées.",
+      "series_add_closed": "Après l'ouverture des inscriptions, une nouvelle série s'ajoute via votre superviseure",
+      "use_change_request": "Après l'ouverture des inscriptions, une séance se déplace ou se supprime seulement par une demande de changement.",
+      "capacity_locked": "Les places sont fixées par la superviseure ou l'admin.",
+      "capacity_below_count": "Moins de places que d'élèves inscrites.",
+      "place_required": "Choisissez le lieu.",
+      "place_not_allowed": "Ce lieu n'est pas disponible pour cette série.",
+      "teacher_without_institution": "L'enseignante n'a pas d'établissement : pas de série en présentiel.",
+      "not_in_person": "Cette série est en ligne.",
+      "series_has_students": "Une série avec des élèves ne se supprime pas.",
+      "series_has_history": "Une série avec des séances tenues ne se supprime pas.",
+      "series_already_confirmed": "La série est déjà confirmée.",
+      "use_place_change": "Le lieu d'une série confirmée se change sur la page des titres.",
+      "invalid_slot": "Jour, heure ou durée invalide.",
+      "invalid_teacher": "Enseignante invalide.",
+      "duplicate_place": "Un lieu de ce nom existe déjà dans l'établissement.",
+      "place_in_use": "Lieu utilisé. Désactivez-le plutôt.",
+      "institution_out_of_scope": "Cet établissement est hors de votre périmètre.",
+      "unknown_institution": "Établissement inconnu.",
+      "session_past": "Le lieu d'une séance passée ne change pas.",
+      "permission_disabled": "Cette autorisation est désactivée.",
+      "in_person_session": "Séance en présentiel : pas d'accès en ligne.",
+      "course_series_generated": "Les séances de cette série viennent du cursus ; pas d'ajout manuel.",
+      "course_room_locked": "Les réglages d'une série de cursus sont fixes.",
+      "invalid_title": "Titre trop long (200 caractères au plus).",
+      "session_not_in_series": "La séance n'appartient pas à cette série.",
+      "use_schedule_change": "Les dates d'enseignement se changent via « Changer les dates ».",
+      "invalid_timezone": "Fuseau horaire invalide.",
+      "invalid_delivery_mode": "Mode de présence invalide.",
+      "not_a_series": "Ce n'est pas une série de cursus.",
+      "too_many_titles": "Trop de titres dans une requête."
+    },
+    "inPerson": {
+      "at": "Séance en présentiel : {{place}}",
+      "noJoin": "Elle a lieu sur place ; pas d'accès en ligne."
+    }
   }
 }

@@ -1295,6 +1295,14 @@ async fn t_scope4_me_permissions_and_supervisor() {
         "live_observe",
         // AF-018: issuing in her scope.
         "certificates_issue",
+        // AF-024 phase B: her own series and titles, adding for her أميرات,
+        // their capacity and place, and places.
+        "series_manage",
+        "series_add_for_teacher",
+        "series_capacity_edit",
+        "places_manage",
+        "session_titles",
+        "series_place_change",
     ]
     .iter()
     .map(|x| x.to_string())
@@ -1792,7 +1800,7 @@ async fn t_staff_invitation_with_supervisor() {
     .unwrap();
     assert_eq!(template, "staff_invite");
     assert!(body.contains("بصفة مشرفة"), "{body}");
-    assert!(!body.contains("أميرة حلقة"), "{body}");
+    assert!(!body.contains("أميرة سلسلة حلقات"), "{body}");
 
     let email = unique_email("p4tea");
     let r = f

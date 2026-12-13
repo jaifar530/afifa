@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
+/** AF-024 (study 5, gap 1): Afifa's default zone, as on the server. */
+export const DEFAULT_TIMEZONE = "Asia/Muscat";
+
 /** Pinned zones shown first in timezone selects. */
 export const PINNED_TIMEZONES = [
+  "Asia/Muscat",
   "Asia/Riyadh",
   "Africa/Cairo",
   "Africa/Algiers",
@@ -11,6 +15,7 @@ export const PINNED_TIMEZONES = [
 ] as const;
 
 const CITY_LABELS: Record<string, { ar: string; en: string; fr: string }> = {
+  "Asia/Muscat": { ar: "مسقط", en: "Muscat", fr: "Mascate" },
   "Asia/Riyadh": { ar: "الرياض", en: "Riyadh", fr: "Riyadh" },
   "Africa/Cairo": { ar: "القاهرة", en: "Cairo", fr: "Le Caire" },
   "Africa/Algiers": { ar: "الجزائر", en: "Algiers", fr: "Alger" },
@@ -25,7 +30,7 @@ export function detectBrowserTimezone(): string {
   } catch {
     /* ignore */
   }
-  return "Asia/Riyadh";
+  return DEFAULT_TIMEZONE;
 }
 
 export function resolveUserTimezone(userTz: string | null | undefined): string {
@@ -91,7 +96,7 @@ export function formatSessionTime(
   userTz: string | null | undefined,
   locale: string,
 ): FormattedSessionTime {
-  const room = roomTz.trim() || "Asia/Riyadh";
+  const room = roomTz.trim() || DEFAULT_TIMEZONE;
   const user = resolveUserTimezone(userTz);
   const sameZone = room === user;
   const primary = formatInTz(scheduledAtUtc, room, locale, {
@@ -121,7 +126,7 @@ export function formatSessionTime(
 
 /** Compact weekday in room timezone (activation empty-state titles). */
 export function formatWeekdayInTz(iso: string, roomTz: string, locale: string): string {
-  return formatInTz(iso, roomTz.trim() || "Asia/Riyadh", locale, { weekday: "long" });
+  return formatInTz(iso, roomTz.trim() || DEFAULT_TIMEZONE, locale, { weekday: "long" });
 }
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -187,9 +192,50 @@ export function zonedWallTimeToUtc(
   return new Date(utcMs);
 }
 
+/**
+ * AF-024 (study 5, gap 3): a `datetime-local` value ("YYYY-MM-DDTHH:MM") read
+ * as wall-clock time in the halaqah's zone, not the browser's. Null when it
+ * does not parse.
+ */
+export function localInputToUtc(value: string, timeZone: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value.trim());
+  if (!m) return null;
+  const [, y, mo, d, h, mi] = m.map(Number);
+  if ([y, mo, d, h, mi].some((n) => Number.isNaN(n))) return null;
+  return zonedWallTimeToUtc(y!, mo!, d!, h!, mi!, timeZone.trim() || DEFAULT_TIMEZONE);
+}
+
+/** The `datetime-local` value of an instant in the halaqah's zone. */
+export function utcToLocalInput(at: string | Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timeZone.trim() || DEFAULT_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(at));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+/** Weekday of the typed date, 0 = Monday … 6 = Sunday (the API's convention). */
+export function localInputWeekday(value: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+  if (!m) return null;
+  const day = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
+  return day === 0 ? 6 : day - 1;
+}
+
+/** End of a typed date ("YYYY-MM-DD", 23:59) in the halaqah's zone. */
+export function localDateEndToUtc(date: string, timeZone: string): Date | null {
+  return localInputToUtc(`${date.trim()}T23:59`, timeZone);
+}
+
 /** Next calendar day at `hour`:00 in the given IANA timezone (wall-clock). */
 export function nextDayAtHourInTz(timeZone: string, hour = 20): Date {
-  const tz = timeZone.trim() || "Asia/Riyadh";
+  const tz = timeZone.trim() || DEFAULT_TIMEZONE;
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: tz,
     year: "numeric",

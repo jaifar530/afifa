@@ -442,7 +442,7 @@ pub const PLACEHOLDERS: &[PlaceholderInfo] = &[
     ph("student_short_name", "اسم الطالبة المختصر", "Student short name", "فاطمة البوسعيدية", FirstStrong, false, true, None),
     ph("teacher_full_name", "اسم المعلّمة الرباعي", "Teacher full name", "نورة بنت سيف الحارثية", FirstStrong, false, true, Some(Requirement::Room)),
     ph("teacher_name", "اسم المعلّمة المختصر", "Teacher short name", "نورة الحارثية", FirstStrong, false, true, Some(Requirement::Room)),
-    ph("room_name", "اسم الحلقة", "Halaqah name", "حلقة نور البيان", FirstStrong, false, false, Some(Requirement::Room)),
+    ph("room_name", "اسم سلسلة الحلقات", "Halaqah name", "حلقة نور البيان", FirstStrong, false, false, Some(Requirement::Room)),
     ph("achievement", "الإنجاز", "Achievement", "حفظ جزء عمّ", FirstStrong, false, false, Some(Requirement::Achievement)),
     ph("grade", "التقدير", "Grade", "ممتاز", FirstStrong, false, false, Some(Requirement::Grade)),
     ph("date_hijri", "التاريخ الهجري", "Hijri date", "3 رجب 1448 هـ", FirstStrong, true, false, None),

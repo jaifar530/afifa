@@ -12,6 +12,7 @@ import { Button } from "../../components/ui/Button";
 import { cn } from "@/lib/utils";
 import { useAdminSettings, useUpdateAdminSettings, type AdminSettings } from "../../data/adminSettings";
 import { InstitutionsCard } from "../../components/admin/InstitutionsCard";
+import { PlacesCard } from "../../components/courses/PlacesCard";
 
 function SwitchRow({
   id,
@@ -130,6 +131,7 @@ export function AdminSettingsPage() {
         ) : null}
       </PageCard>
       <InstitutionsCard />
+      <PlacesCard />
     </PageShell>
   );
 }

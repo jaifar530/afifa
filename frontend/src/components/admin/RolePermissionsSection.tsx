@@ -30,12 +30,19 @@ export const TEACHER_ROLE_SWITCHES: readonly RoleSwitchKey[] = [
 /** Phase 5: the supervisor's switch, group «المشرفات». */
 export const SUPERVISOR_ROLE_SWITCHES: readonly RoleSwitchKey[] = ["supervisor_manage"];
 
+/** AF-024: the series switches of the أميرة, group «سلاسل الحلقات في المقرر». */
+export const COURSE_ROLE_SWITCHES: readonly RoleSwitchKey[] = ["teacher_change_place", "teacher_change_series_time"];
+
 /** Switches shown on the screen, in their groups' order. */
-export const VISIBLE_ROLE_SWITCHES: readonly RoleSwitchKey[] = [...TEACHER_ROLE_SWITCHES, ...SUPERVISOR_ROLE_SWITCHES];
+export const VISIBLE_ROLE_SWITCHES: readonly RoleSwitchKey[] = [
+  ...TEACHER_ROLE_SWITCHES,
+  ...SUPERVISOR_ROLE_SWITCHES,
+  ...COURSE_ROLE_SWITCHES,
+];
 
 /** The line under a switch: its description when it has one, else what turning it off does. */
 function descriptionKey(key: RoleSwitchKey): string {
-  return key === "supervisor_manage"
+  return key === "supervisor_manage" || COURSE_ROLE_SWITCHES.includes(key)
     ? `rolePermissions.switches.${key}.description`
     : `rolePermissions.switches.${key}.off`;
 }
@@ -57,6 +64,12 @@ export function RolePermissionsSection() {
   const groups = [
     { key: "teachers", switches: all.filter((s) => TEACHER_ROLE_SWITCHES.includes(s.key)) },
     { key: "supervisors", switches: all.filter((s) => SUPERVISOR_ROLE_SWITCHES.includes(s.key)) },
+    {
+      key: "courses",
+      switches: COURSE_ROLE_SWITCHES.map((k) => all.find((s) => s.key === k)).filter(
+        (s): s is RoleSwitchState => Boolean(s),
+      ),
+    },
   ].filter((g) => g.switches.length > 0);
 
   function ask(s: RoleSwitchState) {

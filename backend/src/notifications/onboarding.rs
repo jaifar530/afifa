@@ -51,7 +51,7 @@ const WEEKDAYS_FR: [&str; 7] = [
 ];
 
 fn weekday_name(locale: &str, at: DateTime<Utc>, tz_name: &str) -> String {
-    let tz: Tz = tz_name.parse().unwrap_or(chrono_tz::Asia::Riyadh);
+    let tz: Tz = tz_name.parse().unwrap_or(chrono_tz::Asia::Muscat);
     let local = at.with_timezone(&tz);
     let idx = local.weekday().num_days_from_monday() as usize;
     match locale {
@@ -323,7 +323,7 @@ async fn process_share_nudge(
                     row.room_name, type_label, riwaya_label, session_date, city, share_url
                 ),
                 _ => format!(
-                    "انضمّ إلى حلقة {} ({} · {}) على منصة عفيفة. الحصة الأولى {} بتوقيت {}. {}",
+                    "انضمّ إلى سلسلة حلقات {} ({} · {}) على منصة عفيفة. الحلقة الأولى {} بتوقيت {}. {}",
                     row.room_name, type_label, riwaya_label, session_date, city, share_url
                 ),
             };

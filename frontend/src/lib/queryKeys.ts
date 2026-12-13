@@ -215,3 +215,17 @@ export const certificateKeys = {
   mine: () => ["certificates", "mine"] as const,
   verify: (serial: string) => ["certificates", "verify", serial] as const,
 };
+
+// ─── AF-024: courses (المقررات), series, places ──────────────────────────
+
+export const courseKeys = {
+  all: ["courses"] as const,
+  current: () => ["courses", "current"] as const,
+  adminList: () => ["courses", "admin", "list"] as const,
+  adminDetail: (id: string) => ["courses", "admin", "detail", id] as const,
+  teachers: (id: string) => ["courses", "admin", "teachers", id] as const,
+  series: (courseId: string, teacherId?: string | null) =>
+    ["courses", "series", courseId, teacherId ?? null] as const,
+  seriesSessions: (roomId: string) => ["courses", "series-sessions", roomId] as const,
+  places: (institution?: string | null) => ["courses", "places", institution ?? null] as const,
+};

@@ -136,6 +136,27 @@ describe("RolePermissionsSection", () => {
     expect(sw).toHaveAttribute("aria-checked", "true");
   });
 
+  // AF-024: the two series switches, in their own group «المقررات»; the time
+  // switch is off by default, the place switch on.
+  it("shows the course switches in their own group with their defaults", async () => {
+    get.mockImplementationOnce(async () => {
+      const b = body();
+      b.switches.push(
+        { key: "teacher_change_place" as (typeof KEYS)[number], enabled: true, default: true, applies_to: "teacher", updated_at: null },
+        { key: "teacher_change_series_time" as (typeof KEYS)[number], enabled: false, default: false, applies_to: "teacher", updated_at: null },
+      );
+      return { data: b };
+    });
+    renderSection();
+    const group = await screen.findByTestId("role-group-courses");
+    expect(group).toHaveTextContent("rolePermissions.groups.courses");
+    expect(group).toHaveTextContent("rolePermissions.switches.teacher_change_place.description");
+    expect(within(group).getByTestId("role-switch-teacher_change_place")).toHaveAttribute("aria-checked", "true");
+    expect(within(group).getByTestId("role-switch-teacher_change_series_time")).toHaveAttribute("aria-checked", "false");
+    expect(within(screen.getByTestId("role-group-teachers")).queryByTestId("role-switch-teacher_change_place")).toBeNull();
+    expect(screen.getAllByRole("switch")).toHaveLength(9);
+  });
+
   it("shows an error when the switches cannot be loaded", async () => {
     get.mockImplementationOnce(async () => {
       throw new Error("down");
