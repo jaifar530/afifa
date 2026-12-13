@@ -13,6 +13,7 @@ pub mod product_events;
 pub mod profile;
 pub mod public_halaqat;
 pub mod recitations;
+pub mod recordings;
 pub mod rooms;
 pub mod schedules;
 pub mod session_strokes;
