@@ -31,6 +31,7 @@ import {
   LiveSessionAccessBlocked,
   LiveSessionAnotherTab,
   LiveSessionAuthExpired,
+  LiveSessionInPerson,
   LiveSessionLoadError,
   LiveSessionLoading,
   LiveSessionNotStarted,
@@ -102,6 +103,7 @@ import {
 } from "../../data/recitations";
 import { usePatchSessionStatus, useSessionDetail, useLivePublicSessions, useLiveSessionsPolling } from "../../data/sessions";
 import { useAnnotations } from "../../data/annotations";
+import { sessionTitle } from "../../lib/sessionTitle";
 function formatElapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
   const m = Math.floor(s / 60);
@@ -376,10 +378,14 @@ function LiveSessionPageInner() {
       ? userFacingApiError(sessionDetailQuery.error)
       : null;
 
+  // AF-024: a حضوري حلقة has no live room; the page shows its place.
+  const inPersonSession = sessionDetail?.delivery_mode === "in_person";
+
   const isStudentWaitingNotStarted =
     !!user &&
     joinsRooms &&
     !!sessionDetail &&
+    !inPersonSession &&
     sessionDetail.status !== "in_progress" &&
     user.id !== sessionDetail.teacher_id;
 
@@ -553,7 +559,9 @@ function LiveSessionPageInner() {
   const livekit = useLivekitConnection({
     sessionId: id ?? "",
     canPublish: canPublishAudio,
-    autoConnect: !listensFirst || (sessionState.hasRoomState && sessionState.wsStatus === "connected"),
+    autoConnect:
+      !inPersonSession &&
+      (!listensFirst || (sessionState.hasRoomState && sessionState.wsStatus === "connected")),
   });
 
   const livePublicQuery = useLivePublicSessions(
@@ -1556,6 +1564,16 @@ function LiveSessionPageInner() {
 
   if (!id) {
     return null;
+  }
+
+  if (sessionDetail && inPersonSession) {
+    return (
+      <LiveSessionInPerson
+        sessionId={id}
+        placeName={sessionDetail.place_name ?? null}
+        title={`${sessionTitle(t, sessionDetail)} · ${sessionDetail.room_name}`}
+      />
+    );
   }
 
   if (loading || waitingForTokenGate || waitingForAccessGate) return <LiveSessionLoading />;

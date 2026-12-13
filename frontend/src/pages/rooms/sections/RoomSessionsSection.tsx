@@ -12,6 +12,8 @@ import { PageCard } from "../../../components/layout/PageCard";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { useLocaleDate } from "../../../hooks/useLocaleDate";
 import { sessionNavigatePath } from "../../../lib/sessionNav";
+import { sessionTitle } from "../../../lib/sessionTitle";
+import { InPersonPlace, isInPerson } from "../../../components/courses/InPersonPlace";
 
 /** AF-019: schedule sessions on this halaqah (`sessions_manage`; phase 5: its `capabilities`). */
 function canManage(user: User | null, room: Room): boolean {
@@ -87,9 +89,10 @@ export function RoomSessionsSection({
               >
                 <div>
                   <p className="font-medium text-[var(--color-text)]">
-                    {s.title?.trim() || t("sessions.untitledTitle")}
+                    {sessionTitle(t, s)}
                   </p>
                   <p className="text-sm text-[var(--color-text-muted)]">{full(s.scheduled_at)}</p>
+                  {isInPerson(s) ? <InPersonPlace place={s.place_name} className="mt-0.5 flex" /> : null}
                 </div>
                 <Badge
                   variant={

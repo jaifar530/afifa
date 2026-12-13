@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
+import { MapPin } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../../../components/ui/Button";
@@ -127,6 +128,43 @@ export function LiveSessionNotStarted({
             {t("live.goToSession")}
           </Button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * AF-024: the live page of a حضوري حلقة. It has no audio room (the server
+ * answers `in_person_session`), so the page says where it is held instead of
+ * a generic error.
+ */
+export function LiveSessionInPerson({
+  sessionId,
+  placeName,
+  title,
+}: {
+  sessionId: string;
+  placeName: string | null;
+  title: string;
+}) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[var(--color-bg)] p-4 sm:p-6">
+      <div
+        className="w-full max-w-md rounded-xl bg-white p-6 text-center shadow-[0_4px_24px_rgba(26,26,26,0.08)] sm:p-8"
+        data-testid="live-in-person"
+      >
+        <MapPin className="mx-auto mb-3 h-10 w-10 text-[var(--color-primary)]" aria-hidden />
+        <h1 className="mb-2 text-xl font-semibold text-[var(--color-text)]">{t("courses.inPerson.liveTitle")}</h1>
+        <p className="mb-1 break-words font-medium text-[var(--color-text)]">{title}</p>
+        <p className="mb-3 break-words text-[var(--color-text)]">
+          {placeName ? t("courses.inPerson.at", { place: placeName }) : t("courses.inPerson.noPlace")}
+        </p>
+        <p className="mb-6 text-sm text-[var(--color-text-muted)]">{t("courses.inPerson.liveBody")}</p>
+        <Button type="button" variant="primary" onClick={() => navigate(`/sessions/${sessionId}`)}>
+          {t("courses.inPerson.toSession")}
+        </Button>
       </div>
     </div>
   );

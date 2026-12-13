@@ -19,6 +19,7 @@ import { useLivePublicSessions, useUpcomingSessions } from "../../data/sessions"
 import { useLiveSessions } from "../../contexts/LiveSessionsContext";
 import { liveEntry } from "../../lib/joinableLive";
 import { LiveNowDashboardCard } from "../../components/home/LiveNowDashboardCard";
+import { sessionTitle } from "../../lib/sessionTitle";
 
 /**
  * AF-019: enter a live session: teach this halaqah, join it as an approved
@@ -60,7 +61,7 @@ export function LiveSessionsPage() {
   const upcoming = upcomingQuery.data ?? [];
   const loading = liveQuery.isPending || upcomingQuery.isPending;
 
-  const titleOf = (s: SessionPublic) => s.title?.trim() || t("sessions.untitledTitle");
+  const titleOf = (s: SessionPublic) => sessionTitle(t, s);
 
   const myImminentSession = useMemo(() => {
     if (!user || !can(user, "session_run")) return null;

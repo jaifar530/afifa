@@ -3,7 +3,8 @@
 
 import { useMemo, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import { BookOpen, Calendar, CalendarClock, CheckCircle, Clock, Users, XCircle } from "lucide-react";
+import { Link } from "react-router-dom";
+import { BookOpen, Calendar, CalendarClock, CheckCircle, Clock, MapPin, Monitor, Users, XCircle } from "lucide-react";
 import { intlLocaleForAppLanguage } from "../../../lib/intlLocale";
 import {
   computeEnrollmentStatus,
@@ -44,6 +45,9 @@ export function RoomOverviewSection({
   const status = useMemo(() => computeEnrollmentStatus(room), [room]);
   // AF-019: the join block is for users who join halaqat (`room_join`).
   const joinsRooms = can(user, "room_join");
+  // AF-024 phase C: a student takes, changes or leaves her seat in a course
+  // series on «اختاري حلقتك», not here.
+  const courseSeries = !!room.course_id;
 
   function statusPillClass(kind: EnrollmentStatusKind): string {
     switch (kind) {
@@ -171,7 +175,17 @@ export function RoomOverviewSection({
           </div>
         </div>
 
-        {joinsRooms && !isArchived && status.canAct ? (
+        {joinsRooms && !isArchived && courseSeries ? (
+          <div
+            className="shrink-0 rounded-2xl border border-[var(--color-primary)]/20 bg-[var(--color-primary)]/5 p-4 text-center sm:min-w-[16rem] sm:max-w-xs"
+            data-testid="room-choose-series"
+          >
+            <p className="mb-3 text-sm text-[var(--color-text)]">{t("courses.choose.fromRoom")}</p>
+            <Button asChild variant="secondary" size="sm">
+              <Link to="/choose-series">{t("courses.nav.choose")}</Link>
+            </Button>
+          </div>
+        ) : joinsRooms && !isArchived && status.canAct ? (
           <div className="shrink-0 rounded-2xl border border-[var(--color-primary)]/20 bg-[var(--color-primary)]/5 p-4 text-center sm:min-w-[16rem]">
             <p className="mb-3 text-sm font-medium text-[var(--color-text)]">
               {status.kind === "approval_required"
@@ -226,6 +240,26 @@ export function RoomOverviewSection({
             </div>
           </div>
         </div>
+
+        {courseSeries ? (
+          <div className="flex items-start gap-3" data-testid="room-series-where">
+            {room.delivery_mode === "in_person" ? (
+              <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-primary)]" aria-hidden />
+            ) : (
+              <Monitor className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-primary)]" aria-hidden />
+            )}
+            <div className="min-w-0">
+              <p className="text-xs text-[var(--color-text-muted)]">{t("courses.choose.whereLabel")}</p>
+              <p className="break-words text-sm font-medium text-[var(--color-text)]">
+                {room.delivery_mode === "in_person"
+                  ? room.place_name
+                    ? t("courses.inPerson.at", { place: room.place_name })
+                    : t("courses.inPerson.noPlace")
+                  : t("courses.choose.online")}
+              </p>
+            </div>
+          </div>
+        ) : null}
 
         {schedules.length > 0 ? (
           <div className="flex items-start gap-3 sm:col-span-2">

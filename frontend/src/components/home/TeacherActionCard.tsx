@@ -18,6 +18,7 @@ import {
   formatCountdownCompact,
   type TeacherCockpitState,
 } from "../../lib/teacherCockpit";
+import { sessionTitle } from "../../lib/sessionTitle";
 
 export interface TeacherActionCardProps {
   state: TeacherCockpitState;
@@ -71,7 +72,7 @@ export function TeacherActionCard({
           {state.session.room_name}
         </h2>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          {state.session.title?.trim() || t("sessions.untitledTitle")}
+          {sessionTitle(t, state.session)}
         </p>
         <div className="mt-5">
           <Button
