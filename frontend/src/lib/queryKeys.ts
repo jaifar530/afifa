@@ -150,6 +150,16 @@ export const adminKeys = {
   settings: () => ["admin", "settings"] as const,
 };
 
+// ─── Institutions (AF-023) ──────────────────────────────────────────────
+
+export const institutionKeys = {
+  all: ["institutions"] as const,
+  publicLists: () => ["institutions", "public"] as const,
+  /** Enabled ones, plus `include` (a user's own stored code) even when disabled. */
+  publicList: (include: string | null) => ["institutions", "public", include] as const,
+  admin: () => ["institutions", "admin"] as const,
+};
+
 // ─── Google Calendar / Meet (AF-009) ────────────────────────────────────
 
 export const googleKeys = {

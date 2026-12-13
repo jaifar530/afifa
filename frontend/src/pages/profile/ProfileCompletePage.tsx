@@ -31,7 +31,7 @@ export function ProfileCompletePage() {
   const setUser = useAuthStore((s) => s.setUser);
 
   const [values, setValues] = useProfileDetailsState(user);
-  const { validate, payload } = useProfileDetailsValidation(user, values);
+  const { validate, payload, ready } = useProfileDetailsValidation(user, values);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -57,7 +57,8 @@ export function ProfileCompletePage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (loading) return;
+    // AF-023: wait for the institutions list.
+    if (loading || !ready) return;
     const nextErrors = validate();
     setFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
@@ -133,7 +134,7 @@ export function ProfileCompletePage() {
             </p>
           ) : null}
 
-          <Button type="submit" variant="primary" fullWidth loading={loading}>
+          <Button type="submit" variant="primary" fullWidth loading={loading} disabled={!ready}>
             {t("profile.submit")}
           </Button>
 

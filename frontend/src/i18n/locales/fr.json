@@ -839,7 +839,8 @@
     "languages_required": "Sélectionnez au moins une langue",
     "male_registration_closed": "L'inscription est réservée aux étudiantes",
     "invalid_language": "Langue invalide",
-    "invalid_university": "Université invalide"
+    "invalid_university": "Université invalide",
+    "university_required": "Choisissez votre lieu d'études"
   },
   "placeholder": {
     "calendar": "Calendrier"
@@ -1909,5 +1910,63 @@
     "saved": "Paramètres enregistrés",
     "loadError": "Impossible de charger les paramètres",
     "saveError": "Impossible d'enregistrer les paramètres"
+  },
+  "institutions": {
+    "title": "Universités, collèges et écoles",
+    "subtitle": "Les établissements activés sont proposés aux étudiantes à l'étape du profil. Un établissement désactivé est masqué ; celles qui l'ont choisi le gardent.",
+    "kind": {
+      "university": "Université",
+      "college": "Collège",
+      "school": "École"
+    },
+    "group": {
+      "university": "Universités",
+      "college": "Collèges",
+      "school": "Écoles"
+    },
+    "state": {
+      "enabled": "Activé",
+      "disabled": "Désactivé"
+    },
+    "usersCount": "Utilisateurs : {{count}}",
+    "toggleLabel": "Activer « {{name}} »",
+    "empty": "Aucun établissement pour l'instant.",
+    "loadError": "Impossible de charger les établissements",
+    "fields": {
+      "nameAr": "Nom en arabe",
+      "nameEn": "Nom en anglais (facultatif)",
+      "kind": "Type",
+      "enabled": "Activé"
+    },
+    "actions": {
+      "add": "Ajouter",
+      "addTitle": "Ajouter un établissement",
+      "edit": "Modifier",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "delete": "Supprimer",
+      "confirmDelete": "Confirmer la suppression",
+      "deleteHint": "Un établissement qui a des utilisateurs ne peut pas être supprimé ; désactivez-le."
+    },
+    "messages": {
+      "added": "Établissement ajouté",
+      "saved": "Modifications enregistrées",
+      "deleted": "Établissement supprimé"
+    },
+    "errors": {
+      "invalid_name": "Le nom arabe doit compter de 2 à 120 caractères, le nom anglais au plus 120",
+      "invalid_kind": "Choisissez un type : université, collège ou école",
+      "duplicate_institution": "Un établissement porte déjà ce nom arabe",
+      "institution_in_use": "Cet établissement a des utilisateurs et ne peut pas être supprimé ; désactivez-le",
+      "last_enabled_institution": "Au moins un établissement doit rester activé",
+      "not_found": "Cet établissement n'existe plus",
+      "generic": "Impossible d'enregistrer la modification, réessayez"
+    },
+    "form": {
+      "label": "Lieu d'études",
+      "placeholder": "Choisissez votre lieu d'études",
+      "errRequired": "Choisissez votre lieu d'études",
+      "loading": "Chargement de la liste…"
+    }
   }
 }

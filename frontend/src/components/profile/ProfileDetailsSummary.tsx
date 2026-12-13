@@ -8,6 +8,7 @@ import { Badge } from "../ui/Badge";
 import { getCountryName, normalizeCountryCode } from "../../data/countries";
 import { QIRAAT_OPTIONS } from "../../data/qiraat";
 import type { SpokenLanguageCode } from "../../data/languages";
+import { institutionLabel, usePublicInstitutions } from "../../data/institutions";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 import type { UserPublic } from "../../types";
 
@@ -47,6 +48,17 @@ export function ProfileDetailsSummary({ user }: ProfileDetailsSummaryProps) {
       ? String(user.birth_year)
       : user.date_of_birth?.slice(0, 4) || notProvided;
 
+  // AF-023: the name from the public list (with the user's own code included),
+  // else AF-020's locale key, else the code.
+  const universityCode = user.university_code?.trim() || null;
+  const institutions = usePublicInstitutions(universityCode, Boolean(universityCode));
+  const institution = institutions.data?.find((i) => i.code === universityCode) ?? null;
+  const universityLabel = !universityCode
+    ? notProvided
+    : institution
+      ? institutionLabel(institution, i18n.language)
+      : t(`profile.universities.${universityCode}`, { defaultValue: universityCode });
+
   const qiraatLabels = useMemo(() => {
     const bySlug = new Map<string, string>(QIRAAT_OPTIONS.map((q) => [q.slug, q.ar]));
     return user.qiraat_taught.map((slug) => bySlug.get(slug) ?? slug);
@@ -75,12 +87,10 @@ export function ProfileDetailsSummary({ user }: ProfileDetailsSummaryProps) {
         }
       />
       <DetailRow
-        label={t("profile.oman.university")}
-        value={
-          user.university_code
-            ? t(`profile.universities.${user.university_code}`, { defaultValue: user.university_code })
-            : notProvided
+        label={
+          institution && institution.kind !== "university" ? t("institutions.form.label") : t("profile.oman.university")
         }
+        value={universityLabel}
       />
       {user.role === "teacher" ? (
         <DetailRow

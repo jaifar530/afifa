@@ -22,7 +22,30 @@ vi.mock("../../lib/publicConfig", () => ({
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "ar" } }),
 }));
+vi.mock("../../lib/api", () => ({ api: { get: vi.fn() }, userFacingApiError: () => "error" }));
 
+// AF-023: the public institutions list, as `usePublicInstitutions` answers it.
+const SHARQIYAH: Institution = {
+  code: "a_sharqiyah",
+  name_ar: "جامعة الشرقية",
+  name_en: "A'Sharqiyah University",
+  kind: "university",
+  enabled: true,
+};
+let institutions: { data?: Institution[]; isError?: boolean } = { data: [SHARQIYAH] };
+const includeAsked: (string | null | undefined)[] = [];
+vi.mock("../../data/institutions", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../data/institutions")>();
+  return {
+    ...actual,
+    usePublicInstitutions: (include?: string | null) => {
+      includeAsked.push(include);
+      return { data: institutions.data, isError: institutions.isError ?? false };
+    },
+  };
+});
+
+import type { Institution } from "../../data/institutions";
 import { ProfileDetailsForm, useProfileDetailsValidation } from "./ProfileDetailsForm";
 import { profileDetailsFromUser, type ProfileDetailsValues } from "../../lib/profileDetails";
 import type { User } from "../../types";
@@ -199,11 +222,12 @@ describe("ProfileDetailsForm country, phone, languages, university", () => {
   });
 
   it("shows the university read-only with the notice and sends its code", () => {
+    institutions = { data: [SHARQIYAH] };
     const user = makeUser();
     render(<Harness user={user} />);
     const uni = document.getElementById("profile-university") as HTMLInputElement;
     expect(uni.readOnly).toBe(true);
-    expect(uni.value).toBe("profile.universities.a_sharqiyah");
+    expect(uni.value).toBe("جامعة الشرقية");
     expect(screen.getByTestId("profile-university-notice")).toHaveTextContent("profile.oman.universityNotice");
     const v = validation(user, { ...profileDetailsFromUser(user), phoneLocal: "91234567" });
     expect(v.payload().university_code).toBe("a_sharqiyah");
@@ -215,5 +239,124 @@ describe("ProfileDetailsForm country, phone, languages, university", () => {
       fireEvent.click(screen.getByRole("button", { name: "profile.lang.sw" }));
     });
     expect(latest.spokenLanguages).toEqual(["sw"]);
+  });
+});
+
+describe("ProfileDetailsForm institutions (AF-023)", () => {
+  const COLLEGE: Institution = { code: "inst_c0110001", name_ar: "كلية البيان", name_en: null, kind: "college", enabled: true };
+  const SCHOOL: Institution = { code: "inst_5c400001", name_ar: "مدرسة الأمل", name_en: "Al Amal School", kind: "school", enabled: true };
+  const NIZWA: Institution = { code: "inst_0012a0a0", name_ar: "جامعة نزوى", name_en: null, kind: "university", enabled: true };
+  const phone = { phoneLocal: "91234567" };
+
+  beforeEach(() => {
+    maleOpen = false;
+    institutions = { data: [SHARQIYAH] };
+    includeAsked.length = 0;
+  });
+
+  it("one institution: read-only (a college: جهة الدراسة), sent when nothing is stored", () => {
+    institutions = { data: [{ ...COLLEGE }] };
+    const user = makeUser();
+    render(<Harness user={user} />);
+    const field = document.getElementById("profile-university") as HTMLInputElement;
+    expect(field.tagName).toBe("INPUT");
+    expect(field.readOnly).toBe(true);
+    expect(field.value).toBe("كلية البيان");
+    expect(screen.getByText("institutions.form.label")).toBeInTheDocument();
+    expect(screen.getByTestId("profile-university-notice")).toBeInTheDocument();
+    const v = validation(user, { ...profileDetailsFromUser(user), ...phone });
+    expect(v.ready).toBe(true);
+    expect(v.validate().university).toBeUndefined();
+    expect(v.payload().university_code).toBe(COLLEGE.code);
+  });
+
+  it("several: a select grouped by kind with a placeholder; the chosen one is sent", () => {
+    institutions = { data: [SHARQIYAH, NIZWA, COLLEGE, SCHOOL] };
+    const user = makeUser();
+    render(<Harness user={user} />);
+    const select = document.getElementById("profile-university") as HTMLSelectElement;
+    expect(select.tagName).toBe("SELECT");
+    expect(select.value).toBe("");
+    expect(screen.getByRole("option", { name: "institutions.form.placeholder" })).toBeInTheDocument();
+    const groups = Array.from(select.querySelectorAll("optgroup")).map((g) => g.label);
+    expect(groups).toEqual(["institutions.group.university", "institutions.group.college", "institutions.group.school"]);
+    expect(Array.from(select.querySelectorAll("optgroup")[0]!.querySelectorAll("option")).map((o) => o.value)).toEqual([
+      "a_sharqiyah",
+      NIZWA.code,
+    ]);
+    expect(screen.getByText("institutions.form.label")).toBeInTheDocument();
+    expect(screen.getByTestId("profile-university-notice")).toBeInTheDocument();
+
+    // Nothing chosen: required.
+    const empty = validation(user, { ...profileDetailsFromUser(user), ...phone });
+    expect(empty.validate().university).toBe("institutions.form.errRequired");
+    expect(empty.payload().university_code).toBe("");
+
+    fireEvent.change(select, { target: { value: SCHOOL.code } });
+    expect(latest.universityCode).toBe(SCHOOL.code);
+    const chosen = validation(user, { ...latest, ...phone });
+    expect(chosen.validate()).toEqual({});
+    expect(chosen.payload().university_code).toBe(SCHOOL.code);
+  });
+
+  it("several universities only: still labelled الجامعة, one group", () => {
+    institutions = { data: [SHARQIYAH, NIZWA] };
+    render(<Harness user={makeUser({ university_code: "a_sharqiyah" })} />);
+    const select = document.getElementById("profile-university") as HTMLSelectElement;
+    expect(select.value).toBe("a_sharqiyah");
+    expect(select.querySelectorAll("optgroup")).toHaveLength(1);
+    expect(screen.queryByRole("option", { name: "institutions.form.placeholder" })).toBeNull();
+    expect(screen.getByText("profile.oman.university")).toBeInTheDocument();
+  });
+
+  it("a stored, now disabled, institution is asked for, shown as the current value and sent", () => {
+    const old: Institution = { code: "inst_01d00001", name_ar: "كلية قديمة", name_en: null, kind: "college", enabled: false };
+    institutions = { data: [SHARQIYAH, old] };
+    const user = makeUser({ university_code: old.code });
+    render(<Harness user={user} />);
+    expect(includeAsked).toContain(old.code);
+    const select = document.getElementById("profile-university") as HTMLSelectElement;
+    expect(select.value).toBe(old.code);
+    expect(screen.getByRole("option", { name: "كلية قديمة" })).toBeInTheDocument();
+    const v = validation(user, { ...profileDetailsFromUser(user), ...phone });
+    expect(v.payload().university_code).toBe(old.code);
+  });
+
+  it("a stored code missing from the list is still offered, labelled by its code", () => {
+    institutions = { data: [SHARQIYAH] };
+    render(<Harness user={makeUser({ university_code: "inst_90e00001" })} />);
+    const select = document.getElementById("profile-university") as HTMLSelectElement;
+    expect(select.value).toBe("inst_90e00001");
+    expect(screen.getByRole("option", { name: "profile.universities.inst_90e00001" })).toBeInTheDocument();
+  });
+
+  it("while the list loads, saving waits", () => {
+    institutions = {};
+    const user = makeUser();
+    render(<Harness user={user} />);
+    const field = document.getElementById("profile-university") as HTMLInputElement;
+    expect(field.readOnly).toBe(true);
+    expect(field.value).toBe("institutions.form.loading");
+    expect(screen.getByTestId("profile-university")).toHaveAttribute("data-university-status", "loading");
+    const v = validation(user, { ...profileDetailsFromUser(user), ...phone });
+    expect(v.ready).toBe(false);
+    expect(v.validate()).toEqual({ form: "institutions.form.loading" });
+  });
+
+  it("when the list fails, falls back to AF-020: read-only default or the stored code", () => {
+    institutions = { isError: true };
+    const user = makeUser();
+    render(<Harness user={user} />);
+    const field = document.getElementById("profile-university") as HTMLInputElement;
+    expect(field.readOnly).toBe(true);
+    expect(field.value).toBe("profile.universities.a_sharqiyah");
+    const v = validation(user, { ...profileDetailsFromUser(user), ...phone });
+    expect(v.ready).toBe(true);
+    expect(v.validate()).toEqual({});
+    expect(v.payload().university_code).toBe("a_sharqiyah");
+
+    const stored = makeUser({ university_code: "inst_5a5a5a5a" });
+    const kept = validation(stored, { ...profileDetailsFromUser(stored), ...phone });
+    expect(kept.payload().university_code).toBe("inst_5a5a5a5a");
   });
 });

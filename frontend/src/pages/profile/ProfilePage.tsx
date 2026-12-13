@@ -60,7 +60,7 @@ export function ProfilePage() {
   const [detailsFieldErrors, setDetailsFieldErrors] = useState<Record<string, string>>({});
 
   const [detailsValues, setDetailsValues] = useProfileDetailsState(user);
-  const { validate: validateDetails, payload: detailsPayload } = useProfileDetailsValidation(
+  const { validate: validateDetails, payload: detailsPayload, ready: detailsReady } = useProfileDetailsValidation(
     user,
     detailsValues,
   );
@@ -119,7 +119,8 @@ export function ProfilePage() {
 
   async function handleDetails(e: React.FormEvent) {
     e.preventDefault();
-    if (!user || detailsLoading) return;
+    // AF-023: wait for the institutions list.
+    if (!user || detailsLoading || !detailsReady) return;
     const nextErrors = validateDetails();
     setDetailsFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
@@ -314,7 +315,7 @@ export function ProfilePage() {
               {t("profile.detailsSaved")}
             </p>
           ) : null}
-          <Button type="submit" variant="primary" disabled={detailsLoading}>
+          <Button type="submit" variant="primary" disabled={detailsLoading || !detailsReady}>
             {detailsLoading ? t("common.loading") : t("profile.saveDetails")}
           </Button>
         </form>

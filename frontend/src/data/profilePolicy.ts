@@ -3,9 +3,10 @@
 /**
  * AF-020: the profile rules of this deployment, mirrored from the backend
  * (`backend/src/profile_policy.rs`, which is the authority). To widen later
- * (more countries, universities or languages), edit both files.
- * The only rule an admin can switch at run time is `male_registration_open`
- * (`/admin/settings`, exposed in `GET /api/config`).
+ * (more countries or languages), edit both files.
+ * Admins switch at run time `male_registration_open` (`/admin/settings`,
+ * exposed in `GET /api/config`) and, since AF-023, the institutions offered
+ * (`data/institutions.ts`, `GET /api/institutions`).
  */
 
 /** The only country offered; shown read-only. */
@@ -46,19 +47,15 @@ export type OfferedLanguageCode = (typeof OFFERED_LANGUAGE_CODES)[number];
 /** Codes from before AF-020: still labelled where stored values are shown. */
 export const LEGACY_LANGUAGE_CODES = ["fr", "id", "ru"] as const;
 
-/** University codes; labels are `profile.universities.<code>`. */
-export const UNIVERSITY_CODES = ["a_sharqiyah"] as const;
-
-export type UniversityCode = (typeof UNIVERSITY_CODES)[number];
-
-export const DEFAULT_UNIVERSITY: UniversityCode = "a_sharqiyah";
+/**
+ * AF-023: the institutions come from `GET /api/institutions`. This code is only
+ * the fallback when that list cannot be loaded (AF-020's fixed university);
+ * its label is `profile.universities.a_sharqiyah`.
+ */
+export const DEFAULT_UNIVERSITY = "a_sharqiyah";
 
 export function isOfferedLanguage(code: string): code is OfferedLanguageCode {
   return (OFFERED_LANGUAGE_CODES as readonly string[]).includes(code);
-}
-
-export function isUniversityCode(code: string | null | undefined): code is UniversityCode {
-  return typeof code === "string" && (UNIVERSITY_CODES as readonly string[]).includes(code);
 }
 
 /** 8 digits starting with 7 or 9 (Oman mobile ranges). */

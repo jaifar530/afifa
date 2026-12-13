@@ -9,11 +9,9 @@ import {
   PHONE_DIAL_CODE,
   PROFILE_COUNTRY,
   isOfferedLanguage,
-  isUniversityCode,
   isValidOmanLocalPhone,
   omanLocalPhone,
   type GenderMode,
-  type UniversityCode,
 } from "../data/profilePolicy";
 
 export type ProfileGender = "male" | "female";
@@ -27,8 +25,8 @@ export interface ProfileDetailsValues {
   phoneLocal: string;
   spokenLanguages: SpokenLanguageCode[];
   qiraatTaught: QiraatSlug[];
-  /** AF-020: shown read-only; the default university for now. */
-  universityCode: UniversityCode;
+  /** AF-023: an institution code ("" when none is stored or chosen yet). */
+  universityCode: string;
 }
 
 /** Shared year list for profile completion + optional demographics. */
@@ -74,7 +72,7 @@ export function profileDetailsFromUser(user: User | null): ProfileDetailsValues 
     phoneLocal: omanLocalPhone(user?.phone),
     spokenLanguages: (user?.spoken_languages ?? []).filter(isOfferedLanguage),
     qiraatTaught: (user?.qiraat_taught ?? []) as QiraatSlug[],
-    universityCode: isUniversityCode(user?.university_code) ? user.university_code : DEFAULT_UNIVERSITY,
+    universityCode: user?.university_code?.trim() || "",
   };
 }
 
@@ -127,11 +125,24 @@ export function effectiveGender(values: ProfileDetailsValues, mode: GenderMode):
   return values.gender;
 }
 
+/**
+ * AF-023: the institution code sent.
+ * - `offered` null (the list could not be loaded): the stored code, else AF-020's default;
+ * - the chosen code when there is one;
+ * - otherwise the only offered one, or "" (several offered: the user must choose).
+ */
+export function universityToSend(chosen: string, offered: readonly string[] | null): string {
+  if (offered === null) return chosen || DEFAULT_UNIVERSITY;
+  if (chosen) return chosen;
+  return offered.length === 1 ? offered[0]! : "";
+}
+
 export function validateProfileDetails(
   values: ProfileDetailsValues,
   isTeacher: boolean,
   t: (key: string) => string,
   genderMode: GenderMode = "fixedFemale",
+  offeredUniversities: readonly string[] | null = null,
 ): Record<string, string> {
   const next: Record<string, string> = {};
   const allowedYears = new Set(birthYearOptions());
@@ -149,6 +160,10 @@ export function validateProfileDetails(
   }
   // AF-020: spoken languages are optional.
   if (isTeacher && values.qiraatTaught.length === 0) next.qiraat = t("profile.errQiraat");
+  // AF-023: several institutions offered and none chosen.
+  if (!universityToSend(values.universityCode, offeredUniversities)) {
+    next.university = t("institutions.form.errRequired");
+  }
 
   return next;
 }
@@ -157,6 +172,7 @@ export function profileDetailsPayload(
   values: ProfileDetailsValues,
   isTeacher: boolean,
   genderMode: GenderMode = "fixedFemale",
+  offeredUniversities: readonly string[] | null = null,
 ) {
   const year = values.birthYear;
   return {
@@ -168,6 +184,6 @@ export function profileDetailsPayload(
     phone: `${PHONE_DIAL_CODE}${values.phoneLocal}`,
     spoken_languages: values.spokenLanguages.filter(isOfferedLanguage),
     qiraat_taught: isTeacher ? values.qiraatTaught : [],
-    university_code: isUniversityCode(values.universityCode) ? values.universityCode : DEFAULT_UNIVERSITY,
+    university_code: universityToSend(values.universityCode, offeredUniversities),
   };
 }
