@@ -28,6 +28,18 @@ pub fn issues_from_template(role: Role, teachers_can_issue: bool) -> bool {
     }
 }
 
+/// Certificates are issued to students only (plan section 6, "To whom").
+pub fn receives_certificates(role: Role) -> bool {
+    match role {
+        Role::Student => true,
+        Role::Admin | Role::Supervisor | Role::Teacher => false,
+    }
+}
+
+/// `users.role` values that receive certificates, for SQL: `role::text IN {…}` (the issue
+/// candidates search). Matches [`receives_certificates`] (tested).
+pub const CERTIFICATE_RECIPIENT_ROLES_SQL: &str = "('student')";
+
 /// An issuer other than the admin names the halaqah (`room_id` is required).
 pub fn issuer_needs_room(role: Role) -> bool {
     match role {
@@ -142,6 +154,17 @@ mod tests {
         assert!(issues_from_template(Role::Teacher, true));
         assert!(!issues_from_template(Role::Student, true));
         assert!(!issuer_needs_room(Role::Admin));
+        assert!(receives_certificates(Role::Student));
+        for r in [Role::Admin, Role::Supervisor, Role::Teacher] {
+            assert!(!receives_certificates(r));
+        }
+        for r in Role::ALL {
+            assert_eq!(
+                CERTIFICATE_RECIPIENT_ROLES_SQL.contains(&format!("'{}'", r.key())),
+                receives_certificates(r),
+                "{r:?}"
+            );
+        }
         assert!(issuer_needs_room(Role::Teacher) && issuer_needs_room(Role::Supervisor));
     }
 

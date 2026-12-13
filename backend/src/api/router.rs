@@ -431,6 +431,40 @@ pub fn build_router(state: AppState) -> Router {
             "/api/certificate-templates/{id}/thumb.png",
             get(handlers::certificates::templates::template_thumb),
         )
+        // AF-018: issuing, lists and downloads.
+        .route(
+            "/api/certificates",
+            get(handlers::certificates::issue::list_certificates)
+                .post(handlers::certificates::issue::issue_certificates),
+        )
+        .route(
+            "/api/certificates/issue-candidates",
+            get(handlers::certificates::issue::issue_candidates),
+        )
+        .route(
+            "/api/certificates/preview",
+            post(handlers::certificates::issue::issue_preview),
+        )
+        .route(
+            "/api/certificates/mine",
+            get(handlers::certificates::issue::my_certificates),
+        )
+        .route(
+            "/api/certificates/mine/seen",
+            post(handlers::certificates::issue::mark_mine_seen),
+        )
+        .route(
+            "/api/certificates/{id}/file.pdf",
+            get(handlers::certificates::files::certificate_pdf),
+        )
+        .route(
+            "/api/certificates/{id}/file.png",
+            get(handlers::certificates::files::certificate_png),
+        )
+        .route(
+            "/api/certificates/{id}/thumb.png",
+            get(handlers::certificates::files::certificate_thumb),
+        )
         .merge(crate::google::routes())
         .with_state(state)
         .layer(cors)

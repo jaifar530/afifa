@@ -34,7 +34,8 @@ pub use scope::{
 pub use refusal::{Denial, Refused, PERMISSION_DISABLED, PERMISSION_DISABLED_MESSAGE};
 pub use certificates::{
     issuer_needs_room, issues_from_template, manages_certificate, push_certificate_scope,
-    push_template_scope, sees_certificate, CertificateFacts,
+    push_template_scope, receives_certificates, sees_certificate, CertificateFacts,
+    CERTIFICATE_RECIPIENT_ROLES_SQL,
 };
 
 use uuid::Uuid;

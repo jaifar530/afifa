@@ -13,6 +13,8 @@
 //! ([`CodedError`]), with `path` for document errors.
 
 pub mod assets;
+pub mod files;
+pub mod issue;
 pub mod templates;
 
 use std::sync::Arc;
