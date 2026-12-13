@@ -138,6 +138,8 @@ export const SEAT_ERROR_CODES = [
   "university_email_required",
   "not_found",
   "students_only",
+  // Fix pass 1 (finding 2): six seat changes a Muscat day.
+  "too_many_seat_changes",
 ] as const;
 
 export function seatErrorKey(err: unknown): string | null {

@@ -414,3 +414,49 @@ describe("AF-024 phase D strings", () => {
     );
   });
 });
+
+// AF-024 fix pass 1: the new refusals, in-app kinds, audit words and the
+// admin's institution control.
+describe("AF-024 fix pass 1 strings", () => {
+  it("has every new key in Arabic, English and French", async () => {
+    const { AUDIT_ACTIONS } = await import("../data/auditLog");
+    const keys = [
+      "errors.institution_change_needs_admin",
+      "errors.too_many_seat_changes",
+      "errors.invalid_text",
+      "errors.use_supervisor",
+      "errors.use_series_capacity",
+      "errors.not_a_series",
+      "errors.course_read_only",
+      "errors.series_has_history",
+      "courses.choose.errors.too_many_seat_changes",
+      "courses.errors.invalid_text",
+      "courses.errors.place_in_use",
+      "inbox.kinds.series_seat_subscribed",
+      "inbox.kinds.series_seat_switched",
+      "inbox.kinds.place_changed_all",
+      "inbox.kinds.place_changed_one",
+      ...["title", "current", "none", "change", "save", "hint", "saved"].map(
+        (k) => `users.universityEmail.institution.${k}`,
+      ),
+      ...AUDIT_ACTIONS.map((a) => `auditLog.actions.${a}`),
+    ];
+    expect(AUDIT_ACTIONS).toContain("enrollment_removed");
+    expect(AUDIT_ACTIONS).toContain("institution_changed");
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it("knows the new seat and text refusals", async () => {
+    const { seatErrorKey } = await import("../data/seriesChoice");
+    const { courseErrorKey } = await import("../data/courses");
+    const err = (code: string) => ({ isAxiosError: true, response: { data: { code } } });
+    expect(seatErrorKey(err("too_many_seat_changes"))).toBe("courses.choose.errors.too_many_seat_changes");
+    expect(courseErrorKey(err("invalid_text"))).toBe("courses.errors.invalid_text");
+    expect(lookup(ar, "courses.errors.place_in_use")).toContain("تغيير اسمه");
+  });
+});

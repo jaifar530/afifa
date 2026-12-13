@@ -53,6 +53,7 @@ function renderAt(path: string) {
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/sessions/:id/attendance" element={<p>sheet page</p>} />
           <Route path="/series/:id/titles" element={<p>titles page</p>} />
+          <Route path="/rooms/:id" element={<p>room page</p>} />
           <Route path="/" element={<p>home</p>} />
         </Routes>
       </MemoryRouter>
@@ -113,5 +114,45 @@ describe("in-app notifications", () => {
     fireEvent.click(await screen.findByTestId("inbox-entry-n2"));
     expect(await screen.findByText("titles page")).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
+  });
+
+  // Fix pass 1 (finding 2): the seat and place mails are throttled, so the
+  // in-app entry carries every change and leads to the series.
+  it("f02 shows a seat change and the latest place, and opens the series", async () => {
+    items = [
+      {
+        id: "n3",
+        kind: "series_seat",
+        payload: { room_id: "r9", room_name: "Series B", teacher_name: "T2", change: "switched", left_room_name: "Series A" },
+        created_at: new Date().toISOString(),
+        read_at: null,
+      },
+      {
+        id: "n4",
+        kind: "place_changed",
+        payload: {
+          room_id: "r9",
+          room_name: "Series B",
+          place_name: "Hall 2",
+          timezone: "Asia/Muscat",
+          scope: "one",
+          title: null,
+          sequence_no: 3,
+          scheduled_at: "2030-02-02T14:00:00Z",
+        },
+        created_at: new Date().toISOString(),
+        read_at: "2030-02-01T06:00:00Z",
+      },
+    ];
+    renderAt("/notifications");
+    const seat = await screen.findByTestId("inbox-entry-n3");
+    expect(seat).toHaveTextContent("inbox.kinds.series_seat_switched Series B");
+    expect(seat).toHaveTextContent("T2");
+    const place = screen.getByTestId("inbox-entry-n4");
+    expect(place).toHaveTextContent("inbox.kinds.place_changed_one Series B | Hall 2");
+    expect(place).toHaveTextContent("courses.sessionN 3");
+    fireEvent.click(seat);
+    await waitFor(() => expect(post).toHaveBeenCalledWith("me/notifications/n3/read"));
+    expect(await screen.findByText("room page")).toBeInTheDocument();
   });
 });

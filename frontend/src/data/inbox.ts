@@ -8,7 +8,13 @@ import { api } from "../lib/api";
 import { inboxKeys } from "../lib/queryKeys";
 import { useApiMutation } from "../lib/useApiMutation";
 
-export type InboxKind = "title_reminder" | "attendance_due" | "attendance_notice";
+export type InboxKind =
+  | "title_reminder"
+  | "attendance_due"
+  | "attendance_notice"
+  // Fix pass 1 (finding 2): a seat change, and the latest place of a series.
+  | "series_seat"
+  | "place_changed";
 
 export interface InboxSession {
   session_id: string;
@@ -91,6 +97,9 @@ export function entryLink(entry: InboxEntry): string {
       return sessions[0] ? `/sessions/${sessions[0].session_id}/attendance` : "/";
     case "attendance_notice":
       return sessions[0] ? `/sessions/${sessions[0].session_id}/attendance` : "/attendance/open";
+    case "series_seat":
+    case "place_changed":
+      return typeof entry.payload.room_id === "string" ? `/rooms/${entry.payload.room_id}` : "/";
     default:
       return "/";
   }

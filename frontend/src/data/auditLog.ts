@@ -26,6 +26,10 @@ export const AUDIT_ACTIONS = [
   // «لم تُعقد» reason set, changed or taken back.
   "attendance_changed",
   "attendance_not_held_changed",
+  // AF-024 fix pass 1: a student removed from a course series (finding 6),
+  // and the admin changed a student's institution (finding 4).
+  "enrollment_removed",
+  "institution_changed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

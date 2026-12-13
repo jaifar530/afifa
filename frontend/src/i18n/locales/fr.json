@@ -640,7 +640,16 @@
       "manualConfirm": "Confirmer manuellement l'e-mail universitaire de cette étudiante ? À utiliser quand le code ne lui parvient pas. L'action est inscrite au journal d'audit.",
       "manualDone": "E-mail universitaire confirmé",
       "manualEmailLabel": "E-mail universitaire (facultatif)",
-      "cancel": "Annuler"
+      "cancel": "Annuler",
+      "institution": {
+        "title": "Établissement",
+        "current": "Établissement actuel : {{name}}",
+        "none": "Aucun établissement",
+        "change": "Changer d'établissement",
+        "save": "Enregistrer l'établissement",
+        "hint": "Changer l'établissement annule la vérification de l'e-mail universitaire et est inscrit au journal d'audit.",
+        "saved": "L'établissement a été changé."
+      }
     }
   },
   "rooms": {
@@ -964,7 +973,14 @@
     "series_not_confirmed": "La série est un brouillon non confirmé.",
     "series_inactive": "La série est archivée.",
     "not_in_series": "Vous n'êtes dans aucune série de ce cursus.",
-    "not_a_series": "Ce n'est pas une série d'un cursus."
+    "not_a_series": "Ce n'est pas une série d'un cursus.",
+    "institution_change_needs_admin": "Vous ne pouvez pas passer à un établissement qui ne vérifie pas l'e-mail universitaire avant la fin de la vérification ; demandez à l'administration de le changer.",
+    "too_many_seat_changes": "Vous avez changé de série 6 fois aujourd'hui ; vous pourrez changer à nouveau demain.",
+    "invalid_text": "Le texte contient des caractères interdits (caractères de contrôle ou de direction). Supprimez-les puis réessayez.",
+    "use_supervisor": "Après l'ouverture des inscriptions, seule l'administration ou la superviseure peut retirer des étudiantes de la série.",
+    "use_series_capacity": "La capacité d'une série de cursus se modifie sur la page de la série.",
+    "course_read_only": "Le cursus est terminé ou archivé : lecture seule.",
+    "series_has_history": "Une série ne peut pas être supprimée dès qu'une de ses séances a commencé ou que sa présence a été validée."
   },
   "placeholder": {
     "calendar": "Calendrier"
@@ -2127,7 +2143,9 @@
       "enrollment_moved": "Étudiante déplacée vers une autre halaqah",
       "university_email_verified": "E-mail universitaire confirmé manuellement",
       "attendance_changed": "Présence modifiée après validation",
-      "attendance_not_held_changed": "« Non tenue » modifiée"
+      "attendance_not_held_changed": "« Non tenue » modifiée",
+      "enrollment_removed": "Étudiante retirée d'une série",
+      "institution_changed": "Établissement modifié"
     },
     "details": {
       "roleChanged": "De {{from}} à {{to}}",
@@ -3048,13 +3066,13 @@
       "teacher_without_institution": "L'enseignante n'a pas d'établissement : pas de série en présentiel.",
       "not_in_person": "Cette série est en ligne.",
       "series_has_students": "Une série avec des élèves ne se supprime pas.",
-      "series_has_history": "Une série avec des séances tenues ne se supprime pas.",
+      "series_has_history": "Une série ne peut pas être supprimée dès qu'une de ses séances a commencé ou que sa présence a été validée.",
       "series_already_confirmed": "La série est déjà confirmée.",
       "use_place_change": "Le lieu d'une série confirmée se change sur la page des titres.",
       "invalid_slot": "Jour, heure ou durée invalide.",
       "invalid_teacher": "Enseignante invalide.",
       "duplicate_place": "Un lieu de ce nom existe déjà dans l'établissement.",
-      "place_in_use": "Lieu utilisé. Désactivez-le plutôt.",
+      "place_in_use": "Le lieu est utilisé par des séances ; il ne peut être ni supprimé ni renommé. Vous pouvez le désactiver.",
       "institution_out_of_scope": "Cet établissement est hors de votre périmètre.",
       "unknown_institution": "Établissement inconnu.",
       "session_past": "Le lieu d'une séance passée ne change pas.",
@@ -3068,7 +3086,8 @@
       "invalid_timezone": "Fuseau horaire invalide.",
       "invalid_delivery_mode": "Mode de présence invalide.",
       "not_a_series": "Ce n'est pas une série de cursus.",
-      "too_many_titles": "Trop de titres dans une requête."
+      "too_many_titles": "Trop de titres dans une requête.",
+      "invalid_text": "Le texte contient des caractères interdits (caractères de contrôle ou de direction). Supprimez-les puis réessayez."
     },
     "inPerson": {
       "at": "Séance en présentiel : {{place}}",
@@ -3155,7 +3174,8 @@
         "not_in_series": "Vous n'êtes dans aucune série de ce cursus.",
         "university_email_required": "Vérifiez d'abord votre e-mail universitaire.",
         "not_found": "Cette série n'est plus disponible.",
-        "students_only": "L'inscription est réservée aux étudiantes."
+        "students_only": "L'inscription est réservée aux étudiantes.",
+        "too_many_seat_changes": "Vous avez changé de série 6 fois aujourd'hui ; vous pourrez changer à nouveau demain."
       },
       "home": {
         "title": "Choisir ma série",
@@ -3292,7 +3312,7 @@
     "bell": "Notifications",
     "bellUnread": "Notifications, non lues : {{count}}",
     "title": "Notifications",
-    "subtitle": "Rappels de titres et de présences.",
+    "subtitle": "Rappels de titres et de présences, et changements de série et de lieu.",
     "markAllRead": "Tout marquer comme lu",
     "loadError": "Impossible de charger les notifications.",
     "empty": "Aucune notification.",
@@ -3301,7 +3321,11 @@
       "title_reminder": "Séances à titrer ({{count}})",
       "attendance_due": "Présences pas encore validées",
       "attendance_notice": "Présences non prises par {{teacher}}",
-      "other": "Notification"
+      "other": "Notification",
+      "series_seat_subscribed": "Vous avez rejoint la série «{{room}}»",
+      "series_seat_switched": "Vous êtes passée à la série «{{room}}»",
+      "place_changed_all": "Les prochaines séances de «{{room}}» ont lieu à {{place}}",
+      "place_changed_one": "Une séance de «{{room}}» a lieu à {{place}}"
     }
   }
 }

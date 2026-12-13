@@ -108,6 +108,7 @@ export function UserDetailPage() {
         <UniversityEmailCard
           userId={user.id}
           status={user.university_email_status}
+          universityCode={user.university_code ?? null}
           onChanged={() => void userQuery.refetch()}
         />
       ) : null}

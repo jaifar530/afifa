@@ -155,3 +155,24 @@ export function useAdminVerifyUniversityEmail(userId: string, { onSuccess, onErr
     onError: (message, err) => onError?.(message, err),
   });
 }
+
+/**
+ * Fix pass 1 (finding 4): the admin moves a student to another institution
+ * (`PUT /api/admin/users/{id}/institution`). A change clears a verified
+ * university address and writes an `institution_changed` audit row. A
+ * student still in the step cannot do this herself when the new institution
+ * checks no e-mail (`institution_change_needs_admin`).
+ */
+export function useAdminSetInstitution(userId: string, { onSuccess, onError }: Callbacks<UserPublic> = {}) {
+  return useApiMutation<UserPublic, string>({
+    mutationFn: async (code) => {
+      const { data } = await api.put<UserPublic>(`admin/users/${encodeURIComponent(userId)}/institution`, {
+        university_code: code,
+      });
+      return data;
+    },
+    invalidates: [userKeys.detail(userId), userKeys.lists()],
+    onSuccess: (user) => onSuccess?.(user),
+    onError: (message, err) => onError?.(message, err),
+  });
+}

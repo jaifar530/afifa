@@ -294,6 +294,8 @@ const ERROR_CODES = new Set([
   "invalid_delivery_mode",
   "not_a_series",
   "too_many_titles",
+  // Fix pass 1 (finding 5): control or bidi characters in a name, title or reason.
+  "invalid_text",
 ]);
 
 /** `courses.errors.<code>` for a known API refusal, else null. */

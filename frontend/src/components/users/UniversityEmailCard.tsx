@@ -2,7 +2,8 @@
 
 // AF-024 phase A: a student's university e-mail on the admin's user page:
 // the address, its state, and «تأكيد يدوي» (the admin confirms by hand when a
-// code cannot reach her; the server writes an audit row).
+// code cannot reach her; the server writes an audit row). Fix pass 1
+// (finding 4): the admin can also change her institution (audited).
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,16 +13,101 @@ import { Button } from "../ui/Button";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { can } from "../../lib/permissions";
 import { useAuthStore } from "../../stores/authStore";
-import { universityEmailErrorKey, useAdminVerifyUniversityEmail } from "../../data/universityEmail";
+import {
+  universityEmailErrorKey,
+  useAdminSetInstitution,
+  useAdminVerifyUniversityEmail,
+} from "../../data/universityEmail";
+import { institutionLabel, useAdminInstitutions } from "../../data/institutions";
 import type { UniversityEmailAdminView } from "../../types";
+
+/** The admin's institution control (only rendered with the permission). */
+function InstitutionChange({
+  userId,
+  current,
+  onChanged,
+}: {
+  userId: string;
+  current: string | null;
+  onChanged: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const institutions = useAdminInstitutions();
+  const [code, setCode] = useState(current ?? "");
+  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const save = useAdminSetInstitution(userId, {
+    onSuccess: () => {
+      setMessage({ kind: "ok", text: t("users.universityEmail.institution.saved") });
+      onChanged();
+    },
+    onError: (m) => setMessage({ kind: "error", text: m }),
+  });
+  const list = institutions.data ?? [];
+  const currentRow = list.find((i) => i.code === current);
+  const currentName = currentRow
+    ? institutionLabel(currentRow, i18n.language)
+    : current ?? t("users.universityEmail.institution.none");
+
+  return (
+    <div className="mt-4 space-y-3 border-t border-gray-100 pt-4" data-testid="institution-change">
+      <p className="text-sm text-[var(--color-text)]">
+        {t("users.universityEmail.institution.current", { name: currentName })}
+      </p>
+      <div>
+        <label htmlFor="admin-institution" className="mb-1 block text-sm font-medium text-[var(--color-text)]">
+          {t("users.universityEmail.institution.change")}
+        </label>
+        <select
+          id="admin-institution"
+          value={code}
+          onChange={(e) => {
+            setMessage(null);
+            setCode(e.target.value);
+          }}
+          className="w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm"
+        >
+          {current ? null : <option value="">{t("users.universityEmail.institution.none")}</option>}
+          {list.map((i) => (
+            <option key={i.code} value={i.code}>
+              {institutionLabel(i, i18n.language)}
+            </option>
+          ))}
+        </select>
+        <p className="mt-1 text-xs text-[var(--color-text-muted)]">{t("users.universityEmail.institution.hint")}</p>
+      </div>
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        loading={save.isPending}
+        disabled={!code || code === current}
+        onClick={() => save.mutate(code)}
+        data-testid="institution-change-save"
+      >
+        {t("users.universityEmail.institution.save")}
+      </Button>
+      {message ? (
+        <p
+          className={message.kind === "ok" ? "text-sm text-[var(--color-primary)]" : "text-sm text-red-600"}
+          role={message.kind === "ok" ? "status" : "alert"}
+        >
+          {message.text}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 export function UniversityEmailCard({
   userId,
   status,
+  universityCode = null,
   onChanged,
 }: {
   userId: string;
   status: UniversityEmailAdminView;
+  /** The student's institution code, for the admin's institution control. */
+  universityCode?: string | null;
   onChanged: () => void;
 }) {
   const { t } = useTranslation();
@@ -41,6 +127,7 @@ export function UniversityEmailCard({
 
   const verified = !!status.verified_at;
   const mayVerify = !verified && can(me, "university_email_verify_manual");
+  const mayChangeInstitution = can(me, "university_email_verify_manual");
   const state = verified ? (
     <Badge variant="green">
       {status.verified_by
@@ -123,6 +210,10 @@ export function UniversityEmailCard({
             {t("users.universityEmail.manualVerify")}
           </Button>
         )
+      ) : null}
+
+      {mayChangeInstitution ? (
+        <InstitutionChange userId={userId} current={universityCode} onChanged={onChanged} />
       ) : null}
 
       {message ? (

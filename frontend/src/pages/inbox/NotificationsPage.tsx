@@ -6,7 +6,7 @@
 
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { BellOff, ClipboardCheck, PenLine, UserRoundSearch } from "lucide-react";
+import { BellOff, ClipboardCheck, MapPin, PenLine, UserRoundSearch, UsersRound } from "lucide-react";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -20,7 +20,11 @@ const ICONS = {
   title_reminder: PenLine,
   attendance_due: ClipboardCheck,
   attendance_notice: UserRoundSearch,
+  series_seat: UsersRound,
+  place_changed: MapPin,
 } as const;
+
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 function EntryText({ entry, lang }: { entry: InboxEntry; lang: string }) {
   const { t } = useTranslation();
@@ -56,6 +60,42 @@ function EntryText({ entry, lang }: { entry: InboxEntry; lang: string }) {
           </p>
         </>
       ) : null;
+    // Fix pass 1 (finding 2): the seat mail and the place mail are throttled;
+    // this entry is always written and carries the latest change.
+    case "series_seat": {
+      const p = entry.payload;
+      const change = p.change === "switched" ? "switched" : "subscribed";
+      return (
+        <>
+          <p className="font-medium">{t(`inbox.kinds.series_seat_${change}`, { room: str(p.room_name) })}</p>
+          {str(p.teacher_name) ? (
+            <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+              <bdi>{str(p.teacher_name)}</bdi>
+            </p>
+          ) : null}
+        </>
+      );
+    }
+    case "place_changed": {
+      const p = entry.payload;
+      const one = p.scope === "one";
+      return (
+        <>
+          <p className="font-medium">
+            {t(one ? "inbox.kinds.place_changed_one" : "inbox.kinds.place_changed_all", {
+              room: str(p.room_name),
+              place: str(p.place_name),
+            })}
+          </p>
+          {one && str(p.scheduled_at) ? (
+            <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+              <bdi>{sheetLabel(t, str(p.title) || null, typeof p.sequence_no === "number" ? p.sequence_no : null)}</bdi> ·{" "}
+              {formatDayTime(str(p.scheduled_at), str(p.timezone) || "Asia/Muscat", lang)}
+            </p>
+          ) : null}
+        </>
+      );
+    }
     default:
       return <p className="font-medium">{t("inbox.kinds.other")}</p>;
   }
