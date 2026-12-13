@@ -207,13 +207,15 @@ const SERVER_ERROR: GateRefusal = GateRefusal {
 /// One gate for every way a student subscribes herself to `room_id` (study
 /// D18): refused while her check is pending, unless she already has an
 /// enrolment there (an account from before the check keeps reaching her own
-/// halaqah through its links). Later phases call this too.
+/// halaqah through its links). Later phases call this too. Only a held seat
+/// (pending or approved) counts: a rejected row is no exemption (review 3).
 pub async fn refuse_if_pending(state: &AppState, auth: &AuthenticatedUser, room_id: Uuid) -> Result<(), GateRefusal> {
     match ue::ensure_cleared(&state.db, auth.id).await {
         Ok(()) => refuse_if_no_institution(state, auth, room_id).await,
         Err(Error::Refused(Refusal::Required)) => {
             let enrolled: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM enrollments WHERE room_id = $1 AND student_id = $2)",
+                "SELECT EXISTS (SELECT 1 FROM enrollments WHERE room_id = $1 AND student_id = $2 \
+                 AND status::text IN ('pending', 'approved'))",
             )
             .bind(room_id)
             .bind(auth.id)
@@ -248,13 +250,13 @@ async fn refuse_if_no_institution(state: &AppState, auth: &AuthenticatedUser, ro
     let Some(f) = ue::facts(&state.db, auth.id).await.map_err(|_| SERVER_ERROR)? else {
         return Err(SERVER_ERROR);
     };
-    let applies = f.role.is_some_and(crate::authz::university_email_applies);
-    if !applies || !f.check_on || f.university_code.as_deref().is_some_and(|c| !c.trim().is_empty()) {
+    if !f.institution_missing() {
         return Ok(());
     }
     let refuse: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM rooms r WHERE r.id = $1 AND r.course_id IS NOT NULL \
-         AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.room_id = r.id AND e.student_id = $2))",
+         AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.room_id = r.id AND e.student_id = $2 \
+         AND e.status::text IN ('pending', 'approved')))",
     )
     .bind(room_id)
     .bind(auth.id)

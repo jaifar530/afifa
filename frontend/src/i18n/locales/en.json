@@ -3151,6 +3151,8 @@
       "oneSeries": "Each student has one series per course. You can move to another series or leave while registration is open.",
       "emailRequired": "You cannot subscribe before verifying your university e-mail.",
       "emailRequiredLink": "Finish verification",
+      "institutionRequired": "Choose your institution in your profile before joining a series.",
+      "institutionRequiredLink": "Open your profile",
       "window": {
         "notOpen": "Registration opens {{date}}. You can look at the series now and subscribe once it opens.",
         "open": "Registration is open until {{date}}.",
@@ -3197,7 +3199,8 @@
         "university_email_required": "Verify your university e-mail first.",
         "not_found": "This series is no longer available.",
         "students_only": "Subscribing is for students only.",
-        "too_many_seat_changes": "You changed your series 6 times today; you can change it again tomorrow."
+        "too_many_seat_changes": "You changed your series 6 times today; you can change it again tomorrow.",
+        "institution_required": "Choose your institution in your profile first."
       },
       "home": {
         "title": "Choose your series",

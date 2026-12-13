@@ -130,6 +130,15 @@ export function ChooseSeriesPage() {
             </p>
           ) : null}
 
+          {data.institution_required ? (
+            <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="note" data-testid="institution-required">
+              {t("courses.choose.institutionRequired")}{" "}
+              <Link to="/profile" className="font-semibold underline">
+                {t("courses.choose.institutionRequiredLink")}
+              </Link>
+            </p>
+          ) : null}
+
           {data.mine ? (
             <section aria-labelledby="my-series-title" data-testid="my-series">
               <h2 id="my-series-title" className="mb-2 text-base font-semibold text-[var(--color-text)]">

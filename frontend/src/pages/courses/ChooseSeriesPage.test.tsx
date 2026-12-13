@@ -14,6 +14,7 @@ import { MemoryRouter } from "react-router-dom";
 import type { User } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
 import type { ChoiceSeries, SeriesChoice } from "../../data/seriesChoice";
+import { SEAT_ERROR_CODES } from "../../data/seriesChoice";
 
 const course = {
   id: "c1",
@@ -256,6 +257,16 @@ describe("ChooseSeriesPage", () => {
     const note = await screen.findByTestId("email-required");
     expect(within(note).getByRole("link")).toHaveAttribute("href", "/profile/university-email");
     for (const r of screen.getAllByTestId("series-row")) expect(within(r).queryByRole("button")).toBeNull();
+  });
+
+  it("sends a student with no institution to her profile (check on)", async () => {
+    answer = base({ institution_required: true, can_subscribe: false });
+    renderPage();
+    const note = await screen.findByTestId("institution-required");
+    expect(note).toHaveTextContent("courses.choose.institutionRequired");
+    expect(within(note).getByRole("link")).toHaveAttribute("href", "/profile");
+    for (const r of screen.getAllByTestId("series-row")) expect(within(r).queryByRole("button")).toBeNull();
+    expect(SEAT_ERROR_CODES).toContain("institution_required");
   });
 
   it("says so when there is no current course", async () => {

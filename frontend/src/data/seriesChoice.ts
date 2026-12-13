@@ -57,6 +57,8 @@ export interface SeriesChoice {
   window: RegistrationWindow | null;
   is_student: boolean;
   university_email_required: boolean;
+  /** Walk fix: no institution while the university check is on. */
+  institution_required?: boolean;
   /** Her series, pinned at the top (filters do not hide it). */
   mine: ChoiceSeries | null;
   my_status: "approved" | "pending" | null;
@@ -136,6 +138,7 @@ export const SEAT_ERROR_CODES = [
   "series_full",
   "not_in_series",
   "university_email_required",
+  "institution_required",
   "not_found",
   "students_only",
   // Fix pass 1 (finding 2): six seat changes a Muscat day.

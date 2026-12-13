@@ -1113,6 +1113,10 @@ async fn t_no_institution_refused_while_check_on() {
     let r = f.post(&format!("/api/rooms/{a}/join"), json!({}), p).await;
     assert_eq!(code(&r), "institution_required", "{}", r.text);
     assert!(f.seats_in_course(p, c).await.is_empty());
+    // The choose page says so and offers no «اشتراك» (review 3, finding 2).
+    let page = f.get("/api/courses/current/series-choice", p).await;
+    assert_eq!(page.json["institution_required"], json!(true), "{}", page.text);
+    assert_eq!(page.json["can_subscribe"], json!(false));
 
     // The check off: the old behaviour.
     set_check(false).await;

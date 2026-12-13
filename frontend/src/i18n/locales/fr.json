@@ -3151,6 +3151,8 @@
       "oneSeries": "Chaque étudiante a une seule série par cursus. Vous pouvez changer de série ou la quitter tant que les inscriptions sont ouvertes.",
       "emailRequired": "Vous ne pouvez pas vous inscrire avant d'avoir vérifié votre e-mail universitaire.",
       "emailRequiredLink": "Terminer la vérification",
+      "institutionRequired": "Choisissez votre établissement dans votre profil avant de rejoindre une série.",
+      "institutionRequiredLink": "Ouvrir le profil",
       "window": {
         "notOpen": "Les inscriptions ouvrent {{date}}. Vous pouvez consulter les séries dès maintenant.",
         "open": "Inscriptions ouvertes jusqu'au {{date}}.",
@@ -3197,7 +3199,8 @@
         "university_email_required": "Vérifiez d'abord votre e-mail universitaire.",
         "not_found": "Cette série n'est plus disponible.",
         "students_only": "L'inscription est réservée aux étudiantes.",
-        "too_many_seat_changes": "Vous avez changé de série 6 fois aujourd'hui ; vous pourrez changer à nouveau demain."
+        "too_many_seat_changes": "Vous avez changé de série 6 fois aujourd'hui ; vous pourrez changer à nouveau demain.",
+        "institution_required": "Choisissez d'abord votre établissement dans votre profil."
       },
       "home": {
         "title": "Choisir ma série",

@@ -321,6 +321,15 @@ impl Facts {
     pub fn required(&self) -> bool {
         required(self.role, self.check_on, !self.domains.is_empty(), self.verified_at.is_some())
     }
+
+    /// AF-024 walk fix: a student with no institution while the check is on.
+    /// She cannot join a course series until she chooses one (the check
+    /// depends on it).
+    pub fn institution_missing(&self) -> bool {
+        self.role.is_some_and(crate::authz::university_email_applies)
+            && self.check_on
+            && self.university_code.as_deref().is_none_or(|c| c.trim().is_empty())
+    }
 }
 
 #[derive(sqlx::FromRow)]

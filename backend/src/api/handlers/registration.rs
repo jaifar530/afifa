@@ -384,6 +384,9 @@ pub struct ChoiceResponse {
     /// Phase A: a student whose university e-mail check is pending cannot
     /// subscribe.
     pub university_email_required: bool,
+    /// Walk fix (review 3): a student with no institution while the check is
+    /// on cannot subscribe or switch until she chooses one in her profile.
+    pub institution_required: bool,
     /// Her series in the current مقرر (pinned at the top; filters do not
     /// apply to it).
     pub mine: Option<ChoiceItem>,
@@ -414,6 +417,7 @@ pub async fn choice(
             window: None,
             is_student,
             university_email_required: false,
+            institution_required: false,
             mine: None,
             my_status: None,
             can_subscribe: false,
@@ -431,6 +435,8 @@ pub async fn choice(
             crate::university_email::ensure_cleared(db, user_id).await,
             Err(crate::university_email::Error::Refused(crate::university_email::Refusal::Required))
         );
+    let institution_required = is_student
+        && crate::university_email::facts(db, user_id).await?.is_some_and(|f| f.institution_missing());
     let my: Option<(Uuid, String)> = if is_student {
         sqlx::query_as(
             "SELECT room_id, status FROM enrollments WHERE student_id = $1 AND course_id = $2 \
@@ -488,8 +494,9 @@ pub async fn choice(
         window: Some(window),
         is_student,
         university_email_required,
-        can_subscribe: open && my.is_none() && !university_email_required,
-        can_switch: open && my.is_some() && !university_email_required,
+        institution_required,
+        can_subscribe: open && my.is_none() && !university_email_required && !institution_required,
+        can_switch: open && my.is_some() && !university_email_required && !institution_required,
         can_leave: open && my.is_some(),
         my_status: my.map(|m| m.1),
         mine,

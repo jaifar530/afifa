@@ -61,23 +61,40 @@ pub async fn future_sessions(
 /// Fix pass 2 (finding 1): the local dates (course zone) of a series' حلقات
 /// that already filled their week: held ones (started at or before `now`,
 /// not cancelled) and ones a change request cancelled.
+///
+/// Review 3 (finding 1): a request-placed حلقة that a sync cancelled (its
+/// date fell in a break or left the period) keeps its request mark, and fills
+/// its week while its date is still removed under `breaks` and the course's
+/// dates. So applying the same change twice adds nothing, and the week comes
+/// back once that date is open again.
 pub async fn filled_dates(
     conn: &mut PgConnection,
     room_id: Uuid,
     course: &Course,
+    breaks: &[BreakRange],
     now: DateTime<Utc>,
 ) -> Result<Vec<NaiveDate>, sqlx::Error> {
-    let at: Vec<DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT scheduled_at FROM sessions WHERE room_id = $1 \
-         AND ((status::text <> 'cancelled' AND scheduled_at <= $2) \
-              OR (status::text = 'cancelled' AND placed_by_request_id IS NOT NULL))",
+    let rows: Vec<(DateTime<Utc>, bool)> = sqlx::query_as(
+        "SELECT s.scheduled_at, (s.status::text = 'cancelled' AND r.kind = 'time') AS parked \
+         FROM sessions s LEFT JOIN session_change_requests r ON r.id = s.placed_by_request_id \
+         WHERE s.room_id = $1 \
+         AND ((s.status::text <> 'cancelled' AND s.scheduled_at <= $2) \
+              OR (s.status::text = 'cancelled' AND s.placed_by_request_id IS NOT NULL))",
     )
     .bind(room_id)
     .bind(now)
     .fetch_all(&mut *conn)
     .await?;
     let tz = course.tz();
-    Ok(at.into_iter().map(|t| t.with_timezone(&tz).date_naive()).collect())
+    let removed = |d: NaiveDate| {
+        d < course.teaching_starts_on || d > course.teaching_ends_on || breaks.iter().any(|b| b.contains(d))
+    };
+    Ok(rows
+        .into_iter()
+        .map(|(t, parked)| (t.with_timezone(&tz).date_naive(), parked))
+        .filter(|(d, parked)| !parked || removed(*d))
+        .map(|(d, _)| d)
+        .collect())
 }
 
 /// The full calendar of a series in its course.
@@ -124,7 +141,7 @@ async fn plan_of(
     move_kept: bool,
 ) -> Result<(SyncPlan, SyncCounts, Vec<Existing>), sqlx::Error> {
     let existing = future_sessions(conn, room_id, now).await?;
-    let filled = filled_dates(conn, room_id, course, now).await?;
+    let filled = filled_dates(conn, room_id, course, breaks, now).await?;
     let weeks = weeks_of(course, breaks, slot);
     let old_weeks = weeks_of(before.course, before.breaks, before.slot);
     let cal = SyncCalendar {
@@ -168,11 +185,10 @@ pub async fn sync_sessions(
     let (plan, counts, existing) = plan_of(conn, room_id, course, breaks, slot, before, now, move_kept).await?;
     if !plan.cancel.is_empty() {
         // A request-placed حلقة the sync cancels (its date left the period or
-        // fell in a break) is no longer the request's doing: its week comes
-        // back if the dates or breaks change again.
-        sqlx::query(
-            "UPDATE sessions SET status = 'cancelled'::session_status, placed_by_request_id = NULL WHERE id = ANY($1)",
-        )
+        // fell in a break) keeps its request mark: `filled_dates` counts its
+        // week while that date stays removed (review 3, finding 1), and its
+        // week comes back once the date is open again.
+        sqlx::query("UPDATE sessions SET status = 'cancelled'::session_status WHERE id = ANY($1)")
         .bind(&plan.cancel)
         .execute(&mut *conn)
         .await?;

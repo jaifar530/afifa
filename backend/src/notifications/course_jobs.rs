@@ -236,6 +236,20 @@ async fn course_student_reminders(
     let mut sent = 0;
     for row in due {
         let mut tx = pool.begin().await?;
+        // Review 3 (finding 3): the حلقة may have been moved or cancelled
+        // since the list was read. Re-read it under a share lock: a move then
+        // either waits for this claim (and drops its queued mail when it
+        // releases the reminders) or has already happened (and is skipped
+        // here, so the claim never blocks the reminder for the new time).
+        let current: Option<(DateTime<Utc>, String)> =
+            sqlx::query_as("SELECT scheduled_at, status::text FROM sessions WHERE id = $1 FOR SHARE")
+                .bind(row.session_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        if !matches!(&current, Some((at, status)) if *at == row.scheduled_at && status == "scheduled") {
+            tx.rollback().await?;
+            continue;
+        }
         let key = format!("course_reminder:{}:{}", row.session_id, row.user_id);
         if !claim(&mut tx, &key, "course_reminder", Some(row.session_id), Some(row.user_id), None, now).await? {
             tx.rollback().await?;

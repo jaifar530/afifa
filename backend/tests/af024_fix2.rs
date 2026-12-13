@@ -481,6 +481,13 @@ async fn f01_approved_moves_survive_a_schedule_change() {
         .await;
     assert_eq!((counts(&r).0, counts(&r).1), (0, 1), "{}", r.text);
     assert_eq!(f.session(w3).await.1, "cancelled");
+    // Review 3 (finding 1): the same change applied again does nothing.
+    let same = json!({ "teaching_starts_on": start, "teaching_ends_on": ends,
+                       "breaks": [{ "starts_on": tuesday6, "ends_on": tuesday6 }, { "starts_on": monday3, "ends_on": monday3 }] });
+    let r = f.schedule_change(c, false, same.clone()).await;
+    assert_eq!(counts(&r), (0, 0, 0), "preview of the same change: {}", r.text);
+    let r = f.schedule_change(c, true, same).await;
+    assert_eq!(counts(&r), (0, 0, 0), "the same change applied twice: {}", r.text);
     // That break removed again: week 3 gets its حلقة back (on the series'
     // day), as for any week a break had taken.
     let r = f.schedule_change(c, true, with_break_again(start, ends, tuesday6)).await;
