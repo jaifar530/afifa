@@ -167,3 +167,25 @@ describe("AF-019 phase 5 strings", () => {
     expect(lookup(ar, "enrollment.move.action")).toBe("نقل إلى حلقة أخرى");
   });
 });
+
+describe("AF-019 phase 5 fix-ups (browser pass)", () => {
+  const keys = [
+    "liveSession.observeLost.title",
+    "liveSession.observeLost.body",
+    "liveSession.observeLost.action",
+  ];
+
+  it("has every key in Arabic, English and French", () => {
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it("speaks to the observer in the feminine", () => {
+    expect(lookup(ar, "liveSession.observeLost.title")).toBe("انتهى استماعكِ لهذه الحصة");
+    expect(lookup(ar, "liveSession.observeLost.body")).toContain("صلاحياتكِ");
+  });
+});

@@ -1307,6 +1307,11 @@
       "body": "Your login expired during the session. Sign in again, then rejoin the class.",
       "action": "Back to session page"
     },
+    "observeLost": {
+      "title": "Your listening to this session has ended",
+      "body": "The supervision of this halaqah's teacher or your permissions changed, so you can no longer listen to this session.",
+      "action": "Go to your home page"
+    },
     "turn": {
       "noReciter": "No reciter",
       "giveTurn": "Give the turn",

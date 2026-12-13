@@ -1307,6 +1307,11 @@
       "body": "Votre connexion a expiré pendant la séance. Reconnectez-vous puis rejoignez la séance.",
       "action": "Retour à la page de la séance"
     },
+    "observeLost": {
+      "title": "Votre écoute de cette séance a pris fin",
+      "body": "La supervision de l'enseignante de cette halaqa ou vos autorisations ont changé : vous ne pouvez plus écouter cette séance.",
+      "action": "Retour à votre accueil"
+    },
     "turn": {
       "noReciter": "Aucun récitant",
       "giveTurn": "Donner le tour",

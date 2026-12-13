@@ -91,6 +91,13 @@ export interface UseSessionWebSocketOptions {
   onReconnected?: () => void;
   /** JWT expired — reconnect loop stopped; show a blocking dead-end state. */
   onAuthExpired?: () => void;
+  /**
+   * AF-019 phase 5: a connect attempt closed before it opened. The server
+   * refused the upgrade (she may no longer join) or the network is down; the
+   * browser does not say which. The hook keeps retrying; the page may ask the
+   * server and turn the hook off (`enabled: false`).
+   */
+  onConnectFailed?: () => void;
 }
 
 export type SessionWsStatus = "connecting" | "connected" | "reconnecting" | "disconnected" | "error";
@@ -214,6 +221,11 @@ function isJwtExpired(token: string): boolean {
  * If the server closes the socket because the same user joined elsewhere
  * (`SAME_USER_JOINED_ELSEWHERE`) or because of a hard rejection (room full,
  * etc.), we set the matching state and *do not* reconnect.
+ *
+ * A refused upgrade (HTTP 403/404 before the socket opens) looks the same as
+ * a network failure in the browser. Each attempt that closes before opening
+ * calls `onConnectFailed`, and the retries go on until the page decides
+ * (AF-019 phase 5: the live page asks whether an observer may still listen).
  *
  * If you change the close-code handling, update the matching state
  * transitions in `useSessionState.ts`.
@@ -482,9 +494,11 @@ export function useSessionWebSocket(options: UseSessionWebSocketOptions): UseSes
         return;
       }
       wsRef.current = ws;
+      let opened = false;
 
       ws.onopen = () => {
         if (!mounted.current) return;
+        opened = true;
         lastInboundAt.current = Date.now();
         reconnectAttempt.current = 0;
         setStatus("connected");
@@ -682,6 +696,7 @@ export function useSessionWebSocket(options: UseSessionWebSocketOptions): UseSes
         reconnectTimer.current = setTimeout(() => {
           connect();
         }, delay);
+        if (!opened) optsRef.current.onConnectFailed?.();
       };
     };
 

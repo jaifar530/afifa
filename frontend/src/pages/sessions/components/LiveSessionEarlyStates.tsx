@@ -69,6 +69,32 @@ export function LiveSessionAuthExpired({ sessionId }: { sessionId: string }) {
   );
 }
 
+/**
+ * AF-019 phase 5: an observer the server dropped (her teacher is no longer
+ * hers, or her role changed) and who may no longer listen. The way out loads
+ * her home page afresh, so a changed role takes effect.
+ */
+export function LiveSessionObserveLost() {
+  const { t } = useTranslation();
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[var(--color-bg)] p-6">
+      <div
+        role="alert"
+        className="w-full max-w-md rounded-xl bg-white p-8 text-center shadow-[0_4px_24px_rgba(26,26,26,0.08)]"
+      >
+        <h1 className="mb-3 text-xl font-semibold text-[var(--color-text)]">
+          {t("liveSession.observeLost.title")}
+        </h1>
+        <p className="mb-6 text-[var(--color-text-muted)]">{t("liveSession.observeLost.body")}</p>
+        <Button asChild variant="primary">
+          <a href="/">{t("liveSession.observeLost.action")}</a>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function LiveSessionAccessBlocked({
   messageKey,
   sessionId,
