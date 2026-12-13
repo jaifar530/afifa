@@ -12,7 +12,7 @@ use crate::config::AppConfig;
 
 use super::format::{format_count, format_session_time, format_session_time_dual, role_label};
 use super::job_over_cap;
-use super::queue::enqueue_in_tx;
+use super::queue::{enqueue_in_tx, enqueue_in_tx_until};
 use super::templates::TemplateVars;
 use crate::timezone::default_timezone;
 
@@ -264,7 +264,9 @@ async fn send_reminder(
         vars = vars.with("meet_url", meet);
     }
 
-    enqueue_in_tx(
+    // AF-024: a reminder held back by the daily budget is useless once the
+    // session has started.
+    enqueue_in_tx_until(
         &mut tx,
         config,
         "session_reminder",
@@ -272,6 +274,7 @@ async fn send_reminder(
         &row.email,
         Some(row.user_id),
         vars,
+        row.scheduled_at,
     )
     .await?;
 
@@ -318,7 +321,7 @@ async fn send_teacher_nudge(
         vars = vars.with("meet_url", meet);
     }
 
-    enqueue_in_tx(
+    enqueue_in_tx_until(
         &mut tx,
         config,
         "teacher_session_nudge",
@@ -326,6 +329,7 @@ async fn send_teacher_nudge(
         &row.email,
         Some(row.user_id),
         vars,
+        row.scheduled_at,
     )
     .await?;
 

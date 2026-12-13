@@ -176,10 +176,13 @@ pub enum Permission {
     CertificatesIssue,
     /// AF-018: list and act on every certificate. The admin only.
     CertificatesAll,
+    /// AF-024: mark a student's university e-mail verified by hand (a code
+    /// cannot reach her; study D18). The admin only.
+    UniversityEmailVerifyManual,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 34] = [
+    pub const ALL: [Permission; 35] = [
         Permission::ScopeAll,
         Permission::UsersManage,
         Permission::AdminDashboard,
@@ -214,6 +217,7 @@ impl Permission {
         Permission::CertificateTemplates,
         Permission::CertificatesIssue,
         Permission::CertificatesAll,
+        Permission::UniversityEmailVerifyManual,
     ];
 
     pub fn name(self) -> &'static str {
@@ -252,6 +256,7 @@ impl Permission {
             Permission::CertificateTemplates => "certificate_templates",
             Permission::CertificatesIssue => "certificates_issue",
             Permission::CertificatesAll => "certificates_all",
+            Permission::UniversityEmailVerifyManual => "university_email_verify_manual",
         }
     }
 
@@ -487,7 +492,8 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::EnrollmentMove
             | Permission::CertificateTemplates
             | Permission::CertificatesIssue
-            | Permission::CertificatesAll => true,
+            | Permission::CertificatesAll
+            | Permission::UniversityEmailVerifyManual => true,
             // An admin is not enrolled, and a session without a halaqah
             // needs one: she picks the halaqah (400 room_required).
             Permission::RoomJoin | Permission::SessionAutoRoom => false,
@@ -529,7 +535,8 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::SupervisionManage
             | Permission::EnrollmentMove
             | Permission::CertificateTemplates
-            | Permission::CertificatesAll => false,
+            | Permission::CertificatesAll
+            | Permission::UniversityEmailVerifyManual => false,
         },
         // Phase 4 (study D3): on the halaqat she teaches herself she has the
         // teacher's rights, under the teacher switches; she also sees her
@@ -576,7 +583,8 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::InstanceLinks
             | Permission::ShareLinksAll
             | Permission::CertificateTemplates
-            | Permission::CertificatesAll => false,
+            | Permission::CertificatesAll
+            | Permission::UniversityEmailVerifyManual => false,
         },
         Role::Student => matches!(p, Permission::RoomJoin),
     }
@@ -636,6 +644,15 @@ pub fn is_teaching_role(role: Role) -> bool {
     }
 }
 
+/// AF-024 (study D18): the role proves a university e-mail at sign-up.
+/// Students only; staff (also staff invited by the admin) are never asked.
+pub fn university_email_applies(role: Role) -> bool {
+    match role {
+        Role::Student => true,
+        Role::Admin | Role::Supervisor | Role::Teacher => false,
+    }
+}
+
 /// `users.role` values that teach, for SQL: `role IN {TEACHING_ROLES_SQL}`.
 pub const TEACHING_ROLES_SQL: &str = "('teacher', 'supervisor')";
 
@@ -652,7 +669,7 @@ mod tests {
         // room-scoped cells are "on her own halaqat" (the room relation
         // decides); on her teachers' halaqat the relation gives her
         // `SupervisionManage`'s actions (phase 5).
-        let table: [(Permission, bool, bool, bool, bool); 34] = [
+        let table: [(Permission, bool, bool, bool, bool); 35] = [
             (ScopeAll, true, false, false, false),
             (UsersManage, true, false, false, false),
             (AdminDashboard, true, false, false, false),
@@ -688,6 +705,8 @@ mod tests {
             (CertificateTemplates, true, false, false, false),
             (CertificatesIssue, true, true, true, false),
             (CertificatesAll, true, false, false, false),
+            // AF-024.
+            (UniversityEmailVerifyManual, true, false, false, false),
         ];
         let s = RoleSettings::default();
         // Every permission is in the table exactly once.
@@ -878,6 +897,13 @@ mod tests {
             );
         }
         assert!(profile_rules_apply(Role::Supervisor));
+    }
+
+    #[test]
+    fn only_students_prove_a_university_email() {
+        for r in Role::ALL {
+            assert_eq!(university_email_applies(r), r == Role::Student, "{r:?}");
+        }
     }
 
     #[test]

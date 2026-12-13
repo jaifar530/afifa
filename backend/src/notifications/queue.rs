@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
+use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::config::AppConfig;
 
+use super::budget::class_for_template;
 use super::preferences::{apply_footer, category_for_template, settings_url, Category};
 use super::templates::{render, TemplateVars, EMAIL_VERIFIED_VAR};
 
@@ -70,8 +72,64 @@ pub async fn enqueue_in_tx(
     .await
 }
 
+/// AF-024: like [`enqueue_in_tx`], for a reminder or nudge that is useless
+/// after `send_before` (a session reminder: the session start). If the daily
+/// budget holds it back until then, it is dropped.
+#[allow(clippy::too_many_arguments)]
+pub async fn enqueue_in_tx_until(
+    conn: &mut PgConnection,
+    config: &AppConfig,
+    template_key: &str,
+    locale: &str,
+    recipient_email: &str,
+    recipient_user_id: Option<Uuid>,
+    vars: TemplateVars,
+    send_before: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    insert_one(
+        conn,
+        config,
+        template_key,
+        locale,
+        recipient_email,
+        recipient_user_id,
+        vars,
+        None,
+        None,
+        Some(send_before),
+    )
+    .await
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn enqueue_with_attachment_in_tx(
+    conn: &mut PgConnection,
+    config: &AppConfig,
+    template_key: &str,
+    locale: &str,
+    recipient_email: &str,
+    recipient_user_id: Option<Uuid>,
+    vars: TemplateVars,
+    attachment_filename: Option<&str>,
+    attachment_content: Option<&[u8]>,
+) -> Result<(), sqlx::Error> {
+    insert_one(
+        conn,
+        config,
+        template_key,
+        locale,
+        recipient_email,
+        recipient_user_id,
+        vars,
+        attachment_filename,
+        attachment_content,
+        None,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn insert_one(
     conn: &mut PgConnection,
     config: &AppConfig,
     template_key: &str,
@@ -81,6 +139,7 @@ pub async fn enqueue_with_attachment_in_tx(
     mut vars: TemplateVars,
     attachment_filename: Option<&str>,
     attachment_content: Option<&[u8]>,
+    send_before: Option<DateTime<Utc>>,
 ) -> Result<(), sqlx::Error> {
     if !config.notifications_enabled {
         return Ok(());
@@ -116,6 +175,8 @@ pub async fn enqueue_with_attachment_in_tx(
         .bind(&body_text)
         .bind(attachment_filename)
         .bind(attachment_content)
+        .bind(class_for_template(template_key).as_str())
+        .bind(send_before)
         .execute(&mut *conn)
         .await?;
 

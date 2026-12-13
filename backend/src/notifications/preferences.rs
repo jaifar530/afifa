@@ -63,6 +63,8 @@ pub fn classify_template(template_key: &str) -> Option<EmailClass> {
         "welcome_verify" | "password_reset" => Always,
         // AF-019 phase 2: how invited staff learn how to sign in.
         "staff_invite" => Always,
+        // AF-024: the university e-mail code (security; to the university address).
+        "university_email_code" => Always,
         "student_custom_message" | "teacher_custom_message" => Always,
         "halaqah_invite"
         | "enrollment_requested"
@@ -201,7 +203,7 @@ const TOKEN_CONTEXT: &str = "afifa-unsub:";
 const TOKEN_VERSION: &str = "v1";
 const KEY_LABEL: &[u8] = b"afifa-unsub-key-v1";
 
-fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+pub(crate) fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
     const BLOCK: usize = 64;
     let mut k = [0u8; BLOCK];
     if key.len() > BLOCK {
@@ -336,7 +338,7 @@ mod tests {
 
     #[test]
     fn security_emails_are_never_switchable() {
-        for k in ["welcome_verify", "password_reset", "staff_invite"] {
+        for k in ["welcome_verify", "password_reset", "staff_invite", "university_email_code"] {
             assert_eq!(classify_template(k), Some(EmailClass::Always));
             assert_eq!(category_for_template(k), None);
         }

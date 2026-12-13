@@ -479,6 +479,50 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 text,
             }
         }
+        "university_email_code" => {
+            // AF-024: the code that proves a student's university address.
+            // Fixed text and the code only: the address was typed by the
+            // account holder and is not verified, so no name or other
+            // user-typed text goes into it. The code is never in the subject.
+            let (subject, heading, p1, p2, p3) = match locale {
+                "ar" => (
+                    "رمز التحقق من بريدك الجامعي — عفيفة",
+                    "رمز التحقق من البريد الجامعي",
+                    "استخدمي الرمز التالي لتأكيد بريدك الجامعي في منصة عفيفة:",
+                    "الرمز صالح لمدة ١٠ دقائق ولمرة واحدة فقط. لا تشاركيه مع أحد، فلن تطلبه منكِ إدارة عفيفة أبدًا.",
+                    "إن لم تطلبي هذا الرمز فتجاهلي هذه الرسالة.",
+                ),
+                "fr" => (
+                    "Code de vérification de votre e-mail universitaire — Afifa",
+                    "Code de vérification de l'e-mail universitaire",
+                    "Utilisez le code suivant pour confirmer votre adresse universitaire sur Afifa :",
+                    "Ce code est valable 10 minutes et une seule fois. Ne le communiquez à personne : l'administration d'Afifa ne vous le demandera jamais.",
+                    "Si vous n'avez pas demandé ce code, ignorez cet e-mail.",
+                ),
+                _ => (
+                    "Your university e-mail verification code — Afifa",
+                    "University e-mail verification code",
+                    "Use the following code to confirm your university address on Afifa:",
+                    "The code is valid for 10 minutes and can be used once. Do not share it with anyone: the Afifa administration will never ask you for it.",
+                    "If you did not ask for this code, you can ignore this email.",
+                ),
+            };
+            let code = html_escape_body(vars.values.get("code").map(String::as_str).unwrap_or_default());
+            let code_box = format!(
+                "<span dir=\"ltr\" style=\"display:inline-block;direction:ltr;unicode-bidi:isolate;                 font-family:'Courier New',monospace;font-size:30px;font-weight:700;letter-spacing:8px;                 color:#00399E;background:#EEF3FF;border-radius:8px;padding:10px 18px;\">{code}</span>"
+            );
+            let (html, text) = email_layout(
+                locale,
+                heading,
+                &[p1.to_string(), code_box, p2.to_string(), p3.to_string()],
+                None,
+            );
+            RenderedEmail {
+                subject: subject.to_string(),
+                html,
+                text,
+            }
+        }
         "enrollment_approved" => {
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
@@ -1297,7 +1341,7 @@ mod tests {
         "enrollment_removed", "session_reminder", "teacher_session_nudge", "session_cancelled",
         "session_rescheduled", "session_summary", "recitation_feedback", "setup_incomplete",
         "share_nudge", "new_signup_digest", "student_custom_message", "teacher_custom_message",
-        "staff_invite", "certificate_issued",
+        "staff_invite", "certificate_issued", "university_email_code",
     ];
 
     fn vars() -> TemplateVars {
@@ -1352,6 +1396,24 @@ mod tests {
             assert!(r.html.contains("عفيفة"), "{key}: no brand name");
             assert!(!r.text.contains('<'), "{key}: HTML in plain-text part");
         }
+    }
+
+    #[test]
+    fn university_email_code_has_the_code_in_the_body_only() {
+        for locale in ["ar", "en", "fr"] {
+            let v = vars().with("code", "042917").with("name", "ZZNAMEZZ");
+            let r = render("university_email_code", locale, &v);
+            assert!(!r.subject.contains("042917"), "{locale}: code in the subject");
+            assert!(r.html.contains("042917"), "{locale}");
+            assert!(r.text.contains("042917"), "{locale}");
+            // Fixed text only: no name, no link button.
+            assert!(!r.html.contains("ZZNAMEZZ") && !r.text.contains("ZZNAMEZZ"), "{locale}: name in the mail");
+            assert!(!r.html.contains("https://afifa.om/x"), "{locale}");
+        }
+        let ar = render("university_email_code", "ar", &vars().with("code", "042917"));
+        assert!(ar.html.contains("dir=\"rtl\" lang=\"ar\""));
+        assert!(ar.html.contains("dir=\"ltr\""), "the code reads left to right");
+        assert!(ar.subject.contains("رمز التحقق"));
     }
 
     #[test]

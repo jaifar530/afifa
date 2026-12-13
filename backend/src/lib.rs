@@ -46,5 +46,6 @@ pub mod riwaya;
 pub mod rooms;
 pub mod services;
 pub mod timezone;
+pub mod university_email;
 
 pub use bootstrap::{build_app_state, init_tracing, run_migrations, serve, spawn_background_tasks};
