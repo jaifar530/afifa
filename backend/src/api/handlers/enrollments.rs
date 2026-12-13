@@ -1254,19 +1254,11 @@ async fn cancel_free_enrollment(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
+    // Fix pass 1 (finding 9): only the rows of حلقات still to come go.
     if status == "approved" {
-        let _ = sqlx::query(
-            "DELETE FROM session_attendance sa \
-             USING sessions s \
-             WHERE sa.session_id = s.id \
-             AND sa.student_id = $1 \
-             AND s.room_id = $2 \
-             AND s.status::text = 'scheduled'",
-        )
-        .bind(auth.id)
-        .bind(room_id)
-        .execute(&state.db)
-        .await;
+        if let Ok(mut conn) = state.db.acquire().await {
+            let _ = registration::drop_seat_rows(&mut conn, auth.id, room_id, Utc::now()).await;
+        }
     }
 
     Ok(StatusCode::NO_CONTENT)

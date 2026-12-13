@@ -1005,6 +1005,23 @@ async fn f09_seat_changes_keep_past_marks() {
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.text);
     assert_eq!(f.rows_of(past).await, 2);
     assert_eq!(f.rows_of(future).await, 0);
+    // A free room, the same rule: staff removal and her own leaving.
+    let free = f.free_room(T1).await;
+    f.enrol(free, &[St3, St4]).await;
+    let past = f.session(free, Utc::now() - Duration::days(1), 1).await;
+    let future = f.session(free, Utc::now() + Duration::days(6), 2).await;
+    sqlx::query("UPDATE session_attendance SET status = 'present' WHERE session_id = $1")
+        .bind(past)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let e3 = f.enrollment(free, St3).await;
+    let r = f.delete(&format!("/api/rooms/{free}/enrollments/{e3}"), A).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.text);
+    assert_eq!((f.rows_of(past).await, f.rows_of(future).await), (2, 1), "free room, removal");
+    let r = f.delete(&format!("/api/rooms/{free}/my-enrollment"), St4).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.text);
+    assert_eq!((f.rows_of(past).await, f.rows_of(future).await), (2, 0), "free room, she leaves");
 }
 
 // ---------------------------------------------------------------------------

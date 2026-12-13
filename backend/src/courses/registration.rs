@@ -258,11 +258,11 @@ async fn log_seat_change(
     Ok(())
 }
 
-/// Fix pass 1 (finding 9): when a student leaves a series (switch, leave,
-/// staff move or removal), her attendance rows go only from حلقات that have
-/// not ended and are not resolved; a past sheet keeps her row (a saved,
-/// unconfirmed حضوري sheet too). A free room keeps its old rule (rows of
-/// every `scheduled` session go).
+/// Fix pass 1 (finding 9): when a student leaves a room (switch, leave,
+/// staff move or removal, and leaving a free room), her attendance rows go
+/// only from حلقات that have not ended and are not resolved (confirmed or
+/// «لم تُعقد»); a past sheet keeps her row (a saved, unconfirmed حضوري sheet
+/// too).
 pub async fn drop_seat_rows(
     conn: &mut PgConnection,
     student_id: Uuid,
@@ -270,11 +270,11 @@ pub async fn drop_seat_rows(
     now: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "DELETE FROM session_attendance sa USING sessions s, rooms r \
-         WHERE sa.session_id = s.id AND r.id = s.room_id AND sa.student_id = $1 AND s.room_id = $2 \
+        "DELETE FROM session_attendance sa USING sessions s \
+         WHERE sa.session_id = s.id AND sa.student_id = $1 AND s.room_id = $2 \
          AND s.status = 'scheduled'::session_status \
-         AND (r.course_id IS NULL OR (s.attendance_confirmed_at IS NULL \
-              AND s.scheduled_at + make_interval(mins => s.duration_minutes) > $3))",
+         AND s.attendance_confirmed_at IS NULL AND s.not_held_reason IS NULL \
+         AND s.scheduled_at + make_interval(mins => s.duration_minutes) > $3",
     )
     .bind(student_id)
     .bind(room_id)
