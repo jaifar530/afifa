@@ -1068,6 +1068,10 @@ pub async fn update_session(
         if req.status.as_deref().map(str::trim) == Some("in_progress") {
             crate::courses::guard_join(&facts).map_err(|g| g.json())?;
         }
+        // Fix pass 1 (finding 5): a حلقة title has no control or bidi characters.
+        if let Some(title) = req.title.as_deref() {
+            crate::text_policy::check(title).map_err(|c| json_err(StatusCode::BAD_REQUEST, c))?;
+        }
     }
     let new_start = req.scheduled_at.unwrap_or(session.scheduled_at);
     let new_duration = req.duration_minutes.unwrap_or(session.duration_minutes);

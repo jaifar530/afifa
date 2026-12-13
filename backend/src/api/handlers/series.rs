@@ -346,7 +346,11 @@ fn parse_mode(m: &str) -> Result<&'static str, CodedError> {
 fn series_name(raw: Option<&str>, course: &Course, slot: Slot) -> Result<String, CodedError> {
     match raw.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(courses::default_series_name(&course.name_ar, slot)),
-        Some(n) if (2..=120).contains(&n.chars().count()) => Ok(n.to_string()),
+        Some(n) if (2..=120).contains(&n.chars().count()) => {
+            // Fix pass 1 (finding 5): no control or bidi characters.
+            crate::text_policy::check(n).map_err(|c| err(StatusCode::BAD_REQUEST, c))?;
+            Ok(n.to_string())
+        }
         Some(_) => Err(err(StatusCode::BAD_REQUEST, "invalid_name")),
     }
 }
@@ -565,6 +569,18 @@ pub async fn update_series(
     } else {
         SyncCounts::default()
     };
+    // Fix pass 1 (finding 10): a confirmed series re-timed tells each of
+    // its students once (not per حلقة).
+    if counts != SyncCounts::default() {
+        courses::emails::enqueue_series_retimed(
+            &mut tx,
+            &state.config,
+            room_id,
+            courses::emails::Retimed::Slot { weekday: slot.weekday, start_minute: slot.start_minute },
+            now,
+        )
+        .await?;
+    }
     tx.commit().await?;
     let series = view_of(&state, actor, room_id, Utc::now()).await?;
     Ok(Json(SeriesWriteResponse { series, sessions: counts }))
@@ -612,11 +628,18 @@ pub async fn delete_series(
     let mut tx = state.db.begin().await?;
     let (facts, course, rel) = locked_series(&mut tx, &state, actor, room_id).await?;
     series_right(rel, actor, facts.teacher_id, &course, now)?;
+    // Fix pass 1 (finding 8): history is a حلقة that started (its time has
+    // come: a حضوري or unstarted online one stays `scheduled`), ran, or has a
+    // confirmed or «لم تُعقد» sheet; deleting would erase it (the room
+    // cascades to its حلقات and their attendance).
     let (students, held): (i64, i64) = sqlx::query_as(
         "SELECT (SELECT COUNT(*) FROM enrollments WHERE room_id = $1 AND status IN ('approved', 'pending')), \
-                (SELECT COUNT(*) FROM sessions WHERE room_id = $1 AND status IN ('in_progress', 'completed'))",
+                (SELECT COUNT(*) FROM sessions WHERE room_id = $1 AND (status IN ('in_progress', 'completed') \
+                   OR attendance_confirmed_at IS NOT NULL OR not_held_reason IS NOT NULL \
+                   OR (scheduled_at <= $2 AND status <> 'cancelled')))",
     )
     .bind(room_id)
+    .bind(now)
     .fetch_one(&mut *tx)
     .await?;
     if students > 0 {
@@ -795,6 +818,7 @@ pub async fn change_series_place(
             room_id,
             &place_name,
             &courses::emails::PlaceScope::AllFuture,
+            now,
         )
         .await?;
         crate::google::sync::enqueue_room_sync(&mut *tx, room_id).await?;
@@ -865,6 +889,7 @@ pub async fn change_session_place(
                 sequence_no: s.sequence_no,
                 scheduled_at: s.scheduled_at,
             },
+            now,
         )
         .await?;
         crate::google::sync::enqueue_room_sync(&mut *tx, s.room_id).await?;
@@ -938,7 +963,7 @@ async fn series_sessions(
         delivery_mode: facts.delivery_mode.clone(),
         institution_code: facts.institution_code.clone(),
         place_id: facts.place_id,
-        can_edit_titles: !read_only && rel.check(actor, Permission::SessionTitles).is_ok(),
+        can_edit_titles: !read_only && facts.is_course_series() && rel.check(actor, Permission::SessionTitles).is_ok(),
         can_change_place: !read_only
             && facts.is_course_series()
             && facts.in_person()
@@ -977,7 +1002,10 @@ pub struct TitleBody {
 fn clean_title(t: Option<&str>) -> Result<Option<String>, CodedError> {
     match t.map(str::trim).filter(|t| !t.is_empty()) {
         None => Ok(None),
-        Some(t) if t.chars().count() <= 200 => Ok(Some(t.to_string())),
+        Some(t) if t.chars().count() <= 200 => {
+            crate::text_policy::check(t).map_err(|c| err(StatusCode::BAD_REQUEST, c))?;
+            Ok(Some(t.to_string()))
+        }
         Some(_) => Err(err(StatusCode::BAD_REQUEST, "invalid_title")),
     }
 }
@@ -990,6 +1018,11 @@ async fn titles_right(state: &AppState, actor: Actor, room_id: Uuid, now: DateTi
         .ok_or(CodedError::from(StatusCode::NOT_FOUND))?;
     let rel = authz::teacher_relation(&state.db, actor, facts.teacher_id).await?;
     rel.check(actor, Permission::SessionTitles)?;
+    // Fix pass 1 (finding 12): titles are a course series' (a free room
+    // keeps `PUT /api/sessions/{id}` behind `teacher_manage_sessions`).
+    if !facts.is_course_series() {
+        return Err(err(StatusCode::BAD_REQUEST, "not_a_series"));
+    }
     if facts.course.as_ref().is_some_and(|c| courses::read_only(c, now)) {
         return Err(err(StatusCode::CONFLICT, CODE_COURSE_READ_ONLY));
     }

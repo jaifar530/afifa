@@ -170,16 +170,20 @@ async fn course_room_guard(
             Ok(())
         }
     };
+    // Fix pass 1 (finding 5): a series name has no control or bidi characters.
+    if let Some(name) = req.name.as_deref() {
+        crate::text_policy::check(name).map_err(|c| CodedError::new(StatusCode::BAD_REQUEST, c))?;
+    }
+    // Fix pass 1 (finding 14): capacity only through `PUT /api/series/{id}/capacity`.
+    if req.max_students.is_some_and(|m| m != existing.max_students) {
+        return Err(CodedError::new(StatusCode::BAD_REQUEST, "use_series_capacity").into());
+    }
     locked(req.timezone.as_deref().is_some_and(|tz| tz.trim() != existing.timezone))?;
     locked(req.is_public == Some(true) && !existing.is_public)?;
     locked(req.requires_approval == Some(true) && !existing.requires_approval)?;
     locked(req.enrollment_open.is_some_and(|o| o != existing.enrollment_open))?;
     if req.is_active.is_some_and(|a| a != existing.is_active) {
         crate::courses::guard_series_archive(&facts, actor, now)?;
-    }
-    if let Some(max) = req.max_students.filter(|m| *m != existing.max_students) {
-        let rel = authz::teacher_relation(&state.db, actor, facts.teacher_id).await?;
-        crate::api::handlers::series::check_capacity(&state.db, rel, actor, &facts, max, now).await?;
     }
     Ok(())
 }

@@ -8,6 +8,9 @@
 //!   signed-in user (`university_email_required` false once verified).
 //! - `POST /api/admin/users/{id}/university-email/verify` `{email?}`: the admin
 //!   confirms a student by hand (audit row); answers the user detail.
+//! - `PUT /api/admin/users/{id}/institution` `{university_code}`: the admin
+//!   changes a user's institution (fix pass 1, finding 4; audit row); answers
+//!   the user detail.
 //!
 //! Refusals: `{"error": code, "code": code}` with `retry_after` (seconds) for
 //! `resend_too_soon` and `attempts_left` for `code_wrong`.
@@ -117,6 +120,65 @@ pub async fn admin_verify(
     )
     .await?;
     tracing::info!(admin = %auth.id, user = %user_id, "university e-mail verified by hand");
+    Ok(Json(load_user_admin_detail(&state.db, user_id).await?))
+}
+
+#[derive(Deserialize)]
+pub struct InstitutionRequest {
+    pub university_code: String,
+}
+
+/// `PUT /api/admin/users/{id}/institution` (admin only, the same right as the
+/// manual verification). Fix pass 1 (finding 4): a student who has not passed
+/// the e-mail check cannot move herself to an institution without domains;
+/// the admin can, with an `institution_changed` audit row `{from, to}`. As on
+/// the profile page, a change clears a verified university address (the step
+/// comes back if the new institution has domains).
+pub async fn admin_set_institution(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
+    Path(user_id): Path<Uuid>,
+    Json(req): Json<InstitutionRequest>,
+) -> Result<Json<UserAdminDetail>, CodedError> {
+    crate::authz::require(auth.actor(), Permission::UniversityEmailVerifyManual)?;
+    let code = req.university_code.trim().to_string();
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM institutions WHERE code = $1)")
+        .bind(&code)
+        .fetch_one(&state.db)
+        .await?;
+    if !exists {
+        return Err(CodedError::new(StatusCode::BAD_REQUEST, "invalid_university"));
+    }
+    let mut tx = state.db.begin().await?;
+    let row: Option<(Option<String>, String)> =
+        sqlx::query_as("SELECT university_code, email FROM users WHERE id = $1 FOR UPDATE")
+            .bind(user_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some((from, email)) = row else {
+        return Err(CodedError::new(StatusCode::NOT_FOUND, "not_found"));
+    };
+    if from.as_deref() != Some(code.as_str()) {
+        sqlx::query(
+            "UPDATE users SET university_code = $2, university_email_verified_at = NULL, \
+             university_email_verified_by = NULL WHERE id = $1",
+        )
+        .bind(user_id)
+        .bind(&code)
+        .execute(&mut *tx)
+        .await?;
+        crate::audit::record(
+            &mut tx,
+            crate::audit::Who::from(&auth),
+            crate::audit::Action::InstitutionChanged,
+            crate::audit::Target::user(user_id, &email),
+            serde_json::json!({ "from": from, "to": code }),
+            crate::audit::known_ip(ip),
+        )
+        .await?;
+    }
+    tx.commit().await?;
     Ok(Json(load_user_admin_detail(&state.db, user_id).await?))
 }
 

@@ -509,6 +509,13 @@ async fn t_switch_frees_the_old_seat() {
     let (x, y) = (f.student().await, f.student().await);
     assert_eq!(f.subscribe(a, x).await.status, StatusCode::CREATED);
     assert_eq!(code(&f.subscribe(a, y).await), "series_full");
+    // Fix pass 1 (finding 2): one seat mail an hour per student; the
+    // subscription took it, so move it an hour back to see the switch mail.
+    sqlx::query("UPDATE mail_throttle SET last_at = last_at - interval '1 hour' WHERE throttle_key = $1")
+        .bind(format!("seat_mail:{}", x.id))
+        .execute(&f.pool)
+        .await
+        .unwrap();
     let r = f.switch(b, x).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["left_room_id"], json!(a.to_string()));

@@ -257,7 +257,8 @@ async fn right_code_completes_and_sets_verified() {
     let email = format!("s{}@{d}", tag());
     let r = c.request(&st, &email).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert_eq!(r.json["codes_left_today"], json!(4));
+    // Five a day for her, but three a day for one address (fix pass 1, finding 2).
+    assert_eq!(r.json["codes_left_today"], json!(2));
     assert!(r.json["resend_at"].is_string());
     let code = c.mailed_code(id).await;
     // Arabic digits are accepted too.
@@ -403,12 +404,22 @@ async fn sixth_code_in_a_day_refused() {
     let d = format!("u{}.edu.om", tag());
     let inst = c.institution(&[&d]).await;
     let (id, _) = c.user_at("student", Some(&inst)).await;
-    // 2031-04-10 06:00 Muscat; five codes two minutes apart.
+    // 2031-04-10 06:00 Muscat; five codes two minutes apart. Fix pass 1
+    // (finding 2): one address takes three codes a day, so the last two go to
+    // a second address.
     let t0 = Utc.with_ymd_and_hms(2031, 4, 10, 2, 0, 0).unwrap();
     let email = format!("day@{d}");
+    let other = format!("day2@{d}");
     for i in 0..5 {
-        let s = ue::request_code(&c.pool, &c.cfg, id, &email, t0 + Duration::minutes(2 * i)).await.unwrap();
-        assert_eq!(s.codes_left_today, 4 - i);
+        let at = t0 + Duration::minutes(2 * i);
+        if i == 3 {
+            let s = ue::request_code(&c.pool, &c.cfg, id, &email, at).await;
+            assert_eq!(refusal(s), Refusal::DailyCodeLimit, "a fourth code to one address");
+        }
+        let to = if i < 3 { &email } else { &other };
+        let s = ue::request_code(&c.pool, &c.cfg, id, to, at).await.unwrap();
+        let address_left = if i < 3 { 2 - i } else { 5 - i };
+        assert_eq!(s.codes_left_today, (4 - i).min(address_left), "code {i}");
     }
     let sixth = t0 + Duration::minutes(12);
     assert_eq!(refusal(ue::request_code(&c.pool, &c.cfg, id, &email, sixth).await), Refusal::DailyCodeLimit);
