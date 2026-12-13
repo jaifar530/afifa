@@ -28,6 +28,7 @@ pub mod display_name;
 pub mod name_parts;
 pub mod entitlements;
 pub mod google;
+pub mod institutions;
 pub mod login_limiter;
 pub mod models;
 pub mod media;

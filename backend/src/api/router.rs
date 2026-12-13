@@ -94,6 +94,16 @@ pub fn build_router(state: AppState) -> Router {
             "/api/admin/settings",
             get(handlers::app_settings::get_settings).put(handlers::app_settings::put_settings),
         )
+        // AF-023: institutions (admin) and the public list (no sign-in).
+        .route(
+            "/api/admin/institutions",
+            get(handlers::institutions::list_admin).post(handlers::institutions::create),
+        )
+        .route(
+            "/api/admin/institutions/{code}",
+            put(handlers::institutions::update).delete(handlers::institutions::delete),
+        )
+        .route("/api/institutions", get(handlers::institutions::list_public))
         .route(
             "/api/product-events",
             post(handlers::product_events::track_client_event),
