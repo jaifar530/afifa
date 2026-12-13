@@ -56,8 +56,27 @@ ALTER TABLE sessions ADD COLUMN IF NOT EXISTS not_held_reason TEXT NULL;
 CREATE INDEX IF NOT EXISTS sessions_attendance_open_idx ON sessions (scheduled_at)
     WHERE attendance_confirmed_at IS NULL;
 
+-- `attended` follows `status` (present or late). A student's first join
+-- (the live room's or Meet's writer sets `attended` and `joined_at`) on a
+-- sheet nobody has resolved wins, as it did before: the row goes back to
+-- undecided and the sheet proposes again. A rejoin is no new evidence, and
+-- a confirmed or «لم تُعقد» sheet keeps what was taken.
 CREATE OR REPLACE FUNCTION afifa_attendance_follow_status() RETURNS trigger AS $$
 BEGIN
+    IF TG_OP = 'UPDATE' AND NEW.status IS NOT NULL
+       AND NEW.status IS NOT DISTINCT FROM OLD.status
+       AND NEW.attended AND NOT OLD.attended
+       AND OLD.joined_at IS NULL AND NEW.joined_at IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1 FROM sessions s
+           WHERE s.id = NEW.session_id
+             AND (s.attendance_confirmed_at IS NOT NULL OR s.not_held_reason IS NOT NULL)
+       ) THEN
+        NEW.status := NULL;
+        NEW.marked_by := NULL;
+        NEW.marked_at := NULL;
+        RETURN NEW;
+    END IF;
     IF NEW.status IS NOT NULL THEN
         NEW.attended := NEW.status IN ('present', 'late');
     END IF;

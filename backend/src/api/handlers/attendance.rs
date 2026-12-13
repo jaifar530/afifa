@@ -111,6 +111,12 @@ async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: D
         .as_ref()
         .map(|r| rules::notice_at(r.tz, facts.scheduled_at, r.notice_hour));
     let (reminder_sent_at, supervisor_told_at) = attendance::chase_times(&state.db, id).await?;
+    let to_supervisor: bool = sqlx::query_scalar(&format!(
+        "SELECT {NOTICE_TO_SUPERVISOR_SQL} FROM rooms r JOIN users tu ON tu.id = r.teacher_id WHERE r.id = $1"
+    ))
+    .bind(facts.room_id)
+    .fetch_one(&state.db)
+    .await?;
     let tz = course
         .as_ref()
         .map(|c| c.timezone.clone())
@@ -140,6 +146,7 @@ async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: D
         "not_held_reason": facts.not_held_reason,
         "reminder_sent_at": reminder_sent_at,
         "supervisor_told_at": supervisor_told_at,
+        "notice_to": notice_to(to_supervisor),
         "editor": editor.ok().map(|e| match e {
             Editor::Admin => "admin",
             Editor::Owner => "teacher",
@@ -298,7 +305,24 @@ struct OpenRow {
     students: i64,
     reminder_sent_at: Option<DateTime<Utc>>,
     supervisor_told_at: Option<DateTime<Utc>>,
+    /// D33: her مشرفة is told; false when the admins are (no مشرفة, or the
+    /// أميرة is a مشرفة herself).
+    notice_to_supervisor: bool,
 }
+
+/// `notice_to` in the JSON: who hears of an open sheet the next morning.
+fn notice_to(to_supervisor: bool) -> &'static str {
+    if to_supervisor {
+        "supervisor"
+    } else {
+        "admins"
+    }
+}
+
+/// SQL (on `users tu`, `rooms r`): the notice of this أميرة's sheets goes
+/// to her مشرفة (`course_jobs::notice_target`).
+const NOTICE_TO_SUPERVISOR_SQL: &str =
+    "(tu.role::text <> 'supervisor' AND EXISTS (SELECT 1 FROM teacher_supervision ts WHERE ts.teacher_id = r.teacher_id))";
 
 fn open_select() -> String {
     format!(
@@ -309,11 +333,13 @@ fn open_select() -> String {
          COALESCE( \
            (SELECT rc.created_at FROM reminder_claims rc WHERE rc.claim_key = 'attendance_notice:' || s.id::text), \
            (SELECT MIN(n.created_at) FROM in_app_notifications n WHERE n.kind = 'attendance_notice' \
-              AND n.dedupe_key = 'attendance_notice:' || s.id::text)) AS supervisor_told_at \
+              AND n.dedupe_key = 'attendance_notice:' || s.id::text)) AS supervisor_told_at, \
+         {notice} AS notice_to_supervisor \
          FROM sessions s JOIN rooms r ON r.id = s.room_id JOIN courses c ON c.id = r.course_id \
          JOIN users tu ON tu.id = r.teacher_id \
          WHERE ",
         full = crate::name_parts::sql_full_name("tu."),
+        notice = NOTICE_TO_SUPERVISOR_SQL,
     )
 }
 
@@ -335,6 +361,7 @@ fn open_json(r: &OpenRow, now: DateTime<Utc>) -> Value {
         "age_minutes": (now - due_at).num_minutes().max(0),
         "reminder_sent_at": r.reminder_sent_at,
         "supervisor_told_at": r.supervisor_told_at,
+        "notice_to": notice_to(r.notice_to_supervisor),
     })
 }
 

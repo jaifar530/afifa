@@ -953,8 +953,8 @@ async fn t_notice_to_the_admins() {
     let rs = f.series(S1, "online").await;
     f.enrol(r3, &[St1]).await;
     f.enrol(rs, &[St2]).await;
-    f.session(r3, mct(2030, 5, 13, 20, 0), 19).await;
-    f.session(rs, mct(2030, 5, 13, 18, 0), 19).await;
+    let s3 = f.session(r3, mct(2030, 5, 13, 20, 0), 19).await;
+    let ss = f.session(rs, mct(2030, 5, 13, 18, 0), 19).await;
     f.run(mct(2030, 5, 14, 8, 0)).await;
     f.run(mct(2030, 5, 14, 9, 0)).await;
     for w in [A, A2] {
@@ -962,6 +962,22 @@ async fn t_notice_to_the_admins() {
         assert_eq!(f.in_app("attendance_notice", w).await, 2, "{w:?}");
     }
     assert_eq!(f.mails("attendance_notice", S1).await, 0, "her own حلقة goes to the admins");
+    // The sheets and the banners say who was told: the admins here, her
+    // مشرفة for an أميرة who has one.
+    for (s, w) in [(s3, T3), (ss, S1)] {
+        let r = f.get(&format!("/api/sessions/{s}/attendance-sheet"), w).await;
+        assert_eq!(r.json["notice_to"], json!("admins"), "{}", r.text);
+    }
+    // The banner reads the real clock: a حلقة that ended three hours ago.
+    let past = f.session(r3, Utc::now() - Duration::hours(4), 20).await;
+    let r = f.get("/api/me/teaching-reminders", T3).await;
+    assert_eq!(r.json["open_attendance"][0]["session_id"], json!(past), "{}", r.text);
+    assert_eq!(r.json["open_attendance"][0]["notice_to"], json!("admins"), "{}", r.text);
+    let r1 = f.series(T1, "online").await;
+    f.enrol(r1, &[St3]).await;
+    let s1 = f.session(r1, mct(2030, 5, 13, 20, 0), 19).await;
+    let r = f.get(&format!("/api/sessions/{s1}/attendance-sheet"), T1).await;
+    assert_eq!(r.json["notice_to"], json!("supervisor"), "{}", r.text);
 }
 
 /// A حلقة at 23:30 ends after midnight: the reminder an hour after the end,
@@ -1390,4 +1406,122 @@ async fn t_certificate_counts_confirmed_halaqat() {
     assert_eq!(r.json["students"][0]["percent"], json!(50));
     let r = f.post("/api/certificates", body(&[St1]), A).await;
     assert!(r.status.is_success(), "{}", r.text);
+}
+
+/// Before phase D a join set `attended` whatever the teacher had saved.
+/// A status saved on a sheet nobody has resolved (a free room's old sheet,
+/// or an open course sheet) still gives way to a later join: the row goes
+/// back to undecided and the sheet proposes again. A resolved sheet keeps
+/// what was taken (`t_triggers_protect_taken_sheets`).
+#[tokio::test]
+async fn t_join_after_an_unconfirmed_save_wins() {
+    let _g = lock().lock().await;
+    let Some(mut f) = Fx::new().await else { return };
+    f.start().await;
+    let join_live = "UPDATE session_attendance SET attended = true, joined_at = COALESCE(joined_at, NOW()), \
+         attendance_source = COALESCE(attendance_source, 'livekit') WHERE session_id = $1 AND student_id = $2";
+    let join_meet = "INSERT INTO session_attendance (session_id, student_id, attended, joined_at, join_clicks, attendance_source) \
+         VALUES ($1, $2, true, now(), 1, 'meet_click') \
+         ON CONFLICT (session_id, student_id) DO UPDATE SET attended = true, \
+         joined_at = COALESCE(session_attendance.joined_at, now()), \
+         join_clicks = session_attendance.join_clicks + 1, attendance_source = 'meet_click'";
+    let row = |s: Uuid, st: Uuid| {
+        let pool = f.pool.clone();
+        async move {
+            sqlx::query_as::<_, (bool, Option<String>, Option<Uuid>)>(
+                "SELECT attended, status, marked_by FROM session_attendance WHERE session_id = $1 AND student_id = $2",
+            )
+            .bind(s)
+            .bind(st)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+
+    // A free room: the old sheet saved before the حلقة (St1 unticked → absent,
+    // St2 excused), then both join.
+    let free = f.free_room(T1).await;
+    f.enrol(free, &[St1, St2]).await;
+    let s = f.session(free, Utc::now() + Duration::minutes(10), 1).await;
+    let changes = vec![(f.id(St1), Some(Status::Absent)), (f.id(St2), Some(Status::Excused))];
+    f.write(s, T1, Editor::Owner, Write::Statuses { changes, notes: None, confirm: false }, Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(row(s, f.id(St1)).await.1.as_deref(), Some("absent"));
+    sqlx::query(join_live).bind(s).bind(f.id(St1)).execute(&f.pool).await.unwrap();
+    sqlx::query(join_meet).bind(s).bind(f.id(St2)).execute(&f.pool).await.unwrap();
+    assert_eq!(row(s, f.id(St1)).await, (true, None, None), "the join wins on an unresolved sheet");
+    assert_eq!(row(s, f.id(St2)).await, (true, None, None));
+
+    // An open course sheet saved but not confirmed: the same.
+    let room = f.series(T1, "online").await;
+    f.enrol(room, &[St3]).await;
+    let c = f.session(room, Utc::now() - Duration::minutes(20), 1).await;
+    let changes = vec![(f.id(St3), Some(Status::Absent))];
+    f.write(c, T1, Editor::Owner, Write::Statuses { changes, notes: None, confirm: false }, Utc::now())
+        .await
+        .unwrap();
+    sqlx::query(join_live).bind(c).bind(f.id(St3)).execute(&f.pool).await.unwrap();
+    assert_eq!(row(c, f.id(St3)).await, (true, None, None));
+    // A status saved after the join stays, and a second join leaves it.
+    let changes = vec![(f.id(St3), Some(Status::Excused))];
+    f.write(c, T1, Editor::Owner, Write::Statuses { changes, notes: None, confirm: false }, Utc::now())
+        .await
+        .unwrap();
+    sqlx::query(join_live).bind(c).bind(f.id(St3)).execute(&f.pool).await.unwrap();
+    let (attended, status, _) = row(c, f.id(St3)).await;
+    assert_eq!((attended, status.as_deref()), (false, Some("excused")), "no new evidence, nothing changes");
+}
+
+/// E-mail off: the jobs write the in-app entries but queue no e-mail and
+/// claim no e-mail stage, so nothing is burnt for the day it is turned on.
+#[tokio::test]
+async fn t_email_off_in_app_only() {
+    let _g = lock().lock().await;
+    let Some(mut f) = Fx::with(|c| c.notifications_enabled = false).await else { return };
+    f.start().await;
+    let room = f.series(T1, "online").await;
+    f.enrol(room, &[St1]).await;
+    // Monday 2030-05-06 20:00 Muscat, untitled; a free room's حلقة the same evening.
+    let s = f.session(room, mct(2030, 5, 6, 20, 0), 5).await;
+    let free = f.free_room(T2).await;
+    f.enrol(free, &[St2]).await;
+    let _ = f.session(free, mct(2030, 5, 6, 20, 0), 1).await;
+    for at in [
+        mct(2030, 4, 29, 9, 0), // title stage 7
+        mct(2030, 5, 5, 20, 0), // 24 h before
+        mct(2030, 5, 6, 19, 0), // 1 h before
+        mct(2030, 5, 6, 22, 0), // 60 minutes after the end
+        mct(2030, 5, 7, 8, 0),  // the مشرفة notice
+    ] {
+        f.run(at).await;
+    }
+    let mails: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM notifications WHERE recipient_user_id = ANY($1)",
+    )
+    .bind(ALL.iter().map(|w| f.id(*w)).collect::<Vec<_>>())
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(mails, 0, "no e-mail queued");
+    let claims: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM reminder_claims WHERE session_id = $1 OR user_id = ANY($2)")
+        .bind(s)
+        .bind(ALL.iter().map(|w| f.id(*w)).collect::<Vec<_>>())
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(claims, 0, "no e-mail stage claimed");
+    let logged: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM session_reminder_log l JOIN sessions x ON x.id = l.session_id WHERE x.room_id = ANY($1)",
+    )
+    .bind(vec![room, free])
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(logged, 0, "the old reminders did not run");
+    // One title entry a day on the stage days the clock passed (7, 1, 0).
+    assert_eq!(f.in_app("title_reminder", T1).await, 3);
+    assert_eq!(f.in_app("attendance_due", T1).await, 1);
+    assert_eq!(f.in_app("attendance_notice", S1).await, 1);
 }
