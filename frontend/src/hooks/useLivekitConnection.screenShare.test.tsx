@@ -32,6 +32,8 @@ class FakeRoom {
     },
     getTrackPublication: (source: string) => owner().pubs.get(source),
     setMicrophoneEnabled: vi.fn(async () => undefined),
+    // The parameter types `mock.calls[0][0]` below.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     createScreenTracks: vi.fn(async (_opts?: unknown) => nextScreenTracks()),
     publishTrack: vi.fn(async (track: FakeTrack) => {
       const pub: FakePub = {
