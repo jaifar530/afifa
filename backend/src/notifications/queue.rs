@@ -13,12 +13,13 @@ use super::templates::{render, TemplateVars, EMAIL_VERIFIED_VAR};
 
 /// One statement: the row is inserted only if the recipient has not switched the
 /// email's category off (AF-013). `category.column()` is a fixed column name,
-/// never user input.
+/// never user input. AF-024: `$10` is the budget class, `$11` the moment after
+/// which a held reminder or nudge is dropped.
 fn insert_sql(category: Option<Category>) -> String {
     let base = "INSERT INTO notifications \
          (template_key, locale, recipient_email, recipient_user_id, subject, body_html, body_text, \
-          attachment_filename, attachment_content) \
-         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9";
+          attachment_filename, attachment_content, email_class, send_before) \
+         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11";
     match category {
         None => base.to_string(),
         Some(c) => format!(
@@ -266,6 +267,8 @@ mod tests {
         let sql = insert_sql(Some(Category::SessionReminders));
         assert!(sql.contains("np.session_reminders = FALSE"));
         assert!(sql.contains("np.user_id = $4"));
+        // AF-024: the budget class and the moment are stored with every row.
+        assert!(sql.contains("email_class, send_before") && sql.contains("$10, $11"));
     }
 
     /// Needs a throwaway database in `TEST_DATABASE_URL` (migrated here); skips without one.

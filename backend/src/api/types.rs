@@ -49,6 +49,13 @@ pub struct UserResponse {
     /// `null`. The key is absent for the other roles.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supervisor: Option<Option<crate::api::handlers::supervision::SupervisorRef>>,
+    /// AF-024: true while this student must prove her university e-mail
+    /// (the website keeps the app closed until then). Always false for staff.
+    pub university_email_required: bool,
+    /// AF-024: the verified university address, or the one a code was last
+    /// sent to; null when none.
+    pub university_email: Option<String>,
+    pub university_email_verified_at: Option<DateTime<Utc>>,
 }
 
 /// Response for `GET /api/auth/me`. Flattens the user projection and the
@@ -110,6 +117,25 @@ pub struct UserAdminDetail {
     /// for the other roles.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supervisor: Option<Option<crate::api::handlers::supervision::SupervisorRef>>,
+    /// AF-024: the university e-mail check, for the admin's user page.
+    pub university_email_status: UniversityEmailAdminView,
+}
+
+/// AF-024: a user's university address and its state, as the admin sees it.
+#[derive(Serialize)]
+pub struct UniversityEmailAdminView {
+    /// The role is asked at all (students).
+    pub applies: bool,
+    /// She must still pass the step.
+    pub required: bool,
+    /// The verified address, or the one a code was last sent to.
+    pub email: Option<String>,
+    pub verified_at: Option<DateTime<Utc>>,
+    /// The admin who confirmed it by hand (`None`: confirmed with a code).
+    pub verified_by: Option<Uuid>,
+    pub verified_by_name: Option<String>,
+    /// Her institution's domains.
+    pub domains: Vec<String>,
 }
 
 #[derive(Serialize)]

@@ -203,10 +203,18 @@ pub async fn complete_profile(
         ),
     };
 
+    // AF-024: a verified university e-mail proves the institution it was
+    // checked against; choosing another institution clears it (the step
+    // comes back if the new one has domains). The right-hand sides read the
+    // row as it was before the update.
     sqlx::query(
         "UPDATE users SET gender = $1, birth_year = $2, date_of_birth = NULL, country = $3, phone = $4, \
          spoken_languages = $5, qiraat_taught = $6, profile_completion_pending = false, \
          country_code = $3, university_code = $9, \
+         university_email_verified_at = CASE WHEN university_code IS DISTINCT FROM $9 \
+             THEN NULL ELSE university_email_verified_at END, \
+         university_email_verified_by = CASE WHEN university_code IS DISTINCT FROM $9 \
+             THEN NULL ELSE university_email_verified_by END, \
          timezone = CASE WHEN $8::text IS NOT NULL THEN $8 ELSE timezone END \
          WHERE id = $7",
     )

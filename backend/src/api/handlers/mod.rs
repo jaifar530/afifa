@@ -25,5 +25,6 @@ pub mod share;
 pub mod share_card;
 pub mod staff;
 pub mod supervision;
+pub mod university_email;
 pub mod users;
 pub mod qf;

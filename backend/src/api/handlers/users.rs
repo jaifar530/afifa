@@ -1254,8 +1254,8 @@ pub async fn resend_user_notification(
 
     let result = sqlx::query(
         "UPDATE notifications \
-         SET status = 'queued', scheduled_at = NOW(), retry_count = 0, last_error = NULL \
-         WHERE id = $1 AND recipient_user_id = $2 AND status IN ('sent', 'failed', 'queued')",
+         SET status = 'queued', scheduled_at = NOW(), retry_count = 0, last_error = NULL, held_at = NULL \
+         WHERE id = $1 AND recipient_user_id = $2 AND status IN ('sent', 'failed', 'queued', 'dropped')",
     )
     .bind(notification_id)
     .bind(user_id)

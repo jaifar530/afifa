@@ -73,6 +73,16 @@ async fn stored_gender(pool: &PgPool, id: Uuid) -> Option<String> {
     sqlx::query_scalar("SELECT gender FROM users WHERE id = $1").bind(id).fetch_one(pool).await.unwrap()
 }
 
+/// The settings answer: exactly these keys (AF-024 added
+/// `university_email_check`, a global switch other suites may flip).
+fn assert_settings(json: &Value, male_open: bool) {
+    let mut keys: Vec<&str> = json.as_object().expect("object").keys().map(String::as_str).collect();
+    keys.sort();
+    assert_eq!(keys, ["male_registration_open", "university_email_check"], "{json}");
+    assert_eq!(json["male_registration_open"], json!(male_open), "{json}");
+    assert!(json["university_email_check"].is_boolean(), "{json}");
+}
+
 #[tokio::test]
 async fn settings_need_a_signed_in_user() {
     let app = app(state(unreachable_pool(), default_config()));
@@ -124,13 +134,13 @@ async fn settings_api_is_admin_only_and_config_shows_the_switch() {
     // Default: off (no row).
     let r = get(&app, "/api/admin/settings", &admin).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert_eq!(r.json, json!({"male_registration_open": false}));
+    assert_settings(&r.json, false);
     let r = call(&app, Method::GET, "/api/config", None, &[]).await;
     assert_eq!(r.json["male_registration_open"], false, "{}", r.text);
 
     let r = put(&app, "/api/admin/settings", json!({"male_registration_open": true}), &admin).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert_eq!(r.json, json!({"male_registration_open": true}));
+    assert_settings(&r.json, true);
     let r = call(&app, Method::GET, "/api/config", None, &[]).await;
     assert_eq!(r.json["male_registration_open"], true);
     let by: Option<Uuid> = sqlx::query_scalar("SELECT updated_by FROM app_settings WHERE key = 'male_registration_open'")
@@ -141,10 +151,10 @@ async fn settings_api_is_admin_only_and_config_shows_the_switch() {
 
     // A body without the key changes nothing.
     let r = put(&app, "/api/admin/settings", json!({}), &admin).await;
-    assert_eq!(r.json, json!({"male_registration_open": true}));
+    assert_settings(&r.json, true);
 
     let r = put(&app, "/api/admin/settings", json!({"male_registration_open": false}), &admin).await;
-    assert_eq!(r.json, json!({"male_registration_open": false}));
+    assert_settings(&r.json, false);
     let r = call(&app, Method::GET, "/api/config", None, &[]).await;
     assert_eq!(r.json["male_registration_open"], false);
 }

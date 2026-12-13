@@ -68,6 +68,11 @@ pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserRespon
         None => Vec::new(),
     };
     let supervisor = teacher_supervisor(db, role, row.id).await?;
+    let university = crate::university_email::facts(db, row.id).await?;
+    let university_email_required = university.as_ref().is_some_and(|f| f.required());
+    let (university_email, university_email_verified_at) = university
+        .map(|f| (f.email, f.verified_at))
+        .unwrap_or_default();
 
     Ok(UserResponse {
         id: row.id,
@@ -96,6 +101,9 @@ pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserRespon
         university_code: row.university_code,
         permissions,
         supervisor,
+        university_email_required,
+        university_email,
+        university_email_verified_at,
     })
 }
 
@@ -162,6 +170,7 @@ pub async fn load_user_admin_detail(db: &PgPool, user_id: Uuid) -> Result<UserAd
     );
 
     let supervisor = teacher_supervisor(db, crate::authz::Role::parse(&row.role), row.id).await?;
+    let university_email_status = university_email_view(db, row.id).await?;
     Ok(UserAdminDetail {
         id: row.id,
         name: row.name,
@@ -184,6 +193,34 @@ pub async fn load_user_admin_detail(db: &PgPool, user_id: Uuid) -> Result<UserAd
         full_name,
         university_code: row.university_code,
         supervisor,
+        university_email_status,
+    })
+}
+
+/// AF-024: the university e-mail state of one user for the admin.
+async fn university_email_view(
+    db: &PgPool,
+    user_id: Uuid,
+) -> Result<crate::api::types::UniversityEmailAdminView, sqlx::Error> {
+    let facts = crate::university_email::facts(db, user_id).await?;
+    let Some(f) = facts else {
+        return Err(sqlx::Error::RowNotFound);
+    };
+    let verified_by_name: Option<String> = match f.verified_by {
+        Some(id) => sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
+            .bind(id)
+            .fetch_optional(db)
+            .await?,
+        None => None,
+    };
+    Ok(crate::api::types::UniversityEmailAdminView {
+        applies: f.role.is_some_and(crate::authz::university_email_applies),
+        required: f.required(),
+        email: f.email.clone(),
+        verified_at: f.verified_at,
+        verified_by: f.verified_by,
+        verified_by_name,
+        domains: f.domains.clone(),
     })
 }
 

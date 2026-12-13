@@ -46,6 +46,8 @@ pub struct AdminInstitution {
     pub name_en: Option<String>,
     pub kind: String,
     pub enabled: bool,
+    /// AF-024: student-mail domains (lowercase); empty = no university e-mail step.
+    pub email_domains: Vec<String>,
     pub users_count: i64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -58,6 +60,8 @@ pub struct NewInstitution {
     pub name_en: Option<String>,
     pub kind: String,
     pub enabled: bool,
+    /// AF-024: validated with [`crate::university_email::validate_domains`].
+    pub email_domains: Vec<String>,
 }
 
 /// A validated change: only the fields that are `Some` change.
@@ -68,6 +72,8 @@ pub struct InstitutionPatch {
     pub name_en: Option<Option<String>>,
     pub kind: Option<String>,
     pub enabled: Option<bool>,
+    /// AF-024: the whole domain list (validated); `Some(vec![])` clears it.
+    pub email_domains: Option<Vec<String>>,
 }
 
 #[derive(Debug)]
@@ -120,7 +126,7 @@ pub fn new_code() -> String {
 
 const ORDER: &str = "ORDER BY CASE kind WHEN 'university' THEN 0 WHEN 'college' THEN 1 ELSE 2 END, name_ar, code";
 
-const ADMIN_COLUMNS: &str = "i.code, i.name_ar, i.name_en, i.kind, i.enabled, \
+const ADMIN_COLUMNS: &str = "i.code, i.name_ar, i.name_en, i.kind, i.enabled, i.email_domains, \
      (SELECT COUNT(*) FROM users u WHERE u.university_code = i.code) AS users_count, \
      i.created_at, i.updated_at";
 
@@ -183,8 +189,8 @@ pub async fn create(
     for _ in 0..5 {
         let code = new_code();
         let res = sqlx::query(
-            "INSERT INTO institutions (code, name_ar, name_en, kind, enabled, updated_by) \
-             VALUES ($1, $2, $3, $4, $5, $6)",
+            "INSERT INTO institutions (code, name_ar, name_en, kind, enabled, updated_by, email_domains) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(&code)
         .bind(&input.name_ar)
@@ -192,6 +198,7 @@ pub async fn create(
         .bind(&input.kind)
         .bind(input.enabled)
         .bind(by)
+        .bind(&input.email_domains)
         .execute(db)
         .await;
         match res {
@@ -233,6 +240,7 @@ pub async fn update(
            name_en = CASE WHEN $3 THEN $4 ELSE name_en END, \
            kind = COALESCE($5, kind), \
            enabled = COALESCE($6, enabled), \
+           email_domains = COALESCE($8, email_domains), \
            updated_at = NOW(), updated_by = $7 \
          WHERE code = $1 \
            AND ($6 IS DISTINCT FROM FALSE \
@@ -246,6 +254,7 @@ pub async fn update(
     .bind(&patch.kind)
     .bind(patch.enabled)
     .bind(by)
+    .bind(&patch.email_domains)
     .fetch_optional(&mut *tx)
     .await;
     let updated = match res {

@@ -1342,6 +1342,10 @@ pub async fn accept_share(
             };
 
             if auth.can(Permission::RoomJoin) {
+                // AF-024: no subscribing while the university e-mail check is pending.
+                crate::api::handlers::university_email::refuse_if_pending(&state, &auth, room_id)
+                    .await
+                    .map_err(|g| (g.status, Json(ApiMessage { message: g.message, code: g.code })))?;
                 let enrollment_open: Option<bool> = sqlx::query_scalar(
                     "SELECT enrollment_open FROM rooms WHERE id = $1",
                 )
@@ -1497,6 +1501,10 @@ pub async fn accept_share(
             };
 
             if auth.can(Permission::RoomJoin) {
+                // AF-024: no subscribing while the university e-mail check is pending.
+                crate::api::handlers::university_email::refuse_if_pending(&state, &auth, row.room_id)
+                    .await
+                    .map_err(|g| (g.status, Json(ApiMessage { message: g.message, code: g.code })))?;
                 let enrollment_open: Option<bool> = sqlx::query_scalar(
                     "SELECT enrollment_open FROM rooms WHERE id = $1",
                 )
