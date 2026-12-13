@@ -53,6 +53,8 @@ import {
   useStudentsLastGrades,
 } from "../../data/recitations";
 import { useRoom } from "../../data/rooms";
+import { SessionRecordingsCard } from "../../components/session/SessionRecordingsCard";
+import { usePublicConfig } from "../../lib/publicConfig";
 
 /** Localized “in 3 days” / “in 25 minutes” for the early-start confirmation. */
 function formatScheduledRelativeToNow(iso: string, intlLocale: string): string {
@@ -208,6 +210,8 @@ export function SessionDetailPage() {
   >;
 
   const manage = detail && user ? canManage(user, detail) : false;
+  // AF-007: recordings card (empty state only for those who can record).
+  const recordingAvailable = usePublicConfig()?.recording_enabled === true;
   const canEditSession = manage && (detail?.status === "scheduled" || detail?.status === "in_progress");
   const canDeleteSession = manage && detail?.status !== "in_progress";
   const attendanceDisabled = manage && detail?.status === "cancelled";
@@ -784,6 +788,9 @@ export function SessionDetailPage() {
           />
         )}
       </PageCard>
+
+      {/* AF-007: recordings of this session */}
+      <SessionRecordingsCard sessionId={detail.id} showWhenEmpty={manage && recordingAvailable} />
 
       {/* Attendance */}
       {manage && detail.attendance.length === 0 ? (

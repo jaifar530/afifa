@@ -8,9 +8,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
 let stored = { male_registration_open: false };
-const get = vi.fn<(url: string, opts?: unknown) => Promise<{ data: typeof stored }>>(async () => ({
-  data: { ...stored },
-}));
+// AF-008: the page also shows the recordings usage card.
+const usage = { used_bytes: 5 * 1024 * 1024 * 1024, limit_bytes: 40 * 1024 * 1024 * 1024, count: 7, running: 1 };
+const defaultGet = async (url: string) =>
+  url === "admin/recordings/usage" ? { data: usage as unknown } : { data: { ...stored } as unknown };
+const get = vi.fn<(url: string, opts?: unknown) => Promise<{ data: unknown }>>(defaultGet);
 const put = vi.fn(async (_url: string, body: { male_registration_open?: boolean }) => {
   if (typeof body.male_registration_open === "boolean") {
     stored = { male_registration_open: body.male_registration_open };
@@ -48,6 +50,7 @@ function renderPage() {
 describe("AdminSettingsPage", () => {
   beforeEach(() => {
     stored = { male_registration_open: false };
+    get.mockImplementation(defaultGet);
     get.mockClear();
     put.mockClear();
     clearCache.mockClear();
@@ -75,10 +78,19 @@ describe("AdminSettingsPage", () => {
   });
 
   it("shows an error when the settings cannot be loaded", async () => {
-    get.mockImplementationOnce(async () => {
-      throw new Error("down");
+    get.mockImplementation(async (url: string) => {
+      if (url === "admin/settings") throw new Error("down");
+      return { data: usage };
     });
     renderPage();
     expect(await screen.findByRole("alert")).toHaveTextContent("adminSettings.loadError");
+  });
+
+  it("shows the recordings usage", async () => {
+    renderPage();
+    const line = await screen.findByTestId("recording-usage-line");
+    expect(line).toHaveTextContent("recording.usageLine");
+    expect(get).toHaveBeenCalledWith("admin/recordings/usage", expect.anything());
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "13");
   });
 });
