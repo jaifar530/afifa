@@ -59,11 +59,14 @@ async fn relation(state: &AppState, auth: &AuthenticatedUser, facts: &SessionFac
 }
 
 /// D34: who writes. The أميرة on her own series (`attendance_edit`), her
-/// مشرفة behind `supervisor_edit_attendance`, the admin.
-fn editor_of(auth: &AuthenticatedUser, relation: RoomRelation) -> Result<Editor, Denial> {
+/// مشرفة behind `supervisor_edit_attendance`, the admin. Fix pass 1 (finding
+/// 11): on a free room (`course_room` false) the مشرفة only views, as AF-019
+/// gave her; D34 is for course حلقات.
+fn editor_of(auth: &AuthenticatedUser, relation: RoomRelation, course_room: bool) -> Result<Editor, Denial> {
     match relation {
         RoomRelation::Admin => Ok(Editor::Admin),
         RoomRelation::Owner => relation.check(auth.actor(), Permission::AttendanceEdit).map(|_| Editor::Owner),
+        RoomRelation::Supervisor if !course_room => Err(Denial::Forbidden),
         RoomRelation::Supervisor => relation
             .check(auth.actor(), Permission::AttendanceSupervise)
             .map(|_| Editor::Supervisor),
@@ -97,7 +100,7 @@ async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: D
     let due_at = rules::due_at(facts.scheduled_at, facts.duration_minutes);
     let tracked = attendance::tracked(&facts, course.as_ref());
     let due = tracked && !facts.cancelled() && !rows.is_empty() && now >= due_at;
-    let editor = editor_of(auth, rel);
+    let editor = editor_of(auth, rel, facts.course_id.is_some());
     let refusal: Option<&str> = match editor {
         Err(d) => Some(d.code()),
         Ok(_) if facts.cancelled() => Some("session_cancelled"),
@@ -155,7 +158,7 @@ async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: D
         "can_edit": refusal.is_none(),
         "refusal": refusal,
         "edit_until": edit_until,
-        "can_confirm_now": now >= facts.scheduled_at,
+        "can_confirm_now": facts.course_id.is_some() && now >= facts.scheduled_at,
         "rows": rows,
     }))
 }
@@ -196,7 +199,7 @@ fn parse_status(s: Option<&str>) -> ApiResult<Option<Status>> {
 async fn write_as(state: &AppState, auth: &AuthenticatedUser, id: Uuid, op: Write) -> ApiResult<()> {
     let facts = load(state, id).await?;
     let rel = relation(state, auth, &facts).await?;
-    let editor = editor_of(auth, rel).map_err(denial)?;
+    let editor = editor_of(auth, rel, facts.course_id.is_some()).map_err(denial)?;
     attendance::write(&state.db, audit::Who::from(auth), auth.id, editor, id, op, Utc::now()).await
 }
 
@@ -329,17 +332,15 @@ fn open_select() -> String {
         "SELECT s.id AS session_id, s.room_id, r.name AS room_name, r.teacher_id, tu.name AS teacher_name, \
          {full} AS teacher_full_name, s.sequence_no, s.title, s.scheduled_at, s.duration_minutes, c.timezone, \
          (SELECT COUNT(*) FROM session_attendance sa WHERE sa.session_id = s.id) AS students, \
-         (SELECT rc.created_at FROM reminder_claims rc WHERE rc.claim_key = 'attendance_teacher:' || s.id::text) AS reminder_sent_at, \
-         COALESCE( \
-           (SELECT rc.created_at FROM reminder_claims rc WHERE rc.claim_key = 'attendance_notice:' || s.id::text), \
-           (SELECT MIN(n.created_at) FROM in_app_notifications n WHERE n.kind = 'attendance_notice' \
-              AND n.dedupe_key = 'attendance_notice:' || s.id::text)) AS supervisor_told_at, \
+         {sent} AS reminder_sent_at, {told} AS supervisor_told_at, \
          {notice} AS notice_to_supervisor \
          FROM sessions s JOIN rooms r ON r.id = s.room_id JOIN courses c ON c.id = r.course_id \
          JOIN users tu ON tu.id = r.teacher_id \
          WHERE ",
         full = crate::name_parts::sql_full_name("tu."),
         notice = NOTICE_TO_SUPERVISOR_SQL,
+        sent = attendance::REMINDER_SENT_SQL,
+        told = attendance::SUPERVISOR_TOLD_SQL,
     )
 }
 

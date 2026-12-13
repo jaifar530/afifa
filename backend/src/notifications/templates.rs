@@ -61,6 +61,18 @@ fn without_name(template: &str) -> String {
         .replace("{{name}}", "")
 }
 
+/// A variable's value with line breaks turned into spaces (fix pass 1,
+/// finding 5: no typed value adds a line to the subject or the text part).
+fn one_line(value: &str) -> String {
+    value.replace("\r\n", " ").replace(['\r', '\n'], " ")
+}
+
+/// Fills `{{key}}` with the variables **escaped for HTML** (fix pass 1,
+/// finding 5): a name, title or place typed by a user never becomes markup.
+/// The few parts that carry markup (the Meet link, the code box, buttons)
+/// are built by the arms after escaping. The text part is made from the HTML
+/// paragraphs by [`strip_tags`], and [`render`] turns the subject back into
+/// plain text, so both show the value as typed.
 fn substitute(template: &str, vars: &TemplateVars) -> String {
     let mut out = if recipient_unverified(vars) {
         without_name(template)
@@ -68,9 +80,24 @@ fn substitute(template: &str, vars: &TemplateVars) -> String {
         template.to_string()
     };
     for (key, value) in &vars.values {
-        out = out.replace(&format!("{{{{{key}}}}}"), value);
+        out = out.replace(&format!("{{{{{key}}}}}"), &html_escape_attr(&one_line(value)));
     }
     out
+}
+
+/// Undoes [`html_escape_attr`] and [`html_escape_body`] (`&amp;` last).
+fn unescape(value: &str) -> String {
+    value
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
+}
+
+/// A subject made by [`substitute`], as plain text on one line.
+fn plain_subject(subject: &str) -> String {
+    one_line(&unescape(subject)).trim().to_string()
 }
 
 /// Public site URL used for the logo and footer links (same variable the email links use).
@@ -98,11 +125,10 @@ fn html_escape_attr(value: &str) -> String {
         .replace('>', "&gt;")
 }
 
+/// Fix pass 1 (finding 5): text content is escaped like an attribute, quotes
+/// included, so no value is ever markup whatever its place.
 fn html_escape_body(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
+    html_escape_attr(value)
 }
 
 fn message_to_html_paragraphs(message: &str) -> Vec<String> {
@@ -138,7 +164,7 @@ fn strip_tags(html: &str) -> String {
             _ => {}
         }
     }
-    out.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&").trim().to_string()
+    unescape(&out).trim().to_string()
 }
 
 fn message_to_text_paragraphs(message: &str) -> Vec<String> {
@@ -243,7 +269,8 @@ fn email_layout(
              {label}</a>\
              <p style=\"margin:24px 0 0;font-size:13px;line-height:1.6;color:#6B7280;\">{fallback}</p>\
              <p dir=\"ltr\" style=\"margin:8px 0 0;font-size:13px;line-height:1.6;color:#00399E;word-break:break-all;\
-             direction:ltr;text-align:center;\">{url}</p></div>"
+             direction:ltr;text-align:center;\">{shown}</p></div>",
+            shown = html_escape_body(url),
         )
     }).unwrap_or_default();
 
@@ -299,6 +326,7 @@ fn email_layout(
         .join("\n\n");
     let text = format!(
         "{heading}\n\n{text_body}{cta_text}\n\n{footer_label}: {website_url}\n{no_reply}",
+        heading = strip_tags(heading),
         website_url = website_url(),
         no_reply = no_reply_copy(locale),
     );
@@ -312,26 +340,29 @@ fn render_custom_message(locale: &str, vars: &TemplateVars, sub: &dyn Fn(&str) -
         "fr" => "Assalamou alaykoum {{name}},",
         _ => "Assalamu alaikum {{name}},",
     };
-    let subject = vars
+    // The subject is typed by the sender: escaped itself, then its `{{name}}`
+    // filled (escaped) — HTML for the heading; plain for the subject line.
+    let heading = vars
         .values
         .get("subject")
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
-        .map(|s| sub(s))
+        .map(|s| sub(&html_escape_attr(s)))
         .unwrap_or_else(|| match locale {
             "ar" => "رسالة من عفيفة".to_string(),
             "fr" => "Message d'Afifa".to_string(),
             _ => "Message from Afifa".to_string(),
         });
+    let subject = plain_subject(&heading);
     let message = vars.values.get("message").cloned().unwrap_or_default();
 
     let mut html_paragraphs = vec![sub(greeting)];
     html_paragraphs.extend(message_to_html_paragraphs(&message));
 
-    let mut text_paragraphs = vec![sub(greeting)];
+    let mut text_paragraphs = vec![strip_tags(&sub(greeting))];
     text_paragraphs.extend(message_to_text_paragraphs(&message));
 
-    let (html, _) = email_layout(locale, &subject, &html_paragraphs, None);
+    let (html, _) = email_layout(locale, &heading, &html_paragraphs, None);
     let text_body = text_paragraphs.join("\n\n");
     let text = format!(
         "{subject}\n\n{text_body}\n\n{footer_label}: {website_url}\n{no_reply}",
@@ -348,6 +379,15 @@ fn render_custom_message(locale: &str, vars: &TemplateVars, sub: &dyn Fn(&str) -
 }
 
 pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> RenderedEmail {
+    let mut rendered = render_arm(template_key, locale, vars);
+    // Fix pass 1 (finding 5): whatever an arm built its subject from, the
+    // subject is plain text on one line (the variables were escaped for the
+    // HTML part).
+    rendered.subject = plain_subject(&rendered.subject);
+    rendered
+}
+
+fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> RenderedEmail {
     let locale = normalize_locale(locale);
     let sub = |s: &str| substitute(s, vars);
 
@@ -969,6 +1009,72 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 text,
             }
         }
+        "series_retimed" => {
+            // AF-024 fix pass 1 (finding 10): one summary to each student when
+            // staff re-time her series (`change` = `slot`: the new weekday and
+            // time) or the admin's change of the course dates adds or cancels
+            // its weeks (`weeks`: how many).
+            let slot = vars.values.get("change").map(String::as_str) == Some("slot");
+            let has = |k: &str| vars.values.get(k).is_some_and(|v| !v.trim().is_empty() && v.trim() != "0");
+            let (subject, heading, intro, added, cancelled, next, cta_label) = match locale {
+                "ar" => (
+                    if slot { "تغيّر موعد حلقات «{{room_name}}»" } else { "تغيّرت حلقات «{{room_name}}» القادمة" },
+                    "أهلًا {{name}}",
+                    if slot {
+                        "تغيّر موعد سلسلة حلقات «{{room_name}}»: تُعقد الحلقات القادمة كل يوم {{weekday}} الساعة {{time}}."
+                    } else {
+                        "تغيّر تقويم المقرر، فتغيّرت الحلقات القادمة في سلسلة حلقات «{{room_name}}»."
+                    },
+                    "أُضيفت حلقات: {{added}}.",
+                    "أُلغيت حلقات: {{cancelled}}.",
+                    "أول حلقة قادمة: {{session_time}}.",
+                    "الذهاب إلى سلسلة الحلقات",
+                ),
+                "fr" => (
+                    if slot { "Nouvel horaire — {{room_name}}" } else { "Séances modifiées — {{room_name}}" },
+                    "Bonjour {{name}}",
+                    if slot {
+                        "L'horaire de la série « {{room_name}} » change : les prochaines séances ont lieu chaque {{weekday}} à {{time}}."
+                    } else {
+                        "Le calendrier du cursus a changé, et avec lui les prochaines séances de « {{room_name}} »."
+                    },
+                    "Séances ajoutées : {{added}}.",
+                    "Séances annulées : {{cancelled}}.",
+                    "Prochaine séance : {{session_time}}.",
+                    "Voir la série",
+                ),
+                _ => (
+                    if slot { "New time — {{room_name}}" } else { "Sessions changed — {{room_name}}" },
+                    "Hello {{name}}",
+                    if slot {
+                        "The series \"{{room_name}}\" has a new time: the coming sessions are held every {{weekday}} at {{time}}."
+                    } else {
+                        "The course calendar changed, and with it the coming sessions of \"{{room_name}}\"."
+                    },
+                    "Sessions added: {{added}}.",
+                    "Sessions cancelled: {{cancelled}}.",
+                    "Next session: {{session_time}}.",
+                    "View series",
+                ),
+            };
+            let mut paras = vec![sub(intro)];
+            if !slot && has("added") {
+                paras.push(sub(added));
+            }
+            if !slot && has("cancelled") {
+                paras.push(sub(cancelled));
+            }
+            if has("session_time") {
+                paras.push(sub(next));
+            }
+            let app_url = vars.values.get("app_url").cloned().unwrap_or_default();
+            let (html, text) = email_layout(locale, &sub(heading), &paras, Some((cta_label, &app_url)));
+            RenderedEmail {
+                subject: sub(subject),
+                html,
+                text,
+            }
+        }
         "place_changed" => {
             let all = vars.values.get("scope").map(String::as_str) == Some("all");
             let (subject, heading, p1, cta_label) = match locale {
@@ -1508,10 +1614,10 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             );
             let text = format!(
                 "{}\n\n{}\n\n{}\n\n{}\n\n{}: {}\n\n{}: {}\n{}: {}\n\n{}: {}\n{}",
-                sub(subject),
-                sub(greeting),
+                strip_tags(&sub(subject)),
+                strip_tags(&sub(greeting)),
                 strip_tags(&sub(date_line)),
-                sub(body),
+                strip_tags(&sub(body)),
                 url_label,
                 share_url,
                 wa_label,
@@ -1551,7 +1657,8 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             };
             let app_url = vars.values.get("app_url").cloned().unwrap_or_default();
             let mut paragraphs = vec![sub(intro)];
-            paragraphs.extend(vars.list_lines.iter().cloned());
+            // Fix pass 1 (finding 5): names and addresses typed at sign-up.
+            paragraphs.extend(vars.list_lines.iter().map(|l| html_escape_body(&one_line(l))));
             let (html, text) = email_layout(
                 locale,
                 heading,
@@ -1647,7 +1754,7 @@ mod tests {
         "session_rescheduled", "session_summary", "recitation_feedback", "setup_incomplete",
         "share_nudge", "new_signup_digest", "student_custom_message", "teacher_custom_message",
         "staff_invite", "certificate_issued", "university_email_code", "series_subscribed",
-        "series_switched", "title_reminder", "attendance_reminder", "attendance_notice",
+        "series_switched", "title_reminder", "attendance_reminder", "attendance_notice", "series_retimed",
     ];
 
     fn vars() -> TemplateVars {
@@ -1667,6 +1774,71 @@ mod tests {
             v = v.with(k, "https://afifa.om/x");
         }
         v
+    }
+
+    /// Fix pass 1 (finding 5): every template (read from the arms of
+    /// `render`), every placeholder and the list lines set to markup, quotes
+    /// and a line break: nothing of it is markup in the HTML part, the text
+    /// part and the subject show it as typed, and the subject is one line.
+    #[test]
+    fn f05_every_variable_is_escaped_in_every_template() {
+        let src = include_str!("templates.rs");
+        let render_fn = src
+            .split("pub fn render(")
+            .nth(1)
+            .expect("render fn")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+        let mut keys = Vec::new();
+        for line in render_fn.lines() {
+            if !line.starts_with("        \"") || line.starts_with("         ") {
+                continue;
+            }
+            let arm = line.split("=>").next().unwrap_or("");
+            for part in arm.split('|') {
+                let k = part.trim().trim_matches('"');
+                if !k.is_empty() && k.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
+                    keys.push(k.to_string());
+                }
+            }
+        }
+        assert!(keys.len() >= 28, "scanner found only {keys:?}");
+        let mut names: Vec<String> = render_fn
+            .split("{{")
+            .skip(1)
+            .filter_map(|p| p.split("}}").next())
+            .filter(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_lowercase() || c == '_'))
+            .map(str::to_string)
+            .collect();
+        names.sort();
+        names.dedup();
+        assert!(names.len() >= 25, "{names:?}");
+        let evil = "<b>\"x'\r\ny";
+        let mut v = TemplateVars::new().with_list_lines(vec![evil.to_string()]);
+        for n in &names {
+            v = v.with(n, evil);
+        }
+        for extra in ["meet_url", "app_url", "session_url", "verify_url", "reset_url", "share_url", "room_url"] {
+            v = v.with(extra, evil);
+        }
+        for key in &keys {
+            for locale in ["ar", "en", "fr"] {
+                let r = render(key, locale, &v);
+                assert!(!r.html.contains("<b>"), "{key}/{locale}: markup in the HTML");
+                assert!(!r.html.contains("\"x'"), "{key}/{locale}: a raw quote in the HTML");
+                assert!(!r.subject.contains(['\r', '\n']), "{key}/{locale}: subject {:?}", r.subject);
+                for entity in ["&lt;", "&quot;", "&#39;", "&amp;"] {
+                    assert!(!r.subject.contains(entity), "{key}/{locale}: subject {:?}", r.subject);
+                    assert!(!r.text.contains(entity), "{key}/{locale}: text has {entity}: {}", r.text);
+                }
+            }
+        }
+        // As typed in the text and the subject (one line).
+        let r = render("series_subscribed", "ar", &v);
+        assert!(r.text.contains("<b>\"x' y"), "{}", r.text);
+        assert!(r.subject.contains("<b>\"x' y"), "{}", r.subject);
+        assert!(r.html.contains("&lt;b&gt;&quot;x&#39; y"), "{}", r.html);
     }
 
     #[test]

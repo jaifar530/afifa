@@ -9,10 +9,14 @@
 //! | class | examples | sent while the day's count is below |
 //! |---|---|---|
 //! | security | OTP code, staff invitation, password and verification links | always (it still counts) |
-//! | change | cancelled, rescheduled, request decided, enrolment decided | 95% of the budget |
-//! | reminder | session reminders, the session summary | 80% |
-//! | nudge | onboarding and teacher nudges, digests | 60% |
+//! | change | cancelled, rescheduled, request decided, enrolment decided, the two attendance mails of C4 | 85% of the budget |
+//! | reminder | session reminders, the session summary | 70% |
+//! | nudge | onboarding and teacher nudges, digests | 50% |
 //!
+//! Fix pass 1 (findings 1, 2): change mail stops at 85%, so at least 15% of
+//! the day is left for security mail whatever users do; the attendance
+//! reminder to the أميرة and the notice to her مشرفة (owner comment C4) are
+//! change mail: held, never dropped.
 //! The count is kept per Asia/Muscat day in `email_daily_counts`, so a restart
 //! does not reset it. A held reminder or nudge waits only until its moment
 //! (`send_before`, or the end of the day it was queued on) and is then dropped
@@ -55,9 +59,9 @@ impl EmailClass {
     pub fn stop_percent(self) -> Option<u32> {
         match self {
             EmailClass::Security => None,
-            EmailClass::Change => Some(95),
-            EmailClass::Reminder => Some(80),
-            EmailClass::Nudge => Some(60),
+            EmailClass::Change => Some(85),
+            EmailClass::Reminder => Some(70),
+            EmailClass::Nudge => Some(50),
         }
     }
 }
@@ -86,10 +90,16 @@ pub fn classify(template_key: &str) -> Option<EmailClass> {
         | "place_changed"
         // AF-024 phase C: the confirmation of a seat or a switch.
         | "series_subscribed"
-        | "series_switched" => Change,
-        // Timely: useless a day late. AF-024 phase D: the notice to the
-        // مشرفة (D33) is a reminder.
-        "session_reminder" | "session_summary" | "attendance_notice" => Reminder,
+        | "series_switched"
+        // Fix pass 1 (finding 10): one summary when a series is re-timed.
+        | "series_retimed"
+        // Fix pass 1 (finding 1): the attendance reminder to the أميرة (D32)
+        // and the notice to her مشرفة (D33) are the owner's rule (C4): held
+        // when the day is full, never dropped.
+        | "attendance_reminder"
+        | "attendance_notice" => Change,
+        // Timely: useless a day late.
+        "session_reminder" | "session_summary" => Reminder,
         // Encouragement and digests.
         "teacher_session_nudge"
         | "profile_completion_reminder"
@@ -97,10 +107,8 @@ pub fn classify(template_key: &str) -> Option<EmailClass> {
         | "setup_incomplete"
         | "share_nudge"
         | "new_signup_digest"
-        // AF-024 phase D: the title digest (D8) and the attendance reminder
-        // to the أميرة (D32).
-        | "title_reminder"
-        | "attendance_reminder" => Nudge,
+        // AF-024 phase D: the title digest (D8).
+        | "title_reminder" => Nudge,
         _ => return None,
     })
 }
@@ -249,20 +257,21 @@ mod tests {
     fn thresholds_with_the_default_budget() {
         use EmailClass::*;
         let b = DEFAULT_DAILY_BUDGET;
-        // Nudges stop at 60, reminders at 80, change mail at 95.
-        assert!(allowed(Nudge, 59, b));
-        assert!(!allowed(Nudge, 60, b));
-        assert!(allowed(Reminder, 79, b));
-        assert!(!allowed(Reminder, 80, b));
-        assert!(allowed(Change, 94, b));
-        assert!(!allowed(Change, 95, b));
+        // Nudges stop at 50, reminders at 70, change mail at 85 (fix pass 1:
+        // security keeps at least 15% of the day).
+        assert!(allowed(Nudge, 49, b));
+        assert!(!allowed(Nudge, 50, b));
+        assert!(allowed(Reminder, 69, b));
+        assert!(!allowed(Reminder, 70, b));
+        assert!(allowed(Change, 84, b));
+        assert!(!allowed(Change, 85, b));
         // Security is never held, even past the budget.
         for sent in [0, 99, 100, 500] {
             assert!(allowed(Security, sent, b), "{sent}");
         }
-        assert_eq!(class_limit(Nudge, b), Some(60));
-        assert_eq!(class_limit(Reminder, b), Some(80));
-        assert_eq!(class_limit(Change, b), Some(95));
+        assert_eq!(class_limit(Nudge, b), Some(50));
+        assert_eq!(class_limit(Reminder, b), Some(70));
+        assert_eq!(class_limit(Change, b), Some(85));
         assert_eq!(class_limit(Security, b), None);
         assert_eq!(warn_threshold(b), Some(80));
     }
@@ -277,7 +286,7 @@ mod tests {
         assert_eq!(class_limit(EmailClass::Nudge, 1), Some(0));
         assert!(!allowed(EmailClass::Nudge, 0, 1));
         assert!(allowed(EmailClass::Security, 0, 1));
-        assert_eq!(class_limit(EmailClass::Reminder, 3000), Some(2400));
+        assert_eq!(class_limit(EmailClass::Reminder, 3000), Some(2100));
         assert_eq!(warn_threshold(1), Some(1));
     }
 
@@ -322,6 +331,9 @@ mod tests {
         assert_eq!(classify("session_cancelled"), Some(EmailClass::Change));
         assert_eq!(classify("session_reminder"), Some(EmailClass::Reminder));
         assert_eq!(classify("share_nudge"), Some(EmailClass::Nudge));
+        // Fix pass 1 (finding 1): the C4 mails are never dropped.
+        assert_eq!(classify("attendance_reminder"), Some(EmailClass::Change));
+        assert_eq!(classify("attendance_notice"), Some(EmailClass::Change));
         assert_eq!(class_for_template("something_new"), EmailClass::Change);
     }
 

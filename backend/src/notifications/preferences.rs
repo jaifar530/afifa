@@ -82,6 +82,8 @@ pub fn classify_template(template_key: &str) -> Option<EmailClass> {
         // sent); a changed place is a change of her students' حلقة.
         "course_launch" => Always,
         "place_changed" => Switchable(SessionUpdates),
+        // Fix pass 1 (finding 10): her series was re-timed (a session update).
+        "series_retimed" => Switchable(SessionUpdates),
         // AF-024 phase C: the confirmation of her seat (or switch) follows the
         // enrolment e-mails, as `enrollment_approved` does.
         "series_subscribed" | "series_switched" => Switchable(InvitationEmails),

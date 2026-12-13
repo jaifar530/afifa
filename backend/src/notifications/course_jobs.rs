@@ -7,13 +7,17 @@
 //!   before, with the place. Rooms outside a مقرر keep their two reminders
 //!   (`scheduler.rs`).
 //! - **Title reminders (R7, D8):** an untitled حلقة hits a stage 7, 4, 2, 1
-//!   and 0 days before its date (course zone); at 09:00 each أميرة gets one
-//!   e-mail listing the حلقات that hit a stage that day, and an in-app entry.
-//!   Each (حلقة, stage) once; a missed day is not caught up.
+//!   and 0 days before its date (course zone); from 09:00 each أميرة gets one
+//!   e-mail listing the حلقات that hit a stage, and an in-app entry. Each
+//!   (حلقة, stage) is claimed first and goes once; a stage reached later the
+//!   same day (a series confirmed at 10:00) goes in one more e-mail that day
+//!   (fix pass 1, finding 17). A missed day is not caught up.
 //! - **Attendance due (D32):** at the scheduled end an in-app entry for the
 //!   أميرة (the banners read the same open state).
 //! - **Attendance reminder (D32, C4):** `attendance_reminder_after_minutes`
-//!   after the end, if still open, one e-mail to the أميرة. Never a second.
+//!   after the end, if still open, one e-mail to the أميرة. Never a second,
+//!   and only for حلقات that ended within the last [`TEACHER_MAIL_DAYS`]
+//!   days (older ones are the مشرفة's notice and the lists; fix pass 1).
 //! - **Notice to the مشرفة (D33, C4):** from `attendance_notice_hour` on the
 //!   day after the حلقة's date, if still open, the حلقة is reported once: one
 //!   e-mail a day per مشرفة listing every newly reported حلقة of her أميرات
@@ -23,7 +27,14 @@
 //! E-mail stages claim their `reminder_claims` row first (B6) in the
 //! transaction that queues, so a job that runs twice sends once; they run
 //! only while e-mail is on (a stage is not burnt while it is off). In-app
-//! entries are written either way (deduplicated by their own key).
+//! entries are written either way (deduplicated by their own key). Every
+//! claim of an e-mail is linked to the queued row, so a mail the budget drops
+//! releases its claim (fix pass 1, finding 1).
+//!
+//! Fix pass 1 (finding 3): every job leaves out in SQL what it already did
+//! (claimed, or written in-app) and handles at most [`JOB_ENQUEUE_CAP`] rows a
+//! run, oldest first, instead of skipping the run: a backlog of old open
+//! sheets never stops the chase of new ones.
 
 use std::collections::BTreeMap;
 
@@ -39,9 +50,9 @@ use crate::in_app;
 use crate::timezone::parse_tz;
 
 use super::format::{format_count, format_session_time};
-use super::job_over_cap;
-use super::queue::{enqueue_in_tx_returning_id, enqueue_in_tx_until};
+use super::queue::enqueue_in_tx_returning_id;
 use super::templates::TemplateVars;
+use super::JOB_ENQUEUE_CAP;
 
 /// R7: days before the حلقة's date.
 pub const TITLE_STAGES: [i64; 5] = [7, 4, 2, 1, 0];
@@ -51,6 +62,9 @@ pub const TITLE_HOUR: u32 = 9;
 pub const IN_PERSON_EVENING_MINUTE: i16 = 20 * 60;
 /// B8: the online reminder goes 1 hour before.
 pub const ONLINE_BEFORE_MINUTES: i64 = 60;
+/// Fix pass 1 (finding 3): the أميرة's attendance e-mail is sent only for
+/// حلقات that ended within this many days.
+pub const TEACHER_MAIL_DAYS: i64 = 2;
 
 /// What one run did (printed by `run-jobs`).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -65,17 +79,41 @@ pub struct CourseJobCounts {
 }
 
 pub async fn run(pool: &PgPool, config: &AppConfig, now: DateTime<Utc>) -> Result<CourseJobCounts, sqlx::Error> {
+    run_with_cap(pool, config, now, JOB_ENQUEUE_CAP).await
+}
+
+/// [`run`] with another per-job cap (tests use a small one).
+pub async fn run_with_cap(
+    pool: &PgPool,
+    config: &AppConfig,
+    now: DateTime<Utc>,
+    cap: usize,
+) -> Result<CourseJobCounts, sqlx::Error> {
     let mut c = CourseJobCounts::default();
     if config.notifications_enabled {
-        c.course_reminders = course_student_reminders(pool, config, now).await?;
+        c.course_reminders = course_student_reminders(pool, config, now, cap).await?;
     }
-    title_reminders(pool, config, now, &mut c).await?;
-    attendance_due(pool, now, &mut c).await?;
+    title_reminders(pool, config, now, cap, &mut c).await?;
+    attendance_due(pool, now, cap, &mut c).await?;
     if config.notifications_enabled {
-        c.attendance_reminders = attendance_teacher_reminders(pool, config, now).await?;
+        c.attendance_reminders = attendance_teacher_reminders(pool, config, now, cap).await?;
     }
-    supervisor_notices(pool, config, now, &mut c).await?;
+    supervisor_notices(pool, config, now, cap, &mut c).await?;
     Ok(c)
+}
+
+/// Keeps the first `cap` items (the oldest: callers sort), with a log line
+/// when some wait for the next run.
+fn capped<T>(job: &str, mut items: Vec<T>, cap: usize) -> Vec<T> {
+    if items.len() > cap {
+        tracing::warn!(job, count = items.len(), cap, "job cap reached; the rest wait for the next run");
+        items.truncate(cap);
+    }
+    items
+}
+
+fn sql_limit(cap: usize) -> i64 {
+    i64::try_from(cap).unwrap_or(i64::MAX)
 }
 
 /// B6: claims `key`; `true` when this call took it.
@@ -104,9 +142,15 @@ async fn claim(
 }
 
 async fn link_claim(conn: &mut PgConnection, key: &str, notification_id: Option<Uuid>) -> Result<(), sqlx::Error> {
+    link_claims(conn, &[key.to_string()], notification_id).await
+}
+
+/// Links claims to the e-mail queued for them (finding 1: a dropped e-mail
+/// releases them; "sent" is read from it).
+async fn link_claims(conn: &mut PgConnection, keys: &[String], notification_id: Option<Uuid>) -> Result<(), sqlx::Error> {
     if let Some(id) = notification_id {
-        sqlx::query("UPDATE reminder_claims SET notification_id = $2 WHERE claim_key = $1")
-            .bind(key)
+        sqlx::query("UPDATE reminder_claims SET notification_id = $2 WHERE claim_key = ANY($1)")
+            .bind(keys)
             .bind(id)
             .execute(&mut *conn)
             .await?;
@@ -149,7 +193,12 @@ pub fn course_reminder_at(in_person: bool, tz: chrono_tz::Tz, scheduled_at: Date
     }
 }
 
-async fn course_student_reminders(pool: &PgPool, config: &AppConfig, now: DateTime<Utc>) -> Result<usize, sqlx::Error> {
+async fn course_student_reminders(
+    pool: &PgPool,
+    config: &AppConfig,
+    now: DateTime<Utc>,
+    cap: usize,
+) -> Result<usize, sqlx::Error> {
     let rows: Vec<CourseReminderRow> = sqlx::query_as(
         "SELECT s.id AS session_id, s.title, s.sequence_no, s.scheduled_at, r.name AS room_name, \
          c.timezone AS course_tz, r.delivery_mode, \
@@ -164,7 +213,8 @@ async fn course_student_reminders(pool: &PgPool, config: &AppConfig, now: DateTi
          AND u.email_verified_at IS NOT NULL \
          AND s.scheduled_at > $1 AND s.scheduled_at <= $1 + interval '36 hours' \
          AND NOT EXISTS (SELECT 1 FROM reminder_claims rc \
-             WHERE rc.claim_key = 'course_reminder:' || s.id::text || ':' || u.id::text)",
+             WHERE rc.claim_key = 'course_reminder:' || s.id::text || ':' || u.id::text) \
+         ORDER BY s.scheduled_at, s.id, u.id",
     )
     .bind(now)
     .fetch_all(pool)
@@ -176,9 +226,7 @@ async fn course_student_reminders(pool: &PgPool, config: &AppConfig, now: DateTi
             now >= course_reminder_at(in_person, parse_tz(&r.course_tz), r.scheduled_at)
         })
         .collect();
-    if job_over_cap("course_session_reminder", due.len()) {
-        return Ok(0);
-    }
+    let due = capped("course_session_reminder", due, cap);
     let mut sent = 0;
     for row in due {
         let mut tx = pool.begin().await?;
@@ -204,7 +252,7 @@ async fn course_student_reminders(pool: &PgPool, config: &AppConfig, now: DateTi
         } else if let Some(meet) = row.meet_url.filter(|u| !u.trim().is_empty()) {
             vars = vars.with("meet_url", meet);
         }
-        enqueue_in_tx_until(
+        let id = enqueue_in_tx_returning_id(
             &mut tx,
             config,
             "session_reminder",
@@ -212,9 +260,10 @@ async fn course_student_reminders(pool: &PgPool, config: &AppConfig, now: DateTi
             &row.email,
             Some(row.user_id),
             vars,
-            row.scheduled_at,
+            Some(row.scheduled_at),
         )
         .await?;
+        link_claim(&mut tx, &key, id).await?;
         tx.commit().await?;
         sent += 1;
     }
@@ -271,6 +320,7 @@ async fn title_reminders(
     pool: &PgPool,
     config: &AppConfig,
     now: DateTime<Utc>,
+    cap: usize,
     counts: &mut CourseJobCounts,
 ) -> Result<(), sqlx::Error> {
     let rows: Vec<UntitledRow> = sqlx::query_as(
@@ -283,7 +333,7 @@ async fn title_reminders(
          AND c.published_at IS NOT NULL AND c.archived_at IS NULL \
          AND s.status::text <> 'cancelled' AND (s.title IS NULL OR btrim(s.title) = '') \
          AND s.scheduled_at > $1 AND s.scheduled_at <= $1 + interval '9 days' \
-         ORDER BY s.scheduled_at",
+         ORDER BY s.scheduled_at, s.id",
     )
     .bind(now)
     .fetch_all(pool)
@@ -296,41 +346,50 @@ async fn title_reminders(
             by_teacher.entry(row.teacher_id).or_default().push((row, days, today));
         }
     }
-    if job_over_cap("title_reminder", by_teacher.len()) {
-        return Ok(());
-    }
-    for (teacher_id, items) in by_teacher {
+    let teachers = capped("title_reminder", by_teacher.into_iter().collect(), cap);
+    for (teacher_id, items) in teachers {
         let today = items[0].2;
-        // In-app: one entry a day.
-        let payload = json!({
-            "date": today,
-            "sessions": items.iter().map(|(r, days, _)| json!({
-                "session_id": r.session_id, "room_id": r.room_id, "room_name": r.room_name,
-                "sequence_no": r.sequence_no, "scheduled_at": r.scheduled_at, "days_left": days,
-                "timezone": r.timezone,
-            })).collect::<Vec<_>>(),
-        });
-        let mut conn = pool.acquire().await?;
-        if in_app::notify(&mut conn, teacher_id, in_app::KIND_TITLE_REMINDER, payload, Some(&format!("title:{today}")), now).await? {
+        // Fix pass 1 (finding 17): each (حلقة, stage) is claimed first, in
+        // the order of the list (two runs at once wait on the same first
+        // claim), so a stage reached after the day's entry and e-mail went
+        // still gets one more of each, and never twice.
+        // In-app: the stages not yet listed, in one entry.
+        let mut tx = pool.begin().await?;
+        let mut listed = Vec::new();
+        for (row, days, _) in &items {
+            let key = format!("title_app:{}:{}", row.session_id, days);
+            if claim(&mut tx, &key, "title_app", Some(row.session_id), Some(teacher_id), Some(today), now).await? {
+                listed.push((row, *days));
+            }
+        }
+        if listed.is_empty() {
+            tx.rollback().await?;
+        } else {
+            let payload = json!({
+                "date": today,
+                "sessions": listed.iter().map(|(r, days)| json!({
+                    "session_id": r.session_id, "room_id": r.room_id, "room_name": r.room_name,
+                    "sequence_no": r.sequence_no, "scheduled_at": r.scheduled_at, "days_left": days,
+                    "timezone": r.timezone,
+                })).collect::<Vec<_>>(),
+            });
+            in_app::notify(&mut tx, teacher_id, in_app::KIND_TITLE_REMINDER, payload, None, now).await?;
+            tx.commit().await?;
             counts.title_in_app += 1;
         }
-        drop(conn);
 
         let first = &items[0].0;
         if !config.notifications_enabled || !first.verified {
             continue;
         }
         let mut tx = pool.begin().await?;
-        let digest_key = format!("title_digest:{teacher_id}:{today}");
-        if !claim(&mut tx, &digest_key, "title_digest", None, Some(teacher_id), Some(today), now).await? {
-            tx.rollback().await?;
-            continue;
-        }
         let mut claimed = Vec::new();
+        let mut keys = Vec::new();
         for (row, days, _) in &items {
             let key = format!("title:{}:{}", row.session_id, days);
             if claim(&mut tx, &key, "title", Some(row.session_id), Some(teacher_id), Some(today), now).await? {
                 claimed.push((row, *days));
+                keys.push(key);
             }
         }
         if claimed.is_empty() {
@@ -363,7 +422,7 @@ async fn title_reminders(
             .with_list_lines(lines);
         let id = enqueue_in_tx_returning_id(&mut tx, config, "title_reminder", locale, &first.email, Some(teacher_id), vars, None)
             .await?;
-        link_claim(&mut tx, &digest_key, id).await?;
+        link_claims(&mut tx, &keys, id).await?;
         tx.commit().await?;
         counts.title_mails += 1;
     }
@@ -396,7 +455,25 @@ struct OpenRow {
     supervisor_id: Option<Uuid>,
 }
 
-async fn open_rows(pool: &PgPool, now: DateTime<Utc>) -> Result<Vec<OpenRow>, sqlx::Error> {
+/// SQL (on `sessions s`, `courses c`, `$1` = now): the notice moment of D33
+/// has come, `attendance_notice_hour`:00 (course zone) on the day after the
+/// حلقة's date (`rules::notice_at`, which the job checks again).
+const NOTICE_DUE_SQL: &str = " AND ((((s.scheduled_at AT TIME ZONE c.timezone)::date + 1)::timestamp \
+     + make_interval(hours => LEAST(GREATEST(c.attendance_notice_hour::int, 0), 23))) AT TIME ZONE c.timezone) <= $1";
+
+/// The حلقة was reported to its مشرفة (or the admins) by e-mail.
+const NOTICE_CLAIMED_SQL: &str =
+    "EXISTS (SELECT 1 FROM reminder_claims rc WHERE rc.claim_key = 'attendance_notice:' || s.id::text)";
+
+/// The حلقة was reported in-app (e-mail off).
+const NOTICE_IN_APP_SQL: &str = "EXISTS (SELECT 1 FROM in_app_notifications n \
+     WHERE n.kind = 'attendance_notice' AND n.dedupe_key = 'attendance_notice:' || s.id::text)";
+
+/// The open sheets at `now` (`attendance::open_where`) that also meet
+/// `extra` (SQL starting with ` AND`, `$1` = now), oldest first, at most
+/// `cap` (fix pass 1, finding 3: what a job already did is left out in SQL,
+/// so old sheets never fill the batch).
+async fn open_rows(pool: &PgPool, now: DateTime<Utc>, extra: &str, cap: usize) -> Result<Vec<OpenRow>, sqlx::Error> {
     sqlx::query_as(&format!(
         "SELECT s.id AS session_id, s.room_id, r.name AS room_name, s.title, s.sequence_no, s.scheduled_at, \
          s.duration_minutes, c.timezone, c.attendance_reminder_after_minutes AS reminder_after, \
@@ -406,11 +483,12 @@ async fn open_rows(pool: &PgPool, now: DateTime<Utc>) -> Result<Vec<OpenRow>, sq
          (SELECT ts.supervisor_id FROM teacher_supervision ts WHERE ts.teacher_id = r.teacher_id) AS supervisor_id \
          FROM sessions s JOIN rooms r ON r.id = s.room_id JOIN courses c ON c.id = r.course_id \
          JOIN users tu ON tu.id = r.teacher_id \
-         WHERE {open} ORDER BY s.scheduled_at",
+         WHERE {open}{extra} ORDER BY s.scheduled_at, s.id LIMIT $2",
         full = crate::name_parts::sql_full_name("tu."),
         open = attendance::open_where("$1"),
     ))
     .bind(now)
+    .bind(sql_limit(cap))
     .fetch_all(pool)
     .await
 }
@@ -423,11 +501,20 @@ fn session_payload(r: &OpenRow) -> serde_json::Value {
     })
 }
 
-async fn attendance_due(pool: &PgPool, now: DateTime<Utc>, counts: &mut CourseJobCounts) -> Result<(), sqlx::Error> {
-    let rows = open_rows(pool, now).await?;
-    if job_over_cap("attendance_due_in_app", rows.len()) {
-        return Ok(());
-    }
+async fn attendance_due(
+    pool: &PgPool,
+    now: DateTime<Utc>,
+    cap: usize,
+    counts: &mut CourseJobCounts,
+) -> Result<(), sqlx::Error> {
+    let rows = open_rows(
+        pool,
+        now,
+        " AND NOT EXISTS (SELECT 1 FROM in_app_notifications n \
+           WHERE n.user_id = r.teacher_id AND n.dedupe_key = 'attendance_due:' || s.id::text)",
+        cap,
+    )
+    .await?;
     let mut conn = pool.acquire().await?;
     for r in &rows {
         let key = format!("attendance_due:{}", r.session_id);
@@ -438,15 +525,26 @@ async fn attendance_due(pool: &PgPool, now: DateTime<Utc>, counts: &mut CourseJo
     Ok(())
 }
 
-async fn attendance_teacher_reminders(pool: &PgPool, config: &AppConfig, now: DateTime<Utc>) -> Result<usize, sqlx::Error> {
-    let rows: Vec<OpenRow> = open_rows(pool, now)
+async fn attendance_teacher_reminders(
+    pool: &PgPool,
+    config: &AppConfig,
+    now: DateTime<Utc>,
+    cap: usize,
+) -> Result<usize, sqlx::Error> {
+    // Her address verified, the moment reached, ended within the last
+    // TEACHER_MAIL_DAYS days, not claimed yet.
+    let extra = format!(
+        " AND tu.email_verified_at IS NOT NULL \
+         AND s.scheduled_at + make_interval(mins => GREATEST(s.duration_minutes, 0) \
+             + GREATEST(c.attendance_reminder_after_minutes, 0)) <= $1 \
+         AND s.scheduled_at + make_interval(mins => GREATEST(s.duration_minutes, 0)) > $1 - interval '{TEACHER_MAIL_DAYS} days' \
+         AND NOT EXISTS (SELECT 1 FROM reminder_claims rc WHERE rc.claim_key = 'attendance_teacher:' || s.id::text)"
+    );
+    let rows: Vec<OpenRow> = open_rows(pool, now, &extra, cap)
         .await?
         .into_iter()
         .filter(|r| r.teacher_verified && now >= rules::reminder_at(r.scheduled_at, r.duration_minutes, r.reminder_after))
         .collect();
-    if job_over_cap("attendance_reminder", rows.len()) {
-        return Ok(0);
-    }
     let mut sent = 0;
     for r in rows {
         let mut tx = pool.begin().await?;
@@ -544,28 +642,42 @@ fn older_heading(locale: &str) -> &'static str {
     }
 }
 
+fn by_target(rows: Vec<OpenRow>) -> BTreeMap<NoticeTarget, Vec<OpenRow>> {
+    let mut out: BTreeMap<NoticeTarget, Vec<OpenRow>> = BTreeMap::new();
+    for r in rows {
+        out.entry(notice_target(r.teacher_is_supervisor, r.supervisor_id)).or_default().push(r);
+    }
+    out
+}
+
 async fn supervisor_notices(
     pool: &PgPool,
     config: &AppConfig,
     now: DateTime<Utc>,
+    cap: usize,
     counts: &mut CourseJobCounts,
 ) -> Result<(), sqlx::Error> {
-    let rows: Vec<OpenRow> = open_rows(pool, now)
+    let email_on = config.notifications_enabled;
+    // New: not reported yet (by e-mail while it is on, in-app while it is off).
+    let new_sql = format!(
+        "{NOTICE_DUE_SQL} AND NOT {}",
+        if email_on { NOTICE_CLAIMED_SQL } else { NOTICE_IN_APP_SQL }
+    );
+    let rows: Vec<OpenRow> = open_rows(pool, now, &new_sql, cap)
         .await?
         .into_iter()
         .filter(|r| now >= rules::notice_at(parse_tz(&r.timezone), r.scheduled_at, r.notice_hour))
         .collect();
-    if job_over_cap("attendance_notice", rows.len()) {
+    if rows.is_empty() {
         return Ok(());
     }
-    let mut by_target: BTreeMap<NoticeTarget, Vec<OpenRow>> = BTreeMap::new();
-    for r in rows {
-        by_target
-            .entry(notice_target(r.teacher_is_supervisor, r.supervisor_id))
-            .or_default()
-            .push(r);
-    }
-    for (target, items) in by_target {
+    // The ones reported on earlier days and still open, listed beneath.
+    let mut older = if email_on {
+        by_target(open_rows(pool, now, &format!("{NOTICE_DUE_SQL} AND {NOTICE_CLAIMED_SQL}"), cap).await?)
+    } else {
+        BTreeMap::new()
+    };
+    for (target, items) in by_target(rows) {
         let people = recipients(pool, target).await?;
         // In-app: one entry per حلقة and recipient, whatever e-mail does.
         let mut conn = pool.acquire().await?;
@@ -578,43 +690,48 @@ async fn supervisor_notices(
             }
         }
         drop(conn);
-        if !config.notifications_enabled {
+        if !email_on {
             continue;
         }
         let tz = parse_tz(&items[0].timezone);
         let today = now.with_timezone(&tz).date_naive();
+        let verified: Vec<&Recipient> = people.iter().filter(|p| p.verified).collect();
         let mut tx = pool.begin().await?;
         let mut mailed = Vec::new();
-        for p in people.iter().filter(|p| p.verified) {
+        for p in &verified {
             let key = format!("attendance_notice_digest:{}:{today}", p.id);
             if claim(&mut tx, &key, "attendance_notice_digest", None, Some(p.id), Some(today), now).await? {
-                mailed.push((p, key));
+                mailed.push((*p, key));
             }
         }
-        if mailed.is_empty() {
+        if !verified.is_empty() && mailed.is_empty() {
+            // Today's e-mail went already: these are reported tomorrow.
             tx.rollback().await?;
             continue;
         }
         let mut new = Vec::new();
-        let mut older = Vec::new();
+        let mut new_keys = Vec::new();
         for r in &items {
             let key = format!("attendance_notice:{}", r.session_id);
             if claim(&mut tx, &key, "attendance_notice", Some(r.session_id), None, None, now).await? {
                 new.push(r);
-            } else {
-                older.push(r);
+                new_keys.push(key);
             }
         }
         if new.is_empty() {
             tx.rollback().await?;
             continue;
         }
+        // Nobody can be e-mailed (no verified address): the claim says the
+        // حلقة was reported (in-app), so it is not picked again.
+        let older_items = older.remove(&target).unwrap_or_default();
+        let mut first_id = None;
         for (p, key) in &mailed {
             let locale = p.preferred_language.as_str();
             let mut lines: Vec<String> = new.iter().map(|r| notice_line(locale, r)).collect();
-            if !older.is_empty() {
+            if !older_items.is_empty() {
                 lines.push(older_heading(locale).to_string());
-                lines.extend(older.iter().map(|r| notice_line(locale, r)));
+                lines.extend(older_items.iter().map(|r| notice_line(locale, r)));
             }
             let vars = TemplateVars::new()
                 .with("name", p.name.clone())
@@ -624,8 +741,11 @@ async fn supervisor_notices(
             let id = enqueue_in_tx_returning_id(&mut tx, config, "attendance_notice", locale, &p.email, Some(p.id), vars, None)
                 .await?;
             link_claim(&mut tx, key, id).await?;
+            first_id = first_id.or(id);
             counts.notice_mails += 1;
         }
+        // "Told" on the sheet is read from this e-mail (finding 1).
+        link_claims(&mut tx, &new_keys, first_id).await?;
         tx.commit().await?;
     }
     Ok(())

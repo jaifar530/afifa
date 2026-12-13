@@ -1317,7 +1317,20 @@ async fn t_teaching_reminders_banner() {
     let untitled: Vec<Value> = r.json["untitled"].as_array().unwrap().iter().map(|x| x["session_id"].clone()).collect();
     assert_eq!(untitled, vec![json!(soon)]);
     assert_eq!(r.json["open_attendance"][0]["session_id"], json!(open));
-    assert!(r.json["open_attendance"][0]["supervisor_told_at"].is_string());
+    // Fix pass 1 (finding 1): a claim alone is not «told»; the notice e-mail
+    // must have been sent.
+    assert!(r.json["open_attendance"][0]["supervisor_told_at"].is_null(), "{}", r.text);
+    sqlx::query(
+        "WITH n AS (INSERT INTO notifications (template_key, locale, recipient_email, subject, body_html, body_text, \
+         status, sent_at) VALUES ('attendance_notice', 'ar', 'sup@example.com', 's', 'h', 't', 'sent', now()) RETURNING id) \
+         UPDATE reminder_claims SET notification_id = (SELECT id FROM n) WHERE claim_key = $1",
+    )
+    .bind(format!("attendance_notice:{open}"))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let r = f.get("/api/me/teaching-reminders", T1).await;
+    assert!(r.json["open_attendance"][0]["supervisor_told_at"].is_string(), "{}", r.text);
     let r = f.get("/api/me/teaching-reminders", St1).await;
     assert_eq!(r.json, json!({ "untitled": [], "open_attendance": [] }));
 }
@@ -1528,13 +1541,17 @@ async fn t_email_off_in_app_only() {
     .await
     .unwrap();
     assert_eq!(mails, 0, "no e-mail queued");
-    let claims: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM reminder_claims WHERE session_id = $1 OR user_id = ANY($2)")
-        .bind(s)
-        .bind(ALL.iter().map(|w| f.id(*w)).collect::<Vec<_>>())
-        .fetch_one(&f.pool)
-        .await
-        .unwrap();
-    assert_eq!(claims, 0, "no e-mail stage claimed");
+    // Fix pass 1 (finding 17): the in-app title entries claim their own
+    // stages (`title_app:`); no e-mail stage is claimed.
+    let keys: Vec<String> = sqlx::query_scalar(
+        "SELECT claim_key FROM reminder_claims WHERE session_id = $1 OR user_id = ANY($2) ORDER BY 1",
+    )
+    .bind(s)
+    .bind(ALL.iter().map(|w| f.id(*w)).collect::<Vec<_>>())
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert!(keys.iter().all(|k| k.starts_with("title_app:")), "no e-mail stage claimed: {keys:?}");
     let logged: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM session_reminder_log l JOIN sessions x ON x.id = l.session_id WHERE x.room_id = ANY($1)",
     )

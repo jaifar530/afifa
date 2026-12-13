@@ -27,7 +27,9 @@ pub use worker::spawn_worker;
 
 /// A background job that would queue more than this many emails in one run is
 /// skipped (and logged): a safety net against a bug or bad data mailing
-/// everyone. Same limit as the production backend.
+/// everyone. Same limit as the production backend. The AF-024 course jobs
+/// (`course_jobs`) instead handle at most this many rows a run, oldest first
+/// (fix pass 1, finding 3).
 pub const JOB_ENQUEUE_CAP: usize = 1000;
 
 /// True (and logs a warning) when `count` items exceed [`JOB_ENQUEUE_CAP`].
