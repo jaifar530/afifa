@@ -2794,6 +2794,10 @@
       "already_verified": "L'e-mail universitaire est déjà vérifié",
       "not_student": "La vérification universitaire concerne uniquement les étudiantes",
       "generic": "Impossible de terminer la demande. Réessayez"
-    }
+    },
+    "changeInstitution": "Changer d'établissement",
+    "institutionLabel": "Établissement",
+    "saveInstitution": "Enregistrer",
+    "cancel": "Annuler"
   }
 }

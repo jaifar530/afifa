@@ -5,6 +5,8 @@
 // institution choice (AF-020/AF-023). The student types an address on her
 // institution's domain, receives a six-digit code there and enters it; the app
 // stays closed (UniversityEmailGuard) until the server says she is verified.
+// A student who chose the wrong place of study can change it here (the
+// profile page is behind the same gate).
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
@@ -12,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/ui/Button";
 import { LanguageSwitcher } from "../../components/ui/LanguageSwitcher";
+import { api, userFacingApiError } from "../../lib/api";
 import { navigateAfterAuth } from "../../lib/safeNext";
 import { normalizeUserFromApi } from "../../lib/profileDetails";
 import { universityEmailKeys } from "../../lib/queryKeys";
@@ -26,6 +29,13 @@ import {
   useVerifyUniversityCode,
   type UniversityEmailStatus,
 } from "../../data/universityEmail";
+import {
+  groupByKind,
+  institutionLabel,
+  kindGroupKey,
+  usePublicInstitutions,
+} from "../../data/institutions";
+import type { User } from "../../types";
 
 const inputClass =
   "w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 py-3 text-base text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none";
@@ -40,6 +50,90 @@ function useNow(active: boolean): number {
     return () => window.clearInterval(id);
   }, [active]);
   return now;
+}
+
+/** Her saved profile with another institution (`PUT /api/profile` takes the whole step). */
+function profileWithInstitution(user: User, code: string) {
+  return {
+    gender: user.gender ?? "female",
+    birth_year: user.birth_year,
+    ...(user.birth_year != null ? { date_of_birth: `${user.birth_year}-01-01` } : {}),
+    country: user.country_code ?? user.country ?? "OM",
+    phone: user.phone ?? "",
+    spoken_languages: user.spoken_languages ?? [],
+    qiraat_taught: [],
+    university_code: code,
+  };
+}
+
+/** «تغيير جهة الدراسة»: a select of the offered institutions, saved with her profile. */
+function ChangeInstitution({ user, onSaved }: { user: User; onSaved: (next: User) => void }) {
+  const { t, i18n } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState(user.university_code ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const list = usePublicInstitutions(user.university_code, open);
+
+  if (!open) {
+    return (
+      <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(true)} data-testid="change-institution">
+        {t("universityEmail.changeInstitution")}
+      </Button>
+    );
+  }
+
+  async function save() {
+    if (saving || !code) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const { data } = await api.request<User>({ method: "put", url: "profile", data: profileWithInstitution(user, code) });
+      setOpen(false);
+      onSaved(data);
+    } catch (err) {
+      setError(userFacingApiError(err, "errors.badRequest"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="mt-2 space-y-2 rounded-xl border border-gray-100 p-3 text-start" data-testid="change-institution-form">
+      <label htmlFor="university-email-institution-select" className={labelClass}>
+        {t("universityEmail.institutionLabel")}
+      </label>
+      <select
+        id="university-email-institution-select"
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+        className="w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-[var(--color-text)]"
+      >
+        {groupByKind(list.data ?? []).map((group) => (
+          <optgroup key={group.kind} label={t(kindGroupKey(group.kind))}>
+            {group.items.map((inst) => (
+              <option key={inst.code} value={inst.code}>
+                {institutionLabel(inst, i18n.language)}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      {error ? (
+        <p className="text-sm text-red-600" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" loading={saving} disabled={!list.data || !code} onClick={() => void save()}>
+          {t("universityEmail.saveInstitution")}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          {t("universityEmail.cancel")}
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 /** Left-to-right isolate, so an address keeps its order inside Arabic text. */
@@ -174,6 +268,23 @@ export function UniversityEmailPage() {
             {t("universityEmail.institution", { name: institutionName })}
           </p>
         ) : null}
+        <div className="mt-1 text-center">
+          <ChangeInstitution
+            user={user}
+            onSaved={(next) => {
+              const saved = normalizeUserFromApi(next);
+              setUser(saved);
+              setEmailDraft(null);
+              setEditingEmail(true);
+              setError(null);
+              void queryClient.invalidateQueries({ queryKey: universityEmailKeys.all });
+              // An institution without e-mail domains has no check: in she goes.
+              if (!saved.university_email_required && !navigateAfterAuth(navigate)) {
+                navigate("/", { replace: true });
+              }
+            }}
+          />
+        </div>
 
         {status.isError ? (
           <div className="mt-6 text-center">

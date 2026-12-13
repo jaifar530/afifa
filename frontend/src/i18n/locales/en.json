@@ -2794,6 +2794,10 @@
       "already_verified": "The university e-mail is already verified",
       "not_student": "The university e-mail check is for students only",
       "generic": "Could not complete the request. Try again"
-    }
+    },
+    "changeInstitution": "Change the place of study",
+    "institutionLabel": "Place of study",
+    "saveInstitution": "Save",
+    "cancel": "Cancel"
   }
 }

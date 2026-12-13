@@ -2842,6 +2842,10 @@
       "already_verified": "البريد الجامعي مؤكَّد مسبقًا",
       "not_student": "التحقق من البريد الجامعي للطالبات فقط",
       "generic": "تعذر إكمال الطلب. حاولي مرة أخرى"
-    }
+    },
+    "changeInstitution": "تغيير جهة الدراسة",
+    "institutionLabel": "جهة الدراسة",
+    "saveInstitution": "حفظ",
+    "cancel": "إلغاء"
   }
 }

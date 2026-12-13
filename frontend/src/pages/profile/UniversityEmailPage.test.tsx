@@ -49,7 +49,14 @@ let status: UniversityEmailStatus = baseStatus();
 let codeAnswer: (email: string) => UniversityEmailStatus | AxiosError = () => baseStatus();
 let verifyAnswer: (code: string) => Partial<User> | AxiosError = () => ({});
 
-const get = vi.fn(async () => ({ data: status }));
+const INSTITUTIONS = [
+  { code: "utas_ibra", name_ar: "جامعة التقنية والعلوم التطبيقية بإبراء", name_en: null, kind: "university", enabled: true },
+  { code: "chs_ibra", name_ar: "كلية العلوم الصحية إبراء", name_en: null, kind: "college", enabled: true },
+];
+const get = vi.fn(async (url: string) => (url === "institutions" ? { data: INSTITUTIONS } : { data: status }));
+const request = vi.fn(async (opts: { data: Record<string, unknown> }) => ({
+  data: { ...student, university_code: opts.data.university_code, university_email_required: false },
+}));
 const post = vi.fn(async (url: string, body: { email?: string; code?: string }) => {
   if (url === "me/university-email/code") {
     const answer = codeAnswer(body.email ?? "");
@@ -64,8 +71,9 @@ const post = vi.fn(async (url: string, body: { email?: string; code?: string }) 
 
 vi.mock("../../lib/api", () => ({
   api: {
-    get: () => get(),
+    get: (url: string) => get(url),
     post: (url: string, body: { email?: string; code?: string }) => post(url, body),
+    request: (opts: { data: Record<string, unknown> }) => request(opts),
   },
   userFacingApiError: () => "generic error",
 }));
@@ -137,6 +145,7 @@ describe("UniversityEmailPage", () => {
     verifyAnswer = () => ({ university_email_required: false, university_email: "s1@utas.edu.om" });
     get.mockClear();
     post.mockClear();
+    request.mockClear();
     useAuthStore.setState({ user: { ...student } });
   });
   afterEach(() => {
@@ -244,6 +253,26 @@ describe("UniversityEmailPage", () => {
     fireEvent.click(screen.getByRole("button", { name: t.confirm }));
     expect(await screen.findByText("app home")).toBeInTheDocument();
     expect(useAuthStore.getState().user?.university_email_required).toBe(false);
+  });
+
+  it("lets her change a wrongly chosen place of study (the profile page is behind the same gate)", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByTestId("change-institution"));
+    const select = await screen.findByLabelText(t.institutionLabel);
+    await waitFor(() => expect(screen.getByRole("option", { name: "كلية العلوم الصحية إبراء" })).toBeInTheDocument());
+    fireEvent.change(select, { target: { value: "chs_ibra" } });
+    fireEvent.click(screen.getByRole("button", { name: t.saveInstitution }));
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    const sent = request.mock.calls[0]![0] as { method?: string; url?: string; data: Record<string, unknown> };
+    expect(sent.data).toMatchObject({
+      university_code: "chs_ibra",
+      gender: "female",
+      birth_year: 2004,
+      country: "OM",
+      phone: "+96891234567",
+    });
+    // That institution has no domains: the check is gone and the app opens.
+    expect(await screen.findByText("app home")).toBeInTheDocument();
   });
 
   it("is not shown to someone the server does not ask", () => {
