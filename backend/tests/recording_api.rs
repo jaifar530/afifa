@@ -736,3 +736,40 @@ async fn retention_deletes_old_unkept_recordings() {
     assert_eq!(report.deleted, 1);
     assert_eq!(status_of(&w.pool, stuck).await, None);
 }
+
+/// Found in the live test (2026-12-13): a teacher who stops and starts again
+/// within ~20 s was refused with `already_recording`, because the stopped row
+/// stays `ending` until the reconcile loop runs. A start now settles that row
+/// with LiveKit first; if the file is still being saved the answer says so.
+#[tokio::test]
+async fn start_right_after_stop() {
+    let _g = GLOBAL.lock().await;
+    let Some(w) = world().await else { return };
+    let start = format!("/api/sessions/{}/recording/start", w.session_id);
+
+    // The previous recording is still being saved: 409 recording_finishing.
+    let (prev, _) = seed(&w, w.session_id, "ending", 0, false, 0, 1, Some("EG_prev")).await;
+    w.recorder
+        .known
+        .lock()
+        .unwrap()
+        .insert("EG_prev".into(), snap("EG_prev", RecordingStatus::Ending));
+    let r = req(&w, Method::POST, &start, None, &w.teacher).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.error(), "recording_finishing");
+    assert_eq!(status_of(&w.pool, prev).await.as_deref(), Some("ending"));
+
+    // LiveKit now reports it complete: the start settles it and goes ahead.
+    let mut done = snap("EG_prev", RecordingStatus::Ready);
+    done.size_bytes = 1234;
+    w.recorder.known.lock().unwrap().insert("EG_prev".into(), done);
+    let r = req(&w, Method::POST, &start, None, &w.teacher).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.json);
+    assert_eq!(status_of(&w.pool, prev).await.as_deref(), Some("ready"));
+    assert_eq!(w.recorder.started.lock().unwrap().len(), 1);
+
+    // A running (not ending) recording still answers already_recording.
+    let r = req(&w, Method::POST, &start, None, &w.teacher).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.error(), "already_recording");
+}

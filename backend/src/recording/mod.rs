@@ -301,6 +301,8 @@ pub enum StartError {
     NotLive,
     #[error("session is already being recorded")]
     AlreadyRecording,
+    #[error("the previous recording is still being saved")]
+    PreviousStillSaving,
     #[error("too many recordings at once")]
     TooMany,
     #[error("recording storage is full")]
@@ -318,6 +320,30 @@ fn is_unique_violation(e: &sqlx::Error) -> bool {
     matches!(e, sqlx::Error::Database(d) if d.code().as_deref() == Some("23505"))
 }
 
+/// A teacher who stops and starts again within seconds finds the stopped row
+/// still `ending` (the reconcile loop runs every 20 s). Ask LiveKit about it
+/// now, so a finished file no longer blocks the new start. Best effort.
+async fn settle_ending(state: &AppState, session_id: Uuid) {
+    let row = match unfinished_for_session(&state.db, session_id).await {
+        Ok(Some(row)) if row.status == "ending" => row,
+        Ok(_) => return,
+        Err(e) => {
+            tracing::warn!(session_id = %session_id, error = %e, "could not read the previous recording");
+            return;
+        }
+    };
+    let Some(egress_id) = row.egress_id.as_deref() else { return };
+    match state.recording.recorder.get(egress_id).await {
+        Ok(Some(snap)) => {
+            if let Err(e) = apply_snapshot(&state.db, state.recording.store.as_deref(), row.id, &snap).await {
+                tracing::warn!(recording_id = %row.id, error = %e, "could not settle the previous recording");
+            }
+        }
+        Ok(None) => {}
+        Err(e) => tracing::warn!(recording_id = %row.id, error = %e, "could not ask about the previous recording"),
+    }
+}
+
 /// Starts recording a live session. The row is written first (it claims the
 /// session's one slot and counts towards the limits), then Egress is asked.
 /// When Egress refuses, the row is removed again: nothing was recorded.
@@ -332,6 +358,7 @@ pub async fn start(
     if session.status != "in_progress" {
         return Err(StartError::NotLive);
     }
+    settle_ending(state, session.session_id).await;
     let cfg = &state.config.recording;
     let id = Uuid::new_v4();
     let now = Utc::now();
@@ -342,15 +369,17 @@ pub async fn start(
         .bind(START_LOCK_KEY)
         .execute(&mut *tx)
         .await?;
-    let already: bool = sqlx::query_scalar(&format!(
-        "SELECT EXISTS (SELECT 1 FROM session_recordings \
-         WHERE session_id = $1 AND status IN {UNFINISHED_SQL})"
+    let unfinished: Option<String> = sqlx::query_scalar(&format!(
+        "SELECT status FROM session_recordings \
+         WHERE session_id = $1 AND status IN {UNFINISHED_SQL} LIMIT 1"
     ))
     .bind(session.session_id)
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?;
-    if already {
-        return Err(StartError::AlreadyRecording);
+    match unfinished.as_deref() {
+        None => {}
+        Some("ending") => return Err(StartError::PreviousStillSaving),
+        Some(_) => return Err(StartError::AlreadyRecording),
     }
     let use_now = usage(&mut *tx, cfg).await?;
     if use_now.running >= i64::from(cfg.max_concurrent) {

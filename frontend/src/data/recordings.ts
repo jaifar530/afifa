@@ -56,6 +56,7 @@ const ERROR_CODES = new Set([
   "recording_disabled",
   "session_not_live",
   "already_recording",
+  "recording_finishing",
   "too_many_recordings",
   "recording_storage_full",
   "recorder_unavailable",

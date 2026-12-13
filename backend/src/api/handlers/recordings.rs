@@ -81,6 +81,7 @@ fn start_error(e: StartError) -> StatusError {
         StartError::Disabled => err(StatusCode::CONFLICT, "recording_disabled"),
         StartError::NotLive => err(StatusCode::CONFLICT, "session_not_live"),
         StartError::AlreadyRecording => err(StatusCode::CONFLICT, "already_recording"),
+        StartError::PreviousStillSaving => err(StatusCode::CONFLICT, "recording_finishing"),
         StartError::TooMany => err(StatusCode::CONFLICT, "too_many_recordings"),
         StartError::StorageFull => err(StatusCode::INSUFFICIENT_STORAGE, "recording_storage_full"),
         StartError::RecorderUnavailable(_) => err(StatusCode::BAD_GATEWAY, "recorder_unavailable"),

@@ -1953,6 +1953,7 @@
       "recording_disabled": "L'enregistrement n'est pas activé sur ce serveur.",
       "session_not_live": "L'enregistrement n'est possible que pendant la séance en direct.",
       "already_recording": "Cette séance est déjà enregistrée.",
+      "recording_finishing": "L'enregistrement précédent est en cours de sauvegarde. Réessayez dans quelques secondes.",
       "too_many_recordings": "Trop d'enregistrements sont en cours sur le serveur. Réessayez dans un moment.",
       "recording_storage_full": "L'espace des enregistrements est plein. Supprimez d'anciens enregistrements ou contactez l'administration.",
       "recorder_unavailable": "Le service d'enregistrement n'est pas disponible pour le moment. Réessayez dans un moment.",
