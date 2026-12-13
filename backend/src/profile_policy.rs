@@ -74,8 +74,9 @@ pub fn validate_spoken_languages(codes: &[String]) -> Result<Vec<String>, &'stat
 ///
 /// - the code of an `enabled` institution → that code;
 /// - the user's own `stored` code, even if since disabled → kept;
-/// - absent or empty → the only enabled institution when exactly one is
-///   enabled, otherwise `university_required`;
+/// - absent or empty → the user's own `stored` code when there is one (a save
+///   without the field never replaces it), else the only enabled institution
+///   when exactly one is enabled, otherwise `university_required`;
 /// - anything else (unknown or disabled) → `invalid_university`.
 pub fn resolve_university(
     raw: Option<&str>,
@@ -83,6 +84,9 @@ pub fn resolve_university(
     enabled: &[String],
 ) -> Result<String, &'static str> {
     match raw.map(str::trim).filter(|s| !s.is_empty()) {
+        None if stored.map(str::trim).is_some_and(|c| !c.is_empty()) => {
+            Ok(stored.unwrap_or_default().trim().to_string())
+        }
         None => match enabled {
             [only] => Ok(only.clone()),
             _ => Err(ERR_UNIVERSITY_REQUIRED),
@@ -184,14 +188,16 @@ mod tests {
     fn university_absent_takes_the_only_enabled_one() {
         let enabled = codes(&["a_sharqiyah"]);
         assert_eq!(resolve_university(None, None, &enabled), Ok("a_sharqiyah".into()));
-        assert_eq!(resolve_university(Some("  "), Some("old"), &enabled), Ok("a_sharqiyah".into()));
+        // Absent keeps the user's stored code, even a disabled one, whatever is enabled.
+        assert_eq!(resolve_university(Some("  "), Some("old"), &enabled), Ok("old".into()));
+        assert_eq!(resolve_university(None, Some("inst_disabled"), &enabled), Ok("inst_disabled".into()));
     }
 
     #[test]
     fn university_absent_with_several_or_none_enabled_is_required() {
         let two = codes(&["a_sharqiyah", "inst_0000beef"]);
         assert_eq!(resolve_university(None, None, &two), Err(ERR_UNIVERSITY_REQUIRED));
-        assert_eq!(resolve_university(Some(""), Some("a_sharqiyah"), &two), Err(ERR_UNIVERSITY_REQUIRED));
+        assert_eq!(resolve_university(Some(" "), Some("a_sharqiyah"), &two), Ok("a_sharqiyah".into()));
         assert_eq!(resolve_university(None, None, &[]), Err(ERR_UNIVERSITY_REQUIRED));
     }
 

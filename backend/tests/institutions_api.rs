@@ -436,12 +436,17 @@ async fn profile_takes_an_offered_institution() {
     let x = ctx.add("الكلية التقنية العليا", "college", true).await;
     let disabled = ctx.add("جامعة موقوفة", "university", false).await;
 
-    // Two enabled: absent or empty → required.
-    let r = put(step(), student.clone()).await;
+    // Two enabled: absent or empty → required for a user with nothing stored;
+    // a user with a stored code keeps it.
+    let (_, fresh) = ctx.user("student").await;
+    let r = put(step(), fresh.clone()).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
     assert_eq!(r.json["code"], "university_required", "{}", r.text);
-    let r = put(step_with(""), student.clone()).await;
+    let r = put(step_with(""), fresh.clone()).await;
     assert_eq!(r.json["code"], "university_required", "{}", r.text);
+    let r = put(step(), student.clone()).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["university_code"], "a_sharqiyah");
 
     // A chosen enabled one is stored.
     let r = put(step_with(&x), student.clone()).await;
@@ -465,8 +470,13 @@ async fn profile_takes_an_offered_institution() {
     let r = put(step_with(&x), newcomer.clone()).await;
     assert_eq!(r.json["code"], "invalid_university");
 
-    // One enabled again: absent → a_sharqiyah, even for the user with x.
+    // One enabled again: absent keeps x for its user (a save without the
+    // field never replaces a stored code); a user with nothing stored gets
+    // the only enabled one.
     let r = put(step(), student.clone()).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["university_code"], x.as_str());
+    let r = put(step(), fresh.clone()).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["university_code"], "a_sharqiyah");
     reset(&ctx.pool).await;
