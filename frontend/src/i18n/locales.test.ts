@@ -116,7 +116,7 @@ describe("AF-019 phase 3 role names", () => {
       expect(lookup(ar, key)).not.toContain("مشرف");
     }
     expect(lookup(ar, "auth.supervisor")).toBe("المشرفة");
-    expect(lookup(ar, "rolePermissions.switches.supervisor_manage.label")).toBe("إدارة المشرفات لحلقات أميراتهن");
+    expect(lookup(ar, "rolePermissions.switches.supervisor_manage.label")).toBe("إدارة المشرفات لسلاسل حلقات أميراتهن");
   });
 });
 
@@ -163,7 +163,7 @@ describe("AF-019 phase 5 strings", () => {
     expect(lookup(fr, "liveSession.supervisorBadge")).toBe("Superviseure");
     expect(lookup(ar, "liveSession.observerBadge")).toBe("الإدارة · استماع");
     expect(lookup(ar, "rolePermissions.groups.supervisors")).toBe("المشرفات");
-    expect(lookup(ar, "enrollment.move.action")).toBe("نقل إلى حلقة أخرى");
+    expect(lookup(ar, "enrollment.move.action")).toBe("نقل إلى سلسلة حلقات أخرى");
   });
 });
 
@@ -234,5 +234,34 @@ describe("AF-024 course strings", () => {
     }
     expect(lookup(ar, "courses.mySeries.closed")).toBe("إضافة سلسلة جديدة بعد بدء التسجيل تتم عن طريق مشرفتكِ");
     expect(lookup(ar, "courses.sessionN")).toBe("الحلقة {{n}}");
+  });
+});
+
+// AF-024 label change (Arabic only): the session is «حلقة/الحلقات» and the
+// room is «سلسلة حلقات/سلاسل الحلقات». No «حصة» is left anywhere in Arabic.
+describe("AF-024 Arabic vocabulary", () => {
+  function strings(node: unknown, path: string, out: [string, string][]): [string, string][] {
+    if (typeof node === "string") out.push([path, node]);
+    else if (node && typeof node === "object") {
+      for (const [k, v] of Object.entries(node as Record<string, unknown>)) strings(v, path ? `${path}.${k}` : k, out);
+    }
+    return out;
+  }
+
+  it("has no «حصة» (or «حصص», «حصتك», …) left in the Arabic strings", () => {
+    const left = strings(ar, "", []).filter(([, v]) => /(^|[^ء-ي])[وف]?[بك]?(ال|لل|ل)?حصّ?(ة|ص|ت)/u.test(v));
+    expect(left).toEqual([]);
+  });
+
+  it("uses the new words for the session and the room", () => {
+    expect(lookup(ar, "nav.sessions")).toBe("الحلقات");
+    expect(lookup(ar, "nav.rooms")).toBe("سلاسل الحلقات");
+    expect(lookup(ar, "rooms.addRoom")).toBe("إضافة سلسلة حلقات");
+    expect(lookup(ar, "sessions.start")).toBe("بدء الحلقة");
+    expect(lookup(ar, "rooms.forbiddenRoom")).toBe("لا يمكنك عرض هذه السلسلة.");
+    // The live session keeps «الحلقة المباشرة» (it is a حلقة now).
+    expect(lookup(ar, "rooms.liveSessionLinkAria")).toBe("الانضمام إلى الحلقة المباشرة — {{name}}");
+    // English and French do not change.
+    expect(lookup(en, "nav.rooms")).toBe("Halaqat");
   });
 });

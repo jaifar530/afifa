@@ -771,7 +771,7 @@ async fn single_session_create_edit_cancel_delete() {
     let stats = h.drain().await;
     assert_eq!(stats.failed, 0, "{:?}", h.job_states().await);
     let ev = h.fake.by_unit(&format!("session:{sid}")).expect("event created");
-    assert_eq!(ev["summary"], "حلقة الفجر — حصة");
+    assert_eq!(ev["summary"], "حلقة الفجر — حلقة");
     assert_eq!(ev["guestsCanSeeOtherGuests"], false);
     assert_eq!(ev["guestsCanInviteOthers"], false);
     assert_eq!(ev["guestsCanModify"], false);
@@ -1500,7 +1500,7 @@ async fn retried_insert_adopts_the_existing_event_instead_of_duplicating() {
     let posts = h.calendar_requests().await.iter().filter(|r| r.method.as_str() == "POST").count();
     assert_eq!(posts, 0, "no second insert");
     let ev = h.fake.event("evOld").unwrap();
-    assert_eq!(ev["summary"], "حلقة — حصة", "adopted event is brought up to date");
+    assert_eq!(ev["summary"], "حلقة — حلقة", "adopted event is brought up to date");
     let link: String = sqlx::query_scalar("SELECT google_event_id FROM google_event_links")
         .fetch_one(&h.pool)
         .await

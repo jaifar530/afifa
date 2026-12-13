@@ -323,7 +323,7 @@ async fn process_share_nudge(
                     row.room_name, type_label, riwaya_label, session_date, city, share_url
                 ),
                 _ => format!(
-                    "انضمّ إلى حلقة {} ({} · {}) على منصة عفيفة. الحصة الأولى {} بتوقيت {}. {}",
+                    "انضمّ إلى سلسلة حلقات {} ({} · {}) على منصة عفيفة. الحلقة الأولى {} بتوقيت {}. {}",
                     row.room_name, type_label, riwaya_label, session_date, city, share_url
                 ),
             };

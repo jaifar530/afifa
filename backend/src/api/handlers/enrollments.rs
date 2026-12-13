@@ -208,7 +208,7 @@ pub async fn create_enrollment(
             return Err((
                 StatusCode::FORBIDDEN,
                 Json(ApiMessage {
-                    message: "إضافة الطالبات مباشرة متاحة للإدارة فقط. ادعي طالباتك عبر رابط الحلقة.",
+                    message: "إضافة الطالبات مباشرة متاحة للإدارة فقط. ادعي طالباتك عبر رابط سلسلة الحلقات.",
                     code: "teacher_enroll_forbidden",
                 }),
             ));
@@ -577,7 +577,7 @@ pub async fn move_enrollment(
         return Err(move_error(
             StatusCode::BAD_REQUEST,
             "same_room",
-            "الطالبة في هذه الحلقة",
+            "الطالبة في هذه السلسلة",
         ));
     }
     let to_teacher = teacher_of(req.to_room_id).await?.ok_or_else(not_found)?;
@@ -618,7 +618,7 @@ pub async fn move_enrollment(
         ));
     }
     if !target_active {
-        return Err(move_error(StatusCode::CONFLICT, "room_inactive", "الحلقة مؤرشفة"));
+        return Err(move_error(StatusCode::CONFLICT, "room_inactive", "سلسلة الحلقات مؤرشفة"));
     }
     let there: Option<String> =
         sqlx::query_scalar("SELECT status FROM enrollments WHERE room_id = $1 AND student_id = $2 FOR UPDATE")
@@ -632,7 +632,7 @@ pub async fn move_enrollment(
             return Err(move_error(
                 StatusCode::CONFLICT,
                 "already_enrolled",
-                "الطالبة مسجّلة في تلك الحلقة",
+                "الطالبة مسجّلة في تلك السلسلة",
             ));
         }
         // An old rejection there is replaced by the move.
@@ -654,7 +654,7 @@ pub async fn move_enrollment(
     .await
     .map_err(|_| server_error_msg())?;
     if count >= max_students as i64 {
-        return Err(move_error(StatusCode::CONFLICT, "room_full", "الحلقة ممتلئة"));
+        return Err(move_error(StatusCode::CONFLICT, "room_full", "سلسلة الحلقات ممتلئة"));
     }
 
     // The old enrolment ends as a removal does.
@@ -1070,7 +1070,7 @@ pub async fn join_room(
     }
 
     let message = if status == "pending" {
-        "تم إرسال طلب التحاق وبانتظار موافقة أميرة الحلقة".to_string()
+        "تم إرسال طلب التحاق وبانتظار موافقة أميرة سلسلة الحلقات".to_string()
     } else {
         "تم التسجيل بنجاح".to_string()
     };

@@ -1800,7 +1800,7 @@ async fn t_staff_invitation_with_supervisor() {
     .unwrap();
     assert_eq!(template, "staff_invite");
     assert!(body.contains("بصفة مشرفة"), "{body}");
-    assert!(!body.contains("أميرة حلقة"), "{body}");
+    assert!(!body.contains("أميرة سلسلة حلقات"), "{body}");
 
     let email = unique_email("p4tea");
     let r = f

@@ -436,9 +436,9 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                     "أضافتكِ إدارة عفيفة إلى المنصة",
                     "السلام عليكم ورحمة الله",
                     if supervisor {
-                        "أضافتكِ إدارة عفيفة إلى منصة تعليم القرآن الكريم بصفة مشرفة، تتابعين فيها أميرات الحلقات اللاتي تُسندهنّ الإدارة إليكِ وطالباتهنّ."
+                        "أضافتكِ إدارة عفيفة إلى منصة تعليم القرآن الكريم بصفة مشرفة، تتابعين فيها أميرات سلاسل الحلقات اللاتي تُسندهنّ الإدارة إليكِ وطالباتهنّ."
                     } else {
-                        "أضافتكِ إدارة عفيفة إلى منصة تعليم القرآن الكريم بصفة أميرة حلقة."
+                        "أضافتكِ إدارة عفيفة إلى منصة تعليم القرآن الكريم بصفة أميرة سلسلة حلقات."
                     },
                     "لتسجيل الدخول اضغطي الزر أدناه واختاري حساب Google بالبريد الذي وصلتكِ عليه هذه الرسالة. إن لم تتوقعي هذه الرسالة فتجاهليها.",
                     "تسجيل الدخول",
@@ -482,11 +482,11 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "enrollment_approved" => {
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
-                    "تم قبول انضمامك إلى حلقة «{{room_name}}»",
+                    "تم قبول انضمامك إلى سلسلة حلقات «{{room_name}}»",
                     "تهانينا {{name}}",
-                    "تم قبول طلب انضمامك إلى حلقة «{{room_name}}» مع الأميرة {{teacher_name}}.",
-                    "يمكنك الآن الدخول إلى الحلقة ومتابعة جلساتها.",
-                    "الذهاب إلى الحلقة",
+                    "تم قبول طلب انضمامك إلى سلسلة حلقات «{{room_name}}» مع الأميرة {{teacher_name}}.",
+                    "يمكنك الآن الدخول إلى سلسلة الحلقات ومتابعة جلساتها.",
+                    "الذهاب إلى سلسلة الحلقات",
                 ),
                 "fr" => (
                     "Vous avez rejoint {{room_name}}",
@@ -519,11 +519,11 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "enrollment_rejected" => {
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
-                    "بخصوص طلب انضمامك إلى حلقة «{{room_name}}»",
+                    "بخصوص طلب انضمامك إلى سلسلة حلقات «{{room_name}}»",
                     "مرحبًا {{name}}",
-                    "نعتذر، لم يُقبل طلب انضمامك إلى حلقة «{{room_name}}» هذه المرة.",
-                    "يمكنك تصفّح حلقات أخرى متاحة والانضمام إليها في أي وقت.",
-                    "تصفّح الحلقات",
+                    "نعتذر، لم يُقبل طلب انضمامك إلى سلسلة حلقات «{{room_name}}» هذه المرة.",
+                    "يمكنك تصفّح سلاسل حلقات أخرى متاحة والانضمام إليها في أي وقت.",
+                    "تصفّح سلاسل الحلقات",
                 ),
                 "fr" => (
                     "Concernant votre demande pour {{room_name}}",
@@ -556,10 +556,10 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "enrollment_requested" => {
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
-                    "طلب انضمام جديد إلى حلقة «{{room_name}}»",
+                    "طلب انضمام جديد إلى سلسلة حلقات «{{room_name}}»",
                     "مرحبًا {{name}}",
-                    "قدّمت الطالبة {{student_name}} طلبًا للانضمام إلى حلقتك «{{room_name}}».",
-                    "يمكنك قبول الطلب أو رفضه من صفحة الحلقة.",
+                    "قدّمت الطالبة {{student_name}} طلبًا للانضمام إلى سلسلة حلقاتك «{{room_name}}».",
+                    "يمكنك قبول الطلب أو رفضه من صفحة سلسلة الحلقات.",
                     "مراجعة الطلب",
                 ),
                 "fr" => (
@@ -593,11 +593,11 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "session_reminder" => {
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
-                    "تذكير: حصة «{{room_name}}» قريبًا",
-                    "تذكير بالحصة",
-                    "لديك حصة في حلقة «{{room_name}}» — {{session_time}}.",
-                    "اضغط للدخول إلى الحصة في الموعد.",
-                    "الدخول إلى الحصة",
+                    "تذكير: حلقة «{{room_name}}» قريبًا",
+                    "تذكير بالحلقة",
+                    "لديك حلقة في سلسلة حلقات «{{room_name}}» — {{session_time}}.",
+                    "اضغط للدخول إلى الحلقة في الموعد.",
+                    "الدخول إلى الحلقة",
                 ),
                 "fr" => (
                     "Rappel : séance « {{room_name}} » bientôt",
@@ -632,11 +632,11 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "teacher_session_nudge" => {
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
-                    "حصتك تبدأ قريبًا — ذكّر طلابك",
+                    "حلقتك تبدأ قريبًا — ذكّر طلابك",
                     "ذكّر طلابك",
-                    "حصتك في حلقة «{{room_name}}» تبدأ {{session_time}}.",
+                    "حلقتك في سلسلة حلقات «{{room_name}}» تبدأ {{session_time}}.",
                     "ذكّر طلابك عبر واتساب أو أي قناة يستخدمونها حتى لا يتغيب أحد.",
-                    "الذهاب إلى الحلقة",
+                    "الذهاب إلى سلسلة الحلقات",
                 ),
                 "fr" => (
                     "Votre séance commence bientôt — rappelez vos étudiants",
@@ -759,10 +759,10 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             let untitled = vars.values.get("session_title").map_or(true, |t| t.trim().is_empty());
             let (subject, heading, p1, cta_label) = match locale {
                 "ar" if untitled => (
-                    "إلغاء حصة في حلقة «{{room_name}}»",
-                    "إلغاء الحصة",
-                    "نأسف لإبلاغك بأن الحصة المقرّرة {{session_time}} في حلقة «{{room_name}}» قد أُلغيت.",
-                    "الذهاب إلى الحلقة",
+                    "إلغاء حلقة في سلسلة حلقات «{{room_name}}»",
+                    "إلغاء الحلقة",
+                    "نأسف لإبلاغك بأن الحلقة المقرّرة {{session_time}} في سلسلة حلقات «{{room_name}}» قد أُلغيت.",
+                    "الذهاب إلى سلسلة الحلقات",
                 ),
                 "fr" if untitled => (
                     "Séance annulée — {{room_name}}",
@@ -777,10 +777,10 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                     "View halaqah",
                 ),
                 "ar" => (
-                    "إلغاء حصة «{{session_title}}»",
-                    "إلغاء الحصة",
-                    "نأسف لإبلاغك بأن حصة «{{session_title}}» في حلقة «{{room_name}}» المقرّرة {{session_time}} قد أُلغيت.",
-                    "الذهاب إلى الحلقة",
+                    "إلغاء حلقة «{{session_title}}»",
+                    "إلغاء الحلقة",
+                    "نأسف لإبلاغك بأن حلقة «{{session_title}}» في سلسلة حلقات «{{room_name}}» المقرّرة {{session_time}} قد أُلغيت.",
+                    "الذهاب إلى سلسلة الحلقات",
                 ),
                 "fr" => (
                     "{{session_title}} a été annulée",
@@ -812,10 +812,10 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             let untitled = vars.values.get("session_title").map_or(true, |t| t.trim().is_empty());
             let (subject, heading, p1, cta_label) = match locale {
                 "ar" if untitled => (
-                    "تغيير موعد حصة في حلقة «{{room_name}}»",
-                    "تغيير موعد الحصة",
-                    "تم تغيير موعد الحصة في حلقة «{{room_name}}» إلى {{session_time}}.",
-                    "الذهاب إلى الحصة",
+                    "تغيير موعد حلقة في سلسلة حلقات «{{room_name}}»",
+                    "تغيير موعد الحلقة",
+                    "تم تغيير موعد الحلقة في سلسلة حلقات «{{room_name}}» إلى {{session_time}}.",
+                    "الذهاب إلى الحلقة",
                 ),
                 "fr" if untitled => (
                     "Séance reprogrammée — {{room_name}}",
@@ -830,10 +830,10 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                     "Go to session",
                 ),
                 "ar" => (
-                    "تغيير موعد حصة «{{session_title}}»",
-                    "تغيير موعد الحصة",
-                    "تم تغيير موعد حصة «{{session_title}}» في حلقة «{{room_name}}» إلى {{session_time}}.",
-                    "الذهاب إلى الحصة",
+                    "تغيير موعد حلقة «{{session_title}}»",
+                    "تغيير موعد الحلقة",
+                    "تم تغيير موعد حلقة «{{session_title}}» في سلسلة حلقات «{{room_name}}» إلى {{session_time}}.",
+                    "الذهاب إلى الحلقة",
                 ),
                 "fr" => (
                     "{{session_title}} a été reprogrammée",
@@ -866,7 +866,7 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 "ar" => (
                     "ملاحظات جديدة على تلاوتك",
                     "مرحبًا {{name}}",
-                    "سجّلت أميرة حلقتك تقييمًا جديدًا لتلاوتك ({{recitation_ref}}) بتقدير: {{grade_label}}.",
+                    "سجّلت أميرة سلسلة حلقاتك تقييمًا جديدًا لتلاوتك ({{recitation_ref}}) بتقدير: {{grade_label}}.",
                     "يمكنك الاطلاع على التفاصيل والملاحظات في حسابك.",
                     "عرض التلاوة",
                 ),
@@ -902,8 +902,8 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             let (subject, heading, recited, corrections, grade_line, next_line, cta_label) =
                 match locale {
                     "ar" => (
-                        "ملخص حصتك اليوم — {{halaqah_name}}",
-                        "ملخص حصتك اليوم",
+                        "ملخص حلقتك اليوم — {{halaqah_name}}",
+                        "ملخص حلقتك اليوم",
                         "اليوم تلوت: {{recited_line}}",
                         "أبرز التصحيحات: {{corrections_summary}}",
                         "التقدير: {{grade_label}}",
@@ -1005,19 +1005,19 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "first_session_guide" => {
             let (subject, heading, paragraphs) = match locale {
                 "ar" => (
-                    "إنشاء أول حصة في حلقتك",
-                    "إنشاء أول حصة في حلقتك",
+                    "إنشاء أول حلقة في سلسلة حلقاتك",
+                    "إنشاء أول حلقة في سلسلة حلقاتك",
                     &[
                         "السلام عليكم ورحمة الله وبركاته، {{name}}،",
-                        "فيما يلي توضيح سريع للفرق بين «الحلقة» و«الحصة»:",
-                        "• الحلقة: هي الفصل الدائم الذي ينتمي إليه الطلاب — لها اسمها ونوعها وقائمة طلابها، وتبقى موجودة باستمرار.",
-                        "• الحصة: هي اللقاء المُجدوَل داخل الحلقة في وقتٍ محدد — وفيها تجري التلاوة المباشرة والتصحيح. كل حلقة تحتوي على عدة حصص عبر الزمن.",
-                        "باختصار: الحلقة هي الإطار الدائم، والحصة هي الموعد الفعلي للدرس.",
-                        "خطوات إنشاء أول حصة:",
-                        "١. فتح الحلقة من قائمة الحلقات.",
-                        "٢. اختيار «إنشاء حصة» من داخل الحلقة.",
+                        "فيما يلي توضيح سريع للفرق بين «سلسلة الحلقات» و«الحلقة»:",
+                        "• سلسلة الحلقات: هي الفصل الدائم الذي ينتمي إليه الطلاب — لها اسمها ونوعها وقائمة طلابها، وتبقى موجودة باستمرار.",
+                        "• الحلقة: هي اللقاء المُجدوَل داخل سلسلة الحلقات في وقتٍ محدد — وفيها تجري التلاوة المباشرة والتصحيح. كل سلسلة حلقات تحتوي على عدة حلقات عبر الزمن.",
+                        "باختصار: سلسلة الحلقات هي الإطار الدائم، والحلقة هي الموعد الفعلي للدرس.",
+                        "خطوات إنشاء أول حلقة:",
+                        "١. فتح سلسلة الحلقات من قائمة سلاسل الحلقات.",
+                        "٢. اختيار «إنشاء حلقة» من داخل سلسلة الحلقات.",
                         "٣. تحديد العنوان والتاريخ والوقت والمدة، ثم الحفظ.",
-                        "وبذلك تصبح الحصة جاهزة، ويتمكن الطلاب من الانضمام في موعدها.",
+                        "وبذلك تصبح الحلقة جاهزة، ويتمكن الطلاب من الانضمام في موعدها.",
                         "ولأي مساعدة، نحن في الخدمة.",
                     ][..],
                 ),
@@ -1067,11 +1067,11 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "enrollment_removed" => {
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
-                    "انتهاء اشتراكك في حلقة «{{room_name}}»",
+                    "انتهاء اشتراكك في سلسلة حلقات «{{room_name}}»",
                     "مرحبًا {{name}}",
-                    "نودّ إعلامك بأنه تم إنهاء اشتراكك في حلقة «{{room_name}}».",
-                    "إن كان لديكِ أي استفسار يمكنكِ التواصل مع أميرة الحلقة، كما يمكنكِ تصفّح حلقات أخرى والانضمام إليها في أي وقت.",
-                    "تصفّح الحلقات",
+                    "نودّ إعلامك بأنه تم إنهاء اشتراكك في سلسلة حلقات «{{room_name}}».",
+                    "إن كان لديكِ أي استفسار يمكنكِ التواصل مع أميرة سلسلة الحلقات، كما يمكنكِ تصفّح سلاسل حلقات أخرى والانضمام إليها في أي وقت.",
+                    "تصفّح سلاسل الحلقات",
                 ),
                 "fr" => (
                     "Votre inscription à {{room_name}} a pris fin",
@@ -1104,10 +1104,10 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "halaqah_invite" => {
             let (subject, line, note, cta_label) = match locale {
                 "ar" => (
-                    "دعوة للانضمام إلى حلقة «{{halaqah_name}}»",
-                    "تدعوكِ {{teacher_name}} للانضمام إلى حلقة «{{halaqah_name}}» على عفيفة.",
+                    "دعوة للانضمام إلى سلسلة حلقات «{{halaqah_name}}»",
+                    "تدعوكِ {{teacher_name}} للانضمام إلى سلسلة حلقات «{{halaqah_name}}» على عفيفة.",
                     "إذا لم يكن لديك حساب، يمكنك إنشاؤه بهذا البريد نفسه.",
-                    "الانضمام إلى الحلقة",
+                    "الانضمام إلى سلسلة الحلقات",
                 ),
                 "fr" => (
                     "Invitation à rejoindre « {{halaqah_name}} »",
@@ -1138,11 +1138,11 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "setup_incomplete" => {
             let (subject, greeting, body, note, cta_label) = match locale {
                 "ar" => (
-                    "حلقتك «{{halaqah_name}}» بانتظار موعد حصّتها الأولى",
+                    "سلسلة حلقاتك «{{halaqah_name}}» بانتظار موعد حلقتها الأولى",
                     "السلام عليكم {{teacher_name}}،",
-                    "لا يمكن مشاركة الحلقة قبل تحديد موعد الحصة الأولى — يحتاج الطلاب إلى معرفة متى ينضمّون.",
+                    "لا يمكن مشاركة سلسلة الحلقات قبل تحديد موعد الحلقة الأولى — يحتاج الطلاب إلى معرفة متى ينضمّون.",
                     "يستغرق ذلك أقل من دقيقة.",
-                    "حدّد موعد الحصة الأولى",
+                    "حدّد موعد الحلقة الأولى",
                 ),
                 "fr" => (
                     "Votre halaqa « {{halaqah_name}} » attend sa première séance",
@@ -1176,13 +1176,13 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             let (subject, greeting, date_line, body, url_label, wa_label, open_label) =
                 match locale {
                     "ar" => (
-                        "حلقتك جاهزة — شارك الرابط قبل {{weekday}}",
+                        "سلسلة حلقاتك جاهزة — شارك الرابط قبل {{weekday}}",
                         "السلام عليكم {{teacher_name}}،",
-                        "الحصة الأولى: <strong>{{session_date}}</strong>",
-                        "الطلاب لا يجدون الحلقة بأنفسهم — الرابط هو الطريقة الوحيدة.",
+                        "الحلقة الأولى: <strong>{{session_date}}</strong>",
+                        "الطلاب لا يجدون سلسلة الحلقات بأنفسهم — الرابط هو الطريقة الوحيدة.",
                         "رابط المشاركة",
                         "أرسل عبر واتساب",
-                        "افتح الحلقة",
+                        "افتح سلسلة الحلقات",
                     ),
                     "fr" => (
                         "Votre halaqa est prête — partagez le lien avant {{weekday}}",
@@ -1490,10 +1490,10 @@ mod tests {
     fn staff_invite_names_the_supervisor() {
         let base = TemplateVars::new().with("app_url", "https://example.test/login");
         let teacher = render("staff_invite", "ar", &base);
-        assert!(teacher.text.contains("بصفة أميرة حلقة"), "{}", teacher.text);
+        assert!(teacher.text.contains("بصفة أميرة سلسلة حلقات"), "{}", teacher.text);
         let sup = render("staff_invite", "ar", &base.clone().with("staff_role", "supervisor"));
         assert!(sup.text.contains("بصفة مشرفة"), "{}", sup.text);
-        assert!(!sup.text.contains("أميرة حلقة."), "{}", sup.text);
+        assert!(!sup.text.contains("أميرة سلسلة حلقات."), "{}", sup.text);
         assert!(sup.html.contains("dir=\"rtl\""));
         let en = render("staff_invite", "en", &TemplateVars::new().with("staff_role", "supervisor"));
         assert!(en.text.contains("as a supervisor"), "{}", en.text);

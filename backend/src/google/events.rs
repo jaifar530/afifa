@@ -26,7 +26,7 @@ pub fn rtl_line(line: &str) -> String {
 
 /// `"{room name} — {session title or حصة}"`.
 pub fn event_summary(room_name: &str, title: Option<&str>) -> String {
-    let title = title.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("حصة");
+    let title = title.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("حلقة");
     format!("{} — {}", room_name.trim(), title)
 }
 
@@ -44,7 +44,7 @@ pub fn event_description(input: &DescriptionInput<'_>) -> String {
     let mut en: Vec<String> = Vec::new();
     if input.is_series {
         ar.push(format!(
-            "رابط الحلقة في عفيفة (ادخل منه إلى الحصة ليُسجَّل حضورك): {}",
+            "رابط سلسلة الحلقات في عفيفة (ادخل منه إلى الحلقة ليُسجَّل حضورك): {}",
             input.afifa_link
         ));
         en.push(format!(
@@ -53,7 +53,7 @@ pub fn event_description(input: &DescriptionInput<'_>) -> String {
         ));
     } else {
         ar.push(format!(
-            "رابط الحصة في عفيفة (يسجّل حضورك): {}",
+            "رابط الحلقة في عفيفة (يسجّل حضورك): {}",
             input.afifa_link
         ));
         en.push(format!(
@@ -67,10 +67,10 @@ pub fn event_description(input: &DescriptionInput<'_>) -> String {
     }
     let teacher = input.teacher_name.trim();
     if !teacher.is_empty() {
-        ar.push(format!("أميرة الحلقة: {teacher}"));
+        ar.push(format!("أميرة سلسلة الحلقات: {teacher}"));
         en.push(format!("Teacher: {teacher}"));
     }
-    ar.push("تُعدَّل الحصص من عفيفة؛ التعديل هنا في التقويم لا يصل إلى عفيفة.".to_string());
+    ar.push("تُعدَّل الحلقات من عفيفة؛ التعديل هنا في التقويم لا يصل إلى عفيفة.".to_string());
     en.push("Change sessions in Afifa; edits made here in the calendar do not reach Afifa.".to_string());
 
     let mut out: Vec<String> = ar.iter().map(|l| rtl_line(l)).collect();
@@ -180,8 +180,8 @@ mod tests {
 
     #[test]
     fn summary_uses_default_word_for_untitled_sessions() {
-        assert_eq!(event_summary("حلقة الفجر", None), "حلقة الفجر — حصة");
-        assert_eq!(event_summary("حلقة الفجر", Some("  ")), "حلقة الفجر — حصة");
+        assert_eq!(event_summary("حلقة الفجر", None), "حلقة الفجر — حلقة");
+        assert_eq!(event_summary("حلقة الفجر", Some("  ")), "حلقة الفجر — حلقة");
         assert_eq!(event_summary("حلقة الفجر", Some("مراجعة")), "حلقة الفجر — مراجعة");
     }
 
@@ -194,9 +194,9 @@ mod tests {
             teacher_name: "مريم",
         });
         let lines: Vec<&str> = d.lines().collect();
-        assert!(lines[0].starts_with("رابط الحصة في عفيفة"));
+        assert!(lines[0].starts_with("رابط الحلقة في عفيفة"));
         // AF-019 phase 3: the teacher is «أميرة الحلقة».
-        assert!(lines.contains(&"أميرة الحلقة: مريم"));
+        assert!(lines.contains(&"أميرة سلسلة الحلقات: مريم"));
         assert!(lines.contains(&"Teacher: مريم"));
         assert!(lines[0].ends_with("https://afifa.example/sessions/1"));
         assert!(lines[1].contains("https://meet.google.com/abc-defg-hij"));
