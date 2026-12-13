@@ -13,11 +13,14 @@ let nextSources: number[] = [];
 type FakeTrack = { source: string; stop: () => void; isMuted: boolean };
 type FakePub = { track: FakeTrack; isMuted: boolean; mute: () => Promise<void>; unmute: () => Promise<void> };
 let nextScreenTracks: () => FakeTrack[] = () => [{ source: "screen_share", stop: vi.fn(), isMuted: false }];
+// AF-007: the room's recording flag when the next room is created.
+let nextIsRecording = false;
 
 class FakeRoom {
   handlers = new Map<string, Handler[]>();
   state = "connected";
   canPlaybackAudio = true;
+  isRecording = nextIsRecording;
   remoteParticipants = new Map();
   pubs = new Map<string, FakePub>();
   get screenPub() {
@@ -310,5 +313,39 @@ describe("classifyScreenShareError", () => {
     expect(classifyScreenShareError(new Error("insufficient permissions"))).toBe("publish_denied");
     expect(classifyScreenShareError(Object.assign(new Error("x"), { name: "NotSupportedError" }))).toBe("not_supported");
     expect(classifyScreenShareError(new Error("boom"))).toBe("failed");
+  });
+});
+
+describe("useLivekitConnection recording flag (AF-007)", () => {
+  beforeEach(() => {
+    rooms.length = 0;
+    nextIsRecording = false;
+  });
+  afterEach(() => {
+    vi.clearAllMocks();
+    nextIsRecording = false;
+  });
+
+  it("follows RecordingStatusChanged", async () => {
+    const { result } = await connected();
+    expect(result.current.isRecording).toBe(false);
+    act(() => current.emit("recordingStatusChanged", true));
+    expect(result.current.isRecording).toBe(true);
+    act(() => current.emit("recordingStatusChanged", false));
+    expect(result.current.isRecording).toBe(false);
+  });
+
+  it("reads the flag on connect, for people who join late", async () => {
+    nextIsRecording = true;
+    const { result } = await connected();
+    expect(result.current.isRecording).toBe(true);
+  });
+
+  it("clears the flag when the room is lost", async () => {
+    nextIsRecording = true;
+    const { result } = await connected();
+    expect(result.current.isRecording).toBe(true);
+    act(() => current.emit("disconnected"));
+    expect(result.current.isRecording).toBe(false);
   });
 });

@@ -28,6 +28,10 @@ export interface LiveSessionConfirmModalsProps {
   clearStrokesOpen: boolean;
   onClearStrokesCancel: () => void;
   onClearStrokesConfirm: () => void;
+  // AF-007: start recording (teacher)
+  recordStartOpen?: boolean;
+  onRecordStartCancel?: () => void;
+  onRecordStartConfirm?: () => void;
 }
 
 export function LiveSessionConfirmModals(props: LiveSessionConfirmModalsProps) {
@@ -116,6 +120,27 @@ export function LiveSessionConfirmModals(props: LiveSessionConfirmModalsProps) {
           </Button>
           <Button type="button" variant="danger" onClick={props.onClearStrokesConfirm}>
             {t("liveSession.tools.clearAll")}
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal
+        open={props.recordStartOpen ?? false}
+        title={t("recording.confirmTitle")}
+        onClose={() => props.onRecordStartCancel?.()}
+      >
+        <p className="mb-6 text-sm text-[var(--color-text-muted)]">{t("recording.confirmBody")}</p>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => props.onRecordStartCancel?.()}>
+            {t("common.cancel")}
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            data-testid="record-confirm"
+            onClick={() => props.onRecordStartConfirm?.()}
+          >
+            {t("recording.confirmStart")}
           </Button>
         </div>
       </Modal>

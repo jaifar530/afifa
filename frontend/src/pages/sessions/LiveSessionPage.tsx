@@ -77,6 +77,7 @@ import { StudentResumeCard, hasMemoryContent } from "../../components/session/St
 import { ReconnectingOverlay } from "../../components/session/ReconnectingOverlay";
 import { ScreenShareStage } from "../../components/session/ScreenShareStage";
 import { ScreenSharingBanner } from "../../components/session/ScreenSharingBanner";
+import { RecordingBanner } from "../../components/session/RecordingBanner";
 import { SessionStatusCorner } from "../../components/session/SessionStatusCorner";
 import {
   StudentPlanPauseSkipNotice,
@@ -91,6 +92,8 @@ import { StudentAnnotationPopover } from "../../components/session/StudentAnnota
 import { AyahRangeAudioButton } from "../../components/recitations/AyahRangeAudioButton";
 import { cn } from "@/lib/utils";
 import { useLivekitConnection } from "@/hooks/useLivekitConnection";
+import { useSessionRecordingControl } from "@/hooks/useSessionRecordingControl";
+import { usePublicConfig } from "@/lib/publicConfig";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { useMyEnrollment, useRoom, useRoomStudentMemory } from "../../data/rooms";
 import {
@@ -543,6 +546,18 @@ function LiveSessionPageInner() {
     canPublish: canPublishAudio,
   });
 
+  // --- AF-007: recording (teacher starts and stops; everyone sees the bar) ---
+  const publicConfig = usePublicConfig();
+  const recordingAvailable = publicConfig?.recording_enabled === true;
+  const recording = useSessionRecordingControl({
+    sessionId: id,
+    enabled: recordingAvailable,
+    isTeacher,
+    roomIsRecording: livekit.isRecording,
+  });
+  const [recordConfirmOpen, setRecordConfirmOpen] = useState(false);
+  const [recordingNotice, setRecordingNotice] = useState<"started" | "stopped" | null>(null);
+
   const livePublicQuery = useLivePublicSessions(
     !!id &&
       user?.role === "student" &&
@@ -645,6 +660,34 @@ function LiveSessionPageInner() {
       ),
     );
   }, [livekit.isScreenSharing, t]);
+
+  // Toast for everyone when the room's recording starts or stops. The first
+  // value after (re)connecting only sets the baseline: a late joiner gets the
+  // bar, not a toast.
+  const prevRoomRecordingRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (livekit.status !== "connected") {
+      prevRoomRecordingRef.current = null;
+      return;
+    }
+    const now = livekit.isRecording;
+    const prev = prevRoomRecordingRef.current;
+    prevRoomRecordingRef.current = now;
+    if (prev === null || prev === now) return;
+    setRecordingNotice(now ? "started" : "stopped");
+    setAnnounce(t(now ? "recording.startedToast" : "recording.stoppedToast"));
+  }, [livekit.isRecording, livekit.status, t]);
+  useEffect(() => {
+    if (!recordingNotice) return;
+    const tm = window.setTimeout(() => setRecordingNotice(null), 4000);
+    return () => window.clearTimeout(tm);
+  }, [recordingNotice]);
+
+  const { isRecording: selfRecording, stop: stopRecording, start: startRecording } = recording;
+  const handleToggleRecord = useCallback(() => {
+    if (selfRecording) stopRecording();
+    else setRecordConfirmOpen(true);
+  }, [selfRecording, stopRecording]);
 
   const { startScreenShare, stopScreenShare, isScreenSharing } = livekit;
   // Called straight from the click: no await before the picker opens.
@@ -1594,6 +1637,9 @@ function LiveSessionPageInner() {
           void livekit.startScreenShare();
         }}
         onDismissScreenShareInterrupted={livekit.clearScreenShareInterrupted}
+        recordingNotice={recordingNotice}
+        recordingError={recording.error}
+        onDismissRecordingError={recording.clearError}
       />
 
       {studentPlanNoticeKind ? <StudentPlanPauseSkipNotice kind={studentPlanNoticeKind} /> : null}
@@ -1622,6 +1668,8 @@ function LiveSessionPageInner() {
             userName={user?.name ?? user?.email ?? null}
           />
         ) : null}
+
+        <RecordingBanner active={livekit.isRecording} />
 
         {isTeacher && room && sessionState.state.participants.length <= 1 ? (
           <AloneTeacherInviteBar onInvite={() => setInviteOpen(true)} />
@@ -1865,6 +1913,11 @@ function LiveSessionPageInner() {
               canShareScreen={livekit.canShareScreen}
               isScreenSharing={livekit.isScreenSharing}
               onToggleScreenShare={handleToggleScreenShare}
+              canRecord={recording.canRecord}
+              isRecording={recording.isRecording}
+              recordBusy={recording.busy}
+              recordElapsedLabel={recording.elapsedLabel}
+              onToggleRecord={handleToggleRecord}
             />
           </div>
 
@@ -1921,6 +1974,17 @@ function LiveSessionPageInner() {
         isTeacher={isTeacher}
         autoFollow={autoFollow}
         onAutoFollowToggle={handleAutoFollowToggle}
+        recordingAvailable={recordingAvailable}
+        recordControl={
+          recording.canRecord
+            ? {
+                isRecording: recording.isRecording,
+                busy: recording.busy || livekit.status !== "connected",
+                elapsedLabel: recording.elapsedLabel,
+                onToggle: handleToggleRecord,
+              }
+            : null
+        }
       />
 
       <ParticipantDrawer
@@ -2073,6 +2137,12 @@ function LiveSessionPageInner() {
         micPermissionOpen={micPermissionOpen}
         onMicPermissionDismiss={handleMicPermissionDismiss}
         onMicPermissionRetry={handleMicPermissionRetry}
+        recordStartOpen={recordConfirmOpen}
+        onRecordStartCancel={() => setRecordConfirmOpen(false)}
+        onRecordStartConfirm={() => {
+          setRecordConfirmOpen(false);
+          startRecording();
+        }}
       />
 
       {isTeacher ? (

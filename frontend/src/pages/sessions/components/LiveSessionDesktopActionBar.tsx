@@ -21,6 +21,7 @@ import { formatLocaleNumber } from "@/lib/formatLocaleNumber";
 import { getAdjacentSurahStartPage, type Riwaya } from "@/lib/quranService";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ScreenShareButton } from "@/components/session/ScreenShareButton";
+import { RecordButton } from "@/components/session/RecordButton";
 
 const DOCK_BTN =
   "relative grid size-11 shrink-0 place-items-center rounded-xl border-0 bg-[#f4f5f1] text-[#1A1A1A] transition-colors hover:bg-[#e9ebe4] disabled:pointer-events-none disabled:opacity-45 disabled:hover:bg-[#f4f5f1]";
@@ -52,6 +53,13 @@ export interface LiveSessionDesktopActionBarProps {
   isScreenSharing?: boolean;
   /** Called straight from the click (user gesture needed by the screen picker). */
   onToggleScreenShare?: () => void;
+  /** AF-007: recording is available and this user may start it. */
+  canRecord?: boolean;
+  isRecording?: boolean;
+  recordBusy?: boolean;
+  recordElapsedLabel?: string;
+  /** Start (after a confirmation) or stop the recording. */
+  onToggleRecord?: () => void;
   className?: string;
   /** Optional tour / analytics hook attribute. */
   "data-tour"?: string;
@@ -83,6 +91,11 @@ export function LiveSessionDesktopActionBar(props: LiveSessionDesktopActionBarPr
     canShareScreen = false,
     isScreenSharing = false,
     onToggleScreenShare,
+    canRecord = false,
+    isRecording = false,
+    recordBusy = false,
+    recordElapsedLabel,
+    onToggleRecord,
   } = props;
 
   const micBlocked = micError != null;
@@ -209,6 +222,19 @@ export function LiveSessionDesktopActionBar(props: LiveSessionDesktopActionBarPr
               active={isScreenSharing}
               disabled={!livekitConnected}
               onClick={onToggleScreenShare}
+            />
+          </DockTip>
+        ) : null}
+
+        {isTeacher && canRecord && onToggleRecord ? (
+          <DockTip label={isRecording ? t("recording.stop") : t("recording.start")}>
+            <RecordButton
+              className={DOCK_BTN}
+              recording={isRecording}
+              busy={recordBusy}
+              elapsedLabel={recordElapsedLabel}
+              disabled={!livekitConnected}
+              onClick={onToggleRecord}
             />
           </DockTip>
         ) : null}

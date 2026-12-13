@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
 import { useTranslation } from "react-i18next";
-import { MonitorX, Volume2, X } from "lucide-react";
+import { Circle, MonitorX, Volume2, X } from "lucide-react";
 import { GradeToast } from "../../../components/session/GradeToast";
 import type { ScreenShareError } from "@/hooks/useLivekitConnection";
 
@@ -34,6 +34,11 @@ export interface LiveSessionToastsAndOverlaysProps {
   canShareAgain?: boolean;
   onShareAgain?: () => void;
   onDismissScreenShareInterrupted?: () => void;
+  /** AF-007: the room's recording just started or stopped (everyone). */
+  recordingNotice?: "started" | "stopped" | null;
+  /** AF-007: the teacher's start or stop failed (localized message). */
+  recordingError?: string | null;
+  onDismissRecordingError?: () => void;
 }
 
 export function LiveSessionToastsAndOverlays({
@@ -50,6 +55,9 @@ export function LiveSessionToastsAndOverlays({
   canShareAgain = false,
   onShareAgain,
   onDismissScreenShareInterrupted,
+  recordingNotice = null,
+  recordingError = null,
+  onDismissRecordingError,
 }: LiveSessionToastsAndOverlaysProps) {
   const { t } = useTranslation();
   return (
@@ -129,6 +137,37 @@ export function LiveSessionToastsAndOverlays({
             type="button"
             onClick={onDismissScreenShareInterrupted}
             aria-label={t("liveSession.screenShare.dismiss")}
+            className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-black/5"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+      ) : null}
+      {recordingNotice ? (
+        <div
+          className="fixed top-[max(3rem,env(safe-area-inset-top))] left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full border border-red-200 bg-white px-4 py-2 text-sm text-[var(--color-text)] shadow-md"
+          role="status"
+          data-testid="recording-notice"
+        >
+          <Circle
+            className={recordingNotice === "started" ? "size-3 fill-[#C62828] text-[#C62828]" : "size-3 text-gray-400"}
+            aria-hidden
+          />
+          {t(recordingNotice === "started" ? "recording.startedToast" : "recording.stoppedToast")}
+        </div>
+      ) : null}
+      {recordingError ? (
+        <div
+          className="fixed bottom-24 start-1/2 z-[65] flex w-[min(32rem,calc(100%-1.5rem))] -translate-x-1/2 items-start gap-3 rounded-xl border border-red-200 bg-white px-4 py-3 text-sm text-[var(--color-text)] shadow-lg rtl:translate-x-1/2"
+          role="alert"
+          data-testid="recording-error"
+        >
+          <Circle className="mt-0.5 size-4 shrink-0 fill-red-600 text-red-600" aria-hidden />
+          <p className="flex-1">{recordingError}</p>
+          <button
+            type="button"
+            onClick={onDismissRecordingError}
+            aria-label={t("recording.dismiss")}
             className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-black/5"
           >
             <X className="size-4" aria-hidden />
