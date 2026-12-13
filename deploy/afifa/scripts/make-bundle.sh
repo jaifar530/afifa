@@ -24,10 +24,30 @@ if [ -f /etc/default/alloy ] && grep -q '^GCLOUD_RW_API_KEY=' /etc/default/alloy
   echo "==> monitoring credentials"
   cp /etc/default/alloy "$work/alloy.env"
 fi
+[ -f garage.toml ] && extra="$extra garage.toml"
+# AF-008: recordings live in data/garage (Garage's files and its metadata
+# database). Garage is paused while data/ is packed so the copy is consistent;
+# a running recording would lose its upload, so refuse then.
+paused=no
+if [ "$(docker inspect -f '{{.State.Running}}' afifa-garage 2>/dev/null)" = true ]; then
+  running="$(docker exec afifa-db psql -U maqraa -d maqraa -Atc \
+    "SELECT count(*) FROM session_recordings WHERE status IN ('starting','active','ending')" 2>/dev/null || echo 0)"
+  if [ "${running:-0}" != 0 ]; then
+    echo "REFUSING: $running recording(s) running. Pack again when they have finished." >&2
+    exit 1
+  fi
+  echo "==> pausing afifa-garage while data/ is packed (recordings cannot be played meanwhile)"
+  docker pause afifa-garage >/dev/null
+  paused=yes
+  trap 'rm -rf "$work"; [ "$paused" = yes ] && docker unpause afifa-garage >/dev/null' EXIT
+fi
 echo "==> packing"
 out="$APP_DIR/backups/afifa-bundle-$stamp.tar.gz"
+# Run as root, tar keeps owners and modes, and restore-bundle.sh (also root)
+# puts them back as they were; Garage runs as root in its container anyway.
 tar -czf "$out" \
   -C "$work" db.sql.gz backend-image.tar.gz backend-image.name $( [ -f "$work/alloy.env" ] && echo alloy.env ) \
   -C "$APP_DIR" .env docker-compose.yml Caddyfile livekit.yaml scripts frontend-dist data $extra
+if [ "$paused" = yes ]; then docker unpause afifa-garage >/dev/null; paused=no; fi
 echo "bundle ok: $out ($(du -h "$out" | cut -f1))"
 echo "It contains secrets (.env). Copy it with scp and keep it private."

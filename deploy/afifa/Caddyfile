@@ -48,6 +48,23 @@
 		file_server
 	}
 
+	# AF-008: session recordings, through short-lived signed links made by the
+	# backend after its access check. Read only (GET, HEAD; Range works, so
+	# seeking works). Garage checks the signature against the Host header, so
+	# the browser's Host goes through unchanged.
+	@recordings {
+		path /afifa-recordings/*
+		method GET HEAD
+	}
+	handle @recordings {
+		reverse_proxy 127.0.0.1:3900 {
+			header_up Host {hostport}
+		}
+	}
+	handle /afifa-recordings/* {
+		respond 405
+	}
+
 	handle {
 		root * /srv
 		@assets path /assets/* /fonts/*

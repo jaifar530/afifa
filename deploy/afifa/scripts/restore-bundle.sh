@@ -10,6 +10,8 @@ mkdir -p "$APP_DIR"/{backups,images}
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 
 echo "==> unpacking"
+# As root, tar and cp -a keep owners and modes, so data/garage (AF-008
+# recordings) comes back exactly as Garage left it.
 tar -xzf "$bundle" -C "$work"
 mv "$work/db.sql.gz" "$work/backend-image.tar.gz" "$work/backend-image.name" "$APP_DIR/images/"
 [ -f "$work/alloy.env" ] && mkdir -p "$work/monitoring" && mv "$work/alloy.env" "$work/monitoring/alloy.env"
@@ -31,4 +33,5 @@ docker compose up -d
 docker compose ps
 "$APP_DIR/scripts/install-cron.sh"
 echo "Restored. Check: $APP_DIR/scripts/status.sh"
+if grep -qE '^COMPOSE_PROFILES=.*recording' .env; then echo "Recording: $APP_DIR/scripts/recording-init.sh --after-start"; fi
 [ -x "$APP_DIR/monitoring/install-alloy.sh" ] && echo "Monitoring: run $APP_DIR/monitoring/install-alloy.sh"
