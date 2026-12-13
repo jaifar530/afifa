@@ -314,3 +314,70 @@ describe("AF-024 university e-mail strings", () => {
     }
   });
 });
+
+// AF-024 phase D: attendance, the banners, «حضور لم يؤخذ» and the in-app list.
+describe("AF-024 phase D strings", () => {
+  function leafKeys(node: unknown, prefix: string): string[] {
+    if (node && typeof node === "object") {
+      return Object.entries(node as Record<string, unknown>).flatMap(([k, v]) => leafKeys(v, `${prefix}.${k}`));
+    }
+    return [prefix];
+  }
+  const arDict = ar as unknown as { attendance: unknown; inbox: unknown };
+
+  it("has every attendance and inbox key, the switch and the audit words in Arabic, English and French", () => {
+    const keys = [
+      ...leafKeys(arDict.attendance, "attendance"),
+      ...leafKeys(arDict.inbox, "inbox"),
+      ...["label", "off", "description"].map((f) => `rolePermissions.switches.supervisor_edit_attendance.${f}`),
+      "auditLog.actions.attendance_changed",
+      "auditLog.actions.attendance_not_held_changed",
+      "auditLog.details.attendanceChanged",
+      "auditLog.details.notHeldSet",
+      "auditLog.details.notHeldChanged",
+      "auditLog.details.notHeldWithdrawn",
+      "certificates.errors.attendance_open",
+      "certificates.errors.attendance_below_required",
+    ];
+    expect(keys.length).toBeGreaterThan(100);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+    for (const dict of [en, fr]) {
+      const d = dict as unknown as { attendance: unknown; inbox: unknown };
+      expect(leafKeys(d.attendance, "attendance").sort()).toEqual(leafKeys(arDict.attendance, "attendance").sort());
+      expect(leafKeys(d.inbox, "inbox").sort()).toEqual(leafKeys(arDict.inbox, "inbox").sort());
+    }
+  });
+
+  it("has a message for every refusal code of the attendance endpoints", async () => {
+    const { ATTENDANCE_ERROR_CODES, attendanceErrorKey } = await import("../data/attendance");
+    for (const code of ATTENDANCE_ERROR_CODES) {
+      const err = { isAxiosError: true, response: { data: { error: code, code } } };
+      expect(attendanceErrorKey(err), code).toBe(`attendance.errors.${code}`);
+      for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+        expect(typeof lookup(dict, `attendance.errors.${code}`), `${lang}: ${code}`).toBe("string");
+      }
+    }
+  });
+
+  it("says «أخذ الحضور» and «اعتماد الحضور», never «تسجيل الحضور»", () => {
+    const all: string[] = [];
+    const walk = (n: unknown) => {
+      if (typeof n === "string") all.push(n);
+      else if (n && typeof n === "object") Object.values(n as Record<string, unknown>).forEach(walk);
+    };
+    walk(ar);
+    expect(all.filter((v) => v.includes("تسجيل الحضور"))).toEqual([]);
+    expect(lookup(ar, "attendance.pageTitle")).toBe("أخذ الحضور");
+    expect(lookup(ar, "attendance.confirm")).toBe("اعتماد الحضور");
+    expect(lookup(ar, "attendance.allPresent")).toBe("الكل حاضرات");
+    expect(lookup(ar, "attendance.notHeld.button")).toBe("لم تُعقد");
+    expect(lookup(ar, "rolePermissions.switches.supervisor_edit_attendance.label")).toBe(
+      "أخذ المشرفات للحضور بدل أميراتهن",
+    );
+  });
+});

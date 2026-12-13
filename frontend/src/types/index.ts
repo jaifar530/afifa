@@ -357,6 +357,8 @@ export interface SessionAttendance {
   join_clicks?: number;
   /** AF-009: `livekit` | `meet_click` | `teacher`. */
   attendance_source?: string | null;
+  /** AF-024 phase D: present | late | excused | absent; null while undecided. */
+  status?: string | null;
 }
 
 /** GET /api/sessions/:id — flattened session fields + attendance */

@@ -229,3 +229,19 @@ export const courseKeys = {
   seriesSessions: (roomId: string) => ["courses", "series-sessions", roomId] as const,
   places: (institution?: string | null) => ["courses", "places", institution ?? null] as const,
 };
+
+// ─── AF-024 phase D: attendance, teaching banners, in-app notifications ──
+
+export const attendanceKeys = {
+  all: ["attendance"] as const,
+  sheet: (sessionId: string) => ["attendance", "sheet", sessionId] as const,
+  open: () => ["attendance", "open"] as const,
+  overview: (courseId: string | null) => ["attendance", "overview", courseId] as const,
+  teachingReminders: () => ["attendance", "teaching-reminders"] as const,
+};
+
+export const inboxKeys = {
+  all: ["inbox"] as const,
+  list: () => ["inbox", "list"] as const,
+  unread: () => ["inbox", "unread"] as const,
+};

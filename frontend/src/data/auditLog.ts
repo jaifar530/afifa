@@ -22,6 +22,10 @@ export const AUDIT_ACTIONS = [
   "enrollment_moved",
   // AF-024: the admin confirmed a student's university e-mail by hand.
   "university_email_verified",
+  // AF-024 phase D: attendance changed after it was confirmed, and a
+  // «لم تُعقد» reason set, changed or taken back.
+  "attendance_changed",
+  "attendance_not_held_changed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

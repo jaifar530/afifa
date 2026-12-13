@@ -157,6 +157,26 @@ describe("RolePermissionsSection", () => {
     expect(screen.getAllByRole("switch")).toHaveLength(9);
   });
 
+  // AF-024 phase D: the مشرفة's attendance switch, on by default, in «المشرفات».
+  it("shows the supervisor attendance switch in the supervisors group, on by default", async () => {
+    get.mockImplementationOnce(async () => {
+      const b = body();
+      b.switches.push({
+        key: "supervisor_edit_attendance" as (typeof KEYS)[number],
+        enabled: true,
+        default: true,
+        applies_to: "supervisor",
+        updated_at: null,
+      });
+      return { data: b };
+    });
+    renderSection();
+    const group = await screen.findByTestId("role-group-supervisors");
+    const sw = within(group).getByTestId("role-switch-supervisor_edit_attendance");
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    expect(group).toHaveTextContent("rolePermissions.switches.supervisor_edit_attendance.description");
+  });
+
   it("shows an error when the switches cannot be loaded", async () => {
     get.mockImplementationOnce(async () => {
       throw new Error("down");

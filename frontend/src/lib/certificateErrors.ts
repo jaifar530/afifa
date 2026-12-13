@@ -22,6 +22,9 @@ export const CERTIFICATE_ERROR_CODES = [
   "certificate_asset_too_large",
   "certificate_asset_invalid",
   "certificate_not_verifiable",
+  // AF-024 phase D (D36): an attendance certificate of a course series.
+  "attendance_open",
+  "attendance_below_required",
 ] as const;
 
 /** Generic fallbacks, also under `certificates.errors.*`. */
@@ -36,7 +39,7 @@ export const CERTIFICATE_GENERIC_ERRORS = [
   "too_large",
 ] as const;
 
-type ErrorBody = { error?: unknown; code?: unknown; path?: unknown; students?: unknown };
+type ErrorBody = { error?: unknown; code?: unknown; path?: unknown; students?: unknown; sessions?: unknown };
 
 function bodyOf(err: unknown): ErrorBody | null {
   if (!axios.isAxiosError(err)) return null;
@@ -69,7 +72,17 @@ export function duplicateStudentIds(err: unknown): string[] {
 export function certificateErrorKey(err: unknown): { key: string; values?: Record<string, string> } {
   const code = apiErrorCode(err);
   if (code && (CERTIFICATE_ERROR_CODES as readonly string[]).includes(code)) {
-    const path = bodyOf(err)?.path;
+    const body = bodyOf(err);
+    if (code === "attendance_open") {
+      const n = Array.isArray(body?.sessions) ? body.sessions.length : 0;
+      return { key: `certificates.errors.${code}`, values: { count: String(n) } };
+    }
+    if (code === "attendance_below_required") {
+      const list = Array.isArray(body?.students) ? (body.students as { required?: unknown }[]) : [];
+      const required = typeof list[0]?.required === "number" ? String(list[0].required) : "";
+      return { key: `certificates.errors.${code}`, values: { count: String(list.length), required } };
+    }
+    const path = body?.path;
     return { key: `certificates.errors.${code}`, values: { path: typeof path === "string" ? path : "" } };
   }
   if (axios.isAxiosError(err)) {

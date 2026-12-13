@@ -2081,6 +2081,11 @@
         "label": "Teachers change the time of their series",
         "off": "A teacher cannot move her series after registration opens. Change requests stay.",
         "description": "Moving the day or time of a series after registration opens (change requests build on it later)."
+      },
+      "supervisor_edit_attendance": {
+        "label": "Supervisors take attendance for their teachers",
+        "off": "Supervisors will not be able to take or change their teachers' attendance. Viewing stays.",
+        "description": "A supervisor takes and changes the attendance of her teachers' sessions, even after the teacher's time to change it has passed."
       }
     },
     "groups": {
@@ -2111,7 +2116,9 @@
       "supervisor_changed": "Teacher moved to another supervisor",
       "supervisor_unassigned": "Teacher left without a supervisor",
       "enrollment_moved": "Student moved to another halaqah",
-      "university_email_verified": "University e-mail confirmed by hand"
+      "university_email_verified": "University e-mail confirmed by hand",
+      "attendance_changed": "Attendance changed after confirmation",
+      "attendance_not_held_changed": "\"Not held\" changed"
     },
     "details": {
       "roleChanged": "From {{from}} to {{to}}",
@@ -2124,7 +2131,11 @@
       "teachersMoved": "Her teachers moved: {{n}}",
       "teachersUnassigned": "Her teachers left without a supervisor: {{n}}",
       "universityEmailManual": "Confirmed by hand · {{email}}",
-      "universityEmailNone": "Confirmed by hand, no address"
+      "universityEmailNone": "Confirmed by hand, no address",
+      "attendanceChanged": "from {{from}} to {{to}}",
+      "notHeldSet": "Not held: {{reason}}",
+      "notHeldChanged": "Reason: from \"{{from}}\" to \"{{to}}\"",
+      "notHeldWithdrawn": "\"Not held\" withdrawn ({{reason}})"
     }
   },
   "supervision": {
@@ -2461,7 +2472,10 @@
       "doneBody_other": "{{count}} certificates issued.",
       "issueMore": "Issue more certificates",
       "viewIssued": "View issued certificates",
-      "fromRoom": "Issue certificates"
+      "fromRoom": "Issue certificates",
+      "attendanceShare": "Attendance: {{attended}} of {{counted}} ({{percent}}%)",
+      "attendanceBelow": "below the {{required}}% the attendance certificate needs",
+      "attendanceOpen": "The series has sessions without confirmed attendance: {{count}}. The attendance certificate is issued once they are confirmed."
     },
     "builder": {
       "narrow": "The certificate designer works on a computer",
@@ -2702,7 +2716,9 @@
       "forbidden": "You do not have permission for this.",
       "rate_limited": "Too many requests. Wait a moment and try again.",
       "network": "Could not reach the server.",
-      "too_large": "The file is larger than allowed."
+      "too_large": "The file is larger than allowed.",
+      "attendance_open": "The series has sessions without confirmed attendance ({{count}}). Confirm attendance first.",
+      "attendance_below_required": "The attendance of {{count}} student(s) is below the {{required}}% the attendance certificate needs."
     }
   },
   "institutions": {
@@ -3047,6 +3063,139 @@
     "inPerson": {
       "at": "In-person session at: {{place}}",
       "noJoin": "It is held at its place; there is no online join."
+    }
+  },
+  "attendance": {
+    "nav": "Attendance not taken",
+    "title": "Attendance",
+    "pageTitle": "Take attendance",
+    "sessionLink": "Session",
+    "mine": "Your attendance in this session: {{status}}",
+    "status": {
+      "present": "Present",
+      "late": "Late",
+      "excused": "Excused",
+      "absent": "Absent",
+      "none": "No status"
+    },
+    "evidence": {
+      "joinedAt": "Joined {{time}}",
+      "notJoined": "Did not join",
+      "clicked": "Clicked join",
+      "notClicked": "Did not click join"
+    },
+    "proposed": "Proposed",
+    "kind": {
+      "live": "Proposed from the live session: joined within {{n}} minutes of the start is present, later is late. Check it before confirming.",
+      "meet": "Proposed from Google Meet: a student who clicked join is present. Check it before confirming.",
+      "in_person": "In-person session: choose a status for each student."
+    },
+    "counts": "Present {{present}} · Late {{late}} · Excused {{excused}} · Absent {{absent}}",
+    "allPresent": "All present",
+    "save": "Save",
+    "saveChanges": "Save changes",
+    "confirm": "Confirm attendance",
+    "confirmNeedsAll": "Attendance can be confirmed once every student has a status.",
+    "confirmAfterStart": "Attendance can be confirmed after the session starts.",
+    "noStudents": "No students in this session.",
+    "notHeld": {
+      "button": "Not held",
+      "reasonLabel": "Why the session was not held",
+      "placeholder": "For example: public holiday",
+      "count": "{{n}} of {{max}}",
+      "submit": "Save: not held",
+      "update": "Change the reason"
+    },
+    "saved": {
+      "saved": "Attendance saved.",
+      "confirmed": "Attendance confirmed.",
+      "notHeld": "Saved as not held."
+    },
+    "state": {
+      "cancelled": "This session was cancelled, so no attendance is taken.",
+      "notHeld": "This session was not held: {{reason}}",
+      "confirmed": "Attendance confirmed ({{time}}).",
+      "confirmedBy": "Attendance confirmed ({{time}}) by {{name}}.",
+      "editUntil": "You can change it until {{time}}.",
+      "open": "The session ended ({{time}}) and attendance is not confirmed yet.",
+      "toldYours": "Your supervisor was told ({{time}}).",
+      "told": "The supervisor was told ({{time}}).",
+      "willTellYours": "If it is not confirmed before {{time}}, your supervisor is told.",
+      "willTell": "If it is not confirmed before {{time}}, the supervisor is told.",
+      "notDue": "Attendance is confirmed after the session ends ({{time}})."
+    },
+    "refusal": {
+      "attendance_edit_window_closed": "The time to change this attendance has passed. The supervisor or the admin can change it.",
+      "attendance_read_only": "The course has finished; attendance is read only.",
+      "session_cancelled": "This session was cancelled.",
+      "permission_disabled": "The admin has turned off attendance by supervisors.",
+      "forbidden": "You are not allowed to change this attendance.",
+      "generic": "You cannot change this attendance."
+    },
+    "errors": {
+      "attendance_incomplete": "Choose a status for every student before confirming.",
+      "attendance_edit_window_closed": "The time to change this attendance has passed. The supervisor or the admin can change it.",
+      "attendance_read_only": "The course has finished; attendance is read only.",
+      "attendance_too_early": "Attendance cannot be confirmed, or the session marked not held, before it starts.",
+      "attendance_not_held": "This session is saved as not held. Confirm attendance to undo that.",
+      "attendance_unknown_student": "A student is no longer in this session. Reload the page.",
+      "session_cancelled": "This session was cancelled.",
+      "reason_required": "Write why the session was not held.",
+      "reason_too_long": "The reason is longer than 300 characters.",
+      "invalid_status": "Unknown status.",
+      "permission_disabled": "The admin has turned off attendance by supervisors.",
+      "forbidden": "You are not allowed to change this attendance.",
+      "not_found": "The session does not exist, or is outside your scope.",
+      "generic": "Could not save. Try again.",
+      "load": "Could not load the attendance."
+    },
+    "banner": {
+      "openTitle": "Attendance not confirmed yet ({{count}})",
+      "endedAgo": "ended {{age}}",
+      "supervisorTold": "Your supervisor was told",
+      "untitledTitle": "Sessions without a title in the next 7 days ({{count}})"
+    },
+    "open": {
+      "title": "Attendance not taken",
+      "subtitle": "Sessions that ended without confirmed attendance, and a summary of the current course.",
+      "listTitle": "Open sessions ({{count}})",
+      "empty": "No session is waiting for attendance.",
+      "age": "ended {{age}}",
+      "students": "Students: {{count}}",
+      "reminded": "Reminder sent",
+      "told": "Supervisor told"
+    },
+    "overview": {
+      "teachersTitle": "Teachers",
+      "teachersHint": "attendance confirmation in the current course",
+      "onTime": "On time",
+      "late": "Late",
+      "open": "Open",
+      "notHeld": "Not held",
+      "none": "No data yet.",
+      "seriesTitle": "Attendance rate per series",
+      "seriesHint": "The attendance certificate needs at least {{percent}}%.",
+      "held": "Confirmed sessions: {{count}}",
+      "percent": "{{percent}}%",
+      "absencesTitle": "Absent three times in a row",
+      "noAbsences": "No student was absent three times in a row.",
+      "streak": "Absent {{count}} times in a row"
+    }
+  },
+  "inbox": {
+    "bell": "Notifications",
+    "bellUnread": "Notifications, unread: {{count}}",
+    "title": "Notifications",
+    "subtitle": "Title and attendance reminders.",
+    "markAllRead": "Mark all as read",
+    "loadError": "Could not load the notifications.",
+    "empty": "No notifications.",
+    "unread": "Unread",
+    "kinds": {
+      "title_reminder": "Sessions that need a title ({{count}})",
+      "attendance_due": "Attendance not confirmed yet",
+      "attendance_notice": "Attendance not taken by {{teacher}}",
+      "other": "Notification"
     }
   }
 }

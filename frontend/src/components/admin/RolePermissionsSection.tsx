@@ -27,8 +27,8 @@ export const TEACHER_ROLE_SWITCHES: readonly RoleSwitchKey[] = [
   "teacher_archive_rooms",
 ];
 
-/** Phase 5: the supervisor's switch, group «المشرفات». */
-export const SUPERVISOR_ROLE_SWITCHES: readonly RoleSwitchKey[] = ["supervisor_manage"];
+/** Phase 5 and AF-024 phase D: the supervisor's switches, group «المشرفات». */
+export const SUPERVISOR_ROLE_SWITCHES: readonly RoleSwitchKey[] = ["supervisor_manage", "supervisor_edit_attendance"];
 
 /** AF-024: the series switches of the أميرة, group «سلاسل الحلقات في المقرر». */
 export const COURSE_ROLE_SWITCHES: readonly RoleSwitchKey[] = ["teacher_change_place", "teacher_change_series_time"];
@@ -42,7 +42,7 @@ export const VISIBLE_ROLE_SWITCHES: readonly RoleSwitchKey[] = [
 
 /** The line under a switch: its description when it has one, else what turning it off does. */
 function descriptionKey(key: RoleSwitchKey): string {
-  return key === "supervisor_manage" || COURSE_ROLE_SWITCHES.includes(key)
+  return SUPERVISOR_ROLE_SWITCHES.includes(key) || COURSE_ROLE_SWITCHES.includes(key)
     ? `rolePermissions.switches.${key}.description`
     : `rolePermissions.switches.${key}.off`;
 }

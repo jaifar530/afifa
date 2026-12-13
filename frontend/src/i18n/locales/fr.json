@@ -2081,6 +2081,11 @@
         "label": "Les enseignantes changent l'horaire de leur série",
         "off": "Une enseignante ne déplace plus sa série après l'ouverture des inscriptions. Les demandes de changement restent.",
         "description": "Déplacer le jour ou l'heure d'une série après l'ouverture des inscriptions (les demandes de changement s'appuieront dessus)."
+      },
+      "supervisor_edit_attendance": {
+        "label": "Les superviseuses prennent les présences à la place de leurs enseignantes",
+        "off": "Les superviseuses ne pourront plus prendre ni modifier les présences de leurs enseignantes. La consultation reste.",
+        "description": "Une superviseuse prend et modifie les présences des séances de ses enseignantes, même après le délai de l'enseignante."
       }
     },
     "groups": {
@@ -2111,7 +2116,9 @@
       "supervisor_changed": "Enseignante confiée à une autre superviseure",
       "supervisor_unassigned": "Enseignante sans superviseure",
       "enrollment_moved": "Étudiante déplacée vers une autre halaqah",
-      "university_email_verified": "E-mail universitaire confirmé manuellement"
+      "university_email_verified": "E-mail universitaire confirmé manuellement",
+      "attendance_changed": "Présence modifiée après validation",
+      "attendance_not_held_changed": "« Non tenue » modifiée"
     },
     "details": {
       "roleChanged": "De {{from}} à {{to}}",
@@ -2124,7 +2131,11 @@
       "teachersMoved": "Ses enseignantes transférées : {{n}}",
       "teachersUnassigned": "Ses enseignantes laissées sans superviseure : {{n}}",
       "universityEmailManual": "Confirmé manuellement · {{email}}",
-      "universityEmailNone": "Confirmé manuellement, sans adresse"
+      "universityEmailNone": "Confirmé manuellement, sans adresse",
+      "attendanceChanged": "de {{from}} à {{to}}",
+      "notHeldSet": "Non tenue : {{reason}}",
+      "notHeldChanged": "Raison : de « {{from}} » à « {{to}} »",
+      "notHeldWithdrawn": "« Non tenue » retirée ({{reason}})"
     }
   },
   "supervision": {
@@ -2461,7 +2472,10 @@
       "doneBody_other": "{{count}} certificats délivrés.",
       "issueMore": "Délivrer d'autres certificats",
       "viewIssued": "Voir les certificats délivrés",
-      "fromRoom": "Délivrer des certificats"
+      "fromRoom": "Délivrer des certificats",
+      "attendanceShare": "Présence : {{attended}} sur {{counted}} ({{percent}} %)",
+      "attendanceBelow": "sous les {{required}} % demandés pour le certificat de présence",
+      "attendanceOpen": "La série a des séances sans présences validées : {{count}}. Le certificat de présence est délivré après leur validation."
     },
     "builder": {
       "narrow": "L'éditeur de certificats fonctionne sur ordinateur",
@@ -2702,7 +2716,9 @@
       "forbidden": "Vous n'avez pas l'autorisation pour cela.",
       "rate_limited": "Trop de demandes. Patientez un instant puis réessayez.",
       "network": "Impossible de joindre le serveur.",
-      "too_large": "Le fichier dépasse la taille permise."
+      "too_large": "Le fichier dépasse la taille permise.",
+      "attendance_open": "La série a des séances sans présences validées ({{count}}). Validez-les d'abord.",
+      "attendance_below_required": "La présence de {{count}} étudiante(s) est inférieure aux {{required}} % demandés pour le certificat de présence."
     }
   },
   "institutions": {
@@ -3047,6 +3063,139 @@
     "inPerson": {
       "at": "Séance en présentiel : {{place}}",
       "noJoin": "Elle a lieu sur place ; pas d'accès en ligne."
+    }
+  },
+  "attendance": {
+    "nav": "Présences non prises",
+    "title": "Présences",
+    "pageTitle": "Prendre les présences",
+    "sessionLink": "Séance",
+    "mine": "Votre présence à cette séance : {{status}}",
+    "status": {
+      "present": "Présente",
+      "late": "En retard",
+      "excused": "Excusée",
+      "absent": "Absente",
+      "none": "Sans statut"
+    },
+    "evidence": {
+      "joinedAt": "Entrée à {{time}}",
+      "notJoined": "Pas entrée",
+      "clicked": "A cliqué sur rejoindre",
+      "notClicked": "N'a pas cliqué sur rejoindre"
+    },
+    "proposed": "Proposé",
+    "kind": {
+      "live": "Proposé d'après la séance en direct : entrée dans les {{n}} minutes du début = présente, plus tard = en retard. Vérifiez avant de valider.",
+      "meet": "Proposé d'après Google Meet : une étudiante qui a cliqué sur rejoindre est présente. Vérifiez avant de valider.",
+      "in_person": "Séance en présentiel : choisissez un statut pour chaque étudiante."
+    },
+    "counts": "Présentes {{present}} · En retard {{late}} · Excusées {{excused}} · Absentes {{absent}}",
+    "allPresent": "Toutes présentes",
+    "save": "Enregistrer",
+    "saveChanges": "Enregistrer les modifications",
+    "confirm": "Valider les présences",
+    "confirmNeedsAll": "Les présences se valident quand chaque étudiante a un statut.",
+    "confirmAfterStart": "Les présences se valident après le début de la séance.",
+    "noStudents": "Aucune étudiante dans cette séance.",
+    "notHeld": {
+      "button": "Non tenue",
+      "reasonLabel": "Pourquoi la séance n'a pas eu lieu",
+      "placeholder": "Par exemple : jour férié",
+      "count": "{{n}} sur {{max}}",
+      "submit": "Enregistrer : non tenue",
+      "update": "Modifier la raison"
+    },
+    "saved": {
+      "saved": "Présences enregistrées.",
+      "confirmed": "Présences validées.",
+      "notHeld": "Enregistrée comme non tenue."
+    },
+    "state": {
+      "cancelled": "Cette séance a été annulée : pas de présences.",
+      "notHeld": "Cette séance n'a pas eu lieu : {{reason}}",
+      "confirmed": "Présences validées ({{time}}).",
+      "confirmedBy": "Présences validées ({{time}}) par {{name}}.",
+      "editUntil": "Vous pouvez les modifier jusqu'au {{time}}.",
+      "open": "La séance est terminée ({{time}}) et les présences ne sont pas encore validées.",
+      "toldYours": "Votre superviseuse a été prévenue ({{time}}).",
+      "told": "La superviseuse a été prévenue ({{time}}).",
+      "willTellYours": "Sans validation avant {{time}}, votre superviseuse est prévenue.",
+      "willTell": "Sans validation avant {{time}}, la superviseuse est prévenue.",
+      "notDue": "Les présences se valident après la fin de la séance ({{time}})."
+    },
+    "refusal": {
+      "attendance_edit_window_closed": "Le délai de modification est passé. La superviseuse ou l'administration peut les modifier.",
+      "attendance_read_only": "Le cursus est terminé ; les présences sont en lecture seule.",
+      "session_cancelled": "Cette séance a été annulée.",
+      "permission_disabled": "L'administration a désactivé la prise de présences par les superviseuses.",
+      "forbidden": "Vous n'êtes pas autorisée à modifier ces présences.",
+      "generic": "Vous ne pouvez pas modifier ces présences."
+    },
+    "errors": {
+      "attendance_incomplete": "Choisissez un statut pour chaque étudiante avant de valider.",
+      "attendance_edit_window_closed": "Le délai de modification est passé. La superviseuse ou l'administration peut les modifier.",
+      "attendance_read_only": "Le cursus est terminé ; les présences sont en lecture seule.",
+      "attendance_too_early": "Impossible de valider, ou de marquer la séance non tenue, avant son début.",
+      "attendance_not_held": "Cette séance est enregistrée comme non tenue. Validez les présences pour l'annuler.",
+      "attendance_unknown_student": "Une étudiante ne fait plus partie de cette séance. Rechargez la page.",
+      "session_cancelled": "Cette séance a été annulée.",
+      "reason_required": "Indiquez pourquoi la séance n'a pas eu lieu.",
+      "reason_too_long": "La raison dépasse 300 caractères.",
+      "invalid_status": "Statut inconnu.",
+      "permission_disabled": "L'administration a désactivé la prise de présences par les superviseuses.",
+      "forbidden": "Vous n'êtes pas autorisée à modifier ces présences.",
+      "not_found": "La séance n'existe pas, ou est hors de votre périmètre.",
+      "generic": "Enregistrement impossible. Réessayez.",
+      "load": "Impossible de charger les présences."
+    },
+    "banner": {
+      "openTitle": "Présences non validées ({{count}})",
+      "endedAgo": "terminée {{age}}",
+      "supervisorTold": "Votre superviseuse a été prévenue",
+      "untitledTitle": "Séances sans titre dans les 7 prochains jours ({{count}})"
+    },
+    "open": {
+      "title": "Présences non prises",
+      "subtitle": "Les séances terminées sans présences validées, et le résumé du cursus en cours.",
+      "listTitle": "Séances ouvertes ({{count}})",
+      "empty": "Aucune séance n'attend ses présences.",
+      "age": "terminée {{age}}",
+      "students": "Étudiantes : {{count}}",
+      "reminded": "Rappel envoyé",
+      "told": "Superviseuse prévenue"
+    },
+    "overview": {
+      "teachersTitle": "Enseignantes",
+      "teachersHint": "validation des présences dans le cursus en cours",
+      "onTime": "À l'heure",
+      "late": "En retard",
+      "open": "Ouvertes",
+      "notHeld": "Non tenues",
+      "none": "Pas encore de données.",
+      "seriesTitle": "Taux de présence par série",
+      "seriesHint": "Le certificat de présence demande au moins {{percent}} %.",
+      "held": "Séances validées : {{count}}",
+      "percent": "{{percent}} %",
+      "absencesTitle": "Absentes trois fois de suite",
+      "noAbsences": "Aucune étudiante absente trois fois de suite.",
+      "streak": "Absente {{count}} fois de suite"
+    }
+  },
+  "inbox": {
+    "bell": "Notifications",
+    "bellUnread": "Notifications, non lues : {{count}}",
+    "title": "Notifications",
+    "subtitle": "Rappels de titres et de présences.",
+    "markAllRead": "Tout marquer comme lu",
+    "loadError": "Impossible de charger les notifications.",
+    "empty": "Aucune notification.",
+    "unread": "Non lu",
+    "kinds": {
+      "title_reminder": "Séances à titrer ({{count}})",
+      "attendance_due": "Présences pas encore validées",
+      "attendance_notice": "Présences non prises par {{teacher}}",
+      "other": "Notification"
     }
   }
 }
