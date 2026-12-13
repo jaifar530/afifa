@@ -67,6 +67,8 @@ qrcode = { version = "0.14", default-features = false }
 fontdb = "0.23"
 # AF-009: refresh tokens encrypted at rest (AES-256-GCM)
 aes-gcm = "0.10"
+# AF-008: S3 request signing (SigV4, path style) for the recordings bucket
+rusty-s3 = { version = "0.12", default-features = false, features = ["rustcrypto"] }
 
 [dev-dependencies]
 rqrr = "0.10"
