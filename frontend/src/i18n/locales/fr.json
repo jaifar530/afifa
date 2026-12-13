@@ -2967,6 +2967,10 @@
       "invalid_delivery_mode": "Mode de présence invalide.",
       "not_a_series": "Ce n'est pas une série de cursus.",
       "too_many_titles": "Trop de titres dans une requête."
+    },
+    "inPerson": {
+      "at": "Séance en présentiel : {{place}}",
+      "noJoin": "Elle a lieu sur place ; pas d'accès en ligne."
     }
   }
 }

@@ -274,6 +274,14 @@ export interface SessionPublic {
   venue?: SessionVenue | null;
   /** AF-009: Google Meet link (only for the teacher, enrolled students and admins). */
   meet_url?: string | null;
+  /** AF-024: the week number of a course series' حلقة («الحلقة N» when untitled). */
+  sequence_no?: number | null;
+  /** AF-024: `in_person` = held at a place; no online join. */
+  delivery_mode?: "online" | "in_person";
+  /** AF-024: the مقرر of the series, if any. */
+  course_id?: string | null;
+  /** AF-024: where an in-person حلقة is held (its own place, else the series'). */
+  place_name?: string | null;
 }
 
 /** AF-009: `livekit` = Afifa audio room, `google_meet` = Google Meet. */

@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
-import { BookMarked, BookOpen, Calendar, CalendarPlus, Clock, Pencil, Repeat, Trash2 } from "lucide-react";
+import { BookMarked, BookOpen, Calendar, CalendarPlus, Clock, MapPin, Pencil, Repeat, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { RecitationPublic, SessionDetail, SessionPublic, User } from "../../types";
 import { can, roomCan } from "../../lib/permissions";
@@ -442,10 +442,17 @@ export function SessionDetailPage() {
     return <Navigate to={`/rooms/${detail.room_id}`} replace />;
   }
 
-  const title = detail.title?.trim() || detail.room_name || t("sessions.untitledTitle");
+  // AF-024 (D7): an untitled حلقة of a course series is «الحلقة N».
+  const title =
+    detail.title?.trim() ||
+    (detail.sequence_no ? t("courses.sessionN", { n: detail.sequence_no }) : "") ||
+    detail.room_name ||
+    t("sessions.untitledTitle");
   const status = detail.status;
+  // AF-024: a حضوري حلقة is held at its place: no join, no start, no Meet.
+  const inPerson = detail.delivery_mode === "in_person";
   // AF-009: Google Meet sessions join through `join-meet` instead of the audio room.
-  const isMeet = isMeetSession(detail);
+  const isMeet = !inPerson && isMeetSession(detail);
   const meetWindowOpen = isMeet && meetJoinWindowOpen(detail, now);
 
   const attendanceTitle =
@@ -593,7 +600,22 @@ export function SessionDetailPage() {
         </div>
       ) : null}
 
-      {runs && status === "scheduled" && !isMeet ? (
+      {inPerson ? (
+        <div
+          className="flex items-start gap-3 rounded-2xl border border-[var(--color-primary)]/20 bg-[var(--color-primary-tint)] p-4"
+          data-testid="session-in-person"
+        >
+          <MapPin className="mt-0.5 size-5 shrink-0 text-[var(--color-primary)]" aria-hidden />
+          <div className="min-w-0">
+            <p className="break-words font-semibold text-[var(--color-text)]">
+              {t("courses.inPerson.at", { place: detail.place_name ?? "—" })}
+            </p>
+            <p className="text-sm text-[var(--color-text-muted)]">{t("courses.inPerson.noJoin")}</p>
+          </div>
+        </div>
+      ) : null}
+
+      {runs && status === "scheduled" && !isMeet && !inPerson ? (
         <div className="flex flex-col">
           <Button
             type="button"
@@ -617,7 +639,7 @@ export function SessionDetailPage() {
         </div>
       ) : null}
 
-      {runs && status === "in_progress" ? (
+      {runs && status === "in_progress" && !inPerson ? (
         <div className="rounded-2xl border-2 border-orange-400/50 bg-gradient-to-br from-orange-50/90 to-red-50/50 p-4 shadow-sm dark:border-orange-500/30 dark:from-orange-950/30 dark:to-red-950/20">
           <p className="text-sm font-medium text-orange-950 dark:text-orange-100">
             {minutesRunning < 1
@@ -642,7 +664,7 @@ export function SessionDetailPage() {
         </div>
       ) : null}
 
-      {!runs && status === "in_progress" ? (
+      {!runs && status === "in_progress" && !inPerson ? (
         <div className="rounded-2xl border-2 border-orange-400/50 bg-gradient-to-br from-orange-50/90 to-red-50/50 p-4 shadow-sm dark:border-orange-500/30 dark:from-orange-950/30 dark:to-red-950/20">
           <p className="text-sm text-[var(--color-text)]">{t("sessions.primaryLiveHelper")}</p>
           <div className="mt-4">

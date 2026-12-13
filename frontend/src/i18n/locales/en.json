@@ -2967,6 +2967,10 @@
       "invalid_delivery_mode": "Invalid attendance mode.",
       "not_a_series": "This is not a course series.",
       "too_many_titles": "Too many titles in one request."
+    },
+    "inPerson": {
+      "at": "In-person session at: {{place}}",
+      "noJoin": "It is held at its place; there is no online join."
     }
   }
 }
