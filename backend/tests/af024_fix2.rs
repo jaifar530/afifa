@@ -144,8 +144,18 @@ impl Fx {
             .unwrap()
     }
 
+    /// A student who finished the profile step: she has an institution
+    /// (`inst_x`, no e-mail domains), as joining a course series needs one
+    /// while the university check is on.
     async fn student(&self) -> U {
-        user(&self.pool, "student").await
+        let s = user(&self.pool, "student").await;
+        sqlx::query("UPDATE users SET university_code = $2 WHERE id = $1")
+            .bind(s.id)
+            .bind(&self.inst_x)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        s
     }
 
     fn token(&self, u: U) -> String {
