@@ -26,6 +26,7 @@ pub mod authz;
 pub mod bootstrap;
 pub mod certificates;
 pub mod config;
+pub mod courses;
 pub mod db;
 pub mod display_name;
 pub mod fonts;
