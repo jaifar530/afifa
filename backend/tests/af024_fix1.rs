@@ -1255,7 +1255,31 @@ async fn f18_a_place_in_use_cannot_be_renamed() {
     let _g = lock().lock().await;
     let Some(mut f) = Fx::new().await else { return };
     f.start_live().await;
-    f.series(T1, true).await;
+    let room = f.series(T1, true).await;
+    // A past حلقة at the second place does not hold its name; a future one does.
+    let past = f.session(room, Utc::now() - Duration::days(3), 1).await;
+    let next = f.session(room, Utc::now() + Duration::days(3), 2).await;
+    sqlx::query("UPDATE sessions SET place_id = $2 WHERE id = $1")
+        .bind(past)
+        .bind(f.place2)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let r = f.put(&format!("/api/places/{}", f.place2), json!({ "name_ar": "قاعة الضحى" }), A).await;
+    assert_eq!(r.status, StatusCode::OK, "only a past حلقة uses it: {}", r.text);
+    sqlx::query("UPDATE sessions SET place_id = $2 WHERE id = $1")
+        .bind(next)
+        .bind(f.place2)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let r = f.put(&format!("/api/places/{}", f.place2), json!({ "name_ar": "قاعة العصر" }), A).await;
+    assert_eq!((r.status, code(&r)), (StatusCode::CONFLICT, "place_in_use"), "a future حلقة uses it: {}", r.text);
+    sqlx::query("UPDATE sessions SET place_id = NULL WHERE id = $1")
+        .bind(next)
+        .execute(&f.pool)
+        .await
+        .unwrap();
     let r = f.put(&format!("/api/places/{}", f.place), json!({ "name_ar": "قاعة الفجر" }), A).await;
     assert_eq!((r.status, code(&r)), (StatusCode::CONFLICT, "place_in_use"), "{}", r.text);
     // The same name (a form sending every field) and disabling pass.

@@ -233,13 +233,19 @@ pub async fn update_place(
     let code = place_institution(&state.db, id).await?;
     check_institution(&state.db, &auth, &code).await?;
     let name = b.name_ar.as_deref().map(place_name).transpose()?;
-    // Fix pass 1 (finding 18): a place a series or a حلقة uses keeps its
-    // name (its students were told that name), as for deleting; disabling it
-    // stays allowed and changes no series. A form that sends the same name
-    // passes.
+    // Fix pass 1 (finding 18): a place used by a series or a future حلقة
+    // keeps its name (its students were told that name); disabling it stays
+    // allowed and changes no series. A form that sends the same name passes.
     if let Some(new_name) = name.as_deref() {
-        let place = fetch_place(&state.db, id).await?.ok_or(CodedError::from(StatusCode::NOT_FOUND))?;
-        if place.used_by > 0 && place.name_ar != new_name {
+        let (current, in_use): (String, bool) = sqlx::query_as(
+            "SELECT p.name_ar, (EXISTS (SELECT 1 FROM rooms r WHERE r.place_id = p.id) \
+               OR EXISTS (SELECT 1 FROM sessions s WHERE s.place_id = p.id AND s.scheduled_at > NOW())) \
+             FROM places p WHERE p.id = $1",
+        )
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?;
+        if in_use && current != new_name {
             return Err(CodedError::new(StatusCode::CONFLICT, "place_in_use"));
         }
     }

@@ -143,6 +143,8 @@ const SCOPE_ALLOWED: &[(&str, &str, &str)] = &[
     ("api/handlers/registration.rs", "before_seat", "students only (Permission::RoomJoin); reads the room's course id, the seat rules decide"),
     ("api/handlers/enrollments.rs", "room_course", "reads a room's course id to route to the seat rules; every caller checks its right first"),
     ("api/handlers/series.rs", "delete_series", "locked_series checks the relation (authz::teacher_relation), then series_right"),
+    // AF-024 fix pass 1 (finding 18).
+    ("api/handlers/places.rs", "update_place", "check_institution checks the caller first; reads only whether a series or a future حلقة uses the place"),
 ];
 
 /// Files whose functions answer requests.
