@@ -3122,7 +3122,9 @@
       "told": "La superviseuse a été prévenue ({{time}}).",
       "willTellYours": "Sans validation avant {{time}}, votre superviseuse est prévenue.",
       "willTell": "Sans validation avant {{time}}, la superviseuse est prévenue.",
-      "notDue": "Les présences se valident après la fin de la séance ({{time}})."
+      "notDue": "Les présences se valident après la fin de la séance ({{time}}).",
+      "toldAdmins": "L'administration a été prévenue ({{time}}).",
+      "willTellAdmins": "Sans validation avant {{time}}, l'administration est prévenue."
     },
     "refusal": {
       "attendance_edit_window_closed": "Le délai de modification est passé. La superviseuse ou l'administration peut les modifier.",
@@ -3153,7 +3155,8 @@
       "openTitle": "Présences non validées ({{count}})",
       "endedAgo": "terminée {{age}}",
       "supervisorTold": "Votre superviseuse a été prévenue",
-      "untitledTitle": "Séances sans titre dans les 7 prochains jours ({{count}})"
+      "untitledTitle": "Séances sans titre dans les 7 prochains jours ({{count}})",
+      "adminsTold": "L'administration a été prévenue"
     },
     "open": {
       "title": "Présences non prises",
@@ -3163,7 +3166,8 @@
       "age": "terminée {{age}}",
       "students": "Étudiantes : {{count}}",
       "reminded": "Rappel envoyé",
-      "told": "Superviseuse prévenue"
+      "told": "Superviseuse prévenue",
+      "toldAdmins": "Administration prévenue"
     },
     "overview": {
       "teachersTitle": "Enseignantes",

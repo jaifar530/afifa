@@ -54,7 +54,7 @@ export function TeachingRemindersBanner({ role }: { role: string }) {
                 <span className="text-xs">· {t("attendance.banner.endedAgo", { age: formatAgeMinutes(s.age_minutes, lang) })}</span>
                 {s.supervisor_told_at ? (
                   <span className="rounded-full bg-amber-200 px-2 py-0.5 text-xs" data-testid="banner-told">
-                    {t("attendance.banner.supervisorTold")}
+                    {t(s.notice_to === "admins" ? "attendance.banner.adminsTold" : "attendance.banner.supervisorTold")}
                   </span>
                 ) : null}
               </li>

@@ -63,13 +63,21 @@ describe("TeachingRemindersBanner", () => {
   });
 
   it("lists open attendance with a link to the sheet, and says when her مشرفة was told", async () => {
-    body = { untitled: [], open_attendance: [open("s1", true), open("s2", false)] };
+    body = {
+      untitled: [],
+      open_attendance: [open("s1", true), open("s2", false), { ...open("s3", true), notice_to: "admins" as const }],
+    };
     renderBanner("teacher");
     const banner = await screen.findByTestId("banner-open-attendance");
-    expect(banner).toHaveTextContent("attendance.banner.openTitle 2");
+    expect(banner).toHaveTextContent("attendance.banner.openTitle 3");
     const links = within(banner).getAllByRole("link");
-    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/sessions/s1/attendance", "/sessions/s2/attendance"]);
-    expect(within(banner).getAllByTestId("banner-told")).toHaveLength(1);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "/sessions/s1/attendance",
+      "/sessions/s2/attendance",
+      "/sessions/s3/attendance",
+    ]);
+    const told = within(banner).getAllByTestId("banner-told");
+    expect(told.map((x) => x.textContent)).toEqual(["attendance.banner.supervisorTold", "attendance.banner.adminsTold"]);
     expect(screen.queryByTestId("banner-untitled")).toBeNull();
   });
 

@@ -104,7 +104,11 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
   const sheet = query.data;
   const value = (r: SheetRow): AttendanceStatus | null =>
     r.student_id in edits ? edits[r.student_id] : initialStatus(r);
+  // «اعتماد الحضور» stores every row as shown, proposals included; a plain
+  // save stores only what was chosen, so an untouched proposal (absent for
+  // someone who has not joined yet) never becomes a saved status.
   const changed = sheet.rows.filter((r) => value(r) !== null && value(r) !== r.status);
+  const edited = sheet.rows.filter((r) => r.student_id in edits && edits[r.student_id] !== r.status);
   const allDecided = sheet.rows.length > 0 && sheet.rows.every((r) => value(r) !== null);
   const editable = sheet.can_edit;
   const busy = save.isPending || notHeld.isPending;
@@ -117,7 +121,7 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
   const submit = (confirm: boolean) => {
     setMessage(null);
     save.mutate(
-      { rows: changed.map((r) => ({ student_id: r.student_id, status: value(r) })), confirm },
+      { rows: (confirm ? changed : edited).map((r) => ({ student_id: r.student_id, status: value(r) })), confirm },
       { onSuccess: () => done(confirm ? "attendance.saved.confirmed" : "attendance.saved.saved") },
     );
   };
@@ -243,7 +247,7 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={busy || changed.length === 0}
+                disabled={busy || edited.length === 0}
                 onClick={() => submit(false)}
               >
                 {sheet.state === "confirmed" ? t("attendance.saveChanges") : t("attendance.save")}
@@ -318,6 +322,7 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
 function StateBanner({ sheet, isTeacher, lang }: { sheet: AttendanceSheet; isTeacher: boolean; lang: string }) {
   const { t } = useTranslation();
   const at = (iso: string) => formatDayTime(iso, sheet.timezone, lang);
+  const admins = sheet.notice_to === "admins";
   switch (sheet.state) {
     case "cancelled":
       return <Banner tone="gray">{t("attendance.state.cancelled")}</Banner>;
@@ -341,13 +346,18 @@ function StateBanner({ sheet, isTeacher, lang }: { sheet: AttendanceSheet; isTea
         <Banner tone="amber" testId="attendance-banner-open">
           {t("attendance.state.open", { time: at(sheet.due_at) })}{" "}
           {sheet.supervisor_told_at
-            ? t(isTeacher ? "attendance.state.toldYours" : "attendance.state.told", {
+            ? t(admins ? "attendance.state.toldAdmins" : isTeacher ? "attendance.state.toldYours" : "attendance.state.told", {
                 time: at(sheet.supervisor_told_at),
               })
             : sheet.notice_at
-              ? t(isTeacher ? "attendance.state.willTellYours" : "attendance.state.willTell", {
-                  time: at(sheet.notice_at),
-                })
+              ? t(
+                  admins
+                    ? "attendance.state.willTellAdmins"
+                    : isTeacher
+                      ? "attendance.state.willTellYours"
+                      : "attendance.state.willTell",
+                  { time: at(sheet.notice_at) },
+                )
               : null}
         </Banner>
       );

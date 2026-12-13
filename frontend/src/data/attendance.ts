@@ -15,6 +15,7 @@ export const ATTENDANCE_STATUSES = ["present", "late", "excused", "absent"] as c
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
 
 export type SheetKind = "live" | "meet" | "in_person";
+export type NoticeTo = "supervisor" | "admins";
 export type SheetState = "not_due" | "open" | "confirmed" | "not_held" | "cancelled";
 
 export interface SheetRow {
@@ -58,6 +59,8 @@ export interface AttendanceSheet {
   not_held_reason: string | null;
   reminder_sent_at: string | null;
   supervisor_told_at: string | null;
+  /** D33: who hears of it the next morning (no مشرفة, or her own: the admins). */
+  notice_to?: NoticeTo;
   editor: "admin" | "teacher" | "supervisor" | null;
   can_edit: boolean;
   refusal: string | null;
@@ -82,6 +85,7 @@ export interface OpenAttendanceItem {
   age_minutes: number;
   reminder_sent_at: string | null;
   supervisor_told_at: string | null;
+  notice_to?: NoticeTo;
 }
 
 export interface OverviewTeacher {

@@ -67,7 +67,7 @@ export function AttendanceOpenPage() {
                       ) : null}
                       {s.supervisor_told_at ? (
                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">
-                          {t("attendance.open.told")}
+                          {t(s.notice_to === "admins" ? "attendance.open.toldAdmins" : "attendance.open.told")}
                         </span>
                       ) : null}
                     </li>

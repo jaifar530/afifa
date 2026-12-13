@@ -141,6 +141,21 @@ describe("AttendanceSheetPanel", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("attendance.saved.confirmed");
   });
 
+  it("saves only the rows she chose; untouched proposals are not stored", async () => {
+    renderPanel(<AttendanceSheetPanel sessionId="sess-1" />);
+    await screen.findByTestId("attendance-sheet");
+    expect(screen.getByRole("button", { name: "attendance.save" })).toBeDisabled();
+    fireEvent.click(radio("2", "excused"));
+    fireEvent.click(screen.getByRole("button", { name: "attendance.save" }));
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith("sessions/sess-1/attendance-sheet", {
+        rows: [{ student_id: "2", status: "excused" }],
+        confirm: false,
+      }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent("attendance.saved.saved");
+  });
+
   it("keeps «اعتماد الحضور» off until every student has a status; «الكل حاضرات» fills them", async () => {
     sheet = base({ kind: "in_person", rows: [row("1"), row("2", { status: "late" })] });
     renderPanel(<AttendanceSheetPanel sessionId="sess-1" />);
@@ -196,6 +211,14 @@ describe("AttendanceSheetPanel", () => {
     const banner = await screen.findByTestId("attendance-banner-open");
     expect(banner).toHaveTextContent("attendance.state.told");
     expect(banner).not.toHaveTextContent("toldYours");
+  });
+
+  it("says the admins are told when the أميرة has no مشرفة", async () => {
+    sheet = base({ notice_to: "admins" });
+    renderPanel(<AttendanceSheetPanel sessionId="sess-1" />);
+    const banner = await screen.findByTestId("attendance-banner-open");
+    expect(banner).toHaveTextContent("attendance.state.willTellAdmins");
+    expect(banner).not.toHaveTextContent("willTellYours");
   });
 
   it("locks the sheet when the server refuses, with the reason", async () => {

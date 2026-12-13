@@ -3122,7 +3122,9 @@
       "told": "The supervisor was told ({{time}}).",
       "willTellYours": "If it is not confirmed before {{time}}, your supervisor is told.",
       "willTell": "If it is not confirmed before {{time}}, the supervisor is told.",
-      "notDue": "Attendance is confirmed after the session ends ({{time}})."
+      "notDue": "Attendance is confirmed after the session ends ({{time}}).",
+      "toldAdmins": "The admins were told ({{time}}).",
+      "willTellAdmins": "If it is not confirmed before {{time}}, the admins are told."
     },
     "refusal": {
       "attendance_edit_window_closed": "The time to change this attendance has passed. The supervisor or the admin can change it.",
@@ -3153,7 +3155,8 @@
       "openTitle": "Attendance not confirmed yet ({{count}})",
       "endedAgo": "ended {{age}}",
       "supervisorTold": "Your supervisor was told",
-      "untitledTitle": "Sessions without a title in the next 7 days ({{count}})"
+      "untitledTitle": "Sessions without a title in the next 7 days ({{count}})",
+      "adminsTold": "The admins were told"
     },
     "open": {
       "title": "Attendance not taken",
@@ -3163,7 +3166,8 @@
       "age": "ended {{age}}",
       "students": "Students: {{count}}",
       "reminded": "Reminder sent",
-      "told": "Supervisor told"
+      "told": "Supervisor told",
+      "toldAdmins": "Admins told"
     },
     "overview": {
       "teachersTitle": "Teachers",
