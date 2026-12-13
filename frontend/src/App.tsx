@@ -49,6 +49,8 @@ import { MushafPage } from "./pages/mushaf/MushafPage";
 import { VerifyCertificatePage } from "./pages/certificates/VerifyCertificatePage";
 import { CertificatesPage } from "./pages/certificates/CertificatesPage";
 import { IssueCertificatesPage } from "./pages/certificates/IssueCertificatesPage";
+import { AdminCertificatesPage } from "./pages/admin/certificates/AdminCertificatesPage";
+import { TemplateBuilderPage } from "./pages/admin/certificates/TemplateBuilderPage";
 import {
   NotificationSettingsEntry,
   NotificationSettingsPage,
@@ -221,6 +223,23 @@ const router = createBrowserRouter([
         element: (
           <RequirePermission need="users_manage">
             <SupervisionBoardPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        // AF-018: templates and every issued certificate.
+        path: "admin/certificates",
+        element: (
+          <RequirePermission need="certificate_templates">
+            <AdminCertificatesPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "admin/certificates/templates/:id",
+        element: (
+          <RequirePermission need="certificate_templates">
+            <TemplateBuilderPage />
           </RequirePermission>
         ),
       },
