@@ -174,6 +174,24 @@ describe("SessionChangeRequestCard", () => {
     );
   });
 
+  // Fix pass 2 (findings 1, 2, 9): the form says the new time stays in the
+  // حلقة's week, and the new refusals are shown in words.
+  it.each(["proposed_outside_week", "proposed_collides", "too_many_requests"])(
+    "shows the %s refusal in words, with the same-week hint",
+    async (codeName) => {
+      askResult = () => Promise.reject(refusal(codeName === "too_many_requests" ? 429 : 400, codeName));
+      renderCard();
+      fireEvent.click(await screen.findByRole("button", { name: "changeRequests.ask" }));
+      const form = screen.getByTestId("change-request-form");
+      expect(within(form).getByTestId("same-week-hint")).toHaveTextContent("changeRequests.sameWeekHint");
+      fireEvent.change(within(form).getByLabelText(/changeRequests.reason/), { target: { value: "سفر" } });
+      fireEvent.click(within(form).getByRole("button", { name: "changeRequests.send" }));
+      await waitFor(() =>
+        expect(within(form).getByRole("alert")).toHaveTextContent(`changeRequests.errors.${codeName}`),
+      );
+    },
+  );
+
   it("shows her pending request with «سحب الطلب» instead of the form", async () => {
     mine = [pendingRequest];
     renderCard();

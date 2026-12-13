@@ -46,7 +46,9 @@ function ChangeRequestEntry({ entry, lang }: { entry: InboxEntry; lang: string }
       ? t(`inbox.kinds.change_request_${what}`, { teacher: p.teacher_name ?? "" })
       : p.status === "approved"
         ? t("inbox.kinds.change_request_approved")
-        : t("inbox.kinds.change_request_rejected");
+        : p.status === "expired"
+          ? t("inbox.kinds.change_request_expired")
+          : t("inbox.kinds.change_request_rejected");
   return (
     <>
       <p className="font-medium">{head}</p>

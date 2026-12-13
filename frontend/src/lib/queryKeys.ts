@@ -254,4 +254,6 @@ export const changeRequestKeys = {
   all: ["change-requests"] as const,
   mine: () => ["change-requests", "mine"] as const,
   toDecide: (status: string) => ["change-requests", "decide", status] as const,
+  /** AF-024 fix pass 2 (finding 5): what approving one would do now. */
+  preview: (id: string) => ["change-requests", "preview", id] as const,
 };

@@ -7,6 +7,12 @@
 // (or the admin) approves or rejects (`/api/change-requests/{id}/approve|reject`);
 // she may withdraw a pending one. Lists: `/api/me/change-requests` (hers) and
 // `/api/change-requests?status=` (the ones the caller decides).
+//
+// Fix pass 2: a one-time move stays in its course week and never lands on
+// another حلقة; the decider previews a series move before approving
+// (`/api/change-requests/{id}/preview`); `can_approve` is false on a finished
+// مقرر or while the admin's series switch is off (rejecting still works); a
+// request nobody can act on any more becomes `expired`.
 
 import axios from "axios";
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +20,7 @@ import { api } from "../lib/api";
 import { attendanceKeys, changeRequestKeys, courseKeys, inboxKeys, sessionKeys } from "../lib/queryKeys";
 import { useApiMutation } from "../lib/useApiMutation";
 
-export type ChangeRequestStatus = "pending" | "approved" | "rejected" | "withdrawn";
+export type ChangeRequestStatus = "pending" | "approved" | "rejected" | "withdrawn" | "expired";
 export type ChangeRequestKind = "time" | "cancel";
 export type ChangeRequestScope = "one" | "series";
 
@@ -52,8 +58,39 @@ export interface ChangeRequest {
   supervisor_name: string | null;
   /** Who decides: her مشرفة, or the admins (no مشرفة, or she is one). */
   decider: "supervisor" | "admins";
+  /** Approve or reject: pending, and the caller decides it. */
   can_decide: boolean;
+  /** Approving is possible now (not on a finished مقرر, not a series request
+   *  while the admin's switch is off); rejecting needs only `can_decide`. */
+  can_approve: boolean;
   can_withdraw: boolean;
+}
+
+/** Why a series move keeps a حلقة where it is. */
+export type KeptReason = "past" | "outside_period" | "in_break" | "same_time" | "placed_by_request" | "collides";
+
+export interface PreviewItem {
+  session_id: string;
+  sequence_no: number | null;
+  title: string | null;
+  /** Where it is now. */
+  at: string;
+  /** Where it goes (moves only). */
+  to: string | null;
+  reason: KeptReason | null;
+}
+
+/** What approving a request would do now (`GET change-requests/{id}/preview`). */
+export interface ChangeRequestPreview {
+  request_id: string;
+  scope: ChangeRequestScope;
+  kind: ChangeRequestKind;
+  timezone: string;
+  moves: PreviewItem[];
+  unchanged: PreviewItem[];
+  cancels: PreviewItem[];
+  /** The refusal an approval would get now, if any. */
+  refusal: string | null;
 }
 
 export type DecideFilter = "pending" | "decided" | "all";
@@ -83,6 +120,8 @@ export const CHANGE_REQUEST_ERROR_CODES = [
   "proposed_outside_period",
   "proposed_in_break",
   "proposed_same_time",
+  "proposed_outside_week",
+  "proposed_collides",
   "proposed_time_required",
   "reason_required",
   "reason_too_long",
@@ -94,6 +133,9 @@ export const CHANGE_REQUEST_ERROR_CODES = [
   "not_a_series",
   "own_request",
   "permission_disabled",
+  "switch_off",
+  "too_many_requests",
+  "invalid_text",
 ] as const;
 
 const CODES = new Set<string>(CHANGE_REQUEST_ERROR_CODES);
@@ -131,6 +173,20 @@ export function useChangeRequestsToDecide(status: DecideFilter, enabled = true) 
     },
     enabled,
   });
+}
+
+/** The decider's preview of a request (fix pass 2, finding 5). */
+export function useChangeRequestPreview(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: changeRequestKeys.preview(id),
+    queryFn: async ({ signal }) => (await api.get<ChangeRequestPreview>(`change-requests/${id}/preview`, { signal })).data,
+    enabled,
+  });
+}
+
+/** `changeRequests.errors.<code>` for a known refusal code, else null. */
+export function changeRequestCodeKey(code: string | null | undefined): string | null {
+  return code && CODES.has(code) ? `changeRequests.errors.${code}` : null;
 }
 
 export function useAskSessionChange(sessionId: string, onSuccess?: (r: ChangeRequest) => void, onError?: OnError) {

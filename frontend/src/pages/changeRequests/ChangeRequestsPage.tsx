@@ -4,6 +4,13 @@
 // the admin (every request; those of أميرات without a مشرفة are theirs to
 // decide). Pending first; «موافقة» with an optional note, «رفض» with a
 // required note. The decided ones stay listed with who decided and when.
+//
+// Fix pass 2: before approving a whole-series move the decider sees what
+// moves and what keeps its time, and why (finding 5); «موافقة» shows only
+// while approving is possible (`can_approve`: not on a finished مقرر, not a
+// series move while the admin's switch is off; finding 7, 4); a مشرفة whose
+// organising the admin turned off sees her أميرات' requests read-only, with a
+// note that the administration decides them (finding 4).
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,15 +21,90 @@ import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { cn } from "@/lib/utils";
 import { ChangeRequestSummary } from "../../components/changeRequests/ChangeRequestSummary";
+import { formatDayTime } from "../../components/attendance/format";
+import { sessionDisplayTitle } from "../../data/courses";
+import { can } from "../../lib/permissions";
+import { useAuthStore } from "../../stores/authStore";
 import {
+  changeRequestCodeKey,
   changeRequestErrorKey,
+  useChangeRequestPreview,
   useChangeRequestsToDecide,
   useDecideChangeRequest,
   type ChangeRequest,
   type DecideFilter,
+  type PreviewItem,
 } from "../../data/changeRequests";
 
 const FILTERS: DecideFilter[] = ["pending", "decided", "all"];
+
+/** One حلقة of a preview: its label and its time (and where it goes). */
+function previewLine(
+  t: (key: string, opts?: Record<string, unknown>) => string,
+  item: PreviewItem,
+  timezone: string,
+  lang: string,
+): string {
+  const label = sessionDisplayTitle(t, { title: item.title, sequence_no: item.sequence_no });
+  const at = formatDayTime(item.at, timezone, lang);
+  if (item.to) return t("changeRequests.preview.moveLine", { label, from: at, to: formatDayTime(item.to, timezone, lang) });
+  return t("changeRequests.preview.keptLine", {
+    label,
+    at,
+    reason: t(`changeRequests.preview.reason.${item.reason ?? "same_time"}`),
+  });
+}
+
+/** Fix pass 2 (finding 5): what approving a whole-series move does now. */
+function SeriesPreview({ request }: { request: ChangeRequest }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language || "ar";
+  const preview = useChangeRequestPreview(request.id, true);
+  if (preview.isPending) {
+    return <p className="text-sm text-[var(--color-text-muted)]">{t("changeRequests.preview.loading")}</p>;
+  }
+  if (preview.isError || !preview.data) {
+    return (
+      <p role="alert" className="text-sm text-red-700">
+        {t("changeRequests.preview.loadError")}
+      </p>
+    );
+  }
+  const p = preview.data;
+  const refusal = changeRequestCodeKey(p.refusal);
+  return (
+    <section
+      className="space-y-2 rounded-xl border border-gray-200 bg-white p-3 text-sm"
+      aria-label={t("changeRequests.preview.title")}
+      data-testid="series-preview"
+    >
+      <p className="font-medium text-[var(--color-text)]">{t("changeRequests.preview.title")}</p>
+      <p>{t("changeRequests.preview.moves", { count: p.moves.length })}</p>
+      {p.moves.length > 0 ? (
+        <ul className="list-inside list-disc space-y-1 break-words text-[var(--color-text-muted)]" data-testid="preview-moves">
+          {p.moves.map((m) => (
+            <li key={m.session_id}>{previewLine(t, m, p.timezone, lang)}</li>
+          ))}
+        </ul>
+      ) : null}
+      {p.unchanged.length > 0 ? (
+        <>
+          <p>{t("changeRequests.preview.kept", { count: p.unchanged.length })}</p>
+          <ul className="list-inside list-disc space-y-1 break-words text-[var(--color-text-muted)]" data-testid="preview-kept">
+            {p.unchanged.map((k) => (
+              <li key={k.session_id}>{previewLine(t, k, p.timezone, lang)}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {refusal ? (
+        <p role="alert" className="text-red-700" data-testid="preview-refusal">
+          {t(refusal)}
+        </p>
+      ) : null}
+    </section>
+  );
+}
 
 function DecideBox({ request }: { request: ChangeRequest }) {
   const { t } = useTranslation();
@@ -35,8 +117,19 @@ function DecideBox({ request }: { request: ChangeRequest }) {
       setError(key ? t(key) : m);
     },
   );
+  const series = request.scope === "series";
+  // The approval waits for the preview of a series move, and not while it
+  // says the approval would be refused.
+  const preview = useChangeRequestPreview(request.id, series && request.can_approve);
+  const approveReady = !series || (preview.isSuccess && !preview.data?.refusal);
   return (
     <div className="space-y-2" data-testid="decide-box">
+      {series && request.can_approve ? <SeriesPreview request={request} /> : null}
+      {!request.can_approve ? (
+        <p className="text-sm text-[var(--color-text-muted)]" data-testid="approve-closed">
+          {t("changeRequests.approveClosed")}
+        </p>
+      ) : null}
       <label className="block text-sm font-medium text-[var(--color-text)]">
         {t("changeRequests.note")}
         <textarea
@@ -53,14 +146,16 @@ function DecideBox({ request }: { request: ChangeRequest }) {
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          size="sm"
-          disabled={decide.isPending}
-          onClick={() => decide.mutate({ id: request.id, approve: true, note })}
-        >
-          {t("changeRequests.approve")}
-        </Button>
+        {request.can_approve ? (
+          <Button
+            type="button"
+            size="sm"
+            disabled={decide.isPending || !approveReady}
+            onClick={() => decide.mutate({ id: request.id, approve: true, note })}
+          >
+            {t("changeRequests.approve")}
+          </Button>
+        ) : null}
         <Button
           type="button"
           size="sm"
@@ -87,9 +182,21 @@ export function ChangeRequestsPage() {
   const [filter, setFilter] = useState<DecideFilter>("pending");
   const list = useChangeRequestsToDecide(filter);
   const items = list.data ?? [];
+  const user = useAuthStore((s) => s.user);
+  // Fix pass 2 (finding 4): organising off, the administration decides.
+  const readOnly = user?.role === "supervisor" && !can(user, "supervision_manage");
 
   return (
     <PageShell title={t("changeRequests.decideTitle")} description={t("changeRequests.decideSubtitle")} contentClassName="space-y-4">
+      {readOnly ? (
+        <p
+          className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+          role="status"
+          data-testid="decide-read-only"
+        >
+          {t("changeRequests.supervisorReadOnly")}
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("changeRequests.filterLabel")}>
         {FILTERS.map((f) => (
           <button

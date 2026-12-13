@@ -3,7 +3,8 @@
 // AF-024 phase E: one change request as the أميرة, her مشرفة and the admin
 // read it: the series and the حلقة, what is asked (from → to, cancel, or the
 // whole series to another day), the reason, the state and the decision.
-// Times are shown in the course zone.
+// Times are shown in the course zone. Fix pass 2 (finding 7): a request
+// nobody could act on any more is shown «انتهت صلاحية الطلب».
 
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -20,6 +21,7 @@ const STATUS_CLASS: Record<ChangeRequestStatus, string> = {
   approved: "border-[#1B5E20]/30 bg-[#E8F5E9] text-[#1B5E20]",
   rejected: "border-red-200 bg-red-50 text-red-800",
   withdrawn: "border-gray-200 bg-gray-50 text-gray-700",
+  expired: "border-gray-300 bg-gray-100 text-gray-700",
 };
 
 export function RequestStatusBadge({ status }: { status: ChangeRequestStatus }) {
@@ -123,6 +125,13 @@ export function ChangeRequestSummary({
           {r.status === "approved" && r.scope === "series" && r.applied_count != null ? (
             <> · {t("changeRequests.moved", { count: r.applied_count })}</>
           ) : null}
+        </p>
+      ) : null}
+      {r.status === "expired" ? (
+        <p className="mt-2 break-words text-sm text-[var(--color-text-muted)]" data-testid="request-expired">
+          {t("changeRequests.expiredNote", {
+            at: r.decided_at ? formatDayTime(r.decided_at, r.timezone, lang) : "",
+          })}
         </p>
       ) : null}
       {actions ? <div className="mt-3">{actions}</div> : null}

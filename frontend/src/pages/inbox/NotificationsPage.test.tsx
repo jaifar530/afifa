@@ -164,6 +164,25 @@ describe("in-app notifications", () => {
     expect(await screen.findByText("my requests")).toBeInTheDocument();
   });
 
+  // Fix pass 2 (finding 7): a request nobody could act on any more expired.
+  it("f07 says a request expired and leads to her list", async () => {
+    items = [
+      {
+        id: "n6",
+        kind: "change_request_decided",
+        payload: { request_id: "q1", room_name: "Series A", scope: "one", kind: "cancel", status: "expired", sequence_no: 4, title: null },
+        created_at: new Date().toISOString(),
+        read_at: null,
+      },
+    ];
+    renderAt("/notifications");
+    const expired = await screen.findByTestId("inbox-entry-n6");
+    expect(expired).toHaveTextContent("inbox.kinds.change_request_expired");
+    expect(expired).not.toHaveTextContent("inbox.kinds.change_request_rejected");
+    fireEvent.click(expired);
+    expect(await screen.findByText("my requests")).toBeInTheDocument();
+  });
+
   // Fix pass 1 (finding 2): the seat and place mails are throttled, so the
   // in-app entry carries every change and leads to the series.
   it("f02 shows a seat change and the latest place, and opens the series", async () => {

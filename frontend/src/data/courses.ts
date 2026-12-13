@@ -83,14 +83,15 @@ export interface CourseInput {
   breaks?: CourseBreak[];
 }
 
-/** A source series the clone skipped (`teacher_not_teaching`) or copied with
- * a place to fix (`place_unavailable`). */
+/** A source series the clone skipped (`teacher_not_teaching`), copied with
+ * a place to fix (`place_unavailable`), or (fix pass 2, finding 8) copied
+ * with the أميرة's institution of now, not last year's (`institution_changed`). */
 export interface CloneNote {
   room_id: string;
   room_name: string;
   teacher_id: string;
   teacher_name: string;
-  reason: "teacher_not_teaching" | "place_unavailable";
+  reason: "teacher_not_teaching" | "place_unavailable" | "institution_changed";
 }
 
 /** `POST /api/admin/courses/{id}/clone`: the new مقرر and what was copied. */
@@ -98,6 +99,8 @@ export interface CloneResult extends Course {
   drafts: number;
   skipped: CloneNote[];
   needs_place: CloneNote[];
+  /** Fix pass 2 (finding 8); absent from an older server. */
+  institution_changed?: CloneNote[];
 }
 
 /** A course may be archived when finished, never published, or already archived. */

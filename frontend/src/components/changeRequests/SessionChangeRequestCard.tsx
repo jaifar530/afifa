@@ -158,6 +158,9 @@ export function SessionChangeRequestCard({ session, now = new Date() }: { sessio
               <p className="text-xs text-[var(--color-text-muted)]">
                 {t("changeRequests.zoneNote", { city: tzCityLabel(session.room_timezone, lang) })}
               </p>
+              <p className="text-xs text-[var(--color-text-muted)]" data-testid="same-week-hint">
+                {t("changeRequests.sameWeekHint")}
+              </p>
             </>
           ) : (
             <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{t("changeRequests.cancelHint")}</p>

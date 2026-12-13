@@ -137,6 +137,18 @@ function CloneSummary({ result }: { result: CloneResult }) {
           </ul>
         </div>
       ) : null}
+      {(result.institution_changed ?? []).length > 0 ? (
+        <div className="mt-2" data-testid="clone-institution-changed">
+          <p>{t("courses.clone.institutionChanged", { n: (result.institution_changed ?? []).length })}</p>
+          <ul className="mt-1 list-inside list-disc">
+            {(result.institution_changed ?? []).map((n) => (
+              <li key={n.room_id} className="break-words">
+                <bdi>{n.teacher_name}</bdi> · <bdi>{n.room_name}</bdi>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <p className="mt-2">{t("courses.clone.next")}</p>
       <Link className="mt-2 inline-block font-semibold underline underline-offset-2" to={`/admin/courses/${result.id}`}>
         {t("courses.clone.open")}
