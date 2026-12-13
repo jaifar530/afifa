@@ -12,6 +12,7 @@ import { reissueCertificate, revokeCertificate } from "../../data/certificates";
 import { certificateErrorMessage } from "../../lib/certificateErrors";
 import { certificateKeys } from "../../lib/queryKeys";
 import type { Certificate } from "../../lib/certificates";
+import { ltr } from "../../lib/certificateFormat";
 
 export function RevokeCertificateDialog({
   cert,
@@ -45,7 +46,7 @@ export function RevokeCertificateDialog({
     try {
       await revokeCertificate(cert.id, reason.trim());
       await qc.invalidateQueries({ queryKey: certificateKeys.all });
-      onDone(t("certificates.revoke.done", { serial: cert.serial }));
+      onDone(t("certificates.revoke.done", { serial: ltr(cert.serial) }));
       close();
     } catch (err) {
       setError(certificateErrorMessage(t, err));
@@ -65,7 +66,7 @@ export function RevokeCertificateDialog({
           }}
         >
           <p className="text-sm leading-relaxed text-[var(--color-text)]">
-            {t("certificates.revoke.body", { serial: cert.serial, name: cert.printed_name })}
+            {t("certificates.revoke.body", { serial: ltr(cert.serial), name: cert.printed_name })}
           </p>
           <div>
             <label htmlFor="revoke-reason" className="mb-1.5 block text-sm font-medium text-[var(--color-text)]">
@@ -126,7 +127,7 @@ export function ReissueCertificateDialog({
     try {
       const fresh = await reissueCertificate(cert.id);
       await qc.invalidateQueries({ queryKey: certificateKeys.all });
-      onDone(t("certificates.reissue.done", { serial: fresh?.serial ?? "" }));
+      onDone(t("certificates.reissue.done", { serial: ltr(fresh?.serial) }));
       close();
     } catch (err) {
       setError(certificateErrorMessage(t, err));
@@ -141,7 +142,7 @@ export function ReissueCertificateDialog({
         <div className="space-y-4">
           <p className="text-sm leading-relaxed text-[var(--color-text)]">
             {t("certificates.reissue.body", {
-              serial: cert.serial,
+              serial: ltr(cert.serial),
               name: cert.current_full_name || cert.printed_name,
             })}
           </p>

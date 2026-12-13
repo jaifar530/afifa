@@ -32,7 +32,7 @@ import { useAuthStore } from "../../stores/authStore";
 import { can } from "../../lib/permissions";
 import { certificateKeys } from "../../lib/queryKeys";
 import { apiErrorCode, apiErrorStatus, certificateErrorMessage, isCancelled } from "../../lib/certificateErrors";
-import { formatHijriFor, formatIssuedOn, kindLabel } from "../../lib/certificateFormat";
+import { formatHijriFor, formatIssuedOn, kindLabel, ltr } from "../../lib/certificateFormat";
 import {
   ACHIEVEMENT_MAX,
   docNeeds,
@@ -146,7 +146,7 @@ function StudentRow({
         ) : null}
         {student.existingSerial ? (
           <span className="block text-xs text-[var(--color-text-muted)]">
-            {t("certificates.issue.alreadyHas", { serial: student.existingSerial })}
+            {t("certificates.issue.alreadyHas", { serial: ltr(student.existingSerial) })}
           </span>
         ) : null}
       </label>

@@ -14,7 +14,7 @@ import { CertificateFileButtons } from "./CertificateFileButtons";
 import { ReissueCertificateDialog, RevokeCertificateDialog } from "./CertificateActionDialogs";
 import { useCertificatesList } from "../../data/certificates";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
-import { formatIssuedOn, kindLabel } from "../../lib/certificateFormat";
+import { formatIssuedOn, kindLabel, ltr } from "../../lib/certificateFormat";
 import { certificateErrorMessage } from "../../lib/certificateErrors";
 import type { Certificate, TemplateListItem } from "../../lib/certificates";
 
@@ -180,7 +180,7 @@ export function IssuedCertificatesList({
                     <CertificateStatusBadge status={c.status} />
                     {c.status === "replaced" && c.replaced_by_serial ? (
                       <div className="mt-1 text-xs text-[var(--color-text-muted)]">
-                        {t("certificates.issued.replacedBy", { serial: c.replaced_by_serial })}
+                        {t("certificates.issued.replacedBy", { serial: ltr(c.replaced_by_serial) })}
                       </div>
                     ) : null}
                   </td>

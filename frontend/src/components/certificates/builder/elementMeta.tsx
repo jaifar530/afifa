@@ -4,7 +4,7 @@
 
 import { BadgeCheck, Image as ImageIcon, Minus, PenLine, QrCode, Stamp, Type } from "lucide-react";
 import type { ComponentType } from "react";
-import type { CertificateElement, PreviewBox } from "../../../lib/certificates";
+import { isPlaceholderKey, type CertificateElement, type PreviewBox } from "../../../lib/certificates";
 
 type TFn = (key: string, options?: Record<string, unknown>) => string;
 
@@ -31,6 +31,23 @@ export function elementName(t: TFn, el: CertificateElement): string {
   const text = el.text.replace(/\s+/g, " ").trim();
   if (!text) return type;
   return `${type}: ${text.length > 28 ? `${text.slice(0, 28)}…` : text}`;
+}
+
+/**
+ * What the elements list shows: a text block's own words with each `{{key}}`
+ * written as its field name («اسم الطالبة الرباعي»), otherwise its type.
+ */
+export function elementShortLabel(t: TFn, el: CertificateElement): string {
+  if (el.type === "text") {
+    const text = el.text
+      .replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (token, key: string) =>
+        isPlaceholderKey(key) ? `‹${t(`certificates.builder.placeholders.${key}`)}›` : token,
+      )
+      .replace(/\s+/g, " ")
+      .trim();
+    if (text) return text;
+  }
+  return t(`certificates.builder.types.${elementRole(el)}`);
 }
 
 export interface ElementWarning {

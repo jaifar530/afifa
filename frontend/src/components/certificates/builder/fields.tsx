@@ -142,16 +142,19 @@ export function Segmented<T extends string>({
   options,
   onChange,
   disabled,
+  hideLabel,
 }: {
   label: string;
   value: T;
   options: { value: T; label: ReactNode; aria?: string }[];
   onChange: (value: T) => void;
   disabled?: boolean;
+  /** When a section title already says it. */
+  hideLabel?: boolean;
 }) {
   return (
     <fieldset className="text-xs" disabled={disabled}>
-      <legend className="mb-1 font-medium text-[var(--color-text)]">{label}</legend>
+      <legend className={hideLabel ? "sr-only" : "mb-1 font-medium text-[var(--color-text)]"}>{label}</legend>
       <div className="inline-flex w-full overflow-hidden rounded-lg border border-input" role="group">
         {options.map((o) => (
           <button

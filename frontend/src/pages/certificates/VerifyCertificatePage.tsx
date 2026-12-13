@@ -15,7 +15,7 @@ import { Button } from "../../components/ui/Button";
 import { LanguageSwitcher } from "../../components/ui/LanguageSwitcher";
 import { fetchPublicVerification } from "../../data/certificates";
 import { apiErrorStatus } from "../../lib/certificateErrors";
-import { formatHijriFor, formatIssuedOn, kindLabel } from "../../lib/certificateFormat";
+import { formatHijriFor, formatIssuedOn, kindLabel, ltr } from "../../lib/certificateFormat";
 import { normalizeSerial, type PublicVerification } from "../../lib/certificates";
 import { certificateKeys } from "../../lib/queryKeys";
 
@@ -134,7 +134,7 @@ function Result({ data }: { data: PublicVerification }) {
             to={`/c/${encodeURIComponent(data.replaced_by_serial)}`}
             className="inline-block font-semibold text-[var(--color-primary)] underline underline-offset-4"
           >
-            {t("certificates.verify.replacedLink", { serial: data.replaced_by_serial })}
+            {t("certificates.verify.replacedLink", { serial: ltr(data.replaced_by_serial) })}
           </Link>
         ) : null}
       </section>

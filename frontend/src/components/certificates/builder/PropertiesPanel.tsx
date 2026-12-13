@@ -165,8 +165,8 @@ function TextProps({ el, dispatch, fonts }: { el: TextElement; dispatch: Dispatc
   return (
     <>
       <Section title={t("certificates.builder.props.text")}>
-        <div className="flex items-center justify-between gap-2">
-          <label htmlFor={`text-${el.id}`} className="text-xs font-medium">
+        <div className="flex items-center justify-end gap-2">
+          <label htmlFor={`text-${el.id}`} className="sr-only">
             {t("certificates.builder.props.text")}
           </label>
           <PlaceholderMenu
@@ -463,6 +463,7 @@ function PageProps({
       <Section title={t("certificates.builder.props.digits")}>
         <Segmented
           label={t("certificates.builder.props.digits")}
+          hideLabel
           value={doc.digits}
           onChange={(digits) => dispatch({ type: "digits", digits })}
           options={[
@@ -529,9 +530,7 @@ export function PropertiesPanel({
       aria-label={t("certificates.builder.props.title")}
       data-testid="properties-panel"
     >
-      <h2 className="text-sm font-semibold">
-        {selected ? t("certificates.builder.props.title") : t("certificates.builder.props.pageTitle")}
-      </h2>
+      <h2 className="text-sm font-semibold">{t("certificates.builder.props.title")}</h2>
       {selected && warnings.length > 0 ? (
         <div className="flex flex-wrap gap-1">
           {warnings.map((w) => (

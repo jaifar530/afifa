@@ -30,7 +30,14 @@ import {
   type CertificateElement,
   type ImageRole,
 } from "../../../lib/certificates";
-import { elementName, elementRole, ROLE_ICON, WARNING_CLASS, type ElementWarning } from "./elementMeta";
+import {
+  elementName,
+  elementRole,
+  elementShortLabel,
+  ROLE_ICON,
+  WARNING_CLASS,
+  type ElementWarning,
+} from "./elementMeta";
 
 export type AddKind = "text" | ImageRole | "qr" | "line";
 
@@ -72,7 +79,7 @@ function Row({
       )}
       data-testid={`element-row-${el.id}`}
     >
-      <div className="flex items-center gap-1 px-1.5 py-1">
+      <div className="flex items-center gap-0.5 px-1 py-1">
         <button
           type="button"
           className="cursor-grab touch-none rounded p-1 text-[var(--color-text-muted)] hover:bg-gray-100 active:cursor-grabbing"
@@ -86,14 +93,18 @@ function Row({
           type="button"
           className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-1 py-1 text-start text-sm"
           aria-pressed={selected}
+          aria-label={name}
+          title={name}
           onClick={() => dispatch({ type: "select", id: el.id })}
         >
           <Icon className="size-4 shrink-0 text-[var(--color-primary)]" aria-hidden />
-          <span className="truncate">{name}</span>
+          <span className="truncate" dir="auto">
+            {elementShortLabel(t, el)}
+          </span>
         </button>
         <button
           type="button"
-          className="rounded p-1 text-[var(--color-text-muted)] hover:bg-gray-100"
+          className="rounded p-0.5 text-[var(--color-text-muted)] hover:bg-gray-100"
           aria-label={locked ? t("certificates.builder.elements.unlock", { name }) : t("certificates.builder.elements.lock", { name })}
           aria-pressed={locked}
           onClick={() => dispatch({ type: "toggleLock", id: el.id })}
@@ -102,7 +113,7 @@ function Row({
         </button>
         <button
           type="button"
-          className="rounded p-1 text-[var(--color-text-muted)] hover:bg-gray-100"
+          className="rounded p-0.5 text-[var(--color-text-muted)] hover:bg-gray-100"
           aria-label={t("certificates.builder.elements.duplicate", { name })}
           onClick={() => dispatch({ type: "duplicate", id: el.id })}
         >
@@ -110,7 +121,7 @@ function Row({
         </button>
         <button
           type="button"
-          className="rounded p-1 text-red-600 hover:bg-red-50"
+          className="rounded p-0.5 text-red-600 hover:bg-red-50"
           aria-label={t("certificates.builder.elements.delete", { name })}
           onClick={() => dispatch({ type: "delete", id: el.id })}
         >

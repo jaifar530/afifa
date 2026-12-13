@@ -24,6 +24,15 @@ export function formatHijriFor(t: TFn, h: HijriParts | null | undefined): string
   return t("certificates.hijriDate", { d: h.d, month: t(`certificates.hijriMonths.m${h.m}`), y: h.y });
 }
 
+/**
+ * A serial (Latin, with hyphens) inside Arabic text: wrapped in LRI…PDI so the
+ * bidi algorithm keeps it in one piece and in order («AF-K7QXM-2PD4T», not
+ * «K7QXM-2PD4T-AF»).
+ */
+export function ltr(value: string | null | undefined): string {
+  return value ? `\u2066${value}\u2069` : "";
+}
+
 export function kindLabel(t: TFn, kind: CertificateKind | string | null | undefined): string {
   return kind ? t(`certificates.kinds.${kind}`) : "";
 }

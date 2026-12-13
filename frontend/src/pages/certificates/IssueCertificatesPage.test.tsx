@@ -107,7 +107,7 @@ describe("IssueCertificatesPage", () => {
     expect(within(pendingRow).getByText("certificates.issue.namePending")).toBeInTheDocument();
     expect(within(screen.getByTestId("issue-row-s-1")).getByRole("checkbox")).toBeChecked();
     expect(within(screen.getByTestId("issue-row-s-3")).getByRole("checkbox")).toBeChecked();
-    expect(screen.getByText("certificates.issue.alreadyHas AF-OLD00-00001")).toBeInTheDocument();
+    expect(screen.getByText("certificates.issue.alreadyHas \u2066AF-OLD00-00001\u2069")).toBeInTheDocument();
     expect(screen.getByText("certificates.issue.selectedCount 2")).toBeInTheDocument();
     // The candidates were asked for the chosen template and the room from the room page.
     const call = get.mock.calls.find(([url]) => url === "certificates/issue-candidates");

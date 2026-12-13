@@ -440,7 +440,7 @@ function Builder({ id }: { id: string }) {
         </p>
       ) : null}
 
-      <div className="grid min-h-0 flex-1 grid-cols-[13.5rem_minmax(0,1fr)_18rem] gap-3">
+      <div className="grid min-h-0 flex-1 grid-cols-[15rem_minmax(0,1fr)_18rem] gap-3">
         <ElementList
           doc={state.doc}
           selectedId={state.selectedId}
