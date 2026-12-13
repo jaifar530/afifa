@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// AF-023: the admin card «الجامعات والكليات والمدارس» on /admin/settings:
+// list (name, type, state, users), add, edit, enable/disable, delete (only
+// when no user stores the institution).
+
+import { useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { PageCard } from "../layout/PageCard";
+import { Badge } from "../ui/Badge";
+import { Button } from "../ui/Button";
+import { cn } from "@/lib/utils";
+import {
+  INSTITUTION_KINDS,
+  institutionErrorKey,
+  kindLabelKey,
+  useAdminInstitutions,
+  useCreateInstitution,
+  useDeleteInstitution,
+  useUpdateInstitution,
+  type AdminInstitution,
+  type InstitutionKind,
+} from "../../data/institutions";
+
+const inputClass =
+  "w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-[var(--color-text)]";
+const labelClass = "mb-1 block text-sm font-medium text-[var(--color-text)]";
+
+interface Draft {
+  nameAr: string;
+  nameEn: string;
+  kind: InstitutionKind;
+}
+
+type Message = { kind: "ok" | "error"; text: string };
+
+/** Arabic name, English name and type (the add form and the inline edit form). */
+function DraftFields({ idPrefix, draft, onChange }: { idPrefix: string; draft: Draft; onChange: (d: Draft) => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="grid gap-3 sm:grid-cols-3">
+      <div className="min-w-0">
+        <label htmlFor={`${idPrefix}-name-ar`} className={labelClass}>
+          {t("institutions.fields.nameAr")}
+        </label>
+        <input
+          id={`${idPrefix}-name-ar`}
+          type="text"
+          dir="rtl"
+          maxLength={120}
+          value={draft.nameAr}
+          onChange={(e) => onChange({ ...draft, nameAr: e.target.value })}
+          className={inputClass}
+        />
+      </div>
+      <div className="min-w-0">
+        <label htmlFor={`${idPrefix}-name-en`} className={labelClass}>
+          {t("institutions.fields.nameEn")}
+        </label>
+        <input
+          id={`${idPrefix}-name-en`}
+          type="text"
+          dir="ltr"
+          maxLength={120}
+          value={draft.nameEn}
+          onChange={(e) => onChange({ ...draft, nameEn: e.target.value })}
+          className={inputClass}
+        />
+      </div>
+      <div className="min-w-0">
+        <label htmlFor={`${idPrefix}-kind`} className={labelClass}>
+          {t("institutions.fields.kind")}
+        </label>
+        <select
+          id={`${idPrefix}-kind`}
+          value={draft.kind}
+          onChange={(e) => onChange({ ...draft, kind: e.target.value as InstitutionKind })}
+          className={inputClass}
+        >
+          {INSTITUTION_KINDS.map((kind) => (
+            <option key={kind} value={kind}>
+              {t(kindLabelKey(kind))}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
+function draftIsValid(draft: Draft): boolean {
+  const ar = draft.nameAr.trim().length;
+  return ar >= 2 && ar <= 120 && draft.nameEn.trim().length <= 120;
+}
+
+function InstitutionRow({
+  row,
+  busy,
+  onSave,
+  onToggle,
+  onDelete,
+  onInvalid,
+}: {
+  row: AdminInstitution;
+  busy: boolean;
+  onSave: (draft: Draft, done: () => void) => void;
+  onToggle: () => void;
+  onDelete: () => void;
+  onInvalid: () => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  if (draft) {
+    return (
+      <li className="py-4" data-testid={`institution-row-${row.code}`}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!draftIsValid(draft)) return onInvalid();
+            onSave(draft, () => setDraft(null));
+          }}
+          className="space-y-3"
+        >
+          <DraftFields idPrefix={`institution-${row.code}`} draft={draft} onChange={setDraft} />
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={busy}>
+              {t("institutions.actions.save")}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(null)}>
+              {t("institutions.actions.cancel")}
+            </Button>
+          </div>
+        </form>
+      </li>
+    );
+  }
+
+  return (
+    <li className="flex flex-wrap items-start justify-between gap-3 py-4" data-testid={`institution-row-${row.code}`}>
+      <div className="min-w-0 flex-1 basis-48">
+        <p className="break-words text-sm font-semibold text-[var(--color-text)]">{row.name_ar}</p>
+        {row.name_en ? (
+          <p className="break-words text-sm text-[var(--color-text-muted)]" dir="ltr" style={{ textAlign: "start" }}>
+            {row.name_en}
+          </p>
+        ) : null}
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
+          <Badge variant="gray">{t(kindLabelKey(row.kind))}</Badge>
+          <span data-testid="institution-users-count">{t("institutions.usersCount", { count: row.users_count })}</span>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={row.enabled}
+          aria-label={t("institutions.toggleLabel", { name: row.name_ar })}
+          data-testid={`institution-switch-${row.code}`}
+          disabled={busy}
+          onClick={onToggle}
+          className={cn(
+            "inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition disabled:opacity-60",
+            row.enabled
+              ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
+              : "border-gray-200 bg-white text-[var(--color-text)]",
+          )}
+        >
+          <span aria-hidden className={cn("h-2.5 w-2.5 rounded-full", row.enabled ? "bg-white" : "bg-gray-300")} />
+          {row.enabled ? t("institutions.state.enabled") : t("institutions.state.disabled")}
+        </button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => setDraft({ nameAr: row.name_ar, nameEn: row.name_en ?? "", kind: row.kind })}
+        >
+          {t("institutions.actions.edit")}
+        </Button>
+        {row.users_count === 0 ? (
+          confirming ? (
+            <>
+              <Button type="button" size="sm" variant="danger" disabled={busy} onClick={onDelete}>
+                {t("institutions.actions.confirmDelete")}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setConfirming(false)}>
+                {t("institutions.actions.cancel")}
+              </Button>
+            </>
+          ) : (
+            <Button type="button" size="sm" variant="destructive" onClick={() => setConfirming(true)}>
+              {t("institutions.actions.delete")}
+            </Button>
+          )
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+const EMPTY_DRAFT: Draft = { nameAr: "", nameEn: "", kind: "university" };
+
+export function InstitutionsCard() {
+  const { t } = useTranslation();
+  const query = useAdminInstitutions();
+  const [message, setMessage] = useState<Message | null>(null);
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [addEnabled, setAddEnabled] = useState(true);
+
+  const fail = (text: string) => setMessage({ kind: "error", text });
+  // Clear Arabic messages for the known refusals (duplicate, in use, last enabled...).
+  const failWith = (message: string, err: unknown) => {
+    const key = institutionErrorKey(err);
+    fail(key ? t(key) : message || t("institutions.errors.generic"));
+  };
+  const create = useCreateInstitution({
+    onSuccess: () => {
+      setMessage({ kind: "ok", text: t("institutions.messages.added") });
+      setDraft(EMPTY_DRAFT);
+      setAddEnabled(true);
+    },
+    onError: failWith,
+  });
+  const update = useUpdateInstitution({
+    onSuccess: () => setMessage({ kind: "ok", text: t("institutions.messages.saved") }),
+    onError: failWith,
+  });
+  const remove = useDeleteInstitution({
+    onSuccess: () => setMessage({ kind: "ok", text: t("institutions.messages.deleted") }),
+    onError: failWith,
+  });
+  const busy = create.isPending || update.isPending || remove.isPending;
+  const invalidName = () => fail(t("institutions.errors.invalid_name"));
+
+  function add(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    if (!draftIsValid(draft)) return invalidName();
+    setMessage(null);
+    create.mutate({
+      name_ar: draft.nameAr.trim(),
+      name_en: draft.nameEn.trim() || null,
+      kind: draft.kind,
+      enabled: addEnabled,
+    });
+  }
+
+  return (
+    <PageCard className="mt-6" data-testid="institutions-card">
+      <h2 className="text-base font-semibold text-[var(--color-text)]">{t("institutions.title")}</h2>
+      <p className="mt-1 text-sm text-[var(--color-text-muted)]">{t("institutions.subtitle")}</p>
+
+      {query.isError ? (
+        <div className="mt-4">
+          <p className="text-sm text-red-600" role="alert">
+            {t("institutions.loadError")}
+          </p>
+          <Button type="button" variant="outline" className="mt-3" onClick={() => void query.refetch()}>
+            {t("admin.dashboard.retry")}
+          </Button>
+        </div>
+      ) : query.data ? (
+        query.data.length === 0 ? (
+          <p className="mt-4 text-sm text-[var(--color-text-muted)]">{t("institutions.empty")}</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-gray-100">
+            {query.data.map((row) => (
+              <InstitutionRow
+                key={row.code}
+                row={row}
+                busy={busy}
+                onInvalid={invalidName}
+                onSave={(d, done) => {
+                  setMessage(null);
+                  update.mutate(
+                    { code: row.code, patch: { name_ar: d.nameAr.trim(), name_en: d.nameEn.trim(), kind: d.kind } },
+                    { onSuccess: done },
+                  );
+                }}
+                onToggle={() => {
+                  setMessage(null);
+                  update.mutate({ code: row.code, patch: { enabled: !row.enabled } });
+                }}
+                onDelete={() => {
+                  setMessage(null);
+                  remove.mutate(row.code);
+                }}
+              />
+            ))}
+          </ul>
+        )
+      ) : (
+        <p className="mt-4 text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
+      )}
+
+      {query.data && query.data.some((r) => r.users_count > 0) ? (
+        <p className="mt-2 text-xs text-[var(--color-text-muted)]">{t("institutions.actions.deleteHint")}</p>
+      ) : null}
+
+      {message ? (
+        <p
+          className={cn("mt-4 text-sm", message.kind === "ok" ? "text-[var(--color-primary)]" : "text-red-600")}
+          role={message.kind === "ok" ? "status" : "alert"}
+          data-testid="institutions-message"
+        >
+          {message.text}
+        </p>
+      ) : null}
+
+      <form onSubmit={add} className="mt-6 space-y-3 border-t border-gray-100 pt-4" data-testid="institution-add-form">
+        <h3 className="text-sm font-semibold text-[var(--color-text)]">{t("institutions.actions.addTitle")}</h3>
+        <DraftFields idPrefix="institution-new" draft={draft} onChange={setDraft} />
+        <label className="flex items-center gap-2 text-sm text-[var(--color-text)]">
+          <input
+            id="institution-new-enabled"
+            type="checkbox"
+            checked={addEnabled}
+            onChange={(e) => setAddEnabled(e.target.checked)}
+            className="h-4 w-4"
+          />
+          {t("institutions.fields.enabled")}
+        </label>
+        <Button type="submit" size="sm" disabled={busy}>
+          {t("institutions.actions.add")}
+        </Button>
+      </form>
+    </PageCard>
+  );
+}

@@ -9,6 +9,7 @@ import { PageCard } from "../../components/layout/PageCard";
 import { Button } from "../../components/ui/Button";
 import { cn } from "@/lib/utils";
 import { useAdminSettings, useUpdateAdminSettings } from "../../data/adminSettings";
+import { InstitutionsCard } from "../../components/admin/InstitutionsCard";
 
 export function AdminSettingsPage() {
   const { t } = useTranslation();
@@ -83,6 +84,7 @@ export function AdminSettingsPage() {
           </p>
         ) : null}
       </PageCard>
+      <InstitutionsCard />
     </PageShell>
   );
 }
