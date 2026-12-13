@@ -7,7 +7,7 @@
 -- users.university_email*: the address a student proved with a code (or the
 -- admin confirmed by hand: verified_by is then that admin). While a code is
 -- pending the address is stored unverified. One verified address belongs to one
--- account (partial unique index on the lowercased address).
+-- account (partial unique index on the canonical address).
 --
 -- university_email_codes: one row per code sent. Only a keyed hash of the code
 -- is stored (HMAC with a key derived from the server secret), never the code.
@@ -24,8 +24,17 @@ ALTER TABLE users
     ADD COLUMN IF NOT EXISTS university_email_verified_at TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS university_email_verified_by UUID REFERENCES users(id) ON DELETE SET NULL;
 
-CREATE UNIQUE INDEX IF NOT EXISTS users_university_email_verified_key
-    ON users (lower(university_email))
+-- AF-024 fix pass 1 (finding 13): addresses are compared in their canonical
+-- form (the local part without a `+tag`, lowercased), so `s+1@` and `s+2@` of
+-- one mailbox are one address. The address is stored as typed.
+CREATE OR REPLACE FUNCTION afifa_canonical_email(e TEXT) RETURNS TEXT
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+    SELECT lower(regexp_replace(split_part(e, '@', 1), '\+.*$', '')) || '@' || lower(split_part(e, '@', 2))
+$$;
+
+DROP INDEX IF EXISTS users_university_email_verified_key;
+CREATE UNIQUE INDEX IF NOT EXISTS users_university_email_canonical_key
+    ON users (afifa_canonical_email(university_email))
     WHERE university_email IS NOT NULL AND university_email_verified_at IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS university_email_codes (
@@ -41,6 +50,9 @@ CREATE TABLE IF NOT EXISTS university_email_codes (
 
 CREATE INDEX IF NOT EXISTS university_email_codes_user_idx
     ON university_email_codes (user_id, created_at DESC);
+-- At most 3 codes a day to one address across all accounts (fix pass 1).
+CREATE INDEX IF NOT EXISTS university_email_codes_address_idx
+    ON university_email_codes (afifa_canonical_email(email), created_at);
 
 INSERT INTO institutions (code, name_ar, name_en, kind, enabled)
 VALUES

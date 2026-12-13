@@ -58,10 +58,16 @@ pub enum Action {
     /// AF-024 phase D: a taken sheet closed as «لم تُعقد», or a closed one
     /// taken after all: `{session_id, from, to}` (the reason, or null).
     AttendanceNotHeldChanged,
+    /// AF-024 fix pass 1 (finding 6): a student removed from a course series
+    /// (admin or مشرفة): `{student_id, room_id}`.
+    EnrollmentRemoved,
+    /// AF-024 fix pass 1 (finding 4): the admin changed a user's institution:
+    /// `{from, to}` (codes).
+    InstitutionChanged,
 }
 
 impl Action {
-    pub const ALL: [Action; 14] = [
+    pub const ALL: [Action; 16] = [
         Action::RoleChanged,
         Action::StaffInvited,
         Action::SettingChanged,
@@ -76,6 +82,8 @@ impl Action {
         Action::UniversityEmailVerified,
         Action::AttendanceChanged,
         Action::AttendanceNotHeldChanged,
+        Action::EnrollmentRemoved,
+        Action::InstitutionChanged,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -94,6 +102,8 @@ impl Action {
             Action::UniversityEmailVerified => "university_email_verified",
             Action::AttendanceChanged => "attendance_changed",
             Action::AttendanceNotHeldChanged => "attendance_not_held_changed",
+            Action::EnrollmentRemoved => "enrollment_removed",
+            Action::InstitutionChanged => "institution_changed",
         }
     }
 

@@ -11,8 +11,12 @@
 --   attendance_teacher:<session>         the one attendance e-mail to the أميرة
 --   attendance_notice:<session>          the حلقة was reported to the مشرفة
 --   attendance_notice_digest:<user>:<date>  her one notice e-mail of the day
+--   title_app:<session>:<days before>    the same stage, in the in-app list
 -- notification_id: the queued e-mail, so confirming attendance can drop a
--- reminder that is still waiting in the queue.
+-- reminder that is still waiting in the queue. Fix pass 1 (finding 1): when
+-- the worker drops a queued e-mail (the daily budget), the claims linked to
+-- it are deleted, so a later run can claim that stage again; the sheet shows
+-- "sent" only when the linked e-mail was sent.
 -- Idempotent (IF NOT EXISTS, ON CONFLICT DO NOTHING).
 CREATE TABLE IF NOT EXISTS reminder_claims (
     claim_key        TEXT PRIMARY KEY,

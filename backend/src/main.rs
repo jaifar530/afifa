@@ -10,7 +10,10 @@ use maqraa::audit;
 use maqraa::auth::password::hash_password;
 use maqraa::config::AppConfig;
 use maqraa::db::create_pool;
-use maqraa::{build_app_state, init_tracing, run_migrations, serve, spawn_background_tasks};
+use maqraa::{
+    build_app_state, init_tracing, pending_migrations, run_jobs_clock, run_migrations, serve, spawn_background_tasks,
+    ALLOW_CLOCK_VAR,
+};
 
 #[derive(Parser)]
 #[command(name = "maqraa-backend")]
@@ -32,7 +35,9 @@ enum Commands {
     },
     /// AF-024 (B5): run the scheduler jobs once with the clock at `--now`
     /// (RFC 3339; default: the real time) and exit. Queued e-mails are sent
-    /// by the running server's worker.
+    /// by the running server's worker. Fix pass 1 (finding 15): `--now` only
+    /// with `AFIFA_ALLOW_CLOCK=yes` (local stack); the database must already
+    /// be migrated (this command never migrates).
     RunJobs {
         #[arg(long)]
         now: Option<String>,
@@ -90,15 +95,16 @@ async fn create_admin(name: String, email: String, password: String) -> Result<(
 
 async fn run_jobs(now: Option<String>) -> Result<()> {
     init_tracing()?;
-    let now = match now.as_deref() {
-        Some(raw) => chrono::DateTime::parse_from_rfc3339(raw.trim())
-            .map_err(|e| anyhow::anyhow!("--now must be RFC 3339 (e.g. 2030-01-06T20:00:00+04:00): {e}"))?
-            .with_timezone(&chrono::Utc),
-        None => chrono::Utc::now(),
-    };
+    let allow = std::env::var(ALLOW_CLOCK_VAR).ok();
+    let now = run_jobs_clock(now.as_deref(), allow.as_deref(), chrono::Utc::now()).map_err(anyhow::Error::msg)?;
     let config = AppConfig::load()?;
     let pool = create_pool(&config.database_url).await?;
-    run_migrations(&pool).await?;
+    let pending = pending_migrations(&pool)
+        .await
+        .map_err(|e| anyhow::anyhow!("cannot read the migrations of the database: {e}"))?;
+    if !pending.is_empty() {
+        anyhow::bail!("the database is not migrated (pending: {pending:?}); start the server once, run-jobs never migrates");
+    }
     let report = maqraa::notifications::run_jobs(&pool, &config, now).await?;
     println!("run-jobs at {now} (e-mail {}): {report:?}", if config.notifications_enabled { "on" } else { "off" });
     Ok(())
