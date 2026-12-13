@@ -6,7 +6,8 @@
 -- classifies by template key). notifications.send_before: the moment after
 -- which a held reminder or nudge is useless (a session reminder: the session
 -- start); NULL means the end of the Asia/Muscat day it was queued on.
--- A held reminder or nudge whose moment has passed ends as 'dropped'.
+-- notifications.held_at: when the budget first held the mail back. A held
+-- reminder or nudge whose moment has passed ends as 'dropped'.
 --
 -- email_daily_counts: mails handed to the provider per Asia/Muscat day, kept in
 -- the database so a restart does not reset the count. warned_at: when the 80%
@@ -15,7 +16,8 @@
 
 ALTER TABLE notifications
     ADD COLUMN IF NOT EXISTS email_class TEXT,
-    ADD COLUMN IF NOT EXISTS send_before TIMESTAMPTZ;
+    ADD COLUMN IF NOT EXISTS send_before TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS held_at TIMESTAMPTZ;
 
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_status_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_status_check
