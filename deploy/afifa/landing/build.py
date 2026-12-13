@@ -1,145 +1,249 @@
 #!/usr/bin/env python3
-"""AF-014: renders the landing page from content.json into site/index.html.
+"""AF-014 / AF-025: renders the home page from the content files.
 
     python deploy/afifa/landing/build.py
 
-All texts come from content.json; this file holds only the structure.
+- content.json    (Arabic)  -> site/index.html   served at / and /about
+- content.en.json (English) -> site/en.html      served at /en
+- content.fr.json (French)  -> checked only: French is off on the platform, so
+                               it is rendered in memory and not written.
+
+All texts come from the content files; this file holds only the structure.
+The three files must have the same keys (the build stops otherwise).
+A null "value", "text" or "href" in a content file shows the «soon» label.
 The output is committed, so deploying needs no build step.
 """
 import json
+import sys
 from html import escape
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-C = json.loads((HERE / "content.json").read_text(encoding="utf-8"))
 AR_DIGITS = "٠١٢٣٤٥٦٧٨٩"
+CSS_VERSION = "3"
+
+
+def load(name: str) -> dict:
+    return json.loads((HERE / name).read_text(encoding="utf-8"))
+
+
+def shape(v):
+    """The key structure of a content file, with list lengths."""
+    if isinstance(v, dict):
+        return {k: shape(x) for k, x in v.items() if k != "_note"}
+    if isinstance(v, list):
+        return [shape(x) for x in v]
+    return "null" if v is None else "value"
 
 
 def e(s: str) -> str:
     return escape(s, quote=True)
 
 
-def ar_num(n: int) -> str:
-    return "".join(AR_DIGITS[int(d)] for d in str(n))
-
-
 ICONS = {
-    "mic": '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"/>',
+    "megaphone": '<path d="M3.5 10v4h3l6 4.5v-13L6.5 10h-3Z"/><path d="M16 9.2a4 4 0 0 1 0 5.6M18.8 6.6a8 8 0 0 1 0 10.8"/>',
+    "trophy": '<path d="M8 4h8v5.5a4 4 0 0 1-8 0V4Z"/><path d="M8 6H4.5v1.2A3.8 3.8 0 0 0 8 11M16 6h3.5v1.2A3.8 3.8 0 0 1 16 11M12 13.5v3.5M8.5 20.5h7M10 17h4v3.5h-4z"/>',
+    "cap": '<path d="M2.5 9.5 12 5l9.5 4.5L12 14 2.5 9.5Z"/><path d="M6.5 11.6V16c1.5 1.4 3.5 2.2 5.5 2.2s4-.8 5.5-2.2v-4.4M21.5 9.5v5"/>',
+    "play": '<circle cx="12" cy="12" r="9"/><path d="M10 8.6v6.8l5.4-3.4L10 8.6Z"/>',
+    "instagram": '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".6" fill="currentColor"/>',
+    "mail": '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.6 7 8.4 6 8.4-6"/>',
+    "whatsapp": '<path d="M4.5 19.8 5.7 16A8.2 8.2 0 1 1 8.8 19L4.5 19.8Z"/><path d="M9 8.8c.2 3.3 2.9 6 6.2 6.2l.8-1.8-2-1-1 .9a4.4 4.4 0 0 1-2.1-2.1l.9-1-1-2-1.8.8Z"/>',
+    "users": '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9.5" r="2.6"/><path d="M15.5 14.2c2.6-.3 4.5 1.3 5 4.3"/>',
     "book": '<path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5Z"/><path d="M12 6.5v13"/>',
-    "calendar": '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3"/>',
-    "screen": '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4M12 7.5v5M9.8 9.7 12 7.5l2.2 2.2"/>',
+    "pin": '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/>',
+    "spark": '<path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4M6 6l2.6 2.6M15.4 15.4 18 18M6 18l2.6-2.6M15.4 8.6 18 6"/>',
+    "screen": '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/>',
+    "eye": '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+    "compass": '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/>',
+    "arrow": '<path d="M19 12H5M11 6l-6 6 6 6"/>',
 }
 
+# Rub el hizb: the eight-pointed star, used as the gold ornament.
+STAR = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14"/><rect x="5" y="5" width="14" height="14" transform="rotate(45 12 12)"/></svg>'
 
-def icon(name: str) -> str:
+# The pointed arch of the logo.
+ARCH = "M14 300V150C14 86 64 52 120 8c56 44 106 78 106 142v150Z"
+
+SECTIONS = ("home", "about", "services", "harvest", "contact", "faq")
+
+
+def icon(name: str, cls: str = "ico") -> str:
     return (
-        '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" '
+        f'<svg class="{cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" '
         'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" '
         f'stroke-linejoin="round">{ICONS[name]}</svg>'
     )
 
 
-# The pointed arch of the logo, used as the hero window.
-ARCH = "M14 300V150C14 86 64 52 120 8c56 44 106 78 106 142v150Z"
+def render(C: dict, lang: str) -> str:
+    rtl = lang == "ar"
+    num = (lambda n: "".join(AR_DIGITS[int(d)] for d in str(n))) if rtl else str
+    m, ui, h, hl, ab, sv, hv, ct, fq, cta, ft = (
+        C[k] for k in ("meta", "ui", "hero", "highlights", "about", "services", "harvest", "contact", "faq", "cta", "footer")
+    )
+    soon = e(ui["soon"])
+    page_url = "https://afifa.om/" if rtl else "https://afifa.om/en"
+    other_href = "/en" if rtl else "/"
 
-h, ab, f, s, a, q, cta, ft, nav, meta = (
-    C[k] for k in ("hero", "about", "features", "steps", "audiences", "faq", "cta", "footer", "nav", "meta")
-)
-about_ps = "\n".join(f"          <p>{e(x)}</p>" for x in ab["paragraphs"])
+    def heading(id_: str, title: str, intro: str | None = None, cls: str = "") -> str:
+        p = f'\n          <p class="sec-intro">{e(intro)}</p>' if intro else ""
+        return (
+            f'        <header class="sec-head {cls}">\n'
+            f'          <h2 id="t-{id_}">{STAR}<span>{e(title)}</span></h2>{p}\n'
+            f"        </header>"
+        )
 
-# Temporary images (Higgsfield, 2026-12-12) until the owner supplies real ones.
-def picture(name: str, alt: str, w: int, h: int) -> str:
-    return (
-        f'<img src="/landing/img/temp-{name}-1000.webp" '
-        f'srcset="/landing/img/temp-{name}-560.webp 560w, /landing/img/temp-{name}-1000.webp 1000w" '
-        f'sizes="(max-width: 820px) 100vw, 520px" width="{w}" height="{h}" loading="lazy" decoding="async" alt="{e(alt)}">'
+    def soon_badge() -> str:
+        return f'<span class="soon">{soon}</span>'
+
+    menu = "\n".join(
+        f'          <li><a href="#{s}">{e(ui["menu"][s])}</a></li>' for s in SECTIONS
+    )
+    foot_menu = "\n".join(
+        f'          <a href="#{s}">{e(ui["menu"][s])}</a>' for s in SECTIONS
+    )
+    facts = "\n".join(f"          <li>{STAR}<span>{e(x)}</span></li>" for x in h["facts"])
+
+    highlights = "\n".join(
+        f"""          <li class="hl-card">
+            <div class="hl-media">{icon(it["icon"], "hl-ico")}{soon_badge()}</div>
+            <h3>{e(it["title"])}</h3>
+            <p>{e(it["text"])}</p>
+          </li>"""
+        for it in hl["items"]
     )
 
-features = "\n".join(
-    f"""      <li class="feature">
-        <span class="feature-ico">{icon(it["icon"])}</span>
-        <h3>{e(it["title"])}</h3>
-        <p>{e(it["text"])}</p>
-      </li>"""
-    for it in f["items"]
-)
+    brief = "\n".join(f"            <p>{e(x)}</p>" for x in ab["brief"])
+    fo = ab["founder"]
+    goals = "\n".join(
+        f'            <li><span class="goal-num" aria-hidden="true">{num(i)}</span><p>{e(x)}</p></li>'
+        for i, x in enumerate(ab["goals"]["items"], 1)
+    )
+    tm = ab["team"]
+    ranks = "\n".join(
+        f"""            <li class="rank rank-{i}">
+              <p class="rank-name">{e(r["name"])}</p>
+              <p class="rank-label">{e(r["label"])}</p>
+              <p>{e(r["text"])}</p>
+            </li>"""
+        for i, r in enumerate(tm["ranks"], 1)
+    )
 
-steps = "\n".join(
-    f"""      <li class="step">
-        <span class="step-num" aria-hidden="true">{ar_num(i)}</span>
-        <h3>{e(it["title"])}</h3>
-        <p>{e(it["text"])}</p>
-      </li>"""
-    for i, it in enumerate(s["items"], 1)
-)
+    def val(x):
+        return e(x) if x is not None else soon_badge()
 
+    lessons = "\n".join(
+        f'              <li><h4>{e(it["title"])}</h4><p>{val(it["text"])}</p></li>' for it in sv["lessons"]["items"]
+    )
+    place = "\n".join(
+        f'              <li><h4>{e(it["title"])}</h4><p>{val(it["text"])}</p></li>' for it in sv["place"]["items"]
+    )
+    activities = "\n".join(f"              <li>{STAR}<span>{e(x)}</span></li>" for x in sv["activities"]["items"])
 
-def ul(items):
-    return "\n".join(f"          <li>{e(x)}</li>" for x in items)
+    tiles = "\n".join(
+        f"""          <li class="tile">
+            <p class="tile-num{"" if it["value"] is not None else " is-soon"}">{e(num(it["value"])) if it["value"] is not None else soon}</p>
+            <p class="tile-label">{e(it["label"])}</p>
+          </li>"""
+        for it in hv["items"]
+    )
 
+    def contact_card(it: dict) -> str:
+        inner = (
+            f'<span class="c-ico">{icon(it["icon"])}</span>'
+            f'<span class="c-title">{e(it["title"])}</span>'
+        )
+        if it["href"]:
+            return (
+                f'          <li><a class="c-card" href="{e(it["href"])}" rel="noopener">{inner}'
+                f'<span class="c-value" dir="ltr">{e(it["value"])}</span></a></li>'
+            )
+        return f'          <li><div class="c-card is-soon">{inner}<span class="c-value">{soon_badge()}</span></div></li>'
 
-faq = "\n".join(
-    f"""      <details>
-        <summary>{e(it["q"])}</summary>
-        <p>{e(it["a"])}</p>
-      </details>"""
-    for it in q["items"]
-)
+    contacts = "\n".join(contact_card(it) for it in ct["items"])
 
-html = f"""<!doctype html>
-<!-- Generated by deploy/afifa/landing/build.py from content.json. Edit content.json, not this file. -->
-<html lang="ar" dir="rtl">
+    faq = "\n".join(
+        f"""        <details>
+          <summary>{e(it["q"])}</summary>
+          <p>{e(it["a"])}</p>
+        </details>"""
+        for it in fq["items"]
+    )
+
+    redirect = (
+        """  <script>
+    // Signed-in users go straight to the app (Caddy serves the app for /?app=1).
+    try { if (location.pathname === "/" && localStorage.getItem("miqraa_token")) location.replace("/?app=1" + location.search.replace("?", "&") + location.hash); } catch (_) {}
+  </script>
+"""
+        if rtl
+        else ""
+    )
+    fonts = (
+        """  <link rel="preload" href="/landing/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/landing/fonts/amiri-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>"""
+        if rtl
+        else """  <link rel="preload" href="/landing/fonts/ibm-plex-sans-arabic-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>"""
+    )
+
+    return f"""<!doctype html>
+<!-- Generated by deploy/afifa/landing/build.py from the content files. Edit those, not this file. -->
+<html lang="{lang}" dir="{"rtl" if rtl else "ltr"}">
 <head>
   <meta charset="utf-8">
-  <script>
-    // Signed-in users go straight to the app (Caddy serves the app for /?app=1).
-    try {{ if (location.pathname === "/" && localStorage.getItem("miqraa_token")) location.replace("/?app=1" + location.search.replace("?", "&") + location.hash); }} catch (_) {{}}
-  </script>
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>{e(meta["title"])}</title>
-  <meta name="description" content="{e(meta["description"])}">
+{redirect}  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{e(m["title"])}</title>
+  <meta name="description" content="{e(m["description"])}">
   <meta name="theme-color" content="#00399E">
-  <link rel="canonical" href="https://afifa.om/">
+  <link rel="canonical" href="{page_url}">
+  <link rel="alternate" hreflang="ar" href="https://afifa.om/">
+  <link rel="alternate" hreflang="en" href="https://afifa.om/en">
   <meta property="og:type" content="website">
-  <meta property="og:locale" content="ar_OM">
-  <meta property="og:site_name" content="عفيفة">
-  <meta property="og:title" content="{e(meta["title"])}">
-  <meta property="og:description" content="{e(meta["description"])}">
-  <meta property="og:url" content="https://afifa.om/">
+  <meta property="og:locale" content="{e(m["locale"])}">
+  <meta property="og:site_name" content="{e(m["site_name"])}">
+  <meta property="og:title" content="{e(m["title"])}">
+  <meta property="og:description" content="{e(m["description"])}">
+  <meta property="og:url" content="{page_url}">
   <meta property="og:image" content="https://afifa.om/landing/logo-480.png">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="preload" href="/landing/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/landing/fonts/amiri-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/landing/site.css?v=2">
+{fonts}
+  <link rel="stylesheet" href="/landing/home.css?v={CSS_VERSION}">
 </head>
 <body>
-  <a class="skip" href="#main">تخطي إلى المحتوى</a>
-  <header class="top">
-    <div class="wrap top-in">
-      <a class="brand" href="/" aria-label="عفيفة">
+  <a class="skip" href="#main">{e(ui["skip"])}</a>
+  <header class="hdr">
+    <div class="wrap hdr-in">
+      <a class="brand" href="#home" aria-label="{e(ui["home_label"])}">
         <img src="/landing/logo-240.webp" width="44" height="44" alt="">
-        <span>عفيفة</span>
+        <span>{e(ui["brand"])}</span>
       </a>
-      <nav class="top-nav" aria-label="الحساب">
-        <a class="link" href="/login">{e(nav["login"])}</a>
-        <a class="btn btn-sm" href="/register">{e(nav["register"])}</a>
+      <nav class="menu" aria-label="{e(ui["nav_label"])}">
+        <ul>
+{menu}
+        </ul>
       </nav>
+      <div class="hdr-acts">
+        <a class="lang" href="{other_href}" hreflang="{"en" if rtl else "ar"}" lang="{"en" if rtl else "ar"}" aria-label="{e(ui["other_lang_label"])}">{e(ui["other_lang"])}</a>
+        <a class="link hdr-login" href="/login">{e(ui["login"])}</a>
+        <a class="btn btn-sm" href="/register">{e(ui["register"])}</a>
+      </div>
     </div>
   </header>
 
   <main id="main">
-    <section class="hero">
+    <section class="hero" id="home" aria-labelledby="t-home">
       <div class="wrap hero-in">
         <div class="hero-text">
-          <h1>{e(h["title"])}</h1>
-          <p class="tagline">{e(h["tagline"])}</p>
+          <p class="kicker">{e(h["kicker"])}</p>
+          <h1 id="t-home">{e(h["title"])}</h1>
+          <p class="subtitle">{e(h["subtitle"])}</p>
+          <p class="slogan">{e(h["slogan"])}</p>
           <p class="lead">{e(h["text"])}</p>
           <div class="actions">
             <a class="btn" href="/register">{e(h["primary"])}</a>
             <a class="btn btn-ghost" href="/login">{e(h["secondary"])}</a>
           </div>
-          <p class="note">{e(h["note"])}</p>
         </div>
         <div class="hero-art" aria-hidden="true">
           <svg class="arch" viewBox="0 0 240 304">
@@ -149,81 +253,160 @@ html = f"""<!doctype html>
           <img class="arch-logo" src="/landing/logo-480.webp" width="480" height="482" alt="">
         </div>
       </div>
-    </section>
-
-    <section class="about" aria-labelledby="t-about">
-      <div class="wrap about-in">
-        <div class="about-text">
-          <h2 id="t-about">{e(ab["title"])}</h2>
-{about_ps}
-        </div>
-        <figure class="about-img">{picture("mushaf", ab["image_alt"], 1000, 753)}</figure>
-      </div>
-    </section>
-
-    <section class="features" aria-labelledby="t-features">
       <div class="wrap">
-        <h2 id="t-features">{e(f["title"])}</h2>
-        <ul class="feature-list">
-{features}
+        <ul class="facts" aria-label="{e(h["facts_label"])}">
+{facts}
         </ul>
       </div>
     </section>
 
-    <section class="steps" aria-labelledby="t-steps">
+    <section class="sec hl" aria-labelledby="t-hl">
       <div class="wrap">
-        <div class="steps-in">
-          <div>
-            <h2 id="t-steps">{e(s["title"])}</h2>
-            <ol class="step-list">
-{steps}
-            </ol>
+{heading("hl", hl["title"], hl["intro"])}
+        <ul class="hl-grid">
+{highlights}
+        </ul>
+      </div>
+    </section>
+
+    <section class="sec about" id="about" aria-labelledby="t-about">
+      <div class="wrap">
+{heading("about", ab["title"])}
+        <div class="about-in">
+          <div class="brief">
+            <h3>{e(ab["brief_title"])}</h3>
+{brief}
           </div>
-          <figure class="steps-img">{picture("desk", s["image_alt"], 1000, 753)}</figure>
+          <figure class="about-img"><img src="/landing/img/temp-mushaf-1000.webp" srcset="/landing/img/temp-mushaf-560.webp 560w, /landing/img/temp-mushaf-1000.webp 1000w" sizes="(max-width: 860px) 100vw, 480px" width="1000" height="753" loading="lazy" decoding="async" alt="{e(ab["image_alt"])}"></figure>
+        </div>
+
+        <article class="founder" aria-labelledby="t-founder">
+          <div class="founder-mark" aria-hidden="true"><svg viewBox="0 0 240 304"><path d="{ARCH}"/></svg><span>{e(fo["monogram"])}</span></div>
+          <div class="founder-text">
+            <p class="founder-label">{e(fo["label"])}</p>
+            <h3 id="t-founder">{e(fo["name"])}</h3>
+            <p class="founder-role">{e(fo["role"])}</p>
+            <p class="founder-title">{e(fo["title"])}</p>
+          </div>
+        </article>
+
+        <div class="vm">
+          <article class="vm-card">
+            <h3>{icon("eye")}<span>{e(ab["vision"]["title"])}</span></h3>
+            <p>{e(ab["vision"]["text"])}</p>
+          </article>
+          <article class="vm-card vm-mission">
+            <h3>{icon("compass")}<span>{e(ab["mission"]["title"])}</span></h3>
+            <p>{e(ab["mission"]["text"])}</p>
+          </article>
+        </div>
+
+        <div class="goals">
+          <h3>{e(ab["goals"]["title"])}</h3>
+          <ol>
+{goals}
+          </ol>
+        </div>
+
+        <div class="team">
+          <h3>{e(tm["title"])}</h3>
+          <p class="team-intro">{e(tm["intro"])}</p>
+          <ol class="ranks">
+{ranks}
+          </ol>
+          <p class="rule"><strong>{e(tm["rule_title"])}:</strong> {e(tm["rule"])}</p>
         </div>
       </div>
     </section>
 
-    <section class="audiences" aria-labelledby="t-aud">
+    <section class="sec services" id="services" aria-labelledby="t-services">
       <div class="wrap">
-        <h2 id="t-aud">{e(a["title"])}</h2>
-        <div class="aud-grid">
-          <div class="aud aud-teachers">
-            <h3>{e(a["teachers"]["title"])}</h3>
-            <ul>
-{ul(a["teachers"]["items"])}
+{heading("services", sv["title"], sv["intro"])}
+        <div class="bento">
+          <article class="b-card b-audience">
+            {icon("users", "b-ico")}
+            <h3>{e(sv["audience"]["title"])}</h3>
+            <p class="b-lead">{e(sv["audience"]["lead"])}</p>
+            <p>{e(sv["audience"]["text"])}</p>
+          </article>
+          <article class="b-card b-lessons">
+            {icon("book", "b-ico")}
+            <h3>{e(sv["lessons"]["title"])}</h3>
+            <ul class="b-list">
+{lessons}
             </ul>
-          </div>
-          <div class="aud aud-students">
-            <h3>{e(a["students"]["title"])}</h3>
-            <ul>
-{ul(a["students"]["items"])}
+          </article>
+          <article class="b-card b-place">
+            {icon("pin", "b-ico")}
+            <h3>{e(sv["place"]["title"])}</h3>
+            <ul class="b-list">
+{place}
             </ul>
-          </div>
+          </article>
+          <article class="b-card b-activities">
+            {icon("spark", "b-ico")}
+            <h3>{e(sv["activities"]["title"])}</h3>
+            <ul class="chips">
+{activities}
+            </ul>
+          </article>
+          <article class="b-card b-platform">
+            {icon("screen", "b-ico")}
+            <h3>{e(sv["platform"]["title"])}</h3>
+            <p>{e(sv["platform"]["text"])}</p>
+            <a class="btn btn-gold btn-sm" href="/login">{e(sv["platform"]["button"])}</a>
+          </article>
         </div>
       </div>
     </section>
 
-    <section class="faq" aria-labelledby="t-faq">
+    <section class="sec harvest" id="harvest" aria-labelledby="t-harvest">
+      <div class="wrap">
+{heading("harvest", hv["title"], hv["intro"], "on-dark")}
+        <ul class="tiles">
+{tiles}
+        </ul>
+      </div>
+    </section>
+
+    <section class="sec contact" id="contact" aria-labelledby="t-contact">
+      <div class="wrap">
+{heading("contact", ct["title"], ct["intro"])}
+        <ul class="c-grid">
+{contacts}
+        </ul>
+      </div>
+    </section>
+
+    <section class="sec faq" id="faq" aria-labelledby="t-faq">
       <div class="wrap narrow">
-        <h2 id="t-faq">{e(q["title"])}</h2>
+{heading("faq", fq["title"])}
 {faq}
       </div>
     </section>
 
-    <section class="cta">
+    <section class="cta" aria-labelledby="t-cta">
       <div class="wrap cta-in">
-        <h2>{e(cta["title"])}</h2>
+        <h2 id="t-cta">{e(cta["title"])}</h2>
         <p>{e(cta["text"])}</p>
-        <a class="btn btn-gold" href="/register">{e(cta["button"])}</a>
+        <div class="actions">
+          <a class="btn btn-gold" href="/register">{e(cta["button"])}</a>
+          <a class="btn btn-line" href="/login">{e(cta["secondary"])}</a>
+        </div>
       </div>
     </section>
   </main>
 
   <footer class="foot">
     <div class="wrap foot-in">
-      <p>{e(ft["about"])}</p>
-      <nav aria-label="روابط">
+      <div class="foot-brand">
+        <img src="/landing/logo-240.webp" width="56" height="56" alt="" loading="lazy">
+        <p>{e(ft["about"])}</p>
+      </div>
+      <nav aria-label="{e(ft["sections_label"])}">
+{foot_menu}
+      </nav>
+      <nav aria-label="{e(ft["links_label"])}">
         <a href="/privacy">{e(ft["privacy"])}</a>
         <a href="/terms">{e(ft["terms"])}</a>
         <a href="/login">{e(ft["login"])}</a>
@@ -237,6 +420,22 @@ html = f"""<!doctype html>
 </html>
 """
 
-out = HERE / "site" / "index.html"
-out.write_text(html, encoding="utf-8", newline="\n")
-print(f"wrote {out}")
+
+def main() -> None:
+    files = {"ar": "content.json", "en": "content.en.json", "fr": "content.fr.json"}
+    data = {lang: load(name) for lang, name in files.items()}
+    ref = shape(data["ar"])
+    bad = [files[lang] for lang, c in data.items() if shape(c) != ref]
+    if bad:
+        sys.exit(f"keys differ from content.json: {', '.join(bad)}")
+    outputs = {"ar": HERE / "site" / "index.html", "en": HERE / "site" / "en.html"}
+    for lang, c in data.items():
+        html = render(c, lang)
+        if lang in outputs:
+            outputs[lang].write_text(html, encoding="utf-8", newline="\n")
+            print(f"wrote {outputs[lang]}")
+        else:
+            print(f"checked {files[lang]} (not published)")
+
+
+main()
