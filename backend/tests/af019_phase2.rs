@@ -291,6 +291,8 @@ async fn t_sw_role_settings_api() {
             // AF-024 phase B.
             "teacher_change_series_time",
             "teacher_change_place",
+            // AF-024 phase D.
+            "supervisor_edit_attendance",
         ];
         assert_eq!(
             keys.iter().map(|k| k.0.as_str()).collect::<Vec<_>>(),

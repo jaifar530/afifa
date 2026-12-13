@@ -372,6 +372,10 @@ pub struct SessionAttendanceRow {
     /// AF-009: `livekit` | `meet_click` | `teacher`.
     #[sqlx(default)]
     pub attendance_source: Option<String>,
+    /// AF-024 phase D: `present` | `late` | `excused` | `absent`; null =
+    /// not decided yet (a student sees her own).
+    #[sqlx(default)]
+    pub status: Option<String>,
 }
 
 #[derive(Serialize)]

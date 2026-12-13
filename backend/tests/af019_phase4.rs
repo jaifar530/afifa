@@ -1303,6 +1303,8 @@ async fn t_scope4_me_permissions_and_supervisor() {
         "places_manage",
         "session_titles",
         "series_place_change",
+        // AF-024 phase D: attendance in place of her أميرات (switch on).
+        "attendance_supervise",
     ]
     .iter()
     .map(|x| x.to_string())

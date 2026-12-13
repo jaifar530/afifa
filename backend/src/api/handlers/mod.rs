@@ -3,6 +3,7 @@
 
 pub mod admin;
 pub mod app_settings;
+pub mod attendance;
 pub mod audit_log;
 pub mod auth;
 pub mod certificates;

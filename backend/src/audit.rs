@@ -52,10 +52,16 @@ pub enum Action {
     /// AF-024: the admin marked a student's university e-mail verified by
     /// hand: `{email, manual: true}`.
     UniversityEmailVerified,
+    /// AF-024 phase D (D34): a student's status changed on a sheet that was
+    /// already taken: `{session_id, student_id, from, to}`.
+    AttendanceChanged,
+    /// AF-024 phase D: a taken sheet closed as «لم تُعقد», or a closed one
+    /// taken after all: `{session_id, from, to}` (the reason, or null).
+    AttendanceNotHeldChanged,
 }
 
 impl Action {
-    pub const ALL: [Action; 12] = [
+    pub const ALL: [Action; 14] = [
         Action::RoleChanged,
         Action::StaffInvited,
         Action::SettingChanged,
@@ -68,6 +74,8 @@ impl Action {
         Action::SupervisorUnassigned,
         Action::EnrollmentMoved,
         Action::UniversityEmailVerified,
+        Action::AttendanceChanged,
+        Action::AttendanceNotHeldChanged,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -84,6 +92,8 @@ impl Action {
             Action::SupervisorUnassigned => "supervisor_unassigned",
             Action::EnrollmentMoved => "enrollment_moved",
             Action::UniversityEmailVerified => "university_email_verified",
+            Action::AttendanceChanged => "attendance_changed",
+            Action::AttendanceNotHeldChanged => "attendance_not_held_changed",
         }
     }
 
@@ -137,6 +147,15 @@ impl<'a> Target<'a> {
             kind: "room",
             id: Some(id),
             label: Some(name),
+        }
+    }
+
+    /// AF-024 phase D: a حلقة (`label`: its series and number).
+    pub fn session(id: Uuid, label: &'a str) -> Self {
+        Target {
+            kind: "session",
+            id: Some(id),
+            label: Some(label),
         }
     }
 
