@@ -668,6 +668,93 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 text,
             }
         }
+        // AF-024 phase B: the launch e-mail of a مقرر to an أميرة (R2, D21,
+        // D26), and a changed place of a حضوري حلقة to its students (R5, D5).
+        "course_launch" => {
+            let (subject, heading, p1, p2, cta_label) = match locale {
+                "ar" => (
+                    "مقرر «{{course_name}}»: أضيفي حلقاتك",
+                    "السلام عليكم {{name}}",
+                    "بدأ الإعداد لمقرر «{{course_name}}» ({{academic_year}}). نرجو أن تضيفي سلاسل حلقاتك الأسبوعية: اليوم والوقت، عن بُعد أو حضوري ومكانه، أو أن تراجعي ما نُسخ لكِ من العام السابق وتؤكديه.",
+                    "آخر يوم لإضافة سلاسلك بنفسك: {{last_day}}. بعد بدء التسجيل تُضاف السلسلة الجديدة عن طريق مشرفتك.",
+                    "أضيفي حلقاتك",
+                ),
+                "fr" => (
+                    "Cours « {{course_name}} » : ajoutez vos séries",
+                    "Assalamou alaykoum {{name}}",
+                    "La préparation du cours « {{course_name}} » ({{academic_year}}) commence. Merci d'ajouter vos séries hebdomadaires (jour et heure, en ligne ou en présentiel avec le lieu), ou de vérifier et confirmer celles copiées de l'année précédente.",
+                    "Dernier jour pour ajouter vos séries vous-même : {{last_day}}. Après l'ouverture des inscriptions, une nouvelle série est ajoutée par votre superviseure.",
+                    "Ajouter mes séries",
+                ),
+                _ => (
+                    "Course \"{{course_name}}\": add your series",
+                    "Assalamu alaykum {{name}}",
+                    "Preparation of the course \"{{course_name}}\" ({{academic_year}}) has started. Please add your weekly series (day and time, online or in person with its place), or review and confirm the ones copied from last year.",
+                    "Last day to add your series yourself: {{last_day}}. After registration opens, a new series is added by your supervisor.",
+                    "Add my series",
+                ),
+            };
+            let add_url = vars.values.get("add_url").cloned().unwrap_or_default();
+            let (html, text) = email_layout(
+                locale,
+                &sub(heading),
+                &[sub(p1), sub(p2)],
+                Some((cta_label, &add_url)),
+            );
+            RenderedEmail {
+                subject: sub(subject),
+                html,
+                text,
+            }
+        }
+        "place_changed" => {
+            let all = vars.values.get("scope").map(String::as_str) == Some("all");
+            let (subject, heading, p1, cta_label) = match locale {
+                "ar" if all => (
+                    "تغيير مكان حلقات «{{room_name}}»",
+                    "تغيير المكان",
+                    "تغيّر مكان الحلقات القادمة في سلسلة «{{room_name}}». المكان الجديد: {{place_name}}.",
+                    "الذهاب إلى السلسلة",
+                ),
+                "fr" if all => (
+                    "Nouveau lieu — {{room_name}}",
+                    "Changement de lieu",
+                    "Les prochaines séances de « {{room_name}} » ont lieu désormais à : {{place_name}}.",
+                    "Voir la série",
+                ),
+                _ if all => (
+                    "New place — {{room_name}}",
+                    "Change of place",
+                    "The coming sessions of \"{{room_name}}\" now take place at: {{place_name}}.",
+                    "View series",
+                ),
+                "ar" => (
+                    "تغيير مكان {{session_label}} في «{{room_name}}»",
+                    "تغيير المكان",
+                    "تغيّر مكان {{session_label}} ({{session_time}}) في سلسلة «{{room_name}}». المكان الجديد: {{place_name}}.",
+                    "الذهاب إلى السلسلة",
+                ),
+                "fr" => (
+                    "Nouveau lieu — {{session_label}}",
+                    "Changement de lieu",
+                    "{{session_label}} de « {{room_name}} » ({{session_time}}) a lieu à : {{place_name}}.",
+                    "Voir la série",
+                ),
+                _ => (
+                    "New place — {{session_label}}",
+                    "Change of place",
+                    "{{session_label}} of \"{{room_name}}\" ({{session_time}}) takes place at: {{place_name}}.",
+                    "View series",
+                ),
+            };
+            let app_url = vars.values.get("app_url").cloned().unwrap_or_default();
+            let (html, text) = email_layout(locale, &sub(heading), &[sub(p1)], Some((cta_label, &app_url)));
+            RenderedEmail {
+                subject: sub(subject),
+                html,
+                text,
+            }
+        }
         "session_cancelled" => {
             let untitled = vars.values.get("session_title").map_or(true, |t| t.trim().is_empty());
             let (subject, heading, p1, cta_label) = match locale {

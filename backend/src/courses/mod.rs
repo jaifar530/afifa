@@ -12,7 +12,9 @@
 //!
 //! Every function that depends on the time takes `now` (build note B5).
 
+pub mod emails;
 pub mod schedule;
+pub mod series;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;

@@ -121,6 +121,23 @@ fn denied(r: impl Into<Refused>) -> (StatusCode, Json<serde_json::Value>) {
     r.into().json()
 }
 
+/// AF-024: the course rules on these routes (`courses::guard_session_change`)
+/// for the room of a session; a free room passes.
+async fn course_guard(
+    state: &AppState,
+    actor: authz::Actor,
+    room_id: Uuid,
+    change: crate::courses::SessionChange,
+) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
+    let facts = crate::courses::series_of_room(&state.db, room_id)
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+    match facts {
+        Some(f) => crate::courses::guard_session_change(&f, actor, change, Utc::now()).map_err(|g| g.json()),
+        None => Ok(()),
+    }
+}
+
 /// Returns true if another non-cancelled session overlaps [start, start + duration).
 async fn has_overlap(
     pool: &PgPool,
@@ -193,7 +210,7 @@ pub(crate) async fn fetch_session_public(
     let row: Option<SessionPublic> = sqlx::query_as::<Postgres, SessionPublic>(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE s.id = $1",
@@ -239,7 +256,7 @@ pub async fn list_sessions(
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE 1=1",
@@ -398,7 +415,7 @@ pub async fn list_for_room(
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE s.room_id = ",
@@ -423,7 +440,7 @@ pub async fn upcoming(
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE s.status::text = 'scheduled' \
@@ -683,6 +700,8 @@ pub async fn create_session(
         authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, teacher_id)
             .await
             .map_err(denied)?;
+        // AF-024: a course series' حلقات are generated, never added by hand.
+        course_guard(&state, auth.actor(), id, crate::courses::SessionChange::Create).await?;
         (id, teacher_id, room_timezone)
     } else {
         // A teacher's session without a halaqah makes her own private one
@@ -938,6 +957,7 @@ pub async fn delete_recurrence_group(
     authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, teacher_id)
         .await
         .map_err(denied)?;
+    course_guard(&state, auth.actor(), group_room_id, crate::courses::SessionChange::MoveOrDelete).await?;
 
     let mut tx = state
         .db
@@ -1022,6 +1042,32 @@ pub async fn update_session(
         authz::check_room(&state.db, auth.actor(), Permission::SessionRun, session.teacher_id)
             .await
             .map_err(denied)?;
+    }
+    // AF-024: on a course series, moving or cancelling a حلقة is closed to
+    // its أميرة from registration on (D11, `use_change_request`); a
+    // read-only course refuses every change; a حضوري حلقة never starts a live
+    // room (B9). Titles and notes stay hers.
+    if let Some(facts) = crate::courses::series_of_room(&state.db, session.room_id)
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?
+    {
+        let now = Utc::now();
+        if let Some(course) = &facts.course {
+            if crate::courses::read_only(course, now) {
+                return Err(crate::courses::Guard::new(StatusCode::CONFLICT, crate::courses::CODE_COURSE_READ_ONLY).json());
+            }
+        }
+        let moves = req.scheduled_at.is_some_and(|t| t != session.scheduled_at)
+            || req.duration_minutes.is_some_and(|d| d != session.duration_minutes)
+            || matches!(req.status.as_deref().map(str::trim), Some("cancelled") | Some("scheduled"))
+                && req.status.as_deref().map(str::trim) != Some(session.status.as_str());
+        if moves {
+            crate::courses::guard_session_change(&facts, auth.actor(), crate::courses::SessionChange::MoveOrDelete, now)
+                .map_err(|g| g.json())?;
+        }
+        if req.status.as_deref().map(str::trim) == Some("in_progress") {
+            crate::courses::guard_join(&facts).map_err(|g| g.json())?;
+        }
     }
     let new_start = req.scheduled_at.unwrap_or(session.scheduled_at);
     let new_duration = req.duration_minutes.unwrap_or(session.duration_minutes);
@@ -1225,6 +1271,7 @@ pub async fn delete_session(
     authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, session.teacher_id)
         .await
         .map_err(denied)?;
+    course_guard(&state, auth.actor(), session.room_id, crate::courses::SessionChange::MoveOrDelete).await?;
     let mut tx = state
         .db
         .begin()
@@ -1497,6 +1544,8 @@ pub async fn create_instant_session(
         authz::check_room(&state.db, auth.actor(), Permission::SessionInstant, owner_id)
             .await
             .map_err(|r| json_err(r.status(), r.code()))?;
+        // AF-024: a course series has no hand-made (instant) حلقة.
+        course_guard(&state, auth.actor(), rid, crate::courses::SessionChange::Create).await?;
     }
 
     let mut tx = state

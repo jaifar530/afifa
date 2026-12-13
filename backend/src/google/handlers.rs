@@ -476,6 +476,13 @@ pub async fn join_meet(
     let Some(row) = row else {
         return Err(err(StatusCode::NOT_FOUND, "not_found"));
     };
+    // AF-024 (B9): a حضوري حلقة has no Meet.
+    if crate::courses::session_in_person(&state.db, session_id)
+        .await
+        .map_err(server_error)?
+    {
+        return Err(err(StatusCode::CONFLICT, crate::courses::CODE_IN_PERSON));
+    }
 
     // The halaqah's teacher (whatever her role), who listens (the admin; a
     // supervisor in her teacher's halaqah, phase 5), or an approved enrolment

@@ -102,6 +102,20 @@ fn json_err(status: StatusCode, code: &'static str) -> (StatusCode, Json<serde_j
     (status, Json(json!({ "code": code })))
 }
 
+/// AF-024: a course series has one weekly slot, on the room (study 4.2);
+/// the schedule routes never touch one (`409 course_series_generated`, or
+/// `course_read_only`).
+async fn course_guard(state: &AppState, actor: authz::Actor, room_id: Uuid) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
+    let facts = crate::courses::series_of_room(&state.db, room_id)
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+    match facts {
+        Some(f) => crate::courses::guard_session_change(&f, actor, crate::courses::SessionChange::Create, chrono::Utc::now())
+            .map_err(|g| g.json()),
+        None => Ok(()),
+    }
+}
+
 async fn room_teacher_id(pool: &PgPool, room_id: Uuid) -> Result<Option<Uuid>, StatusCode> {
     let row: Option<(Uuid,)> = sqlx::query_as("SELECT teacher_id FROM rooms WHERE id = $1")
         .bind(room_id)
@@ -207,6 +221,7 @@ pub async fn create_schedule(
     authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, teacher_id)
         .await
         .map_err(denied)?;
+    course_guard(&state, auth.actor(), req.room_id).await?;
 
     if !validate_day(req.day_of_week) || !validate_time(req.start_time_minutes) {
         return Err(json_err(StatusCode::BAD_REQUEST, "bad_request"));
@@ -258,6 +273,7 @@ pub async fn create_batch_schedules(
     authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, teacher_id)
         .await
         .map_err(denied)?;
+    course_guard(&state, auth.actor(), req.room_id).await?;
 
     for slot in &req.slots {
         if !validate_day(slot.day_of_week) || !validate_time(slot.start_time_minutes) {
@@ -330,6 +346,7 @@ pub async fn update_schedule(
     authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, teacher_id)
         .await
         .map_err(denied)?;
+    course_guard(&state, auth.actor(), existing.room_id).await?;
 
     let day = req.day_of_week.unwrap_or(existing.day_of_week);
     let time = req.start_time_minutes.unwrap_or(existing.start_time_minutes);
@@ -392,6 +409,7 @@ pub async fn delete_schedule(
     authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, teacher_id)
         .await
         .map_err(denied)?;
+    course_guard(&state, auth.actor(), existing.room_id).await?;
 
     // Its rows lose their schedule and become standalone sessions in Google.
     let mut tx = state
@@ -427,6 +445,7 @@ pub async fn generate_sessions(
     authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, teacher_id)
         .await
         .map_err(denied)?;
+    course_guard(&state, auth.actor(), req.room_id).await?;
 
     let weeks = req.weeks.unwrap_or(4).clamp(1, 12);
 

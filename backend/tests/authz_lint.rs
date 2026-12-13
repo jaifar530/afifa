@@ -136,6 +136,9 @@ const SCOPE_ALLOWED: &[(&str, &str, &str)] = &[
     // Admin only, checked by the handler's own require (UsersManage / AdminDashboard).
     ("api/handlers/admin/queries.rs", "*", "admin dashboard queries; the handler requires AdminDashboard"),
     ("api/handlers/users.rs", "delete_user", "counts the target's halaqat; requires UsersManage"),
+    // AF-024 phase B.
+    ("api/handlers/courses.rs", "totals", "helper of view; every caller requires CoursesManage (authz::require)"),
+    ("api/handlers/series.rs", "delete_series", "locked_series checks the relation (authz::teacher_relation), then series_right"),
 ];
 
 /// Files whose functions answer requests.

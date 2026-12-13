@@ -183,6 +183,16 @@ pub struct RoomPublic {
     pub venue: Option<String>,
     /// Shown in the public halaqat feed (`/api/public/halaqat`) when also public.
     pub website_listed: bool,
+    /// AF-024: the مقرر of a series (null for a free halaqah), `online` |
+    /// `in_person`, `draft` | `confirmed`, and the place of a حضوري series.
+    #[sqlx(default)]
+    pub course_id: Option<Uuid>,
+    #[sqlx(default)]
+    pub delivery_mode: Option<String>,
+    #[sqlx(default)]
+    pub series_state: Option<String>,
+    #[sqlx(default)]
+    pub place_name: Option<String>,
     /// Next (or latest) scheduled session — populated on GET detail.
     #[sqlx(skip)]
     pub first_session: Option<RoomFirstSession>,
@@ -282,6 +292,17 @@ pub struct SessionPublic {
     /// teacher, approved students and admins.
     #[sqlx(default)]
     pub meet_url: Option<String>,
+    /// AF-024: the week number of a course حلقة («الحلقة N» while untitled).
+    #[sqlx(default)]
+    pub sequence_no: Option<i32>,
+    /// AF-024: the series' mode (`online` | `in_person`) and, for a حضوري
+    /// حلقة, where it is held (its own place, else the series').
+    #[sqlx(default)]
+    pub delivery_mode: Option<String>,
+    #[sqlx(default)]
+    pub course_id: Option<Uuid>,
+    #[sqlx(default)]
+    pub place_name: Option<String>,
 }
 
 /// In-progress sessions in active public rooms, with host / enrollment hints for the Live hub.
