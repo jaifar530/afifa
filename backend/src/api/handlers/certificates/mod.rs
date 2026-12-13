@@ -15,6 +15,7 @@
 pub mod assets;
 pub mod files;
 pub mod issue;
+pub mod public;
 pub mod templates;
 
 use std::sync::Arc;

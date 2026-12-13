@@ -465,6 +465,11 @@ pub fn build_router(state: AppState) -> Router {
             "/api/certificates/{id}/thumb.png",
             get(handlers::certificates::files::certificate_thumb),
         )
+        // AF-018: public verification (rate limited, never indexed).
+        .route(
+            "/api/public/certificates/{serial}",
+            get(handlers::certificates::public::verify_certificate),
+        )
         .merge(crate::google::routes())
         .with_state(state)
         .layer(cors)
