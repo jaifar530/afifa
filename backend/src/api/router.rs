@@ -423,6 +423,11 @@ pub fn build_router(state: AppState) -> Router {
             post(handlers::courses::apply_schedule_change),
         )
         .route("/api/courses/current", get(handlers::courses::current_course))
+        // AF-024 phase C: «اختاري حلقتك» and the student's seat.
+        .route("/api/courses/current/series-choice", get(handlers::registration::series_choice))
+        .route("/api/series/{id}/subscribe", post(handlers::registration::subscribe))
+        .route("/api/series/{id}/switch", post(handlers::registration::switch))
+        .route("/api/series/{id}/leave", post(handlers::registration::leave))
         .route("/api/courses/{course_id}/series", get(handlers::series::list_series).post(handlers::series::create_series))
         .route("/api/courses/{course_id}/series/preview", post(handlers::series::preview_series))
         .route(

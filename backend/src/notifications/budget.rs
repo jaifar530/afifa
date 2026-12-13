@@ -83,7 +83,10 @@ pub fn classify(template_key: &str) -> Option<EmailClass> {
         | "certificate_issued"
         // AF-024 phase B: the launch e-mail to أميرات and a place change.
         | "course_launch"
-        | "place_changed" => Change,
+        | "place_changed"
+        // AF-024 phase C: the confirmation of a seat or a switch.
+        | "series_subscribed"
+        | "series_switched" => Change,
         // Timely: useless a day late.
         "session_reminder" | "session_summary" => Reminder,
         // Encouragement and digests.

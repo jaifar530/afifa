@@ -138,6 +138,10 @@ const SCOPE_ALLOWED: &[(&str, &str, &str)] = &[
     ("api/handlers/users.rs", "delete_user", "counts the target's halaqat; requires UsersManage"),
     // AF-024 phase B.
     ("api/handlers/courses.rs", "totals", "helper of view; every caller requires CoursesManage (authz::require)"),
+    // AF-024 phase C.
+    ("api/handlers/registration.rs", "choice_select", "SELECT text of «اختاري حلقتك»: every signed-in user sees the confirmed series of the current course (D23); no student data"),
+    ("api/handlers/registration.rs", "before_seat", "students only (Permission::RoomJoin); reads the room's course id, the seat rules decide"),
+    ("api/handlers/enrollments.rs", "room_course", "reads a room's course id to route to the seat rules; every caller checks its right first"),
     ("api/handlers/series.rs", "delete_series", "locked_series checks the relation (authz::teacher_relation), then series_right"),
 ];
 

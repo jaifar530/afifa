@@ -9,10 +9,13 @@
 //! The seams the later phases use: [`current_course`], [`course_state`],
 //! [`registration_open`], [`series_locked_for_teacher`], [`read_only`],
 //! [`schedule::generate`] and [`SeriesFacts`] (with [`series_of_room`]).
+//! Phase C: [`registration`] (a student's seat: subscribe, switch, leave,
+//! staff add, move and approval rules).
 //!
 //! Every function that depends on the time takes `now` (build note B5).
 
 pub mod emails;
+pub mod registration;
 pub mod schedule;
 pub mod series;
 

@@ -148,6 +148,138 @@ pub async fn enqueue_place_changed(
     Ok(n)
 }
 
+/// A weekday of a series (0 = Monday) in words.
+pub fn weekday_name(weekday: i16, locale: &str) -> &'static str {
+    // EN/FR/AR arrays above start on Sunday.
+    let i = ((weekday.clamp(0, 6) + 1) % 7) as usize;
+    match locale {
+        "ar" => AR_WEEKDAYS[i],
+        "fr" => FR_WEEKDAYS[i],
+        _ => EN_WEEKDAYS[i],
+    }
+}
+
+/// Which confirmation (phase C, D12, D16).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeatMail {
+    /// She subscribed to a series.
+    Subscribed,
+    /// She switched to it from another series.
+    Switched,
+}
+
+impl SeatMail {
+    pub fn template(self) -> &'static str {
+        match self {
+            SeatMail::Subscribed => "series_subscribed",
+            SeatMail::Switched => "series_switched",
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct SeatMailRow {
+    email: String,
+    name: String,
+    preferred_language: String,
+    user_tz: Option<String>,
+    room_name: String,
+    room_tz: String,
+    teacher_name: String,
+    delivery_mode: String,
+    weekday: Option<i16>,
+    place_name: Option<String>,
+    institution_name: Option<String>,
+    next_at: Option<DateTime<Utc>>,
+}
+
+/// Where a series meets, in words: «عن بُعد عبر منصة عفيفة», or the place and
+/// the institution.
+pub fn where_text(delivery_mode: &str, place: Option<&str>, institution: Option<&str>, locale: &str) -> String {
+    if delivery_mode != super::DELIVERY_IN_PERSON {
+        return match locale {
+            "ar" => "عن بُعد عبر منصة عفيفة".to_string(),
+            "fr" => "En ligne, sur Afifa".to_string(),
+            _ => "Online, on Afifa".to_string(),
+        };
+    }
+    match (place.filter(|p| !p.trim().is_empty()), institution.filter(|i| !i.trim().is_empty())) {
+        (Some(p), Some(i)) => match locale {
+            "ar" => format!("حضوري: {p} — {i}"),
+            "fr" => format!("En présentiel : {p} — {i}"),
+            _ => format!("In person: {p} — {i}"),
+        },
+        (Some(p), None) => match locale {
+            "ar" => format!("حضوري: {p}"),
+            "fr" => format!("En présentiel : {p}"),
+            _ => format!("In person: {p}"),
+        },
+        _ => match locale {
+            "ar" => "حضوري".to_string(),
+            "fr" => "En présentiel".to_string(),
+            _ => "In person".to_string(),
+        },
+    }
+}
+
+/// The confirmation of a seat to the student (`series_subscribed` or
+/// `series_switched`), in the caller's transaction so that a refused seat
+/// sends nothing. `left_room_id`: the series she left (a switch).
+pub async fn enqueue_seat_mail(
+    conn: &mut PgConnection,
+    config: &AppConfig,
+    kind: SeatMail,
+    room_id: Uuid,
+    student_id: Uuid,
+    left_room_id: Option<Uuid>,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    let row: Option<SeatMailRow> = sqlx::query_as(
+        "SELECT u.email, u.name, u.preferred_language, u.timezone AS user_tz, r.name AS room_name, \
+         r.timezone AS room_tz, t.name AS teacher_name, r.delivery_mode, r.series_weekday AS weekday, \
+         p.name_ar AS place_name, i.name_ar AS institution_name, \
+         (SELECT MIN(s.scheduled_at) FROM sessions s WHERE s.room_id = r.id \
+            AND s.status = 'scheduled'::session_status AND s.scheduled_at >= $3) AS next_at \
+         FROM users u, rooms r JOIN users t ON t.id = r.teacher_id \
+         LEFT JOIN places p ON p.id = r.place_id \
+         LEFT JOIN institutions i ON i.code = r.institution_code \
+         WHERE u.id = $1 AND r.id = $2",
+    )
+    .bind(student_id)
+    .bind(room_id)
+    .bind(now)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else { return Ok(()) };
+    let locale = row.preferred_language.as_str();
+    let left_name: Option<String> = match left_room_id {
+        Some(id) => sqlx::query_scalar("SELECT name FROM rooms WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?,
+        None => None,
+    };
+    let mut vars = TemplateVars::new()
+        .with("name", row.name.clone())
+        .with("room_name", row.room_name.clone())
+        .with("teacher_name", row.teacher_name.clone())
+        .with(
+            "where",
+            where_text(&row.delivery_mode, row.place_name.as_deref(), row.institution_name.as_deref(), locale),
+        )
+        .with("app_url", format!("{}/rooms/{room_id}", config.app_base_url.trim_end_matches('/')));
+    if let Some(day) = row.weekday {
+        vars = vars.with("weekday", weekday_name(day, locale));
+    }
+    if let Some(at) = row.next_at {
+        vars = vars.with("session_time", format_session_time_dual(at, locale, &row.room_tz, row.user_tz.as_deref()));
+    }
+    if let Some(n) = left_name {
+        vars = vars.with("left_room_name", n);
+    }
+    enqueue_in_tx(conn, config, kind.template(), locale, &row.email, Some(student_id), vars).await
+}
+
 /// For tests and tools: the queued e-mails of a template to a user.
 pub async fn queued_count(db: &PgPool, template_key: &str, user_id: Uuid) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar("SELECT COUNT(*) FROM notifications WHERE template_key = $1 AND recipient_user_id = $2")
@@ -170,5 +302,16 @@ mod tests {
         assert_eq!(session_label(None, Some(3), "ar"), "الحلقة ٣");
         assert_eq!(session_label(Some("  "), Some(3), "en"), "Session 3");
         assert_eq!(session_label(Some("حلقة أنس"), Some(3), "ar"), "«حلقة أنس»");
+    }
+
+    #[test]
+    fn weekdays_and_where() {
+        assert_eq!(weekday_name(0, "ar"), "الاثنين");
+        assert_eq!(weekday_name(6, "ar"), "الأحد");
+        assert_eq!(weekday_name(6, "en"), "Sunday");
+        assert_eq!(weekday_name(4, "fr"), "vendredi");
+        assert_eq!(where_text("online", Some("x"), None, "ar"), "عن بُعد عبر منصة عفيفة");
+        assert_eq!(where_text("in_person", Some("القاعة ١"), Some("جامعة"), "ar"), "حضوري: القاعة ١ — جامعة");
+        assert_eq!(where_text("in_person", None, None, "en"), "In person");
     }
 }

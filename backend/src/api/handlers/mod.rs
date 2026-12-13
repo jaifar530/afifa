@@ -18,6 +18,7 @@ pub mod product_events;
 pub mod profile;
 pub mod public_halaqat;
 pub mod recitations;
+pub mod registration;
 pub mod role_settings;
 pub mod rooms;
 pub mod schedules;
