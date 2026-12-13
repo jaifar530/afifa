@@ -65,10 +65,13 @@ pub async fn build_app_state(config: AppConfig) -> Result<AppState> {
 /// auto-complete (60s, via on_session_ended).
 /// Reads everything it needs from `state` (and `state.config`).
 pub fn spawn_background_tasks(state: AppState) -> Result<()> {
+    // AF-024 phase D: the scheduler always runs, because the in-app list
+    // (title reminders, attendance) does not depend on e-mail; its e-mail
+    // jobs are skipped while notifications are off.
+    spawn_scheduler(state.db.clone(), state.config.clone());
     if state.config.notifications_enabled {
         let provider = build_provider(&state.config)?;
         spawn_worker(state.db.clone(), provider, state.config.clone());
-        spawn_scheduler(state.db.clone(), state.config.clone());
         spawn_onboarding_emails(state.clone());
     } else {
         if !state.config.resend_api_key.is_empty() {

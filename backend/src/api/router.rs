@@ -441,6 +441,22 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/series/{id}/titles", put(handlers::series::update_titles))
         .route("/api/sessions/{id}/title", put(handlers::series::update_session_title))
         .route("/api/sessions/{id}/place", put(handlers::series::change_session_place))
+        // AF-024 phase D: attendance (C4), the lists, the banners, the in-app list.
+        .route(
+            "/api/sessions/{id}/attendance-sheet",
+            get(handlers::attendance::get_sheet).put(handlers::attendance::save_sheet),
+        )
+        .route(
+            "/api/sessions/{id}/attendance-sheet/not-held",
+            post(handlers::attendance::not_held),
+        )
+        .route("/api/attendance/open", get(handlers::attendance::open_list))
+        .route("/api/attendance/overview", get(handlers::attendance::overview))
+        .route("/api/me/teaching-reminders", get(handlers::attendance::my_teaching_reminders))
+        .route("/api/me/notifications", get(handlers::attendance::my_notifications))
+        .route("/api/me/notifications/unread", get(handlers::attendance::my_unread))
+        .route("/api/me/notifications/read-all", post(handlers::attendance::mark_all_read))
+        .route("/api/me/notifications/{id}/read", post(handlers::attendance::mark_read))
         .route(
             "/api/places",
             get(handlers::places::list_places).post(handlers::places::create_place),

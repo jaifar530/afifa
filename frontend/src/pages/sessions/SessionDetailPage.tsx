@@ -17,6 +17,7 @@ import { SessionFormModal } from "../../components/sessions/SessionFormModal";
 import { DeleteSessionModal } from "../../components/sessions/DeleteSessionModal";
 import { RecurrenceScopeModal } from "../../components/sessions/RecurrenceScopeModal";
 import { AttendanceSheet, type GradeColor } from "../../components/sessions/AttendanceSheet";
+import { AttendanceSheetCard, MyAttendanceLine } from "../../components/attendance/AttendanceSheetPanel";
 import { PageCard } from "../../components/layout/PageCard";
 import { PageShell } from "../../components/layout/PageShell";
 import { SupervisorViewBanner } from "../../components/supervision/SupervisorViewBanner";
@@ -832,8 +833,15 @@ export function SessionDetailPage() {
         )}
       </PageCard>
 
-      {/* Attendance */}
-      {runs && detail.attendance.length === 0 ? (
+      {/* Attendance. AF-024 phase D: a course حلقة has the four-status sheet
+          (the أميرة, her مشرفة, the admin); a student sees her own status. */}
+      {detail.course_id ? (
+        user?.role === "student" ? (
+          <MyAttendanceLine status={detail.attendance.find((a) => a.student_id === user.id)?.status} />
+        ) : (
+          <AttendanceSheetCard sessionId={detail.id} />
+        )
+      ) : runs && detail.attendance.length === 0 ? (
         <PageCard
           className={cn(status === "completed" && "border-gray-200/90 bg-[var(--color-surface)]/95")}
         >

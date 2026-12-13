@@ -71,9 +71,10 @@ JOIN rooms r ON r.id = s.room_id \
 JOIN enrollments e ON e.room_id = s.room_id AND e.status = 'approved' \
 JOIN users u ON u.id = e.student_id \
 WHERE s.status = 'scheduled' \
+  AND r.course_id IS NULL \
   AND u.email_verified_at IS NOT NULL \
-  AND s.scheduled_at > now() + interval '1 hour' \
-  AND s.scheduled_at <= now() + interval '24 hours' \
+  AND s.scheduled_at > $1 + interval '1 hour' \
+  AND s.scheduled_at <= $1 + interval '24 hours' \
   AND NOT EXISTS ( \
       SELECT 1 FROM session_reminder_log l \
       WHERE l.session_id = s.id AND l.recipient_user_id = u.id AND l.kind = '24h' \
@@ -89,8 +90,8 @@ JOIN rooms r ON r.id = s.room_id \
 JOIN users u ON u.id = r.teacher_id \
 WHERE s.status = 'scheduled' \
   AND u.email_verified_at IS NOT NULL \
-  AND s.scheduled_at > now() + interval '1 hour' \
-  AND s.scheduled_at <= now() + interval '24 hours' \
+  AND s.scheduled_at > $1 + interval '1 hour' \
+  AND s.scheduled_at <= $1 + interval '24 hours' \
   AND NOT EXISTS ( \
       SELECT 1 FROM session_reminder_log l \
       WHERE l.session_id = s.id AND l.recipient_user_id = u.id AND l.kind = '24h' \
@@ -106,9 +107,10 @@ JOIN rooms r ON r.id = s.room_id \
 JOIN enrollments e ON e.room_id = s.room_id AND e.status = 'approved' \
 JOIN users u ON u.id = e.student_id \
 WHERE s.status = 'scheduled' \
+  AND r.course_id IS NULL \
   AND u.email_verified_at IS NOT NULL \
-  AND s.scheduled_at > now() \
-  AND s.scheduled_at <= now() + interval '1 hour' \
+  AND s.scheduled_at > $1 \
+  AND s.scheduled_at <= $1 + interval '1 hour' \
   AND NOT EXISTS ( \
       SELECT 1 FROM session_reminder_log l \
       WHERE l.session_id = s.id AND l.recipient_user_id = u.id AND l.kind = '1h' \
@@ -124,8 +126,8 @@ JOIN rooms r ON r.id = s.room_id \
 JOIN users u ON u.id = r.teacher_id \
 WHERE s.status = 'scheduled' \
   AND u.email_verified_at IS NOT NULL \
-  AND s.scheduled_at > now() \
-  AND s.scheduled_at <= now() + interval '1 hour' \
+  AND s.scheduled_at > $1 \
+  AND s.scheduled_at <= $1 + interval '1 hour' \
   AND NOT EXISTS ( \
       SELECT 1 FROM session_reminder_log l \
       WHERE l.session_id = s.id AND l.recipient_user_id = u.id AND l.kind = '1h' \
@@ -142,8 +144,8 @@ JOIN rooms r ON r.id = s.room_id \
 JOIN users u ON u.id = r.teacher_id \
 WHERE s.status = 'scheduled' \
   AND u.email_verified_at IS NOT NULL \
-  AND s.scheduled_at > now() \
-  AND s.scheduled_at <= now() + interval '2 hours' \
+  AND s.scheduled_at > $1 \
+  AND s.scheduled_at <= $1 + interval '2 hours' \
   AND EXISTS ( \
       SELECT 1 FROM enrollments e \
       WHERE e.room_id = s.room_id AND e.status = 'approved' \
@@ -173,7 +175,7 @@ pub fn spawn_scheduler(pool: PgPool, config: AppConfig) {
         let mut interval = tokio::time::interval(Duration::from_secs(600));
         loop {
             interval.tick().await;
-            if let Err(e) = run_tick(&pool, &config).await {
+            if let Err(e) = run_jobs(&pool, &config, Utc::now()).await {
                 tracing::error!(error = %e, "notification scheduler tick failed");
             }
         }
@@ -181,32 +183,59 @@ pub fn spawn_scheduler(pool: PgPool, config: AppConfig) {
     tracing::info!("notification scheduler started (10 minute interval)");
 }
 
-async fn run_tick(pool: &PgPool, config: &AppConfig) -> Result<(), sqlx::Error> {
-    if !config.notifications_enabled {
-        return Ok(());
-    }
+/// What one run of the jobs did (`run-jobs` prints it).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct JobReport {
+    pub session_reminders: usize,
+    pub teacher_nudges: usize,
+    pub course: super::course_jobs::CourseJobCounts,
+}
 
+/// AF-024 (B5): every scheduler job once, with the clock `now`. The e-mail
+/// jobs run while e-mail is on; the course jobs also write the in-app list
+/// when it is off. Each stage claims its row before it queues (B6), so a run
+/// that overlaps another (the tick and `run-jobs`) sends once.
+pub async fn run_jobs(pool: &PgPool, config: &AppConfig, now: DateTime<Utc>) -> Result<JobReport, sqlx::Error> {
+    let mut report = JobReport::default();
+    if config.notifications_enabled {
+        run_email_jobs(pool, config, now, &mut report).await?;
+    }
+    report.course = super::course_jobs::run(pool, config, now).await?;
+    Ok(report)
+}
+
+async fn run_email_jobs(
+    pool: &PgPool,
+    config: &AppConfig,
+    now: DateTime<Utc>,
+    report: &mut JobReport,
+) -> Result<(), sqlx::Error> {
     for (job, sql, kind) in [
         ("session_reminder_24h_students", REMINDER_STUDENTS_24H, "24h"),
         ("session_reminder_24h_teachers", REMINDER_TEACHER_24H, "24h"),
         ("session_reminder_1h_students", REMINDER_STUDENTS_1H, "1h"),
         ("session_reminder_1h_teachers", REMINDER_TEACHER_1H, "1h"),
     ] {
-        let rows = sqlx::query_as::<_, ReminderRow>(sql).fetch_all(pool).await?;
+        let rows = sqlx::query_as::<_, ReminderRow>(sql).bind(now).fetch_all(pool).await?;
         if job_over_cap(job, rows.len()) {
             continue;
         }
         for row in rows {
-            send_reminder(pool, config, row, kind).await?;
+            if send_reminder(pool, config, row, kind).await? {
+                report.session_reminders += 1;
+            }
         }
     }
 
     let nudges = sqlx::query_as::<_, TeacherNudgeRow>(REMINDER_TEACHER_NUDGE_2H)
+        .bind(now)
         .fetch_all(pool)
         .await?;
     if !job_over_cap("teacher_session_nudge", nudges.len()) {
         for row in nudges {
-            send_teacher_nudge(pool, config, row).await?;
+            if send_teacher_nudge(pool, config, row).await? {
+                report.teacher_nudges += 1;
+            }
         }
     }
 
@@ -215,19 +244,20 @@ async fn run_tick(pool: &PgPool, config: &AppConfig) -> Result<(), sqlx::Error> 
         "SELECT id, name, email, preferred_language \
          FROM users \
          WHERE profile_completion_pending = true \
-           AND created_at < now() - interval '24 hours' \
+           AND created_at < $1 - interval '24 hours' \
            AND profile_nudge_sent_at IS NULL \
            AND email_verified_at IS NOT NULL",
     )
+    .bind(now)
     .fetch_all(pool)
     .await?;
     if !job_over_cap("profile_completion_reminder", profile_nudges.len()) {
         for row in profile_nudges {
-            send_profile_nudge(pool, config, row).await?;
+            send_profile_nudge(pool, config, row, now).await?;
         }
     }
 
-    run_signup_digest_sweep(pool, config).await?;
+    run_signup_digest_sweep(pool, config, now).await?;
 
     Ok(())
 }
@@ -237,8 +267,23 @@ async fn send_reminder(
     config: &AppConfig,
     row: ReminderRow,
     kind: &str,
-) -> Result<(), sqlx::Error> {
+) -> Result<bool, sqlx::Error> {
     let mut tx: Transaction<'_, Postgres> = pool.begin().await?;
+
+    // AF-024 (B6): the log row is claimed first; a second run sends nothing.
+    let claimed: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO session_reminder_log (session_id, recipient_user_id, kind) \
+         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id",
+    )
+    .bind(row.session_id)
+    .bind(row.user_id)
+    .bind(kind)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if claimed.is_none() {
+        tx.rollback().await?;
+        return Ok(false);
+    }
 
     let base = config.app_base_url.trim_end_matches('/');
     let session_title = row.title.unwrap_or_else(|| "Session".to_string());
@@ -278,26 +323,29 @@ async fn send_reminder(
     )
     .await?;
 
-    sqlx::query(
-        "INSERT INTO session_reminder_log (session_id, recipient_user_id, kind) \
-         VALUES ($1, $2, $3)",
-    )
-    .bind(row.session_id)
-    .bind(row.user_id)
-    .bind(kind)
-    .execute(&mut *tx)
-    .await?;
-
     tx.commit().await?;
-    Ok(())
+    Ok(true)
 }
 
 async fn send_teacher_nudge(
     pool: &PgPool,
     config: &AppConfig,
     row: TeacherNudgeRow,
-) -> Result<(), sqlx::Error> {
+) -> Result<bool, sqlx::Error> {
     let mut tx: Transaction<'_, Postgres> = pool.begin().await?;
+
+    let claimed: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO session_reminder_log (session_id, recipient_user_id, kind) \
+         VALUES ($1, $2, 'teacher_nudge_2h') ON CONFLICT DO NOTHING RETURNING id",
+    )
+    .bind(row.session_id)
+    .bind(row.user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if claimed.is_none() {
+        tx.rollback().await?;
+        return Ok(false);
+    }
 
     let base = config.app_base_url.trim_end_matches('/');
     let room_tz = if row.room_timezone.trim().is_empty() {
@@ -333,25 +381,29 @@ async fn send_teacher_nudge(
     )
     .await?;
 
-    sqlx::query(
-        "INSERT INTO session_reminder_log (session_id, recipient_user_id, kind) \
-         VALUES ($1, $2, 'teacher_nudge_2h')",
-    )
-    .bind(row.session_id)
-    .bind(row.user_id)
-    .execute(&mut *tx)
-    .await?;
-
     tx.commit().await?;
-    Ok(())
+    Ok(true)
 }
 
 async fn send_profile_nudge(
     pool: &PgPool,
     config: &AppConfig,
     row: ProfileNudgeRow,
+    now: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
     let mut tx: Transaction<'_, Postgres> = pool.begin().await?;
+
+    let claimed: Option<Uuid> = sqlx::query_scalar(
+        "UPDATE users SET profile_nudge_sent_at = $2 WHERE id = $1 AND profile_nudge_sent_at IS NULL RETURNING id",
+    )
+    .bind(row.id)
+    .bind(now)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if claimed.is_none() {
+        tx.rollback().await?;
+        return Ok(());
+    }
 
     let base = config.app_base_url.trim_end_matches('/');
     let vars = TemplateVars::new()
@@ -369,18 +421,13 @@ async fn send_profile_nudge(
     )
     .await?;
 
-    sqlx::query("UPDATE users SET profile_nudge_sent_at = now() WHERE id = $1")
-        .bind(row.id)
-        .execute(&mut *tx)
-        .await?;
-
     tx.commit().await?;
     Ok(())
 }
 
-async fn run_signup_digest_sweep(pool: &PgPool, config: &AppConfig) -> Result<(), sqlx::Error> {
+async fn run_signup_digest_sweep(pool: &PgPool, config: &AppConfig, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
     let tz = parse_display_tz(&config.app_display_tz);
-    let local_now = Utc::now().with_timezone(&tz);
+    let local_now = now.with_timezone(&tz);
     let local_date = local_now.date_naive();
 
     if local_now.hour() < config.digest_send_hour {
@@ -404,9 +451,10 @@ async fn run_signup_digest_sweep(pool: &PgPool, config: &AppConfig) -> Result<()
     let signups: Vec<SignupRow> = sqlx::query_as(
         "SELECT name, email, role::text AS role, created_at \
          FROM users \
-         WHERE created_at >= now() - interval '24 hours' \
+         WHERE created_at >= $1 - interval '24 hours' \
          ORDER BY created_at DESC",
     )
+    .bind(now)
     .fetch_all(pool)
     .await?;
 
@@ -423,6 +471,19 @@ async fn run_signup_digest_sweep(pool: &PgPool, config: &AppConfig) -> Result<()
     }
 
     let mut tx: Transaction<'_, Postgres> = pool.begin().await?;
+
+    // AF-024 (B6): the day is claimed first; a second run sends nothing.
+    let claimed: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO digest_log (digest_key, sent_for_date) VALUES ('new_signups', $1) \
+         ON CONFLICT DO NOTHING RETURNING id",
+    )
+    .bind(local_date)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if claimed.is_none() {
+        tx.rollback().await?;
+        return Ok(());
+    }
 
     if !signups.is_empty() {
         let base = config.app_base_url.trim_end_matches('/');
@@ -446,13 +507,6 @@ async fn run_signup_digest_sweep(pool: &PgPool, config: &AppConfig) -> Result<()
             .await?;
         }
     }
-
-    sqlx::query(
-        "INSERT INTO digest_log (digest_key, sent_for_date) VALUES ('new_signups', $1)",
-    )
-    .bind(local_date)
-    .execute(&mut *tx)
-    .await?;
 
     tx.commit().await?;
     Ok(())

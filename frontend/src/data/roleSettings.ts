@@ -23,6 +23,8 @@ export const ROLE_SWITCH_KEYS = [
   // the place of a حضوري حلقة (on).
   "teacher_change_series_time",
   "teacher_change_place",
+  // AF-024 phase D: a مشرفة takes and changes her teachers' attendance (on).
+  "supervisor_edit_attendance",
 ] as const;
 
 export type RoleSwitchKey = (typeof ROLE_SWITCH_KEYS)[number];

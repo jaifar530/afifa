@@ -63,9 +63,31 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
       return typeof d.email === "string" && d.email
         ? t("auditLog.details.universityEmailManual", { email: d.email })
         : t("auditLog.details.universityEmailNone");
+    // AF-024 phase D: the حلقة is the entry's target; this says what changed.
+    case "attendance_changed":
+      return t("auditLog.details.attendanceChanged", {
+        from: attendanceWord(t, d.from),
+        to: attendanceWord(t, d.to),
+      });
+    case "attendance_not_held_changed": {
+      const from = typeof d.from === "string" ? d.from : "";
+      const to = typeof d.to === "string" ? d.to : "";
+      const line = !to
+        ? t("auditLog.details.notHeldWithdrawn", { reason: from })
+        : !from
+          ? t("auditLog.details.notHeldSet", { reason: to })
+          : t("auditLog.details.notHeldChanged", { from, to });
+      return line;
+    }
     default:
       return "";
   }
+}
+
+function attendanceWord(t: TFunction, status: unknown): string {
+  return typeof status === "string" && ["present", "late", "excused", "absent"].includes(status)
+    ? t(`attendance.status.${status}`)
+    : t("attendance.status.none");
 }
 
 function actionWord(t: TFunction, action: string): string {

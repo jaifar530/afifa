@@ -20,6 +20,7 @@
 
 pub mod api;
 pub mod app_settings;
+pub mod attendance;
 pub mod audit;
 pub mod auth;
 pub mod authz;
@@ -33,6 +34,7 @@ pub mod fonts;
 pub mod name_parts;
 pub mod entitlements;
 pub mod google;
+pub mod in_app;
 pub mod invite_quota;
 pub mod institutions;
 pub mod login_limiter;

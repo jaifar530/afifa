@@ -1,0 +1,527 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! AF-024 phase D: attendance (study section 12, owner comment C4).
+//!
+//! [`rules`] holds the decisions as pure functions; this module reads the
+//! facts of a حلقة, builds its sheet (stored statuses next to the proposal),
+//! and writes statuses, the confirmation («اعتماد الحضور») and «لم تُعقد»
+//! under the edit rules of D34, with an audit row for every change after the
+//! sheet was resolved.
+//!
+//! "Open" (due and not resolved) is decided in SQL by [`open_where`], shared
+//! by the reminder jobs, the banners, the lists and the certificate check.
+
+pub mod rules;
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use serde_json::{json, Value};
+use sqlx::{PgConnection, PgPool};
+use uuid::Uuid;
+
+use crate::api::coded_error::CodedError;
+use crate::audit;
+use crate::courses::{self, Course};
+pub use rules::{CourseRules, Editor, SheetKind, Status};
+
+use axum::http::StatusCode;
+
+/// The SQL condition (on `sessions s`, `rooms r`, `courses c`) of a حلقة
+/// whose attendance is open at the instant bound as `param`: a confirmed
+/// series of a published, not archived مقرر, not cancelled, past its
+/// scheduled end, with students, not resolved (D28: cancelled حلقات and
+/// series without students are never due).
+pub fn open_where(param: &str) -> String {
+    format!("{OPEN_HEAD}{param}{OPEN_TAIL}")
+}
+
+/// [`open_where`] split around the instant, for a `QueryBuilder`
+/// ([`push_open_where`]).
+const OPEN_HEAD: &str = "s.attendance_confirmed_at IS NULL      AND s.status::text <> 'cancelled'      AND r.course_id IS NOT NULL AND r.series_state = 'confirmed' AND r.is_active      AND c.published_at IS NOT NULL AND c.archived_at IS NULL      AND s.scheduled_at + make_interval(mins => s.duration_minutes) <= ";
+const OPEN_TAIL: &str = " AND EXISTS (SELECT 1 FROM session_attendance sa0 WHERE sa0.session_id = s.id)";
+
+/// Pushes [`open_where`] with `now` bound (no leading `AND`).
+pub fn push_open_where(qb: &mut sqlx::QueryBuilder<'_, sqlx::Postgres>, now: DateTime<Utc>) {
+    qb.push(OPEN_HEAD);
+    qb.push_bind(now);
+    qb.push(OPEN_TAIL);
+}
+
+/// The facts of a حلقة the sheet needs.
+#[derive(Clone, Debug, sqlx::FromRow)]
+pub struct SessionFacts {
+    pub id: Uuid,
+    pub room_id: Uuid,
+    pub room_name: String,
+    pub teacher_id: Uuid,
+    pub teacher_name: String,
+    pub title: Option<String>,
+    pub sequence_no: Option<i32>,
+    pub scheduled_at: DateTime<Utc>,
+    pub duration_minutes: i32,
+    pub status: String,
+    pub venue: String,
+    pub delivery_mode: String,
+    pub course_id: Option<Uuid>,
+    pub series_state: Option<String>,
+    pub room_active: bool,
+    pub room_timezone: String,
+    pub attendance_confirmed_at: Option<DateTime<Utc>>,
+    pub attendance_confirmed_by: Option<Uuid>,
+    pub confirmed_by_name: Option<String>,
+    pub not_held_reason: Option<String>,
+}
+
+const FACTS_SELECT: &str = "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, tu.name AS teacher_name, \
+     s.title, s.sequence_no, s.scheduled_at, s.duration_minutes, s.status::text AS status, \
+     COALESCE(s.venue, r.venue, 'livekit') AS venue, r.delivery_mode, r.course_id, r.series_state, \
+     r.is_active AS room_active, r.timezone AS room_timezone, \
+     s.attendance_confirmed_at, s.attendance_confirmed_by, cu.name AS confirmed_by_name, s.not_held_reason \
+     FROM sessions s JOIN rooms r ON r.id = s.room_id JOIN users tu ON tu.id = r.teacher_id \
+     LEFT JOIN users cu ON cu.id = s.attendance_confirmed_by";
+
+impl SessionFacts {
+    /// The kind of حلقة (study 12.2). A Meet حلقة counts as one only while
+    /// Meet is set up (`meet_ready`); otherwise it runs in the live room.
+    pub fn kind(&self, meet_ready: bool) -> SheetKind {
+        if self.delivery_mode == courses::DELIVERY_IN_PERSON {
+            SheetKind::InPerson
+        } else if self.venue == "google_meet" && meet_ready {
+            SheetKind::Meet
+        } else {
+            SheetKind::Live
+        }
+    }
+
+    pub fn resolved(&self) -> bool {
+        self.attendance_confirmed_at.is_some()
+    }
+
+    pub fn cancelled(&self) -> bool {
+        self.status == "cancelled"
+    }
+
+    /// «الحلقة N» (or its title), for e-mails, in-app entries and the audit.
+    pub fn label(&self) -> String {
+        session_label("ar", self.title.as_deref(), self.sequence_no)
+    }
+}
+
+/// The name of a حلقة: its title, else «الحلقة N» (D7), else «حلقة».
+pub fn session_label(locale: &str, title: Option<&str>, sequence_no: Option<i32>) -> String {
+    if let Some(t) = title.map(str::trim).filter(|t| !t.is_empty()) {
+        return t.to_string();
+    }
+    match (locale, sequence_no) {
+        ("en", Some(n)) => format!("Session {n}"),
+        ("fr", Some(n)) => format!("Séance {n}"),
+        (_, Some(n)) => format!("الحلقة {n}"),
+        ("en", None) => "Session".to_string(),
+        ("fr", None) => "Séance".to_string(),
+        (_, None) => "حلقة".to_string(),
+    }
+}
+
+pub async fn load_facts(db: &PgPool, session_id: Uuid) -> Result<Option<SessionFacts>, sqlx::Error> {
+    sqlx::query_as::<_, SessionFacts>(&format!("{FACTS_SELECT} WHERE s.id = $1"))
+        .bind(session_id)
+        .fetch_optional(db)
+        .await
+}
+
+/// [`load_facts`] with the session row locked, so two writes of one sheet
+/// run one after the other.
+async fn load_facts_locked(conn: &mut PgConnection, session_id: Uuid) -> Result<Option<SessionFacts>, sqlx::Error> {
+    sqlx::query_as::<_, SessionFacts>(&format!("{FACTS_SELECT} WHERE s.id = $1 FOR UPDATE OF s"))
+        .bind(session_id)
+        .fetch_optional(&mut *conn)
+        .await
+}
+
+/// The مقرر of the حلقة's series and its values, if any.
+pub async fn course_of(db: &PgPool, facts: &SessionFacts) -> Result<Option<Course>, sqlx::Error> {
+    match facts.course_id {
+        Some(id) => courses::load(db, id).await,
+        None => Ok(None),
+    }
+}
+
+/// D28: reminders, notices and lists follow this حلقة (a confirmed course
+/// series that is not archived). Free rooms have the sheet, not the chase.
+pub fn tracked(facts: &SessionFacts, course: Option<&Course>) -> bool {
+    matches!(course, Some(c) if c.archived_at.is_none() && c.published_at.is_some())
+        && facts.series_state.as_deref() == Some(courses::SERIES_CONFIRMED)
+        && facts.room_active
+}
+
+/// One row of the sheet.
+#[derive(Clone, Debug, Serialize, sqlx::FromRow)]
+pub struct SheetRow {
+    pub student_id: Uuid,
+    pub student_name: String,
+    pub student_full_name: String,
+    pub status: Option<String>,
+    #[sqlx(skip)]
+    pub proposed: Option<Status>,
+    pub attendance_note: Option<String>,
+    pub joined_at: Option<DateTime<Utc>>,
+    pub left_at: Option<DateTime<Utc>>,
+    pub join_clicks: i32,
+    pub attendance_source: Option<String>,
+    pub marked_by_name: Option<String>,
+    pub marked_at: Option<DateTime<Utc>>,
+}
+
+pub async fn load_rows(db: &PgPool, session_id: Uuid) -> Result<Vec<SheetRow>, sqlx::Error> {
+    sqlx::query_as::<_, SheetRow>(&format!(
+        "SELECT sa.student_id, u.name AS student_name, {full} AS student_full_name, sa.status, \
+         sa.attendance_note, sa.joined_at, sa.left_at, sa.join_clicks, sa.attendance_source, \
+         mu.name AS marked_by_name, sa.marked_at \
+         FROM session_attendance sa JOIN users u ON u.id = sa.student_id \
+         LEFT JOIN users mu ON mu.id = sa.marked_by \
+         WHERE sa.session_id = $1 ORDER BY {full}",
+        full = crate::name_parts::sql_full_name("u.")
+    ))
+    .bind(session_id)
+    .fetch_all(db)
+    .await
+}
+
+/// When the أميرة's reminder e-mail went, and when her مشرفة (or the admin)
+/// was told (claim, or an in-app notice when e-mail is off).
+pub async fn chase_times(db: &PgPool, session_id: Uuid) -> Result<(Option<DateTime<Utc>>, Option<DateTime<Utc>>), sqlx::Error> {
+    sqlx::query_as(
+        "SELECT \
+           (SELECT created_at FROM reminder_claims WHERE claim_key = 'attendance_teacher:' || $1::text), \
+           COALESCE( \
+             (SELECT created_at FROM reminder_claims WHERE claim_key = 'attendance_notice:' || $1::text), \
+             (SELECT MIN(created_at) FROM in_app_notifications WHERE kind = 'attendance_notice' \
+                AND dedupe_key = 'attendance_notice:' || $1::text))",
+    )
+    .bind(session_id)
+    .fetch_one(db)
+    .await
+}
+
+/// The state of a sheet for the website.
+pub fn sheet_state(facts: &SessionFacts, due: bool) -> &'static str {
+    if facts.cancelled() {
+        "cancelled"
+    } else if facts.not_held_reason.is_some() {
+        "not_held"
+    } else if facts.resolved() {
+        "confirmed"
+    } else if due {
+        "open"
+    } else {
+        "not_due"
+    }
+}
+
+/// What a write asks.
+#[derive(Clone, Debug)]
+pub enum Write {
+    /// Set statuses (`None` clears one, only before the sheet is resolved),
+    /// optionally the old route's notes, and confirm when asked.
+    Statuses {
+        changes: Vec<(Uuid, Option<Status>)>,
+        notes: Option<Vec<(Uuid, Option<String>)>>,
+        confirm: bool,
+    },
+    /// Close as «لم تُعقد» with a reason.
+    NotHeld { reason: String },
+}
+
+fn refuse(status: StatusCode, code: &'static str) -> CodedError {
+    CodedError::new(status, code)
+}
+
+pub const MAX_REASON_CHARS: usize = 300;
+
+/// Writes a sheet as `editor` (already decided from the room relation), in
+/// one transaction with the session row locked: the D34 window, the
+/// confirmation and «لم تُعقد» rules, `marked_by`, an audit row per change
+/// after resolution, and, when the sheet becomes resolved, the queued
+/// reminder e-mail dropped and the in-app entries of the حلقة marked read.
+pub async fn write(
+    db: &PgPool,
+    who: audit::Who<'_>,
+    actor_id: Uuid,
+    editor: Editor,
+    session_id: Uuid,
+    op: Write,
+    now: DateTime<Utc>,
+) -> Result<(), CodedError> {
+    let mut tx = db.begin().await?;
+    let facts = load_facts_locked(&mut tx, session_id)
+        .await?
+        .ok_or_else(|| refuse(StatusCode::NOT_FOUND, "not_found"))?;
+    let course = match facts.course_id {
+        Some(id) => courses::load(&mut *tx, id).await?,
+        None => None,
+    };
+    let rules = course.as_ref().map(CourseRules::from_course);
+    if facts.cancelled() {
+        return Err(refuse(StatusCode::CONFLICT, "session_cancelled"));
+    }
+    if let Some(code) = rules::edit_refusal(editor, rules.as_ref(), facts.attendance_confirmed_at, now) {
+        let status = if code == rules::CODE_READ_ONLY { StatusCode::CONFLICT } else { StatusCode::FORBIDDEN };
+        let mut e = refuse(status, code);
+        if code == rules::CODE_WINDOW_CLOSED {
+            if let (Some(r), Some(at)) = (rules.as_ref(), facts.attendance_confirmed_at) {
+                e = e.with("edit_until", json!(rules::edit_until(r.tz, at, r.edit_days)));
+            }
+        }
+        return Err(e);
+    }
+    let was_resolved = facts.resolved();
+    let label = format!("{} — {}", facts.room_name, facts.label());
+    let target = audit::Target::session(facts.id, &label);
+
+    match op {
+        Write::Statuses { changes, notes, confirm } => {
+            if facts.not_held_reason.is_some() && !confirm && (!changes.is_empty() || notes.is_some()) {
+                return Err(refuse(StatusCode::CONFLICT, "attendance_not_held"));
+            }
+            if confirm && now < facts.scheduled_at {
+                return Err(refuse(StatusCode::CONFLICT, "attendance_too_early"));
+            }
+            if was_resolved && changes.iter().any(|(_, s)| s.is_none()) {
+                return Err(refuse(StatusCode::CONFLICT, "attendance_incomplete"));
+            }
+            let current: Vec<(Uuid, Option<String>)> =
+                sqlx::query_as("SELECT student_id, status FROM session_attendance WHERE session_id = $1")
+                    .bind(session_id)
+                    .fetch_all(&mut *tx)
+                    .await?;
+            let unknown: Vec<Uuid> = changes
+                .iter()
+                .map(|(id, _)| *id)
+                .chain(notes.iter().flatten().map(|(id, _)| *id))
+                .filter(|id| !current.iter().any(|(sid, _)| sid == id))
+                .collect();
+            if !unknown.is_empty() {
+                return Err(refuse(StatusCode::BAD_REQUEST, "attendance_unknown_student").with("students", json!(unknown)));
+            }
+            for (student_id, status) in &changes {
+                let from = current.iter().find(|(id, _)| id == student_id).and_then(|(_, s)| s.clone());
+                let to = status.map(|s| s.as_str().to_string());
+                if from == to {
+                    continue;
+                }
+                sqlx::query(
+                    "UPDATE session_attendance SET status = $3, marked_by = $4, marked_at = $5 \
+                     WHERE session_id = $1 AND student_id = $2",
+                )
+                .bind(session_id)
+                .bind(student_id)
+                .bind(to.as_deref())
+                .bind(actor_id)
+                .bind(now)
+                .execute(&mut *tx)
+                .await?;
+                // When the status is cleared, `attended` goes back to undecided.
+                if to.is_none() {
+                    sqlx::query("UPDATE session_attendance SET attended = false WHERE session_id = $1 AND student_id = $2")
+                        .bind(session_id)
+                        .bind(student_id)
+                        .execute(&mut *tx)
+                        .await?;
+                }
+                if was_resolved {
+                    audit::record(
+                        &mut tx,
+                        who,
+                        audit::Action::AttendanceChanged,
+                        target,
+                        json!({ "session_id": session_id, "student_id": student_id, "from": from, "to": to }),
+                        None,
+                    )
+                    .await?;
+                }
+            }
+            if let Some(notes) = &notes {
+                for (student_id, note) in notes {
+                    sqlx::query(
+                        "UPDATE session_attendance SET attendance_note = $3 WHERE session_id = $1 AND student_id = $2",
+                    )
+                    .bind(session_id)
+                    .bind(student_id)
+                    .bind(note.as_deref())
+                    .execute(&mut *tx)
+                    .await?;
+                }
+            }
+            if confirm {
+                let missing: Vec<Uuid> = sqlx::query_scalar(
+                    "SELECT student_id FROM session_attendance WHERE session_id = $1 AND status IS NULL",
+                )
+                .bind(session_id)
+                .fetch_all(&mut *tx)
+                .await?;
+                if !missing.is_empty() {
+                    return Err(refuse(StatusCode::CONFLICT, "attendance_incomplete").with("students", json!(missing)));
+                }
+                if let Some(reason) = &facts.not_held_reason {
+                    audit::record(
+                        &mut tx,
+                        who,
+                        audit::Action::AttendanceNotHeldChanged,
+                        target,
+                        json!({ "session_id": session_id, "from": reason, "to": Value::Null }),
+                        None,
+                    )
+                    .await?;
+                }
+                // The first confirmation is the fact (D28); corrections keep it.
+                sqlx::query(
+                    "UPDATE sessions SET attendance_confirmed_at = COALESCE(attendance_confirmed_at, $2), \
+                     attendance_confirmed_by = COALESCE(attendance_confirmed_by, $3), not_held_reason = NULL \
+                     WHERE id = $1",
+                )
+                .bind(session_id)
+                .bind(now)
+                .bind(actor_id)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+        Write::NotHeld { reason } => {
+            let reason = reason.trim().to_string();
+            if reason.is_empty() {
+                return Err(refuse(StatusCode::BAD_REQUEST, "reason_required"));
+            }
+            if reason.chars().count() > MAX_REASON_CHARS {
+                return Err(refuse(StatusCode::BAD_REQUEST, "reason_too_long").with("max", MAX_REASON_CHARS));
+            }
+            if now < facts.scheduled_at {
+                return Err(refuse(StatusCode::CONFLICT, "attendance_too_early"));
+            }
+            if was_resolved && facts.not_held_reason.as_deref() != Some(reason.as_str()) {
+                audit::record(
+                    &mut tx,
+                    who,
+                    audit::Action::AttendanceNotHeldChanged,
+                    target,
+                    json!({ "session_id": session_id, "from": facts.not_held_reason, "to": reason }),
+                    None,
+                )
+                .await?;
+            }
+            sqlx::query(
+                "UPDATE sessions SET attendance_confirmed_at = COALESCE(attendance_confirmed_at, $2), \
+                 attendance_confirmed_by = COALESCE(attendance_confirmed_by, $3), not_held_reason = $4 \
+                 WHERE id = $1",
+            )
+            .bind(session_id)
+            .bind(now)
+            .bind(actor_id)
+            .bind(&reason)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+
+    let resolved_now: bool =
+        sqlx::query_scalar("SELECT attendance_confirmed_at IS NOT NULL FROM sessions WHERE id = $1")
+            .bind(session_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if resolved_now && !was_resolved {
+        settle_chase(&mut tx, session_id, now).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// "Confirming at any point stops what has not been sent" (D32, D33): the
+/// reminder e-mail still waiting in the queue is dropped, and the in-app
+/// entries about this حلقة are marked read.
+async fn settle_chase(conn: &mut PgConnection, session_id: Uuid, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE notifications SET status = 'dropped', last_error = 'attendance resolved' \
+         WHERE status = 'queued' AND id IN ( \
+           SELECT notification_id FROM reminder_claims \
+           WHERE claim_key = 'attendance_teacher:' || $1::text AND notification_id IS NOT NULL)",
+    )
+    .bind(session_id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE in_app_notifications SET read_at = $2 \
+         WHERE read_at IS NULL AND kind IN ('attendance_due', 'attendance_notice') \
+         AND payload->>'session_id' = $1::text",
+    )
+    .bind(session_id)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// D36: the confirmed statuses of one student in one series, oldest first,
+/// left out: «لم تُعقد» and undecided rows.
+pub async fn confirmed_statuses(
+    db: &PgPool,
+    room_id: Uuid,
+    student_id: Uuid,
+) -> Result<Vec<Status>, sqlx::Error> {
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT sa.status FROM session_attendance sa JOIN sessions s ON s.id = sa.session_id \
+         WHERE s.room_id = $1 AND sa.student_id = $2 AND s.attendance_confirmed_at IS NOT NULL \
+         AND s.not_held_reason IS NULL AND s.status::text <> 'cancelled' AND sa.status IS NOT NULL \
+         ORDER BY s.scheduled_at",
+    )
+    .bind(room_id)
+    .bind(student_id)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.iter().filter_map(|s| Status::parse(s)).collect())
+}
+
+/// The open حلقات of a series (D36: no attendance certificate while any is
+/// open): id, number, title, date.
+pub async fn open_sessions_of_room(
+    db: &PgPool,
+    room_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<Vec<(Uuid, Option<i32>, Option<String>, DateTime<Utc>)>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT s.id, s.sequence_no, s.title, s.scheduled_at FROM sessions s \
+         JOIN rooms r ON r.id = s.room_id JOIN courses c ON c.id = r.course_id \
+         WHERE {open} AND r.id = $2 ORDER BY s.scheduled_at",
+        open = open_where("$1")
+    ))
+    .bind(now)
+    .bind(room_id)
+    .fetch_all(db)
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels() {
+        assert_eq!(session_label("ar", Some("  حلقة أنس "), Some(3)), "حلقة أنس");
+        assert_eq!(session_label("ar", Some(" "), Some(3)), "الحلقة 3");
+        assert_eq!(session_label("en", None, Some(3)), "Session 3");
+        assert_eq!(session_label("fr", None, Some(3)), "Séance 3");
+        assert_eq!(session_label("ar", None, None), "حلقة");
+    }
+
+    #[test]
+    fn open_where_names_every_rule() {
+        let w = open_where("$1");
+        for part in [
+            "attendance_confirmed_at IS NULL",
+            "<> 'cancelled'",
+            "series_state = 'confirmed'",
+            "archived_at IS NULL",
+            "make_interval(mins => s.duration_minutes) <= $1",
+            "session_attendance",
+        ] {
+            assert!(w.contains(part), "{part}");
+        }
+    }
+}

@@ -906,6 +906,8 @@ async fn t_scope_me_lists_permissions() {
         // AF-024 phase B: courses, series, places, titles.
         "courses_manage", "series_manage", "series_add_for_teacher", "series_capacity_edit",
         "places_manage", "session_titles", "series_place_change",
+        // AF-024 phase D: attendance in place of an أميرة.
+        "attendance_supervise",
     ]);
     let teacher = owned(&[
         "calendar_connect", "room_create", "room_edit", "room_make_public", "room_archive",

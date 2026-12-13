@@ -35,6 +35,7 @@ import { TeacherActionCard } from "../components/home/TeacherActionCard";
 import { StudentNextSessionCard } from "../components/home/StudentNextSessionCard";
 import { StudentReviewCard } from "../components/home/StudentReviewCard";
 import { InstantHalaqahPickerModal } from "../components/sessions/InstantHalaqahPickerModal";
+import { TeachingRemindersBanner } from "../components/attendance/TeachingRemindersBanner";
 import { InviteStudentsModal } from "../components/enrollment/InviteStudentsModal";
 import { isTeacherActivated, selectTeacherCockpitState } from "../lib/teacherCockpit";
 import { useLiveSessions } from "../contexts/LiveSessionsContext";
@@ -331,6 +332,9 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
           {instantError}
         </p>
       ) : null}
+
+      {/* AF-024 phase D: open attendance and untitled حلقات (D8, D32). */}
+      <TeachingRemindersBanner role={user.role} />
 
       {/* Action zone */}
       {hasAnySession && !activated ? (

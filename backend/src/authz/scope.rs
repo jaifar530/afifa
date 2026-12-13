@@ -83,6 +83,10 @@ fn supervisor_right(p: Permission) -> SupervisorRight {
         Permission::EnrollmentsView | Permission::LiveObserve | Permission::CertificatesIssue => {
             SupervisorRight::View
         }
+        // AF-024 phase D (D34): taking and correcting her teachers'
+        // attendance is behind its own switch (`allows` reads it), not
+        // behind `supervisor_manage`.
+        Permission::AttendanceSupervise => SupervisorRight::View,
         Permission::RoomCreate
         | Permission::RoomEdit
         | Permission::RoomMakePublic
@@ -1204,6 +1208,9 @@ mod tests {
         for p in Permission::ALL {
             let (on, off) = if p == EnrollmentsView || p == LiveObserve || p == CertificatesIssue {
                 (Ok(()), Ok(()))
+            } else if p == AttendanceSupervise {
+                // AF-024 phase D: its own switch, not `supervisor_manage`.
+                (Ok(()), Ok(()))
             } else if manage.contains(&p) {
                 (Ok(()), Err(Denial::Disabled))
             } else {
@@ -1252,6 +1259,16 @@ mod tests {
         let own = access(Role::Supervisor, OWNER, false, None);
         assert_eq!(own.live_ws_role(sup), Some(LiveRole::Teacher));
         assert!(own.sees_share_token());
+        // AF-024 phase D (D34): attendance of her teachers' حلقات follows
+        // `supervisor_edit_attendance`; on her own she uses `AttendanceEdit`.
+        let mut att_off = RoleSettings::ALL_ON;
+        att_off.supervisor_edit_attendance = false;
+        let sup_att_off = Actor { settings: att_off, ..sup };
+        let theirs_att_off = RoomAccess::new(sup_att_off, OTHER, false, true, None, true);
+        assert_eq!(theirs_att_off.check(AttendanceSupervise), Err(Denial::Disabled));
+        assert_eq!(theirs_att_off.check(AttendanceEdit), Err(Denial::Forbidden));
+        assert_eq!(own.check(AttendanceEdit), Ok(()));
+        assert_eq!(own.check(AttendanceSupervise), Ok(()), "the admin's right on her own: harmless, she owns it");
     }
 
     /// A switch refuses the halaqah's own teacher with `Disabled`; anyone

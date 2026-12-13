@@ -59,6 +59,9 @@ export const PERMISSIONS = [
   "places_manage",
   "session_titles",
   "series_place_change",
+  // AF-024 phase D: a مشرفة takes and changes her teachers' attendance
+  // (behind `supervisor_edit_attendance`); the admin has it too.
+  "attendance_supervise",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

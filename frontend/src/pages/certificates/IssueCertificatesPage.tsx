@@ -43,6 +43,7 @@ import {
   type HijriParts,
   type IssueBody,
   type IssueNeeds,
+  type CandidateAttendance,
 } from "../../lib/certificates";
 import { isHijriInRange, isIssueDateAllowed, issueDateRange, todayIn, toHijri } from "../../lib/hijri";
 
@@ -59,6 +60,8 @@ interface Pickable {
   email?: string | null;
   name_parts_pending: boolean;
   existingSerial?: string | null;
+  /** AF-024 phase D: her share of the series' confirmed حلقات (attendance templates). */
+  attendance?: CandidateAttendance;
 }
 
 type HijriInput = { y: string; m: string; d: string };
@@ -144,6 +147,20 @@ function StudentRow({
         {student.name_parts_pending ? (
           <span className="block text-xs font-medium text-amber-800">{t("certificates.issue.namePending")}</span>
         ) : null}
+        {student.attendance ? (
+          <span className="block text-xs text-[var(--color-text-muted)]" data-testid={`issue-attendance-${student.id}`}>
+            {t("certificates.issue.attendanceShare", {
+              attended: student.attendance.attended,
+              counted: student.attendance.counted,
+              percent: student.attendance.percent ?? 0,
+            })}
+            {!student.attendance.eligible ? (
+              <span className="ms-1 font-medium text-amber-800">
+                · {t("certificates.issue.attendanceBelow", { required: student.attendance.required })}
+              </span>
+            ) : null}
+          </span>
+        ) : null}
         {student.existingSerial ? (
           <span className="block text-xs text-[var(--color-text-muted)]">
             {t("certificates.issue.alreadyHas", { serial: ltr(student.existingSerial) })}
@@ -213,6 +230,7 @@ export function IssueCertificatesPage() {
         email: c.email,
         name_parts_pending: c.name_parts_pending,
         existingSerial: c.existing.find((e) => e.status === "issued")?.serial ?? null,
+        attendance: c.attendance,
       })),
     [candidatesQuery.data],
   );
@@ -222,7 +240,8 @@ export function IssueCertificatesPage() {
   // All ticked when a room's list arrives, except those whose name is incomplete.
   useEffect(() => {
     if (mode !== "room") return;
-    setSelected(candidates.filter((c) => !c.name_parts_pending).map((c) => c.id));
+    // AF-024 phase D: a student below the مقرر's attendance share starts unticked.
+    setSelected(candidates.filter((c) => !c.name_parts_pending && c.attendance?.eligible !== false).map((c) => c.id));
   }, [candidates, mode]);
 
   // A template that prints the room or teacher name cannot be issued without a room.
@@ -500,6 +519,11 @@ export function IssueCertificatesPage() {
                   <p className="text-sm text-[var(--color-text-muted)]">{t("certificates.issue.noStudents")}</p>
                 ) : (
                   <div className="space-y-2">
+                    {(candidates[0]?.attendance?.open_sessions ?? 0) > 0 ? (
+                      <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900" data-testid="issue-attendance-open">
+                        {t("certificates.issue.attendanceOpen", { count: candidates[0]?.attendance?.open_sessions ?? 0 })}
+                      </p>
+                    ) : null}
                     <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <span className="text-[var(--color-text-muted)]" aria-live="polite">
                         {t("certificates.issue.selectedCount", { count: selected.length })}

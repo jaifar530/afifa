@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! AF-024 phase D: the in-app notifications list (study section 7, decision
+//! 5; migration 079). Nothing depends on e-mail alone: the reminder jobs
+//! write here whether e-mail is on or off, and later phases use [`notify`].
+//!
+//! An entry is a `kind` and a JSON `payload`; the website draws the text in
+//! the reader's language. A `dedupe_key` (unique per user) makes a job that
+//! runs twice write one entry.
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use serde_json::Value;
+use sqlx::{PgConnection, PgPool};
+use uuid::Uuid;
+
+/// Title reminders of the day (D8): `{date, sessions: [...]}`.
+pub const KIND_TITLE_REMINDER: &str = "title_reminder";
+/// A حلقة of hers ended and its attendance is open (D32).
+pub const KIND_ATTENDANCE_DUE: &str = "attendance_due";
+/// A حلقة of one of her أميرات entered its second day open (D33).
+pub const KIND_ATTENDANCE_NOTICE: &str = "attendance_notice";
+
+/// Every kind the website knows how to draw.
+pub const KINDS: [&str; 3] = [KIND_TITLE_REMINDER, KIND_ATTENDANCE_DUE, KIND_ATTENDANCE_NOTICE];
+
+/// Adds an entry for `user_id`. With a `dedupe_key` a second call for the
+/// same user and key does nothing; `true` when a row was written.
+pub async fn notify(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    kind: &str,
+    payload: Value,
+    dedupe_key: Option<&str>,
+    now: DateTime<Utc>,
+) -> Result<bool, sqlx::Error> {
+    let written = sqlx::query(
+        "INSERT INTO in_app_notifications (user_id, kind, payload, dedupe_key, created_at) \
+         VALUES ($1, $2, $3, $4, $5) \
+         ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING",
+    )
+    .bind(user_id)
+    .bind(kind)
+    .bind(&payload)
+    .bind(dedupe_key)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected();
+    Ok(written > 0)
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct Entry {
+    pub id: Uuid,
+    pub kind: String,
+    pub payload: Value,
+    pub created_at: DateTime<Utc>,
+    pub read_at: Option<DateTime<Utc>>,
+}
+
+pub const DEFAULT_LIMIT: i64 = 30;
+pub const MAX_LIMIT: i64 = 100;
+
+/// Her entries, newest first (before `before` when given).
+pub async fn list(
+    db: &PgPool,
+    user_id: Uuid,
+    limit: i64,
+    before: Option<DateTime<Utc>>,
+) -> Result<Vec<Entry>, sqlx::Error> {
+    sqlx::query_as::<_, Entry>(
+        "SELECT id, kind, payload, created_at, read_at FROM in_app_notifications \
+         WHERE user_id = $1 AND ($2::timestamptz IS NULL OR created_at < $2) \
+         ORDER BY created_at DESC, id DESC LIMIT $3",
+    )
+    .bind(user_id)
+    .bind(before)
+    .bind(limit.clamp(1, MAX_LIMIT))
+    .fetch_all(db)
+    .await
+}
+
+pub async fn unread_count(db: &PgPool, user_id: Uuid) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar("SELECT COUNT(*) FROM in_app_notifications WHERE user_id = $1 AND read_at IS NULL")
+        .bind(user_id)
+        .fetch_one(db)
+        .await
+}
+
+/// Marks one of her entries read; `false` when it is not hers or not there.
+pub async fn mark_read(db: &PgPool, user_id: Uuid, id: Uuid, now: DateTime<Utc>) -> Result<bool, sqlx::Error> {
+    let n = sqlx::query(
+        "UPDATE in_app_notifications SET read_at = COALESCE(read_at, $3) WHERE id = $1 AND user_id = $2",
+    )
+    .bind(id)
+    .bind(user_id)
+    .bind(now)
+    .execute(db)
+    .await?
+    .rows_affected();
+    Ok(n > 0)
+}
+
+pub async fn mark_all_read(db: &PgPool, user_id: Uuid, now: DateTime<Utc>) -> Result<u64, sqlx::Error> {
+    Ok(sqlx::query("UPDATE in_app_notifications SET read_at = $2 WHERE user_id = $1 AND read_at IS NULL")
+        .bind(user_id)
+        .bind(now)
+        .execute(db)
+        .await?
+        .rows_affected())
+}

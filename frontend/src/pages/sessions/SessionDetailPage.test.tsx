@@ -39,10 +39,15 @@ function detail(over: Record<string, unknown> = {}) {
   };
 }
 let current = detail();
+let sheetAnswer: unknown = null;
 
 const get = vi.fn(async (raw: string) => {
   const url = raw.replace(/^\//, "");
   if (url === "sessions/s1") return { data: current };
+  if (url === "sessions/s1/attendance-sheet") {
+    if (!sheetAnswer) throw { isAxiosError: true, response: { status: 403, data: { error: "forbidden" } } };
+    return { data: sheetAnswer };
+  }
   if (url === "rooms/r1") return { data: { id: "r1", name: "حلقة الأحد", is_active: true, teacher_id: "t1", timezone: "Asia/Muscat" } };
   return { data: [] };
 });
@@ -106,5 +111,66 @@ describe("SessionDetailPage, AF-024 in-person حلقة", () => {
     expect(await screen.findByRole("button", { name: "liveSession.startSession" })).toBeInTheDocument();
     expect(screen.queryByTestId("session-in-person")).toBeNull();
     expect(screen.getByRole("heading", { name: "البقرة ١-٥" })).toBeInTheDocument();
+  });
+});
+
+// AF-024 phase D: a course حلقة shows the four-status sheet (with its banner)
+// instead of the old one; a student sees her own status; a free room keeps
+// the old sheet.
+describe("SessionDetailPage, AF-024 attendance", () => {
+  const row = {
+    student_id: "st1",
+    student_name: "Huda",
+    student_full_name: "Huda Salim",
+    attended: true,
+    attendance_note: null,
+    joined_at: null,
+    left_at: null,
+    status: "late",
+  };
+  const sheet = {
+    session_id: "s1", room_id: "r1", room_name: "حلقة الأحد", teacher_id: "t1", teacher_name: "Amal",
+    title: null, sequence_no: 4, scheduled_at: "2030-02-02T14:00:00Z", duration_minutes: 60,
+    session_status: "scheduled", timezone: "Asia/Muscat", kind: "in_person", course_id: "c1",
+    late_after_minutes: 10, tracked: true, due: true, due_at: "2030-02-02T15:00:00Z",
+    notice_at: "2030-02-03T04:00:00Z", state: "open", confirmed_at: null, confirmed_by_name: null,
+    not_held_reason: null, reminder_sent_at: null, supervisor_told_at: null, editor: "teacher",
+    can_edit: true, refusal: null, edit_until: null, can_confirm_now: true,
+    rows: [{ ...row, status: null, proposed: null, join_clicks: 0, attendance_source: null, marked_by_name: null, marked_at: null }],
+  };
+  const sheetCalls = () => get.mock.calls.filter(([u]) => String(u).includes("attendance-sheet")).length;
+
+  beforeEach(() => {
+    get.mockClear();
+    sheetAnswer = sheet;
+    useAuthStore.setState({
+      user: { id: "t1", name: "Amal", role: "teacher", permissions: ["series_manage", "attendance_edit"], timezone: "Asia/Muscat" } as User,
+    });
+  });
+
+  it("a course حلقة has the new sheet with its banner, not the old one", async () => {
+    current = detail({ attendance: [row] });
+    renderPage();
+    expect(await screen.findByTestId("attendance-sheet")).toBeInTheDocument();
+    expect(screen.getByTestId("attendance-banner-open")).toHaveTextContent("attendance.state.willTellYours");
+    expect(screen.queryByText("sessions.markAttendance")).toBeNull();
+  });
+
+  it("a student sees her own status and never asks for the sheet", async () => {
+    current = detail({ attendance: [row], capabilities: [] });
+    useAuthStore.setState({
+      user: { id: "st1", name: "Huda", role: "student", permissions: [] as string[], timezone: "Asia/Muscat" } as unknown as User,
+    });
+    renderPage();
+    expect(await screen.findByTestId("my-attendance")).toHaveTextContent("attendance.mine attendance.status.late");
+    expect(sheetCalls()).toBe(0);
+  });
+
+  it("a free room keeps the old sheet", async () => {
+    current = detail({ course_id: null, delivery_mode: "online", place_name: null, sequence_no: null, attendance: [row] });
+    renderPage();
+    expect(await screen.findByText("sessions.markAttendance")).toBeInTheDocument();
+    expect(screen.queryByTestId("attendance-sheet")).toBeNull();
+    expect(sheetCalls()).toBe(0);
   });
 });

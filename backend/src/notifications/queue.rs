@@ -100,6 +100,36 @@ pub async fn enqueue_in_tx_until(
         Some(send_before),
     )
     .await
+    .map(|_| ())
+}
+
+/// AF-024 phase D: like [`enqueue_in_tx`], answering the queued row's id
+/// (`None` when e-mail is off or the recipient switched the category off),
+/// so a reminder can be dropped from the queue when it is no longer needed.
+#[allow(clippy::too_many_arguments)]
+pub async fn enqueue_in_tx_returning_id(
+    conn: &mut PgConnection,
+    config: &AppConfig,
+    template_key: &str,
+    locale: &str,
+    recipient_email: &str,
+    recipient_user_id: Option<Uuid>,
+    vars: TemplateVars,
+    send_before: Option<DateTime<Utc>>,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    insert_one(
+        conn,
+        config,
+        template_key,
+        locale,
+        recipient_email,
+        recipient_user_id,
+        vars,
+        None,
+        None,
+        send_before,
+    )
+    .await
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -127,6 +157,7 @@ pub async fn enqueue_with_attachment_in_tx(
         None,
     )
     .await
+    .map(|_| ())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -141,9 +172,9 @@ async fn insert_one(
     attachment_filename: Option<&str>,
     attachment_content: Option<&[u8]>,
     send_before: Option<DateTime<Utc>>,
-) -> Result<(), sqlx::Error> {
+) -> Result<Option<Uuid>, sqlx::Error> {
     if !config.notifications_enabled {
-        return Ok(());
+        return Ok(None);
     }
 
     if !vars.values.contains_key(EMAIL_VERIFIED_VAR) {
@@ -165,8 +196,8 @@ async fn insert_one(
     let (body_html, body_text) =
         apply_footer(&rendered.html, &rendered.text, locale, link.as_deref());
 
-    let sql = insert_sql(category);
-    let result = sqlx::query(&sql)
+    let sql = format!("{} RETURNING id", insert_sql(category));
+    let id: Option<Uuid> = sqlx::query_scalar(&sql)
         .bind(template_key)
         .bind(locale)
         .bind(recipient_email)
@@ -178,10 +209,10 @@ async fn insert_one(
         .bind(attachment_content)
         .bind(class_for_template(template_key).as_str())
         .bind(send_before)
-        .execute(&mut *conn)
+        .fetch_optional(&mut *conn)
         .await?;
 
-    if result.rows_affected() == 0 {
+    if id.is_none() {
         tracing::info!(
             template_key = %template_key,
             recipient = %recipient_email,
@@ -195,7 +226,7 @@ async fn insert_one(
         );
     }
 
-    Ok(())
+    Ok(id)
 }
 
 pub async fn enqueue(

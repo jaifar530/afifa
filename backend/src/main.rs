@@ -30,6 +30,13 @@ enum Commands {
         #[arg(long)]
         password: String,
     },
+    /// AF-024 (B5): run the scheduler jobs once with the clock at `--now`
+    /// (RFC 3339; default: the real time) and exit. Queued e-mails are sent
+    /// by the running server's worker.
+    RunJobs {
+        #[arg(long)]
+        now: Option<String>,
+    },
 }
 
 async fn create_admin(name: String, email: String, password: String) -> Result<()> {
@@ -81,6 +88,22 @@ async fn create_admin(name: String, email: String, password: String) -> Result<(
     Ok(())
 }
 
+async fn run_jobs(now: Option<String>) -> Result<()> {
+    init_tracing()?;
+    let now = match now.as_deref() {
+        Some(raw) => chrono::DateTime::parse_from_rfc3339(raw.trim())
+            .map_err(|e| anyhow::anyhow!("--now must be RFC 3339 (e.g. 2030-01-06T20:00:00+04:00): {e}"))?
+            .with_timezone(&chrono::Utc),
+        None => chrono::Utc::now(),
+    };
+    let config = AppConfig::load()?;
+    let pool = create_pool(&config.database_url).await?;
+    run_migrations(&pool).await?;
+    let report = maqraa::notifications::run_jobs(&pool, &config, now).await?;
+    println!("run-jobs at {now} (e-mail {}): {report:?}", if config.notifications_enabled { "on" } else { "off" });
+    Ok(())
+}
+
 async fn run_server() -> Result<()> {
     init_tracing()?;
 
@@ -112,6 +135,7 @@ async fn main() -> Result<()> {
             email,
             password,
         }) => create_admin(name, email, password).await,
+        Some(Commands::RunJobs { now }) => run_jobs(now).await,
         None => run_server().await,
     }
 }

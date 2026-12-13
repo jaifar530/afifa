@@ -32,12 +32,13 @@ const otherTeacher = { id: "t2", permissions: TEACHER };
 const student = { id: "s1", permissions: STUDENT };
 
 describe("permission names", () => {
-  it("are the 42 server names, snake_case and unique", () => {
+  it("are the 43 server names, snake_case and unique", () => {
     // AF-019 phase 4 added `supervision_view`; phase 5 `supervision_manage`
     // and `enrollment_move`; AF-018 `certificate_templates`,
     // `certificates_issue` and `certificates_all`; AF-024 seven course,
-    // series, place and title names and `university_email_verify_manual`.
-    expect(PERMISSIONS).toHaveLength(42);
+    // series, place and title names and `university_email_verify_manual`;
+    // phase D `attendance_supervise`.
+    expect(PERMISSIONS).toHaveLength(43);
     expect(new Set(PERMISSIONS).size).toBe(PERMISSIONS.length);
     for (const p of PERMISSIONS) expect(p).toMatch(/^[a-z]+(_[a-z]+)*$/);
   });

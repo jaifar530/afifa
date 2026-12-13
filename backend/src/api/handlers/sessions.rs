@@ -531,7 +531,7 @@ fn attendance_sql() -> String {
     format!(
         "SELECT sa.student_id, u.name AS student_name, {full} AS student_full_name, \
          sa.attended, sa.attendance_note, sa.joined_at, sa.left_at, \
-         sa.join_clicks, sa.attendance_source \
+         sa.join_clicks, sa.attendance_source, sa.status \
          FROM session_attendance sa \
          INNER JOIN users u ON u.id = sa.student_id \
          WHERE sa.session_id = $1 \
@@ -1297,30 +1297,20 @@ pub async fn update_attendance(
     Path(id): Path<Uuid>,
     Json(req): Json<AttendanceUpdateRequest>,
 ) -> Result<Json<Vec<SessionAttendanceRow>>, (StatusCode, Json<serde_json::Value>)> {
-    let session = fetch_session_public(&state, id)
-        .await
-        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
-        .ok_or((StatusCode::NOT_FOUND, Json(json!({ "code": "not_found" }))))?;
-    authz::check_room(&state.db, auth.actor(), Permission::AttendanceEdit, session.teacher_id)
-        .await
-        .map_err(denied)?;
-    for item in &req.attendance {
-        let n = sqlx::query(
-            "UPDATE session_attendance SET attended = $1, attendance_note = $2, \
-             attendance_source = 'teacher' \
-             WHERE session_id = $3 AND student_id = $4",
-        )
-        .bind(item.attended)
-        .bind(item.attendance_note.as_ref())
-        .bind(id)
-        .bind(item.student_id)
-        .execute(&state.db)
-        .await
-        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
-        .rows_affected();
-        if n == 0 {
-            return Err((StatusCode::BAD_REQUEST, Json(json!({ "code": "bad_request" }))));
+    // AF-024 phase D: mapped onto the statuses and the sheet's rules (the
+    // أميرة's window, the read-only مقرر, the audit after confirmation).
+    let items: Vec<(Uuid, bool, Option<String>)> = req
+        .attendance
+        .iter()
+        .map(|i| (i.student_id, i.attended, i.attendance_note.clone()))
+        .collect();
+    if let Err(e) = super::attendance::write_legacy(&state, &auth, id, &items).await {
+        let mut body = e.extra;
+        body.insert("code".into(), serde_json::Value::from(e.code));
+        if e.code == authz::PERMISSION_DISABLED {
+            body.insert("error".into(), serde_json::Value::from(e.code));
         }
+        return Err((e.status, Json(serde_json::Value::Object(body))));
     }
     let attendance: Vec<SessionAttendanceRow> = sqlx::query_as::<Postgres, SessionAttendanceRow>(&attendance_sql())
     .bind(id)

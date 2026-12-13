@@ -22,6 +22,9 @@ import { MySeriesPage } from "./pages/courses/MySeriesPage";
 import { ChooseSeriesPage } from "./pages/courses/ChooseSeriesPage";
 import { SeriesTitlesPage } from "./pages/courses/SeriesTitlesPage";
 import { SupervisorPlacesPage } from "./pages/courses/SupervisorPlacesPage";
+import { AttendanceOpenPage } from "./pages/attendance/AttendanceOpenPage";
+import { AttendanceSheetPage } from "./pages/sessions/AttendanceSheetPage";
+import { NotificationsPage } from "./pages/inbox/NotificationsPage";
 import { AppLayout } from "./components/layout/AppLayout";
 import { HomePage } from "./pages/HomePage";
 import { UsersPage } from "./pages/users/UsersPage";
@@ -338,6 +341,17 @@ const router = createBrowserRouter([
           </RequirePermission>
         ),
       },
+      // AF-024 phase D: attendance (the server decides who sees which sheet),
+      // «حضور لم يؤخذ» and the in-app list.
+      {
+        path: "attendance/open",
+        element: (
+          <RequirePermission need="supervision_view">
+            <AttendanceOpenPage />
+          </RequirePermission>
+        ),
+      },
+      { path: "notifications", element: <NotificationsPage /> },
       {
         path: "admin/invites",
         element: (
@@ -368,6 +382,7 @@ const router = createBrowserRouter([
       { path: "rooms/:id", element: <RoomDetailPage /> },
       { path: "calendar", element: <CalendarPage /> },
       { path: "sessions/:id", element: <SessionDetailPage /> },
+      { path: "sessions/:id/attendance", element: <AttendanceSheetPage /> },
       {
         path: "sessions/:sessionId/students/:studentId",
         element: <StudentRecitationPage />,

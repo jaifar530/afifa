@@ -439,6 +439,11 @@ pub(crate) async fn plan_issue(
             .with("field", field));
         }
     }
+    if kind == Kind::Attendance {
+        if let Some(r) = &room {
+            check_attendance_share(state, r.id, &ids).await?;
+        }
+    }
     Ok(IssuePlan {
         template,
         doc,
@@ -448,6 +453,81 @@ pub(crate) async fn plan_issue(
         hijri: body.hijri,
         students: planned,
     })
+}
+
+/// The attendance of one student in a course series (D36): confirmed حلقات
+/// only, present and late attended, excused absences and «لم تُعقد» left
+/// out; `required` is the مقرر's share.
+pub(crate) struct AttendanceShare {
+    pub attended: u32,
+    pub counted: u32,
+    pub required: i16,
+}
+
+impl AttendanceShare {
+    pub fn eligible(&self) -> bool {
+        crate::attendance::rules::meets_share(self.attended, self.counted, self.required)
+    }
+
+    pub fn to_json(&self) -> Value {
+        json!({
+            "attended": self.attended,
+            "counted": self.counted,
+            "percent": crate::attendance::rules::percent(self.attended, self.counted),
+            "required": self.required,
+            "eligible": self.eligible(),
+        })
+    }
+}
+
+/// The attendance shares of `students` in the series `room_id`, or `None`
+/// for a room outside a مقرر (AF-018's attendance kind stays a label there).
+pub(crate) async fn attendance_shares(
+    state: &AppState,
+    room_id: Uuid,
+    students: &[Uuid],
+) -> ApiResult<Option<Vec<(Uuid, AttendanceShare)>>> {
+    let Some(facts) = crate::courses::series_of_room(&state.db, room_id).await? else {
+        return Ok(None);
+    };
+    let Some(course) = facts.course else { return Ok(None) };
+    let mut out = Vec::with_capacity(students.len());
+    for id in students {
+        let statuses = crate::attendance::confirmed_statuses(&state.db, room_id, *id).await?;
+        let (attended, counted) = crate::attendance::rules::share(&statuses);
+        out.push((*id, AttendanceShare { attended, counted, required: course.attendance_certificate_percent }));
+    }
+    Ok(Some(out))
+}
+
+/// D36: an attendance certificate for a course series is refused while any
+/// of its حلقات is open (`409 attendance_open {sessions}`) and for a student
+/// below the مقرر's share (`409 attendance_below_required {students}`).
+async fn check_attendance_share(state: &AppState, room_id: Uuid, students: &[Uuid]) -> ApiResult<()> {
+    let Some(shares) = attendance_shares(state, room_id, students).await? else {
+        return Ok(());
+    };
+    let open = crate::attendance::open_sessions_of_room(&state.db, room_id, Utc::now()).await?;
+    if !open.is_empty() {
+        let list: Vec<Value> = open
+            .iter()
+            .map(|(id, n, title, at)| json!({ "id": id, "sequence_no": n, "title": title, "scheduled_at": at }))
+            .collect();
+        return Err(CodedError::new(StatusCode::CONFLICT, "attendance_open").with("sessions", Value::Array(list)));
+    }
+    let below: Vec<Value> = shares
+        .iter()
+        .filter(|(_, s)| !s.eligible())
+        .map(|(id, s)| {
+            let mut v = s.to_json();
+            v["id"] = json!(id);
+            v
+        })
+        .collect();
+    if !below.is_empty() {
+        return Err(CodedError::new(StatusCode::CONFLICT, "attendance_below_required").with("students", Value::Array(below)));
+    }
+    Ok(())
 }
 
 /// The values printed on one certificate (plan section 4); dates keep Latin digits, the
@@ -763,6 +843,24 @@ pub async fn issue_candidates(
         }
     };
     let ids: Vec<Uuid> = rows.iter().map(|r| r.0).collect();
+    // AF-024 phase D (D36): an attendance template in a course series shows
+    // each student's share and the open حلقات.
+    let mut attendance: Option<Vec<(Uuid, AttendanceShare)>> = None;
+    let mut open_sessions: Option<Vec<Value>> = None;
+    if let (Some(tid), Some(room_id)) = (q.template_id, q.room_id) {
+        let t = load_template(&state.db, tid).await?;
+        if Kind::parse(&t.kind) == Some(Kind::Attendance) {
+            attendance = attendance_shares(&state, room_id, &ids).await?;
+            if attendance.is_some() {
+                let open = crate::attendance::open_sessions_of_room(&state.db, room_id, Utc::now()).await?;
+                open_sessions = Some(
+                    open.iter()
+                        .map(|(id, n, title, at)| json!({ "id": id, "sequence_no": n, "title": title, "scheduled_at": at }))
+                        .collect(),
+                );
+            }
+        }
+    }
     let existing: Vec<(Uuid, Uuid, String, NaiveDate, String)> = match q.template_id {
         Some(tid) => {
             sqlx::query_as(
@@ -794,6 +892,12 @@ pub async fn issue_candidates(
             });
             if show_email {
                 v["email"] = json!(email);
+            }
+            if let Some(share) = attendance.as_ref().and_then(|a| a.iter().find(|(sid, _)| *sid == id)) {
+                v["attendance"] = share.1.to_json();
+                if let Some(open) = &open_sessions {
+                    v["attendance"]["open_sessions"] = json!(open.len());
+                }
             }
             v
         })

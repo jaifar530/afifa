@@ -1022,7 +1022,7 @@
     "completed": "مكتملة",
     "cancelled": "ملغاة",
     "attendance": "الحضور",
-    "markAttendance": "تسجيل الحضور",
+    "markAttendance": "أخذ الحضور",
     "present": "حاضر",
     "absent": "غائب",
     "deleteConfirm": "هل أنت متأكد من حذف هذه الحلقة؟",
@@ -1168,7 +1168,7 @@
     "cancelledSessionBanner": "تم إلغاء هذه الحلقة.",
     "cancelledSessionNotes": "ملاحظة: {{notes}}",
     "attendanceTitleFinal": "الحضور النهائي",
-    "attendanceHelperScheduled": "يمكنك تسجيل الحضور الآن أو انتظار بدء الحلقة.",
+    "attendanceHelperScheduled": "يمكنكِ أخذ الحضور الآن أو انتظار بدء الحلقة.",
     "attendanceHelperInProgress": "حدّد الطلاب الحاضرين أثناء وصولهم.",
     "attendanceHelperCompleted": "حضور هذه الحلقة. لا يزال بإمكانك التحديث عند الحاجة.",
     "attendanceHelperCancelled": "لم يُسجَّل الحضور — الحلقة ملغاة.",
@@ -2122,6 +2122,11 @@
         "label": "تغيير الأميرات لموعد سلسلة الحلقات",
         "off": "لا تغيّر الأميرة موعد سلسلتها بعد بدء التسجيل. يبقى طلب التغيير.",
         "description": "نقل يوم سلسلة الحلقات أو وقتها بعد بدء التسجيل (تُبنى عليه طلبات التغيير لاحقًا)."
+      },
+      "supervisor_edit_attendance": {
+        "label": "أخذ المشرفات للحضور بدل أميراتهن",
+        "off": "لن تستطيع المشرفات أخذ حضور حلقات أميراتهن أو تعديله. يبقى العرض.",
+        "description": "تأخذ المشرفة حضور حلقات أميراتها وتعدّله، حتى بعد انتهاء مدة تعديل الأميرة."
       }
     },
     "groups": {
@@ -2152,7 +2157,9 @@
       "supervisor_changed": "نقل أميرة إلى مشرفة أخرى",
       "supervisor_unassigned": "أميرة بلا مشرفة",
       "enrollment_moved": "نقل طالبة إلى سلسلة حلقات أخرى",
-      "university_email_verified": "تأكيد بريد جامعي يدويًا"
+      "university_email_verified": "تأكيد بريد جامعي يدويًا",
+      "attendance_changed": "تعديل حضور بعد اعتماده",
+      "attendance_not_held_changed": "تغيير «لم تُعقد»"
     },
     "details": {
       "roleChanged": "من {{from}} إلى {{to}}",
@@ -2165,7 +2172,11 @@
       "teachersMoved": "نُقلت أميراتها: {{n}}",
       "teachersUnassigned": "بقيت أميراتها بلا مشرفة: {{n}}",
       "universityEmailManual": "تأكيد يدوي · {{email}}",
-      "universityEmailNone": "تأكيد يدوي بلا بريد"
+      "universityEmailNone": "تأكيد يدوي بلا بريد",
+      "attendanceChanged": "من {{from}} إلى {{to}}",
+      "notHeldSet": "لم تُعقد: {{reason}}",
+      "notHeldChanged": "السبب: من «{{from}}» إلى «{{to}}»",
+      "notHeldWithdrawn": "أُلغي «لم تُعقد» ({{reason}})"
     }
   },
   "supervision": {
@@ -2518,7 +2529,10 @@
       "doneBody_other": "صدرت {{count}} شهادة.",
       "issueMore": "إصدار شهادات أخرى",
       "viewIssued": "عرض الشهادات الصادرة",
-      "fromRoom": "إصدار شهادات"
+      "fromRoom": "إصدار شهادات",
+      "attendanceShare": "الحضور: {{attended}} من {{counted}} ({{percent}}%)",
+      "attendanceBelow": "أقل من {{required}}% المطلوبة لشهادة الحضور",
+      "attendanceOpen": "في سلسلة الحلقات حلقات لم يُعتمد حضورها: {{count}}. لا تصدر شهادة الحضور قبل اعتمادها."
     },
     "builder": {
       "narrow": "مصمّم الشهادات يعمل على الحاسوب",
@@ -2759,7 +2773,9 @@
       "forbidden": "ليست لديكِ صلاحية لهذا الإجراء.",
       "rate_limited": "طلبات كثيرة. انتظري قليلًا ثم حاولي.",
       "network": "تعذّر الاتصال بالخادم.",
-      "too_large": "الملف أكبر من المسموح."
+      "too_large": "الملف أكبر من المسموح.",
+      "attendance_open": "في سلسلة الحلقات حلقات لم يُعتمد حضورها ({{count}}). اعتمدي الحضور أولًا.",
+      "attendance_below_required": "حضور {{count}} من الطالبات أقل من {{required}}% المطلوبة لشهادة الحضور."
     }
   },
   "institutions": {
@@ -3197,6 +3213,143 @@
       },
       "fromRoom": "لتغيير سلسلتك أو مغادرتها أثناء فترة التسجيل استخدمي صفحة «اختاري حلقتك».",
       "whereLabel": "مكان الحلقات"
+    }
+  },
+  "attendance": {
+    "nav": "حضور لم يؤخذ",
+    "title": "الحضور",
+    "pageTitle": "أخذ الحضور",
+    "sessionLink": "الحلقة",
+    "mine": "حضوركِ في هذه الحلقة: {{status}}",
+    "status": {
+      "present": "حاضرة",
+      "late": "متأخرة",
+      "excused": "بعذر",
+      "absent": "غائبة",
+      "none": "بلا حالة"
+    },
+    "evidence": {
+      "joinedAt": "دخلت {{time}}",
+      "notJoined": "لم تدخل",
+      "clicked": "ضغطت على الانضمام",
+      "notClicked": "لم تضغط على الانضمام"
+    },
+    "proposed": "مقترح",
+    "kind": {
+      "live": "الاقتراح من الحلقة المباشرة: من دخلت خلال {{n}} دقائق من البداية حاضرة، ومن دخلت بعدها متأخرة. راجعيه قبل الاعتماد.",
+      "meet": "الاقتراح من Google Meet: من ضغطت على الانضمام حاضرة. راجعيه قبل الاعتماد.",
+      "in_person": "حلقة حضورية: اختاري حالة كل طالبة."
+    },
+    "counts": "حاضرات {{present}} · متأخرات {{late}} · بعذر {{excused}} · غائبات {{absent}}",
+    "allPresent": "الكل حاضرات",
+    "save": "حفظ",
+    "saveChanges": "حفظ التعديلات",
+    "confirm": "اعتماد الحضور",
+    "confirmNeedsAll": "يُعتمد الحضور بعد اختيار حالة كل طالبة.",
+    "confirmAfterStart": "يُعتمد الحضور بعد بداية الحلقة.",
+    "noStudents": "لا توجد طالبات في هذه الحلقة.",
+    "notHeld": {
+      "button": "لم تُعقد",
+      "reasonLabel": "سبب عدم انعقاد الحلقة",
+      "placeholder": "مثلًا: عطلة رسمية",
+      "count": "{{n}} من {{max}}",
+      "submit": "حفظ: لم تُعقد",
+      "update": "تعديل السبب"
+    },
+    "saved": {
+      "saved": "حُفظ الحضور.",
+      "confirmed": "اعتُمد الحضور.",
+      "notHeld": "حُفظ أن الحلقة لم تُعقد."
+    },
+    "state": {
+      "cancelled": "أُلغيت هذه الحلقة، فلا يؤخذ حضورها.",
+      "notHeld": "لم تُعقد هذه الحلقة: {{reason}}",
+      "confirmed": "اعتُمد الحضور ({{time}}).",
+      "confirmedBy": "اعتُمد الحضور ({{time}})، بواسطة {{name}}.",
+      "editUntil": "يمكنكِ تعديله حتى {{time}}.",
+      "open": "انتهت الحلقة ({{time}}) ولم يُعتمد الحضور بعد.",
+      "toldYours": "وأُبلغت مشرفتكِ ({{time}}).",
+      "told": "وأُبلغت المشرفة ({{time}}).",
+      "willTellYours": "إن لم يُعتمد قبل {{time}} تُبلَّغ مشرفتكِ.",
+      "willTell": "إن لم يُعتمد قبل {{time}} تُبلَّغ المشرفة.",
+      "notDue": "يُعتمد الحضور بعد نهاية الحلقة ({{time}}).",
+      "toldAdmins": "وأُبلغت الإدارة ({{time}}).",
+      "willTellAdmins": "إن لم يُعتمد قبل {{time}} تُبلَّغ الإدارة."
+    },
+    "refusal": {
+      "attendance_edit_window_closed": "انتهت مدة تعديل الحضور. تستطيع المشرفة أو الإدارة تعديله.",
+      "attendance_read_only": "انتهى المقرر، فالحضور للقراءة فقط.",
+      "session_cancelled": "أُلغيت هذه الحلقة.",
+      "permission_disabled": "أوقفت الإدارة أخذ المشرفات للحضور.",
+      "forbidden": "ليست لديكِ صلاحية تعديل هذا الحضور.",
+      "generic": "لا يمكنكِ تعديل هذا الحضور."
+    },
+    "errors": {
+      "attendance_incomplete": "اختاري حالة كل طالبة قبل اعتماد الحضور.",
+      "attendance_edit_window_closed": "انتهت مدة تعديل الحضور. تستطيع المشرفة أو الإدارة تعديله.",
+      "attendance_read_only": "انتهى المقرر، فالحضور للقراءة فقط.",
+      "attendance_too_early": "لا يُعتمد الحضور ولا تُحفظ «لم تُعقد» قبل بداية الحلقة.",
+      "attendance_not_held": "الحلقة محفوظة على أنها لم تُعقد. اعتمدي الحضور لإلغاء ذلك.",
+      "attendance_unknown_student": "إحدى الطالبات لم تعد في هذه الحلقة. أعيدي تحميل الصفحة.",
+      "session_cancelled": "أُلغيت هذه الحلقة.",
+      "reason_required": "اكتبي سبب عدم انعقاد الحلقة.",
+      "reason_too_long": "السبب أطول من 300 حرف.",
+      "invalid_status": "حالة غير معروفة.",
+      "permission_disabled": "أوقفت الإدارة أخذ المشرفات للحضور.",
+      "forbidden": "ليست لديكِ صلاحية تعديل هذا الحضور.",
+      "not_found": "الحلقة غير موجودة، أو ليست ضمن صلاحيتكِ.",
+      "generic": "تعذّر الحفظ. حاولي مرة أخرى.",
+      "load": "تعذّر تحميل الحضور."
+    },
+    "banner": {
+      "openTitle": "حضور لم يُعتمد بعد ({{count}})",
+      "endedAgo": "انتهت {{age}}",
+      "supervisorTold": "أُبلغت مشرفتكِ",
+      "untitledTitle": "حلقات بلا عنوان في الأيام السبعة القادمة ({{count}})",
+      "adminsTold": "أُبلغت الإدارة"
+    },
+    "open": {
+      "title": "حضور لم يؤخذ",
+      "subtitle": "الحلقات التي انتهت ولم يُعتمد حضورها، وملخص المقرر الحالي.",
+      "listTitle": "حلقات مفتوحة ({{count}})",
+      "empty": "لا توجد حلقات لم يُعتمد حضورها.",
+      "age": "انتهت {{age}}",
+      "students": "الطالبات: {{count}}",
+      "reminded": "أُرسل التذكير",
+      "told": "أُبلغت المشرفة",
+      "toldAdmins": "أُبلغت الإدارة"
+    },
+    "overview": {
+      "teachersTitle": "الأميرات",
+      "teachersHint": "اعتماد الحضور في المقرر الحالي",
+      "onTime": "في وقته",
+      "late": "متأخر",
+      "open": "مفتوح",
+      "notHeld": "لم تُعقد",
+      "none": "لا توجد بيانات بعد.",
+      "seriesTitle": "نسب الحضور في سلاسل الحلقات",
+      "seriesHint": "شهادة الحضور تحتاج {{percent}}% على الأقل.",
+      "held": "حلقات معتمدة: {{count}}",
+      "percent": "{{percent}}%",
+      "absencesTitle": "غياب ثلاث مرات متتالية",
+      "noAbsences": "لا توجد طالبة غابت ثلاث مرات متتالية.",
+      "streak": "غابت {{count}} مرات متتالية"
+    }
+  },
+  "inbox": {
+    "bell": "الإشعارات",
+    "bellUnread": "الإشعارات، غير المقروءة: {{count}}",
+    "title": "الإشعارات",
+    "subtitle": "تذكيرات عناوين الحلقات والحضور.",
+    "markAllRead": "تعليم الكل كمقروء",
+    "loadError": "تعذّر تحميل الإشعارات.",
+    "empty": "لا توجد إشعارات.",
+    "unread": "غير مقروء",
+    "kinds": {
+      "title_reminder": "حلقات تحتاج عنوانًا ({{count}})",
+      "attendance_due": "لم يُعتمد الحضور بعد",
+      "attendance_notice": "حضور لم يؤخذ عند {{teacher}}",
+      "other": "إشعار"
     }
   }
 }
