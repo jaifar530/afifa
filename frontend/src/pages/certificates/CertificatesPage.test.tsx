@@ -40,7 +40,7 @@ function cert(id: string, extra: Partial<Certificate> = {}): Certificate {
   };
 }
 
-const get = vi.fn(async (url: string, _opts?: unknown) => {
+const get = vi.fn<(url: string, opts?: unknown) => Promise<{ data: unknown }>>(async (url) => {
   if (url === "certificates/mine") {
     return { data: { items: [cert("c1"), cert("c2", { seen_at: "2026-12-12T11:00:00Z" })], unseen_count: 1 } };
   }
@@ -57,7 +57,7 @@ const get = vi.fn(async (url: string, _opts?: unknown) => {
   if (url.endsWith("/thumb.png")) return { data: new Blob(["x"], { type: "image/png" }) };
   return { data: null };
 });
-const post = vi.fn(async (_url: string, _body?: unknown) => ({ data: null }));
+const post = vi.fn<(url: string, body?: unknown) => Promise<{ data: null }>>(async () => ({ data: null }));
 vi.mock("../../lib/api", () => ({
   api: {
     get: (url: string, opts?: unknown) => get(url, opts),
