@@ -414,3 +414,71 @@ describe("AF-024 phase D strings", () => {
     );
   });
 });
+
+// AF-024 phase E: change requests, the new year (copy, archive, figures).
+describe("AF-024 phase E strings", () => {
+  function leafKeys(node: unknown, prefix: string): string[] {
+    if (node && typeof node === "object") {
+      return Object.entries(node as Record<string, unknown>).flatMap(([k, v]) => leafKeys(v, `${prefix}.${k}`));
+    }
+    return [prefix];
+  }
+  const arDict = ar as unknown as { changeRequests: unknown; courses: { clone: unknown } };
+
+  it("has every change-request, copy, figure, inbox and audit key in Arabic, English and French", () => {
+    const keys = [
+      ...leafKeys(arDict.changeRequests, "changeRequests"),
+      ...leafKeys(arDict.courses.clone, "courses.clone"),
+      "courses.series.editSlot",
+      "courses.series.slotEditHint",
+      "courses.mySeries.closedRequests",
+      "courses.totals.sessionsConfirmed",
+      "courses.totals.attendanceRate",
+      "courses.totals.attendanceOpen",
+      "courses.totals.requests",
+      "courses.totals.requestsValue",
+      "courses.admin.archivedNote",
+      "courses.admin.finishedNote",
+      "courses.errors.course_not_finished",
+      ...["time", "cancel", "series", "approved", "rejected"].map((k) => `inbox.kinds.change_request_${k}`),
+      ...["change_request_approved", "change_request_rejected", "course_cloned", "course_archived", "course_unarchived"].map(
+        (a) => `auditLog.actions.${a}`,
+      ),
+      ...["requestTime", "requestCancel", "requestSeries", "requestMoved", "note", "courseCloned"].map(
+        (k) => `auditLog.details.${k}`,
+      ),
+      ...["label", "off", "description"].map((f) => `rolePermissions.switches.teacher_change_series_time.${f}`),
+    ];
+    expect(keys.length).toBeGreaterThan(90);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+    for (const dict of [en, fr]) {
+      const d = dict as unknown as { changeRequests: unknown };
+      expect(leafKeys(d.changeRequests, "changeRequests").sort()).toEqual(
+        leafKeys(arDict.changeRequests, "changeRequests").sort(),
+      );
+    }
+  });
+
+  it("has a message for every refusal code of the change-request endpoints", async () => {
+    const { CHANGE_REQUEST_ERROR_CODES, changeRequestErrorKey } = await import("../data/changeRequests");
+    for (const code of CHANGE_REQUEST_ERROR_CODES) {
+      const err = { isAxiosError: true, response: { data: { error: code, code } } };
+      expect(changeRequestErrorKey(err), code).toBe(`changeRequests.errors.${code}`);
+      for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+        expect(typeof lookup(dict, `changeRequests.errors.${code}`), `${lang}: ${code}`).toBe("string");
+      }
+    }
+  });
+
+  it("uses the owner's words in Arabic", () => {
+    expect(lookup(ar, "changeRequests.askTitle")).toBe("طلب تغيير");
+    expect(lookup(ar, "changeRequests.nav.mine")).toBe("طلباتي");
+    expect(lookup(ar, "changeRequests.withdraw")).toBe("سحب الطلب");
+    expect(lookup(ar, "courses.clone.action")).toBe("نسخ إلى سنة جديدة");
+  });
+});

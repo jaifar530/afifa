@@ -22,6 +22,7 @@ import {
   UserRoundSearch,
   Users,
   CalendarPlus,
+  CalendarClock,
   GraduationCap,
   ListChecks,
 } from "lucide-react";
@@ -141,6 +142,8 @@ export function AppSidebar({
       chooseSeries: p.startsWith("/choose-series"),
       places: p.startsWith("/supervision/places"),
       attendanceOpen: p.startsWith("/attendance"),
+      changeRequests: p.startsWith("/change-requests"),
+      myChangeRequests: p.startsWith("/my-change-requests"),
     };
   }, [location.pathname]);
 
@@ -186,11 +189,37 @@ export function AppSidebar({
         ]
       : [];
 
+  // AF-024 phase E: «طلبات التغيير» for those who decide (a مشرفة, the
+  // admin) and «طلباتي» for those who ask (an أميرة, a مشرفة who teaches).
+  const changeRequestItems: NavItem[] = [
+    ...(user && can(user, "change_request_decide")
+      ? [
+          {
+            to: "/change-requests",
+            label: t("changeRequests.nav.decide"),
+            icon: CalendarClock,
+            active: navActive.changeRequests,
+          },
+        ]
+      : []),
+    ...(user && can(user, "change_request_create")
+      ? [
+          {
+            to: "/my-change-requests",
+            label: t("changeRequests.nav.mine"),
+            icon: CalendarClock,
+            active: navActive.myChangeRequests,
+          },
+        ]
+      : []),
+  ];
+
   const teachingItems: NavItem[] = [
     { to: "/", end: true, label: t("nav.home"), icon: Home, active: navActive.home },
     ...myTeachersItem,
     ...attendanceItems,
     ...courseItems,
+    ...changeRequestItems,
     {
       to: "/calendar",
       label: t("nav.sessions"),

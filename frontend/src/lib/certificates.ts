@@ -656,6 +656,15 @@ export interface CandidateAttendance {
   required: number;
   eligible: boolean;
   open_sessions?: number;
+  /** AF-024 phase E: the open sheets themselves, to link to each. */
+  open_list?: CandidateOpenSession[];
+}
+
+export interface CandidateOpenSession {
+  id: string;
+  sequence_no: number | null;
+  title: string | null;
+  scheduled_at: string;
 }
 
 export interface Certificate {

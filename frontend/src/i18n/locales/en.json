@@ -2087,9 +2087,9 @@
         "description": "Changing the place of an in-person series or of one of its sessions, with an e-mail to the students."
       },
       "teacher_change_series_time": {
-        "label": "Teachers change the time of their series",
-        "off": "A teacher cannot move her series after registration opens. Change requests stay.",
-        "description": "Moving the day or time of a series after registration opens (change requests build on it later)."
+        "label": "Teachers ask to move a whole series",
+        "off": "A teacher can ask to move or cancel one session only, not the whole series.",
+        "description": "After registration opens a teacher asks her supervisor to move all her coming sessions to another day or time; nothing changes until it is approved."
       },
       "supervisor_edit_attendance": {
         "label": "Supervisors take attendance for their teachers",
@@ -2127,7 +2127,12 @@
       "enrollment_moved": "Student moved to another halaqah",
       "university_email_verified": "University e-mail confirmed by hand",
       "attendance_changed": "Attendance changed after confirmation",
-      "attendance_not_held_changed": "\"Not held\" changed"
+      "attendance_not_held_changed": "\"Not held\" changed",
+      "change_request_approved": "Change request approved",
+      "change_request_rejected": "Change request rejected",
+      "course_cloned": "Course copied",
+      "course_archived": "Course archived",
+      "course_unarchived": "Course unarchived"
     },
     "details": {
       "roleChanged": "From {{from}} to {{to}}",
@@ -2144,7 +2149,13 @@
       "attendanceChanged": "from {{from}} to {{to}}",
       "notHeldSet": "Not held: {{reason}}",
       "notHeldChanged": "Reason: from \"{{from}}\" to \"{{to}}\"",
-      "notHeldWithdrawn": "\"Not held\" withdrawn ({{reason}})"
+      "notHeldWithdrawn": "\"Not held\" withdrawn ({{reason}})",
+      "requestTime": "Session moved",
+      "requestCancel": "Session cancelled",
+      "requestSeries": "Series moved",
+      "requestMoved": "Sessions moved: {{n}}",
+      "note": "Note: {{note}}",
+      "courseCloned": "Draft series: {{drafts}} · not copied: {{skipped}}"
     }
   },
   "supervision": {
@@ -2906,7 +2917,9 @@
       "deleteConfirm": "Delete this course for good?",
       "saved": "Saved.",
       "allSeries": "Series ({{n}})",
-      "noSeries": "No series in this course yet."
+      "noSeries": "No series in this course yet.",
+      "archivedNote": "The course is archived: read only, its figures are kept.",
+      "finishedNote": "The course has finished: read only, attendance not yet taken can still be completed."
     },
     "totals": {
       "teachers": "Teachers",
@@ -2914,7 +2927,12 @@
       "seriesConfirmed": "Confirmed series",
       "seriesDraft": "Drafts",
       "seats": "Seats",
-      "enrolled": "Students enrolled"
+      "enrolled": "Students enrolled",
+      "sessionsConfirmed": "Sessions with attendance",
+      "attendanceRate": "Attendance rate",
+      "attendanceOpen": "Attendance not taken",
+      "requests": "Change requests",
+      "requestsValue": "{{pending}} pending of {{total}}"
     },
     "schedule": {
       "title": "Change teaching dates",
@@ -2970,7 +2988,9 @@
       "editCapacity": "Edit seats",
       "confirm": "Confirm",
       "titles": "Session titles",
-      "deleteConfirm": "Delete the series “{{name}}”?"
+      "deleteConfirm": "Delete the series “{{name}}”?",
+      "editSlot": "Edit day and time",
+      "slotEditHint": "The series' sessions follow the new day and time."
     },
     "mySeries": {
       "title": "Add your sessions",
@@ -2980,7 +3000,8 @@
       "lastDay": "Last day to add",
       "mine": "My series",
       "none": "You have not added a series yet.",
-      "closed": "After registration opens, a new series is added through your supervisor"
+      "closed": "After registration opens, a new series is added through your supervisor",
+      "closedRequests": "To change a session's time, ask from its page and follow your requests in"
     },
     "teacherSeries": {
       "title": "Series in {{course}}",
@@ -3068,7 +3089,8 @@
       "invalid_timezone": "Invalid time zone.",
       "invalid_delivery_mode": "Invalid attendance mode.",
       "not_a_series": "This is not a course series.",
-      "too_many_titles": "Too many titles in one request."
+      "too_many_titles": "Too many titles in one request.",
+      "course_not_finished": "A course is archived only once it has finished."
     },
     "inPerson": {
       "at": "In-person session at: {{place}}",
@@ -3165,6 +3187,17 @@
       },
       "fromRoom": "To change or leave your series while registration is open, use \"Choose your series\".",
       "whereLabel": "Where it meets"
+    },
+    "clone": {
+      "action": "Copy to a new year",
+      "title": "A new course from this one",
+      "hint": "Confirmed series are copied as drafts for their teachers, same day, time and place. Enter the new course's year, dates and breaks.",
+      "submit": "Create the new course",
+      "done": "“{{name}}” ({{year}}) created with {{drafts}} draft series.",
+      "skipped": "Not copied ({{n}}): the teacher no longer teaches.",
+      "needsPlace": "Need another place ({{n}}): the place is no longer available.",
+      "next": "Publish the course so each teacher can review and confirm her drafts in “Add your sessions”.",
+      "open": "Open the new course"
     }
   },
   "attendance": {
@@ -3301,7 +3334,97 @@
       "title_reminder": "Sessions that need a title ({{count}})",
       "attendance_due": "Attendance not confirmed yet",
       "attendance_notice": "Attendance not taken by {{teacher}}",
-      "other": "Notification"
+      "other": "Notification",
+      "change_request_time": "{{teacher}} asks to move a session",
+      "change_request_cancel": "{{teacher}} asks to cancel a session",
+      "change_request_series": "{{teacher}} asks to move her series",
+      "change_request_approved": "Your change request was approved",
+      "change_request_rejected": "Your change request was rejected"
+    }
+  },
+  "changeRequests": {
+    "nav": {
+      "decide": "Change requests",
+      "mine": "My requests"
+    },
+    "status": {
+      "pending": "Awaiting decision",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn"
+    },
+    "what": {
+      "time": "Move from {{from}} to {{to}}",
+      "cancel": "Cancel the session of {{at}}",
+      "series": "Move every coming session from {{from}} to {{to}}"
+    },
+    "wholeSeries": "The whole series",
+    "fromTeacher": "From {{name}}",
+    "zoneNote": "Times are in {{city}} time",
+    "reason": "Reason",
+    "decidedBySupervisor": "Decided by: supervisor {{name}}",
+    "decidedByAdmins": "Decided by: the administration",
+    "decidedBy": "Decision: {{name}} · {{at}}",
+    "moved": "Sessions moved: {{count}}",
+    "askTitle": "Change request",
+    "askHint": "Ask to move this session to another time or to cancel it. Your supervisor decides, or the administration if you have none. Nothing changes until it is approved.",
+    "ask": "Ask for a change",
+    "kindLabel": "Request type",
+    "kind": {
+      "time": "Another time",
+      "cancel": "Cancel the session"
+    },
+    "newDate": "New date",
+    "newTime": "New time",
+    "cancelHint": "If approved, the session is cancelled and its students are told.",
+    "chars": "{{n}} / {{max}}",
+    "send": "Send the request",
+    "withdraw": "Withdraw",
+    "sentToSupervisor": "Sent to your supervisor.",
+    "sentToAdmins": "Sent to the administration.",
+    "askSeries": "Ask to move the series",
+    "askSeriesHint": "After approval every coming session moves to the new day and time; past sessions stay as they are.",
+    "decideTitle": "Change requests",
+    "decideSubtitle": "Teachers' requests to move or cancel a session. Approving applies the change and tells the students.",
+    "filterLabel": "Show",
+    "filter": {
+      "pending": "Pending",
+      "decided": "Decided",
+      "all": "All"
+    },
+    "note": "Decision note",
+    "notePlaceholder": "Optional when approving, required when rejecting",
+    "approve": "Approve",
+    "reject": "Reject",
+    "loadError": "Could not load the requests.",
+    "empty": "No requests.",
+    "emptyPending": "No pending requests.",
+    "mineTitle": "My requests",
+    "mineSubtitle": "Your requests to change your sessions, and their state.",
+    "emptyMine": "You have not sent any request.",
+    "emptyMineHint": "Open one of your coming sessions and choose “Ask for a change”.",
+    "errors": {
+      "session_started": "The session has started or is past: it cannot be changed.",
+      "session_cancelled": "The session is cancelled.",
+      "request_pending": "There is already a pending request for it.",
+      "request_not_pending": "This request was already decided or withdrawn.",
+      "course_read_only": "The course has finished or is archived: nothing changes in it.",
+      "series_not_confirmed": "The series is a draft: edit it directly.",
+      "proposed_in_past": "The proposed time is in the past.",
+      "proposed_outside_period": "The proposed time is outside the teaching period.",
+      "proposed_in_break": "The proposed date falls in a break.",
+      "proposed_same_time": "The proposed time is the current one.",
+      "proposed_time_required": "Choose the new date and time.",
+      "reason_required": "Write the reason.",
+      "reason_too_long": "The reason is longer than 500 characters.",
+      "note_required": "Write why it is rejected.",
+      "note_too_long": "The note is longer than 500 characters.",
+      "invalid_kind": "Invalid request type.",
+      "invalid_slot": "Invalid day or time.",
+      "series_cancel_not_allowed": "A whole series cannot be cancelled by request.",
+      "not_a_series": "This is not a course series.",
+      "own_request": "You cannot decide your own request.",
+      "permission_disabled": "Asking to move a whole series is turned off."
     }
   }
 }

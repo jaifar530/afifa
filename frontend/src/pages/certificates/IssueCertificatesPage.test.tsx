@@ -107,6 +107,8 @@ describe("IssueCertificatesPage", () => {
       if (url === "certificates/issue-candidates") {
         const share = (attended: number, eligible: boolean) => ({
           attended, counted: 4, percent: attended * 25, required: 75, eligible, open_sessions: 1,
+          // AF-024 phase E: the open sheet itself, linked from the notice.
+          open_list: [{ id: "sess-9", sequence_no: 5, title: null, scheduled_at: "2027-02-07T16:00:00Z" }],
         });
         return {
           data: [
@@ -124,6 +126,9 @@ describe("IssueCertificatesPage", () => {
     expect(within(screen.getByTestId("issue-row-s-1")).getByRole("checkbox")).toBeChecked();
     expect(within(screen.getByTestId("issue-row-s-2")).getByRole("checkbox")).not.toBeChecked();
     expect(screen.getByTestId("issue-attendance-open")).toHaveTextContent("certificates.issue.attendanceOpen 1");
+    const open = within(screen.getByTestId("issue-open-list")).getByRole("link");
+    expect(open).toHaveAttribute("href", "/sessions/sess-9/attendance");
+    expect(open).toHaveTextContent("courses.sessionN 5");
     // Back to the default answers of `vi.fn` for the next tests.
     get.mockReset();
   });

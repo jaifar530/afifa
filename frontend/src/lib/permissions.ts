@@ -62,6 +62,12 @@ export const PERMISSIONS = [
   // AF-024 phase D: a مشرفة takes and changes her teachers' attendance
   // (behind `supervisor_edit_attendance`); the admin has it too.
   "attendance_supervise",
+  // AF-024 phase E: change requests. The أميرة asks about one حلقة of her
+  // own (and the whole series behind the admin's switch); her مشرفة and the
+  // admin decide.
+  "change_request_create",
+  "change_request_series",
+  "change_request_decide",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

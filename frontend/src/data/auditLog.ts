@@ -26,6 +26,13 @@ export const AUDIT_ACTIONS = [
   // «لم تُعقد» reason set, changed or taken back.
   "attendance_changed",
   "attendance_not_held_changed",
+  // AF-024 phase E: change requests decided; a مقرر copied, archived or
+  // taken out of the archive.
+  "change_request_approved",
+  "change_request_rejected",
+  "course_cloned",
+  "course_archived",
+  "course_unarchived",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

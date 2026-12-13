@@ -26,6 +26,8 @@ import {
   useIssueCandidates,
 } from "../../data/certificates";
 import { useRoomsList } from "../../data/rooms";
+import { formatDayTime } from "../../components/attendance/format";
+import { DEFAULT_TIMEZONE } from "../../lib/sessionTime";
 import { useUsersList } from "../../data/users";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useAuthStore } from "../../stores/authStore";
@@ -520,9 +522,29 @@ export function IssueCertificatesPage() {
                 ) : (
                   <div className="space-y-2">
                     {(candidates[0]?.attendance?.open_sessions ?? 0) > 0 ? (
-                      <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900" data-testid="issue-attendance-open">
-                        {t("certificates.issue.attendanceOpen", { count: candidates[0]?.attendance?.open_sessions ?? 0 })}
-                      </p>
+                      <div className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900" data-testid="issue-attendance-open">
+                        <p>{t("certificates.issue.attendanceOpen", { count: candidates[0]?.attendance?.open_sessions ?? 0 })}</p>
+                        {(candidates[0]?.attendance?.open_list ?? []).length > 0 ? (
+                          <ul className="mt-1 space-y-0.5" data-testid="issue-open-list">
+                            {(candidates[0]?.attendance?.open_list ?? []).map((s) => (
+                              <li key={s.id}>
+                                <Link
+                                  className="font-medium underline underline-offset-2"
+                                  to={`/sessions/${s.id}/attendance`}
+                                >
+                                  <bdi>
+                                    {s.title?.trim() ||
+                                      (s.sequence_no
+                                        ? t("courses.sessionN", { n: s.sequence_no })
+                                        : t("sessions.untitledTitle"))}
+                                  </bdi>
+                                </Link>{" "}
+                                · {formatDayTime(s.scheduled_at, room?.timezone ?? DEFAULT_TIMEZONE, i18n.language || "ar")}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
                     ) : null}
                     <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <span className="text-[var(--color-text-muted)]" aria-live="polite">

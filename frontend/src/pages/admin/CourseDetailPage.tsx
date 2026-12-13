@@ -7,7 +7,7 @@
 // أميرة with her series and «إضافة سلسلة لأميرة», and every series.
 
 import { useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
@@ -19,6 +19,7 @@ import { SeriesForm } from "../../components/courses/SeriesForm";
 import {
   courseDay,
   courseErrorKey,
+  mayArchive,
   useAdminCourse,
   useCourseAction,
   useCourseSeries,
@@ -26,6 +27,7 @@ import {
   useDeleteCourse,
   useScheduleChange,
   useSendInvitations,
+  type CloneResult,
   type Course,
   type CourseBreak,
   type ScheduleChangeResult,
@@ -51,7 +53,7 @@ function Totals({ course }: { course: Course }) {
   const { t } = useTranslation();
   const totals = course.totals;
   if (!totals) return null;
-  const items: [string, number][] = [
+  const items: [string, number | string][] = [
     [t("courses.totals.teachers"), totals.teachers_total],
     [t("courses.totals.teachersConfirmed"), totals.teachers_confirmed],
     [t("courses.totals.seriesConfirmed"), totals.series_confirmed],
@@ -59,14 +61,86 @@ function Totals({ course }: { course: Course }) {
     [t("courses.totals.seats"), totals.seats_total],
     [t("courses.totals.enrolled"), totals.enrolled_total],
   ];
+  // Phase E: the year's figures (attendance taken, its rate, sheets still
+  // open, change requests).
+  const year: [string, number | string, string][] =
+    totals.sessions_confirmed === undefined
+      ? []
+      : [
+          [t("courses.totals.sessionsConfirmed"), totals.sessions_confirmed, "sessions"],
+          [
+            t("courses.totals.attendanceRate"),
+            totals.attendance_percent == null ? "—" : `${totals.attendance_percent}%`,
+            "rate",
+          ],
+          [t("courses.totals.attendanceOpen"), totals.attendance_open ?? 0, "open"],
+          [
+            t("courses.totals.requests"),
+            t("courses.totals.requestsValue", { pending: totals.requests_pending ?? 0, total: totals.requests_total ?? 0 }),
+            "requests",
+          ],
+        ];
+  const tile = "rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-3 shadow-sm";
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" data-testid="course-totals">
-      {items.map(([label, value]) => (
-        <div key={label} className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-3 shadow-sm">
-          <p className="text-xs text-[var(--color-text-muted)]">{label}</p>
-          <p className="text-xl font-semibold tabular-nums text-[var(--color-text)]">{value}</p>
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" data-testid="course-totals">
+        {items.map(([label, value]) => (
+          <div key={label} className={tile}>
+            <p className="text-xs text-[var(--color-text-muted)]">{label}</p>
+            <p className="text-xl font-semibold tabular-nums text-[var(--color-text)]">{value}</p>
+          </div>
+        ))}
+      </div>
+      {year.length > 0 ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="course-figures">
+          {year.map(([label, value, id]) => (
+            <div key={id} className={tile} data-testid={`figure-${id}`}>
+              <p className="text-xs text-[var(--color-text-muted)]">{label}</p>
+              <p className="break-words text-xl font-semibold tabular-nums text-[var(--color-text)]">{value}</p>
+            </div>
+          ))}
         </div>
-      ))}
+      ) : null}
+    </div>
+  );
+}
+
+/** Phase E: «نسخ إلى سنة جديدة» — what the copy made and what needs a look. */
+function CloneSummary({ result }: { result: CloneResult }) {
+  const { t } = useTranslation();
+  return (
+    <div className="rounded-xl border border-[#1B5E20]/30 bg-[#E8F5E9] p-3 text-sm text-[#1B5E20]" data-testid="clone-result" role="status">
+      <p className="font-semibold">
+        {t("courses.clone.done", { name: result.name_ar, year: result.academic_year, drafts: result.drafts })}
+      </p>
+      {result.skipped.length > 0 ? (
+        <div className="mt-2">
+          <p>{t("courses.clone.skipped", { n: result.skipped.length })}</p>
+          <ul className="mt-1 list-inside list-disc">
+            {result.skipped.map((n) => (
+              <li key={n.room_id} className="break-words">
+                <bdi>{n.teacher_name}</bdi> · <bdi>{n.room_name}</bdi>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {result.needs_place.length > 0 ? (
+        <div className="mt-2">
+          <p>{t("courses.clone.needsPlace", { n: result.needs_place.length })}</p>
+          <ul className="mt-1 list-inside list-disc">
+            {result.needs_place.map((n) => (
+              <li key={n.room_id} className="break-words">
+                <bdi>{n.teacher_name}</bdi> · <bdi>{n.room_name}</bdi>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <p className="mt-2">{t("courses.clone.next")}</p>
+      <Link className="mt-2 inline-block font-semibold underline underline-offset-2" to={`/admin/courses/${result.id}`}>
+        {t("courses.clone.open")}
+      </Link>
     </div>
   );
 }
@@ -342,6 +416,8 @@ export function CourseDetailPage() {
   const navigate = useNavigate();
   const query = useAdminCourse(id);
   const [editing, setEditing] = useState(false);
+  const [cloning, setCloning] = useState(false);
+  const [cloned, setCloned] = useState<CloneResult | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const onError = (m: string, err: unknown) => {
     const key = courseErrorKey(err);
@@ -389,11 +465,23 @@ export function CourseDetailPage() {
               {t("common.edit")}
             </Button>
           ) : null}
+          {!cloning ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setCloned(null);
+                setCloning(true);
+              }}
+            >
+              {t("courses.clone.action")}
+            </Button>
+          ) : null}
           {course.archived_at ? (
             <Button type="button" variant="outline" disabled={action.isPending} onClick={() => action.mutate("unarchive")}>
               {t("courses.admin.unarchive")}
             </Button>
-          ) : (
+          ) : mayArchive(course.state) ? (
             <Button
               type="button"
               variant="outline"
@@ -404,7 +492,7 @@ export function CourseDetailPage() {
             >
               {t("courses.admin.archive")}
             </Button>
-          )}
+          ) : null}
           {!course.published_at && empty ? (
             <Button
               type="button"
@@ -422,6 +510,26 @@ export function CourseDetailPage() {
       }
     >
       <Notice message={message} />
+      {cloned ? <CloneSummary result={cloned} /> : null}
+      {cloning ? (
+        <PageCard data-testid="clone-form">
+          <h2 className="text-base font-semibold text-[var(--color-text)]">{t("courses.clone.title")}</h2>
+          <p className="mb-3 mt-1 text-sm text-[var(--color-text-muted)]">{t("courses.clone.hint")}</p>
+          <CourseForm
+            cloneFrom={course}
+            onCloned={(r) => {
+              setCloning(false);
+              setCloned(r);
+            }}
+            onCancel={() => setCloning(false)}
+          />
+        </PageCard>
+      ) : null}
+      {!readOnly ? null : (
+        <p className="rounded-xl bg-gray-50 p-3 text-sm text-[var(--color-text-muted)]" role="note" data-testid="read-only-note">
+          {course.state === "archived" ? t("courses.admin.archivedNote") : t("courses.admin.finishedNote")}
+        </p>
+      )}
       <PageCard>
         {editing ? (
           <CourseForm course={course} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />

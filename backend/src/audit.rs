@@ -58,10 +58,23 @@ pub enum Action {
     /// AF-024 phase D: a taken sheet closed as «لم تُعقد», or a closed one
     /// taken after all: `{session_id, from, to}` (the reason, or null).
     AttendanceNotHeldChanged,
+    /// AF-024 phase E (D9, D10): a change request approved: `{request_id,
+    /// scope, kind, from, to, applied_count, note}` (target: the حلقة, or the
+    /// series for a series-wide request).
+    ChangeRequestApproved,
+    /// A change request rejected: `{request_id, scope, kind, note}`.
+    ChangeRequestRejected,
+    /// AF-024 phase E (D1): next year's مقرر cloned from this one:
+    /// `{source_id, drafts, skipped}` (target: the new course).
+    CourseCloned,
+    /// A finished مقرر archived (read-only for everyone): `{}`.
+    CourseArchived,
+    /// The admin's exception: an archived مقرر unarchived: `{}`.
+    CourseUnarchived,
 }
 
 impl Action {
-    pub const ALL: [Action; 14] = [
+    pub const ALL: [Action; 19] = [
         Action::RoleChanged,
         Action::StaffInvited,
         Action::SettingChanged,
@@ -76,6 +89,11 @@ impl Action {
         Action::UniversityEmailVerified,
         Action::AttendanceChanged,
         Action::AttendanceNotHeldChanged,
+        Action::ChangeRequestApproved,
+        Action::ChangeRequestRejected,
+        Action::CourseCloned,
+        Action::CourseArchived,
+        Action::CourseUnarchived,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -94,6 +112,11 @@ impl Action {
             Action::UniversityEmailVerified => "university_email_verified",
             Action::AttendanceChanged => "attendance_changed",
             Action::AttendanceNotHeldChanged => "attendance_not_held_changed",
+            Action::ChangeRequestApproved => "change_request_approved",
+            Action::ChangeRequestRejected => "change_request_rejected",
+            Action::CourseCloned => "course_cloned",
+            Action::CourseArchived => "course_archived",
+            Action::CourseUnarchived => "course_unarchived",
         }
     }
 
@@ -156,6 +179,15 @@ impl<'a> Target<'a> {
             kind: "session",
             id: Some(id),
             label: Some(label),
+        }
+    }
+
+    /// AF-024 phase E: a مقرر (`label`: its Arabic name).
+    pub fn course(id: Uuid, name: &'a str) -> Self {
+        Target {
+            kind: "course",
+            id: Some(id),
+            label: Some(name),
         }
     }
 

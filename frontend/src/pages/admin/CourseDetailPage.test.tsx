@@ -5,7 +5,7 @@
 // then apply), «إضافة سلسلة لأميرة» and every series.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type { User } from "../../types";
@@ -105,7 +105,25 @@ const get = vi.fn<(url: string, opts?: unknown) => Promise<unknown>>(async (url)
   if (url === "places") return { data: { places: [], institutions: [], can_manage: true } };
   return Promise.reject(new Error(`unexpected ${url}`));
 });
-const post = vi.fn<(url: string, body?: unknown) => Promise<unknown>>(async (url) => {
+const post = vi.fn<(url: string, body?: unknown) => Promise<unknown>>(async (url, body) => {
+  // AF-024 phase E: «نسخ إلى سنة جديدة» and the archive.
+  if (url === "admin/courses/c1/clone")
+    return {
+      data: {
+        ...base,
+        ...(body as object),
+        id: "c2",
+        state: "draft",
+        published_at: null,
+        drafts: 3,
+        skipped: [{ room_id: "r7", room_name: "حلقة الاثنين 18:00", teacher_id: "t9", teacher_name: "Mona", reason: "teacher_not_teaching" }],
+        needs_place: [{ room_id: "r8", room_name: "حلقة الثلاثاء 17:00", teacher_id: "t2", teacher_name: "Huda", reason: "place_unavailable" }],
+      },
+    };
+  if (url === "admin/courses/c1/archive") {
+    course = { ...course, archived_at: "2027-06-01T00:00:00Z" as never, state: "archived" };
+    return { data: course };
+  }
   if (url === "admin/courses/c1/publish") {
     course = { ...course, published_at: "2027-01-01T00:00:00Z", state: "preparing" };
     return { data: course };
@@ -245,5 +263,75 @@ describe("CourseDetailPage", () => {
     expect(screen.queryByTestId("schedule-change")).toBeNull();
     expect(screen.queryByRole("button", { name: "courses.invite.all" })).toBeNull();
     expect(screen.queryByRole("button", { name: "courses.teacherSeries.add" })).toBeNull();
+  });
+
+  // AF-024 phase E: the year's figures, the archive rule and the copy.
+  it("shows the year's figures: attendance taken, its rate, open sheets and requests", async () => {
+    course = {
+      ...base,
+      totals: {
+        ...base.totals,
+        sessions_confirmed: 24,
+        attendance_attended: 180,
+        attendance_counted: 200,
+        attendance_percent: 90,
+        attendance_open: 2,
+        requests_pending: 1,
+        requests_total: 5,
+      } as typeof base.totals,
+    };
+    renderPage();
+    const figures = await screen.findByTestId("course-figures");
+    expect(within(figures).getByTestId("figure-sessions")).toHaveTextContent("24");
+    expect(within(figures).getByTestId("figure-rate")).toHaveTextContent("90%");
+    expect(within(figures).getByTestId("figure-open")).toHaveTextContent("2");
+    expect(within(figures).getByTestId("figure-requests")).toHaveTextContent("courses.totals.requestsValue 1 | 5");
+  });
+
+  it("archives only a finished course (not one that is running)", async () => {
+    renderPage();
+    await screen.findByTestId("course-totals");
+    expect(screen.queryByRole("button", { name: "courses.admin.archive" })).toBeNull();
+    cleanup();
+
+    course = { ...base, state: "finished" };
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderPage();
+    expect(await screen.findByTestId("read-only-note")).toHaveTextContent("courses.admin.finishedNote");
+    fireEvent.click(screen.getByRole("button", { name: "courses.admin.archive" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("admin/courses/c1/archive", {}));
+  });
+
+  it("copies the course into a new year and says what needs a look", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "courses.clone.action" }));
+    const form = within(screen.getByTestId("clone-form")).getByTestId("course-form");
+    expect((within(form).getByLabelText("courses.fields.nameAr") as HTMLInputElement).value).toBe("مقرر الربيع");
+    expect((within(form).getByLabelText("courses.fields.year") as HTMLInputElement).value).toBe("");
+    fireEvent.change(within(form).getByLabelText("courses.fields.year"), { target: { value: "1449" } });
+    fireEvent.change(within(form).getByLabelText("courses.fields.registrationOpens"), { target: { value: "2028-01-20T08:00" } });
+    fireEvent.change(within(form).getByLabelText("courses.fields.registrationCloses"), { target: { value: "2028-01-30T23:59" } });
+    fireEvent.change(within(form).getByLabelText("courses.fields.teachingFrom"), { target: { value: "2028-02-06" } });
+    fireEvent.change(within(form).getByLabelText("courses.fields.teachingTo"), { target: { value: "2028-05-04" } });
+    fireEvent.click(within(form).getByRole("button", { name: "courses.clone.submit" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("admin/courses/c1/clone", expect.anything()));
+    const body = post.mock.calls.find(([u]) => u === "admin/courses/c1/clone")![1];
+    expect(body).toMatchObject({
+      name_ar: "مقرر الربيع",
+      academic_year: "1449",
+      timezone: "Asia/Muscat",
+      registration_opens_at: "2028-01-20T04:00:00.000Z",
+      teaching_starts_on: "2028-02-06",
+      teaching_ends_on: "2028-05-04",
+      breaks: [],
+      default_capacity: 15,
+    });
+    const result = await screen.findByTestId("clone-result");
+    expect(result).toHaveTextContent("courses.clone.done مقرر الربيع | 1449 | 3");
+    expect(result).toHaveTextContent("courses.clone.skipped 1");
+    expect(result).toHaveTextContent("Mona");
+    expect(result).toHaveTextContent("courses.clone.needsPlace 1");
+    expect(within(result).getByRole("link", { name: "courses.clone.open" })).toHaveAttribute("href", "/admin/courses/c2");
+    expect(screen.queryByTestId("clone-form")).toBeNull();
   });
 });

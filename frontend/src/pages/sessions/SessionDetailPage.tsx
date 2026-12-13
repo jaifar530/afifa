@@ -18,6 +18,7 @@ import { DeleteSessionModal } from "../../components/sessions/DeleteSessionModal
 import { RecurrenceScopeModal } from "../../components/sessions/RecurrenceScopeModal";
 import { AttendanceSheet, type GradeColor } from "../../components/sessions/AttendanceSheet";
 import { AttendanceSheetCard, MyAttendanceLine } from "../../components/attendance/AttendanceSheetPanel";
+import { SessionChangeRequestCard } from "../../components/changeRequests/SessionChangeRequestCard";
 import { PageCard } from "../../components/layout/PageCard";
 import { PageShell } from "../../components/layout/PageShell";
 import { SupervisorViewBanner } from "../../components/supervision/SupervisorViewBanner";
@@ -832,6 +833,9 @@ export function SessionDetailPage() {
           />
         )}
       </PageCard>
+
+      {/* AF-024 phase E: «طلب تغيير» on her own future course حلقة. */}
+      {detail.course_id ? <SessionChangeRequestCard session={detail} /> : null}
 
       {/* Attendance. AF-024 phase D: a course حلقة has the four-status sheet
           (the أميرة, her مشرفة, the admin); a student sees her own status. */}

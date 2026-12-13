@@ -81,6 +81,9 @@ pub fn classify_template(template_key: &str) -> Option<EmailClass> {
         // AF-024 phase B: the launch e-mail is work for the أميرة (always
         // sent); a changed place is a change of her students' حلقة.
         "course_launch" => Always,
+        // AF-024 phase E: the answer to her own change request (D9) is work
+        // for the أميرة, like the launch e-mail.
+        "change_request_decided" => Always,
         "place_changed" => Switchable(SessionUpdates),
         // AF-024 phase C: the confirmation of her seat (or switch) follows the
         // enrolment e-mails, as `enrollment_approved` does.

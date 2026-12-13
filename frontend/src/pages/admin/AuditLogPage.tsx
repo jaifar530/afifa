@@ -79,6 +79,28 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
           : t("auditLog.details.notHeldChanged", { from, to });
       return line;
     }
+    // AF-024 phase E: the حلقة (or the series) is the target; what was asked,
+    // how many حلقات moved and the decision note.
+    case "change_request_approved":
+    case "change_request_rejected": {
+      const what =
+        d.scope === "series"
+          ? t("auditLog.details.requestSeries")
+          : d.kind === "cancel"
+            ? t("auditLog.details.requestCancel")
+            : t("auditLog.details.requestTime");
+      const parts = [what];
+      if (d.scope === "series" && typeof d.applied_count === "number") {
+        parts.push(t("auditLog.details.requestMoved", { n: d.applied_count }));
+      }
+      if (typeof d.note === "string" && d.note) parts.push(t("auditLog.details.note", { note: d.note }));
+      return parts.join(" · ");
+    }
+    case "course_cloned":
+      return t("auditLog.details.courseCloned", {
+        drafts: typeof d.drafts === "number" ? d.drafts : 0,
+        skipped: typeof d.skipped === "number" ? d.skipped : 0,
+      });
     default:
       return "";
   }

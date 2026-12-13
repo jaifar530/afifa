@@ -9,18 +9,27 @@ import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { SeriesChangeRequest, seriesRequestApplies } from "../changeRequests/SeriesChangeRequest";
 import {
+  clockToMinute,
   courseErrorKey,
   minuteToClock,
   useSeriesAction,
   useUpdateSeriesCapacity,
+  useUpdateSeriesSlot,
   WEEKDAY_KEYS,
+  WEEKDAY_ORDER,
   type Series,
 } from "../../data/courses";
+import { useAuthStore } from "../../stores/authStore";
+
+const SLOT_FIELD =
+  "mt-1 block h-10 w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 text-base text-[var(--color-text)] md:text-sm";
 
 export function SeriesCard({ series, showTeacher = false }: { series: Series; showTeacher?: boolean }) {
   const { t } = useTranslation();
   const location = useLocation();
+  const user = useAuthStore((s) => s.user);
   const [error, setError] = useState<string | null>(null);
   const [capacity, setCapacity] = useState<string>(String(series.max_students));
   const [editingCapacity, setEditingCapacity] = useState(false);
@@ -34,6 +43,22 @@ export function SeriesCard({ series, showTeacher = false }: { series: Series; sh
     setError(null);
   }, onError);
   const draft = series.series_state === "draft";
+  // Phase E: the weekday, time and length while the series is still hers to
+  // change (before registration opens; her مشرفة and the admin after).
+  const [editingSlot, setEditingSlot] = useState(false);
+  const [weekday, setWeekday] = useState(series.weekday);
+  const [time, setTime] = useState(minuteToClock(series.start_minute));
+  const [duration, setDuration] = useState(String(series.duration_minutes));
+  const saveSlot = useUpdateSeriesSlot(() => {
+    setEditingSlot(false);
+    setError(null);
+  }, onError);
+  const openSlot = () => {
+    setWeekday(series.weekday);
+    setTime(minuteToClock(series.start_minute));
+    setDuration(String(series.duration_minutes));
+    setEditingSlot(true);
+  };
 
   return (
     <li className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-4 shadow-sm" data-testid="series-card">
@@ -78,6 +103,61 @@ export function SeriesCard({ series, showTeacher = false }: { series: Series; sh
           </dd>
         </div>
       </dl>
+
+      {editingSlot ? (
+        <form
+          className="mt-3 space-y-2"
+          data-testid="series-slot-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const minute = clockToMinute(time);
+            const length = Number(duration);
+            if (minute == null || !Number.isInteger(length) || length < 10 || length > 300) {
+              setError(t("courses.errors.invalid_slot"));
+              return;
+            }
+            saveSlot.mutate({ id: series.id, weekday, start_minute: minute, duration_minutes: length });
+          }}
+        >
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <label className="block text-sm font-medium text-[var(--color-text)]">
+              {t("courses.series.weekday")}
+              <select className={SLOT_FIELD} value={weekday} onChange={(e) => setWeekday(Number(e.target.value))}>
+                {WEEKDAY_ORDER.map((d) => (
+                  <option key={d} value={d}>
+                    {t(WEEKDAY_KEYS[d]!)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm font-medium text-[var(--color-text)]">
+              {t("courses.series.time")}
+              <input type="time" className={SLOT_FIELD} value={time} required onChange={(e) => setTime(e.target.value)} />
+            </label>
+            <label className="block text-sm font-medium text-[var(--color-text)]">
+              {t("courses.series.duration")}
+              <input
+                type="number"
+                min={10}
+                max={300}
+                step={5}
+                className={SLOT_FIELD}
+                value={duration}
+                onChange={(e) => setDuration(e.target.value)}
+              />
+            </label>
+          </div>
+          <p className="text-xs text-[var(--color-text-muted)]">{t("courses.series.slotEditHint")}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={saveSlot.isPending}>
+              {t("common.save")}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setEditingSlot(false)}>
+              {t("common.cancel")}
+            </Button>
+          </div>
+        </form>
+      ) : null}
 
       {editingCapacity ? (
         <form
@@ -132,6 +212,11 @@ export function SeriesCard({ series, showTeacher = false }: { series: Series; sh
             </Link>
           </Button>
         ) : null}
+        {series.can_edit && !editingSlot ? (
+          <Button type="button" size="sm" variant="outline" onClick={openSlot}>
+            {t("courses.series.editSlot")}
+          </Button>
+        ) : null}
         {series.can_edit_capacity && !editingCapacity ? (
           <Button type="button" size="sm" variant="outline" onClick={() => setEditingCapacity(true)}>
             {t("courses.series.editCapacity")}
@@ -154,6 +239,7 @@ export function SeriesCard({ series, showTeacher = false }: { series: Series; sh
           </Button>
         ) : null}
       </div>
+      {seriesRequestApplies(series, user) ? <SeriesChangeRequest series={series} /> : null}
     </li>
   );
 }

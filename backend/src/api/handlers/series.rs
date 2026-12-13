@@ -587,6 +587,12 @@ pub async fn confirm_series(
     if facts.series_state.as_deref() != Some(SERIES_DRAFT) {
         return Err(err(StatusCode::CONFLICT, "series_already_confirmed"));
     }
+    // AF-024 phase E: a draft copied from last year may carry a place that
+    // was disabled since (or is not of her institution): she picks another.
+    if facts.in_person() {
+        let place = facts.place_id.ok_or(err(StatusCode::BAD_REQUEST, "place_required"))?;
+        check_place(&mut tx, place, facts.institution_code.as_deref()).await?;
+    }
     let slot = facts.slot.ok_or(CodedError::server())?;
     sqlx::query("UPDATE rooms SET series_state = 'confirmed' WHERE id = $1")
         .bind(room_id)
