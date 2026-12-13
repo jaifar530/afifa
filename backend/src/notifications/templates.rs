@@ -1238,10 +1238,22 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 ),
             };
             let session_url = vars.values.get("session_url").cloned().unwrap_or_default();
+            let mut paragraphs = vec![sub(p1)];
+            // Fix pass 2 (finding 5): the حلقات a series move kept at their
+            // own time (a break on the new day, the new day already past,
+            // the slot taken), one escaped line each.
+            if series && !vars.list_lines.is_empty() {
+                paragraphs.push(sub(match locale {
+                    "ar" => "تبقى هذه الحلقات على موعدها السابق:",
+                    "fr" => "Ces séances gardent leur horaire :",
+                    _ => "These sessions keep their time:",
+                }));
+                paragraphs.extend(vars.list_lines.iter().map(|l| html_escape_body(&one_line(l))));
+            }
             let (html, text) = email_layout(
                 locale,
                 &sub(heading),
-                &[sub(p1)],
+                &paragraphs,
                 Some((cta_label, &session_url)),
             );
             RenderedEmail {
@@ -1910,6 +1922,42 @@ mod tests {
                 let r = render(key, locale, &v);
                 assert!(!r.html.contains("<b>"), "{key}/{locale}: markup in the HTML");
                 assert!(!r.html.contains("\"x'"), "{key}/{locale}: a raw quote in the HTML");
+                assert!(!r.subject.contains(['\r', '\n']), "{key}/{locale}: subject {:?}", r.subject);
+                for entity in ["&lt;", "&quot;", "&#39;", "&amp;"] {
+                    assert!(!r.subject.contains(entity), "{key}/{locale}: subject {:?}", r.subject);
+                    assert!(!r.text.contains(entity), "{key}/{locale}: text has {entity}: {}", r.text);
+                }
+            }
+        }
+        // Fix pass 2 (finding 10): phase E's variables (`what`, `note`,
+        // `weekday`, `decision`, the kept list) in the arms the scan above
+        // cannot reach with every value set to the same text.
+        let decided = |d: &str| {
+            TemplateVars::new()
+                .with("name", evil)
+                .with("room_name", evil)
+                .with("what", evil)
+                .with("note", evil)
+                .with("decision", d)
+                .with("app_url", evil)
+        };
+        let series = TemplateVars::new()
+            .with("scope", "series")
+            .with("room_name", evil)
+            .with("weekday", evil)
+            .with("session_time", evil)
+            .with("session_url", evil)
+            .with_list_lines(vec![evil.to_string(), evil.to_string()]);
+        for locale in ["ar", "en", "fr"] {
+            for (key, v) in [
+                ("change_request_decided", decided("approved")),
+                ("change_request_decided", decided("rejected")),
+                ("session_rescheduled", series.clone()),
+            ] {
+                let r = render(key, locale, &v);
+                assert!(!r.html.contains("<b>"), "{key}/{locale}: markup in the HTML");
+                assert!(!r.html.contains("\"x'"), "{key}/{locale}: a raw quote in the HTML");
+                assert!(r.html.contains("&lt;b&gt;&quot;x&#39; y"), "{key}/{locale}: the value is shown: {}", r.html);
                 assert!(!r.subject.contains(['\r', '\n']), "{key}/{locale}: subject {:?}", r.subject);
                 for entity in ["&lt;", "&quot;", "&#39;", "&amp;"] {
                     assert!(!r.subject.contains(entity), "{key}/{locale}: subject {:?}", r.subject);

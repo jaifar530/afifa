@@ -76,6 +76,15 @@ fn local(at: DateTime<Utc>) -> (NaiveDate, i16, i16) {
     (l.date_naive(), (l.hour() * 60 + l.minute()) as i16, l.weekday().num_days_from_monday() as i16)
 }
 
+/// Fix pass 2 (finding 1): a one-time move stays inside its course week
+/// (seven days from the first teaching day `start`). The day `k` days after
+/// `d`, wrapped into `d`'s course week (another day of that week when `k` is
+/// not a multiple of 7).
+fn same_week_day(start: NaiveDate, d: NaiveDate, k: i64) -> NaiveDate {
+    let week_start = start + Duration::days(7 * (d - start).num_days().div_euclid(7));
+    week_start + Duration::days(((d - week_start).num_days() + k).rem_euclid(7))
+}
+
 fn muscat(date: NaiveDate, minute: i16) -> DateTime<Utc> {
     MUSCAT
         .from_local_datetime(&date.and_hms_opt((minute / 60) as u32, (minute % 60) as u32, 0).unwrap())
@@ -346,7 +355,8 @@ async fn t_request_lifecycle() {
     let sessions = f.sessions_of(room).await;
     let (s3, s3_at, s3_seq, _) = sessions[2].clone();
     let (d3, _, _) = local(s3_at);
-    let new_date = d3 + Duration::days(2);
+    let (starts, _) = f.teaching_dates(c).await;
+    let new_date = same_week_day(starts, d3, 2);
 
     // Create.
     let r = f.ask_time(s3, new_date, 18 * 60 + 30, f.t1).await;
@@ -420,7 +430,7 @@ async fn t_request_lifecycle() {
 
     // Reject: the note is required; the حلقة stays.
     let (s4, s4_at, _, _) = f.sessions_of(room).await[3].clone();
-    let r = f.ask_time(s4, local(s4_at).0 + Duration::days(1), 600, f.t1).await;
+    let r = f.ask_time(s4, same_week_day(starts, local(s4_at).0, 1), 600, f.t1).await;
     let q3 = id_of(&r);
     let r = f.post(&format!("/api/change-requests/{q3}/reject"), json!({}), f.s1).await;
     assert_eq!((r.status, code(&r)), (StatusCode::BAD_REQUEST, "note_required"));
@@ -511,11 +521,14 @@ async fn t_who_decides() {
     assert_eq!(code(&r), "own_request", "a مشرفة does not decide her own");
     let r = f.approve(q3, f.s1).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND, "T3 is not hers");
-    // `supervisor_manage` off does not stop her: deciding is not organising.
+    // Fix pass 2 (finding 4): with `supervisor_manage` off she no longer
+    // decides (the admins do); on again, she does.
     f.switch("supervisor_manage", false).await;
     let r = f.approve(q1, f.s1).await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!((r.status, code(&r)), (StatusCode::FORBIDDEN, "permission_disabled"), "{}", r.text);
     f.switch("supervisor_manage", true).await;
+    let r = f.approve(q1, f.s1).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     let r = f.approve(q3, f.a).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     let r = f.approve(qs, f.a).await;
@@ -615,11 +628,18 @@ async fn t_new_time_inside_the_teaching_period() {
     }
     let r = f.post(&format!("/api/sessions/{s}/change-requests"), json!({ "kind": "time", "reason": "x" }), f.t1).await;
     assert_eq!(code(&r), "proposed_time_required");
-    // The last teaching day itself is fine, read in Muscat.
+    // Fix pass 2 (finding 1): the last teaching day is outside its course
+    // week; the last day of its own week is fine, read in Muscat.
     let r = f.ask_time(s, ends, 23 * 60, f.t1).await;
+    assert_eq!((r.status, code(&r)), (StatusCode::BAD_REQUEST, "proposed_outside_week"), "{}", r.text);
+    let mut week_end = same_week_day(starts, d, 6 - (d - starts).num_days().rem_euclid(7));
+    if week_end == starts + Duration::days(20) {
+        week_end -= Duration::days(1); // the break day
+    }
+    let r = f.ask_time(s, week_end, 23 * 60, f.t1).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
     let at: DateTime<Utc> = r.json["proposed_at"].as_str().unwrap().parse().unwrap();
-    assert_eq!(at, muscat(ends, 23 * 60));
+    assert_eq!(at, muscat(week_end, 23 * 60));
 }
 
 /// Series-wide: refused while `teacher_change_series_time` is off; on, the
@@ -1041,11 +1061,9 @@ async fn t_archived_read_only_on_every_write_path() {
         check(f.post(&format!("/api/rooms/{room}/enrollments/{enrol_id}/move"), json!({ "to_room_id": other }), w).await, "move");
         check(f.put(&format!("/api/series/{room}/capacity"), json!({ "max_students": 20 }), w).await, "capacity");
         check(f.approve(q, w).await, "approve request");
-        check(f.reject(q, "x", w).await, "reject request");
     }
     check(f.post(&format!("/api/rooms/{room}/enrollments"), json!({ "student_id": newcomer.id }), f.a).await, "staff add");
     check(f.ask_cancel(sessions[3].0, f.t1).await, "ask");
-    check(f.post(&format!("/api/change-requests/{q}/withdraw"), json!({}), f.t1).await, "withdraw");
     check(f.post(&format!("/api/series/{room}/subscribe"), json!({}), newcomer).await, "subscribe");
     check(f.put(&format!("/api/admin/courses/{c}"), json!({ "name_ar": "سورة الكهف" }), f.a).await, "course edit");
     check(f.post(&format!("/api/admin/courses/{c}/invitations"), json!({}), f.a).await, "invitations");
@@ -1069,6 +1087,10 @@ async fn t_archived_read_only_on_every_write_path() {
     .await
     .unwrap();
     assert_eq!((seats, status.as_str()), (1, "pending"));
+    // Fix pass 2 (finding 7): withdrawing (or rejecting) changes nothing in
+    // the timetable, so it stays possible on a read-only مقرر.
+    let r = f.post(&format!("/api/change-requests/{q}/withdraw"), json!({}), f.t1).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     // The admin's exception: unarchive (a finished course stays read-only).
     let r = f.post(&format!("/api/admin/courses/{c}/unarchive"), json!({}), f.a).await;
     assert_eq!(r.json["state"], json!("finished"), "{}", r.text);

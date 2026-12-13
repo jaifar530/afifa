@@ -24,6 +24,9 @@
 //!   with the older open ones beneath, and an in-app entry per حلقة. No
 //!   مشرفة, or a مشرفة's own حلقة: the admins.
 //!
+//! - **Stale change requests (fix pass 2, finding 7):** a pending request
+//!   whose حلقة started or whose مقرر finished becomes `expired`.
+//!
 //! E-mail stages claim their `reminder_claims` row first (B6) in the
 //! transaction that queues, so a job that runs twice sends once; they run
 //! only while e-mail is on (a stage is not burnt while it is off). In-app
@@ -76,6 +79,8 @@ pub struct CourseJobCounts {
     pub attendance_reminders: usize,
     pub notice_mails: usize,
     pub notice_in_app: usize,
+    /// Fix pass 2 (finding 7): pending change requests closed as `expired`.
+    pub requests_expired: usize,
 }
 
 pub async fn run(pool: &PgPool, config: &AppConfig, now: DateTime<Utc>) -> Result<CourseJobCounts, sqlx::Error> {
@@ -99,6 +104,7 @@ pub async fn run_with_cap(
         c.attendance_reminders = attendance_teacher_reminders(pool, config, now, cap).await?;
     }
     supervisor_notices(pool, config, now, cap, &mut c).await?;
+    c.requests_expired = crate::courses::requests::expire_stale(pool, now).await?;
     Ok(c)
 }
 

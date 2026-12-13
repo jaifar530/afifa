@@ -87,9 +87,6 @@ fn supervisor_right(p: Permission) -> SupervisorRight {
         // attendance is behind its own switch (`allows` reads it), not
         // behind `supervisor_manage`.
         Permission::AttendanceSupervise => SupervisorRight::View,
-        // AF-024 phase E: deciding her أميرات' change requests is an
-        // approval, not organising: not behind `supervisor_manage`.
-        Permission::ChangeRequestDecide => SupervisorRight::View,
         Permission::RoomCreate
         | Permission::RoomEdit
         | Permission::RoomMakePublic
@@ -106,7 +103,11 @@ fn supervisor_right(p: Permission) -> SupervisorRight {
         | Permission::SeriesAddForTeacher
         | Permission::SeriesCapacityEdit
         | Permission::SessionTitles
-        | Permission::SeriesPlaceChange => SupervisorRight::Manage,
+        | Permission::SeriesPlaceChange
+        // AF-024 fix pass 2 (finding 4): deciding her أميرات' change
+        // requests changes their timetable, which organising covers: behind
+        // `supervisor_manage` (off: the admins decide).
+        | Permission::ChangeRequestDecide => SupervisorRight::Manage,
         Permission::ScopeAll
         | Permission::UsersManage
         | Permission::AdminDashboard
@@ -1195,6 +1196,8 @@ mod tests {
             SeriesCapacityEdit,
             SessionTitles,
             SeriesPlaceChange,
+            // Fix pass 2 (finding 4): deciding change requests.
+            ChangeRequestDecide,
         ];
         let sup = actor(Role::Supervisor);
         let mut off_settings = RoleSettings::ALL_ON;
@@ -1217,8 +1220,8 @@ mod tests {
         for p in Permission::ALL {
             let (on, off) = if p == EnrollmentsView || p == LiveObserve || p == CertificatesIssue {
                 (Ok(()), Ok(()))
-            } else if p == AttendanceSupervise || p == ChangeRequestDecide {
-                // AF-024 phases D and E: not behind `supervisor_manage`.
+            } else if p == AttendanceSupervise {
+                // AF-024 phase D: not behind `supervisor_manage`.
                 (Ok(()), Ok(()))
             } else if manage.contains(&p) {
                 (Ok(()), Err(Denial::Disabled))

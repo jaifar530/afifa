@@ -466,6 +466,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/change-requests/{id}/withdraw", post(handlers::change_requests::withdraw))
         .route("/api/change-requests/{id}/approve", post(handlers::change_requests::approve))
         .route("/api/change-requests/{id}/reject", post(handlers::change_requests::reject))
+        .route("/api/change-requests/{id}/preview", get(handlers::change_requests::preview))
         .route("/api/me/change-requests", get(handlers::change_requests::my_requests))
         .route("/api/me/notifications", get(handlers::attendance::my_notifications))
         .route("/api/me/notifications/unread", get(handlers::attendance::my_unread))
