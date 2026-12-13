@@ -110,6 +110,10 @@ const SCOPE_ALLOWED: &[(&str, &str, &str)] = &[
     // (Phase 5: list_rooms now calls authz:: itself, for each item's capabilities.)
     ("api/handlers/recitations.rs", "list_recitations", "push_recitation_list_filters calls authz::push_graded_scope"),
     ("api/handlers/recitations.rs", "reorder_session_plans", "require_session_teacher_or_admin calls authz::may_manage_room"),
+    // AF-024 walk fix: the join gate reads only whether the room is a course
+    // series and whether the caller herself holds a seat there; it returns no
+    // room data and every caller has already chosen the room to join.
+    ("api/handlers/university_email.rs", "refuse_if_no_institution", "own-seat check in the join gate; no room data returned"),
     // (Phase 4: room_stats, stats and whats_new now call authz:: in their
     // supervisor arm, so they no longer need an entry.)
     // AF-019 phase 4, supervision: the teacher ids come from a scoped query.
