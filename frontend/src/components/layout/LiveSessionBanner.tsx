@@ -11,6 +11,7 @@ import { liveEntryLabelKey } from "../../lib/joinableLive";
 import { useAuthStore } from "../../stores/authStore";
 import { Button } from "../ui/Button";
 import { MeetJoinButton } from "../google/MeetJoinButton";
+import { sessionTitle } from "../../lib/sessionTitle";
 
 function minutesSinceScheduled(iso: string): number {
   return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
@@ -31,7 +32,7 @@ export function LiveSessionBanner() {
   if (location.pathname.includes("/live")) return null;
   if (!hasLiveSession || !primaryLiveSession || dismissed) return null;
 
-  const title = primaryLiveSession.title?.trim() || t("sessions.untitledTitle");
+  const title = sessionTitle(t, primaryLiveSession);
   const minutes = minutesSinceScheduled(primaryLiveSession.scheduled_at);
   // AF-019 phase 5: «استماع» where she would only listen, «انضم» otherwise.
   const entryLabel = t(liveEntryLabelKey(primaryLiveSession, user));

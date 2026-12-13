@@ -13,6 +13,7 @@ import { RecitationTurnTab } from "../../components/sessions/RecitationTurnTab";
 import { useRecitationsList } from "../../data/recitations";
 import { useRoom } from "../../data/rooms";
 import { useSessionDetail, useSessionsList } from "../../data/sessions";
+import { sessionTitle as listTitle } from "../../lib/sessionTitle";
 
 export function StudentRecitationPage() {
   const { sessionId, studentId } = useParams<{ sessionId: string; studentId: string }>();
@@ -142,7 +143,7 @@ export function StudentRecitationPage() {
   }
 
   const roundedStars = Math.min(5, Math.max(0, Math.round(periodStats?.avgStarRating ?? 0)));
-  const sessionTitle = session.title?.trim() || t("sessions.untitledTitle");
+  const sessionTitle = listTitle(t, session);
 
   return (
     <PageShell

@@ -64,6 +64,8 @@ import {
 } from "../../data/rooms";
 import { useCalendarSessions, useCreateInstantSession, useUpcomingSessions } from "../../data/sessions";
 import { useCertificateTemplates } from "../../data/certificates";
+import { sessionTitle } from "../../lib/sessionTitle";
+import { InPersonPlace, isInPerson } from "../../components/courses/InPersonPlace";
 
 /**
  * AF-019: edit and manage this halaqah (`room_edit` on it). Phase 5: from the
@@ -398,7 +400,7 @@ export function RoomDetailPage() {
             <p className="text-sm text-[var(--color-text-muted)]">
               <span className="font-medium text-[var(--color-text)]">{t("home.nextSession")}</span>
               {" · "}
-              {nextSession.title?.trim() || t("sessions.untitledTitle")}
+              {sessionTitle(t, nextSession)}
               {" · "}
               <SessionTimeDisplay
                 scheduledAt={nextSession.scheduled_at}
@@ -565,7 +567,7 @@ export function RoomDetailPage() {
                     >
                       <div className="min-w-0">
                         <p className="truncate font-medium text-[var(--color-text)]">
-                          {s.title?.trim() || t("sessions.untitledTitle")}
+                          {sessionTitle(t, s)}
                         </p>
                         <p className="text-xs text-[var(--color-text-muted)]">
                           <SessionTimeDisplay
@@ -574,6 +576,7 @@ export function RoomDetailPage() {
                             userTz={user?.timezone}
                           />
                         </p>
+                        {isInPerson(s) ? <InPersonPlace place={s.place_name} className="flex" /> : null}
                       </div>
                       <Badge
                         variant={

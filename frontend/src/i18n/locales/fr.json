@@ -889,7 +889,8 @@
       "loading": "Chargement des halaqat…",
       "confirm": "Déplacer",
       "done": "{{name}} a été déplacée vers {{room}}."
-    }
+    },
+    "openHerSeries": "Ouvrir sa série actuelle pour la déplacer"
   },
   "language": {
     "ar": "العربية",
@@ -955,7 +956,15 @@
     "enrollment_not_approved": "Seule une étudiante acceptée peut être déplacée.",
     "join_session_first": "Rejoignez d'abord la séance",
     "university_required": "Choisissez votre lieu d'études",
-    "university_email_required": "Terminez d'abord la vérification de votre e-mail universitaire"
+    "university_email_required": "Terminez d'abord la vérification de votre e-mail universitaire",
+    "already_in_series": "Déjà inscrite dans une autre série de ce cursus ; une seule série par étudiante.",
+    "series_full": "La série est complète.",
+    "registration_not_open": "Les inscriptions au cursus ne sont pas encore ouvertes.",
+    "registration_closed": "Les inscriptions au cursus sont closes.",
+    "series_not_confirmed": "La série est un brouillon non confirmé.",
+    "series_inactive": "La série est archivée.",
+    "not_in_series": "Vous n'êtes dans aucune série de ce cursus.",
+    "not_a_series": "Ce n'est pas une série d'un cursus."
   },
   "placeholder": {
     "calendar": "Calendrier"
@@ -2817,7 +2826,8 @@
     "nav": {
       "courses": "Cursus",
       "mySeries": "Mes séries",
-      "places": "Lieux"
+      "places": "Lieux",
+      "choose": "Choisir ma série"
     },
     "create": "Créer un cursus",
     "loadError": "Chargement impossible. Réessayez.",
@@ -3046,7 +3056,99 @@
     },
     "inPerson": {
       "at": "Séance en présentiel : {{place}}",
-      "noJoin": "Elle a lieu sur place ; pas d'accès en ligne."
+      "noJoin": "Elle a lieu sur place ; pas d'accès en ligne.",
+      "liveTitle": "Séance en présentiel",
+      "liveBody": "Cette séance a lieu sur place : pas d'accès en ligne. Présentez-vous au lieu indiqué à l'heure.",
+      "toSession": "Détails de la séance",
+      "noPlace": "Le lieu n'est pas encore fixé."
+    },
+    "choose": {
+      "title": "Choisir ma série",
+      "description": "Choisissez la série qui vous convient parmi celles du cursus en cours.",
+      "noCourse": "Aucun cursus en cours",
+      "noCourseHint": "Les séries apparaîtront ici une fois le cursus publié.",
+      "mine": "Votre série",
+      "others": "Autres séries",
+      "all": "Séries du cursus",
+      "open": "Ouvrir la série",
+      "leave": "Quitter la série",
+      "subscribe": "Confirmer l'inscription",
+      "switch": "Passer à cette série",
+      "full": "Complète",
+      "statusApproved": "Inscrite",
+      "statusPending": "En attente",
+      "slot": "Chaque {{day}} · {{time}} heure de {{city}}",
+      "yourTime": "Votre heure : {{time}}",
+      "online": "En ligne, sur la plateforme",
+      "inPerson": "En présentiel",
+      "inPersonAt": "En présentiel : {{place}} — {{institution}}",
+      "inPersonPlace": "En présentiel : {{place}}",
+      "seatsLeft": "Places restantes : {{left}} sur {{max}}",
+      "count": "{{shown}} sur {{total}}",
+      "noSeries": "Aucune série pour le moment",
+      "noSeriesHint": "Aucune série de ce cursus n'est encore confirmée.",
+      "noMatch": "Aucune série ne correspond aux filtres",
+      "noMatchHint": "Modifiez ou effacez les filtres pour tout voir.",
+      "closedNoSeries": "Les inscriptions sont closes",
+      "closedNoSeriesHint": "Vous n'avez pas de série. Pour une inscription tardive, contactez l'administration ou une superviseure.",
+      "oneSeries": "Chaque étudiante a une seule série par cursus. Vous pouvez changer de série ou la quitter tant que les inscriptions sont ouvertes.",
+      "emailRequired": "Vous ne pouvez pas vous inscrire avant d'avoir vérifié votre e-mail universitaire.",
+      "emailRequiredLink": "Terminer la vérification",
+      "window": {
+        "notOpen": "Les inscriptions ouvrent {{date}}. Vous pouvez consulter les séries dès maintenant.",
+        "open": "Inscriptions ouvertes jusqu'au {{date}}.",
+        "closed": "Les inscriptions sont closes. Pour un changement, contactez une superviseure ou l'administration."
+      },
+      "filters": {
+        "days": "Jour",
+        "time": "Heure",
+        "any": "Tous",
+        "morning": "Matin (avant 12 h)",
+        "afternoon": "Après-midi (12 h à 17 h)",
+        "evening": "Soir (à partir de 17 h)",
+        "range": "De … à …",
+        "from": "De",
+        "to": "À",
+        "mode": "Modalité",
+        "institution": "Établissement",
+        "teacher": "Nom de l'enseignante",
+        "teacherPlaceholder": "Rechercher par nom d'enseignante",
+        "hideFull": "Masquer les séries complètes",
+        "clear": "Effacer les filtres"
+      },
+      "confirm": {
+        "subscribeTitle": "Confirmer l'inscription",
+        "subscribeBody": "Vous allez vous inscrire à « {{series}} » avec {{teacher}}. Une seule série par cursus.",
+        "switchTitle": "Changer de série",
+        "switchBody": "Vous passerez de « {{from}} » à « {{series}} » avec {{teacher}} ; votre place dans la série précédente est libérée.",
+        "switchYes": "Confirmer le changement",
+        "leaveTitle": "Quitter la série",
+        "leaveBody": "Vous quitterez « {{series}} » et votre place est libérée. Vous pourrez vous inscrire ailleurs tant que les inscriptions sont ouvertes."
+      },
+      "done": {
+        "subscribed": "Inscription confirmée. Un e-mail de confirmation arrive.",
+        "switched": "Vous avez changé de série.",
+        "left": "Vous avez quitté la série."
+      },
+      "errors": {
+        "already_in_series": "Vous êtes dans une autre série de ce cursus. Utilisez « Passer à cette série ».",
+        "already_enrolled": "Vous êtes déjà dans cette série.",
+        "registration_not_open": "Les inscriptions ne sont pas encore ouvertes.",
+        "registration_closed": "Les inscriptions sont closes.",
+        "series_full": "Cette série s'est remplie avant votre confirmation. Choisissez-en une autre.",
+        "not_in_series": "Vous n'êtes dans aucune série de ce cursus.",
+        "university_email_required": "Vérifiez d'abord votre e-mail universitaire.",
+        "not_found": "Cette série n'est plus disponible.",
+        "students_only": "L'inscription est réservée aux étudiantes."
+      },
+      "home": {
+        "title": "Choisir ma série",
+        "open": "Les inscriptions au cursus « {{course}} » sont ouvertes. Choisissez votre série.",
+        "notOpen": "Les inscriptions au cursus « {{course}} » ouvrent bientôt. Consultez les séries.",
+        "cta": "Choisir ma série"
+      },
+      "fromRoom": "Pour changer de série ou la quitter pendant les inscriptions, utilisez « Choisir ma série ».",
+      "whereLabel": "Lieu"
     }
   }
 }

@@ -751,6 +751,85 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 text,
             }
         }
+        "series_subscribed" | "series_switched" => {
+            // AF-024 phase C: the confirmation of a seat in a course series
+            // (D12) or of a switch to another series (D16).
+            let switched = template_key == "series_switched";
+            let (subject, heading, p1) = match (locale, switched) {
+                ("ar", false) => (
+                    "تم اشتراكك في سلسلة حلقات «{{room_name}}»",
+                    "أهلًا {{name}}",
+                    "تم اشتراكك في سلسلة حلقات «{{room_name}}» مع الأميرة {{teacher_name}}.",
+                ),
+                ("ar", true) => (
+                    "انتقلتِ إلى سلسلة حلقات «{{room_name}}»",
+                    "أهلًا {{name}}",
+                    "تم نقل اشتراكك من «{{left_room_name}}» إلى سلسلة حلقات «{{room_name}}» مع الأميرة {{teacher_name}}. مقعدك في السلسلة السابقة لم يعد محجوزًا.",
+                ),
+                ("fr", false) => (
+                    "Inscription confirmée — {{room_name}}",
+                    "Bonjour {{name}}",
+                    "Vous êtes inscrite à la série « {{room_name}} » avec {{teacher_name}}.",
+                ),
+                ("fr", true) => (
+                    "Changement de série — {{room_name}}",
+                    "Bonjour {{name}}",
+                    "Votre inscription est passée de « {{left_room_name}} » à la série « {{room_name}} » avec {{teacher_name}}. Votre place dans l'ancienne série est libérée.",
+                ),
+                (_, false) => (
+                    "You're subscribed to {{room_name}}",
+                    "Hello {{name}}",
+                    "You are subscribed to the series \"{{room_name}}\" with {{teacher_name}}.",
+                ),
+                (_, true) => (
+                    "You've switched to {{room_name}}",
+                    "Hello {{name}}",
+                    "Your subscription moved from \"{{left_room_name}}\" to the series \"{{room_name}}\" with {{teacher_name}}. Your seat in the previous series is no longer held.",
+                ),
+            };
+            let has = |k: &str| vars.values.get(k).is_some_and(|v| !v.trim().is_empty());
+            let (weekly, first, place, note, cta_label) = match locale {
+                "ar" => (
+                    "تُعقد الحلقات كل يوم {{weekday}}.",
+                    "أول حلقة قادمة: {{session_time}}.",
+                    "المكان: {{where}}.",
+                    "ستصلك تذكيرات الحلقات على هذا البريد.",
+                    "الذهاب إلى سلسلة الحلقات",
+                ),
+                "fr" => (
+                    "Les séances ont lieu chaque {{weekday}}.",
+                    "Prochaine séance : {{session_time}}.",
+                    "Lieu : {{where}}.",
+                    "Vous recevrez les rappels des séances à cette adresse.",
+                    "Voir la série",
+                ),
+                _ => (
+                    "Sessions are held every {{weekday}}.",
+                    "Next session: {{session_time}}.",
+                    "Where: {{where}}.",
+                    "Session reminders will come to this address.",
+                    "View series",
+                ),
+            };
+            let mut paras = vec![sub(p1)];
+            if has("weekday") {
+                paras.push(sub(weekly));
+            }
+            if has("session_time") {
+                paras.push(sub(first));
+            }
+            if has("where") {
+                paras.push(sub(place));
+            }
+            paras.push(note.to_string());
+            let app_url = vars.values.get("app_url").cloned().unwrap_or_default();
+            let (html, text) = email_layout(locale, &sub(heading), &paras, Some((cta_label, &app_url)));
+            RenderedEmail {
+                subject: sub(subject),
+                html,
+                text,
+            }
+        }
         "place_changed" => {
             let all = vars.values.get("scope").map(String::as_str) == Some("all");
             let (subject, heading, p1, cta_label) = match locale {
@@ -1428,7 +1507,8 @@ mod tests {
         "enrollment_removed", "session_reminder", "teacher_session_nudge", "session_cancelled",
         "session_rescheduled", "session_summary", "recitation_feedback", "setup_incomplete",
         "share_nudge", "new_signup_digest", "student_custom_message", "teacher_custom_message",
-        "staff_invite", "certificate_issued", "university_email_code",
+        "staff_invite", "certificate_issued", "university_email_code", "series_subscribed",
+        "series_switched",
     ];
 
     fn vars() -> TemplateVars {
@@ -1437,6 +1517,7 @@ mod tests {
             "name", "teacher_name", "student_name", "room_name", "halaqah_name", "session_title",
             "session_time", "session_date", "weekday", "recitation_ref", "grade_label", "recited_line",
             "corrections_summary", "next_target_line", "count", "subject", "message", "kind_label",
+            "left_room_name", "where",
         ] {
             v = v.with(k, "س");
         }

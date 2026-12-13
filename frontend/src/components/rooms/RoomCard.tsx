@@ -20,6 +20,7 @@ import {
 } from "../ui/dropdown-menu";
 import { useLiveSessions } from "../../contexts/LiveSessionsContext";
 import { liveSessionPath } from "../../lib/sessionNav";
+import { sessionTitle } from "../../lib/sessionTitle";
 
 const HALAQAH_I18N: Record<HalaqahType, string> = {
   hifz: "rooms.halaqahHifz",
@@ -99,7 +100,7 @@ export function RoomCard({
             <Link
               to={liveSessionPath(liveForRoom.id)}
               className="miqraa-room-live-link inline-flex shrink-0 items-center rounded-full bg-[#e62117] px-2.5 py-1 text-[0.65rem] font-bold uppercase leading-none tracking-wide text-white shadow-sm outline-none ring-offset-2 transition hover:bg-[#cc0000] focus-visible:ring-2 focus-visible:ring-[#e62117] focus-visible:ring-offset-2"
-              title={liveForRoom.title?.trim() || t("sessions.untitledTitle")}
+              title={sessionTitle(t, liveForRoom)}
               aria-label={t("rooms.liveSessionLinkAria", { name: room.name })}
             >
               {t("liveSession.badge")}

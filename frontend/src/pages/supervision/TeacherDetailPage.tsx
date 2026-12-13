@@ -30,6 +30,7 @@ import { useAuthStore } from "../../stores/authStore";
 import { Button } from "../../components/ui/Button";
 import { RoomFormModal } from "../../components/rooms/RoomFormModal";
 import { TeacherSeriesSection } from "../../components/courses/TeacherSeriesSection";
+import { sessionTitle } from "../../lib/sessionTitle";
 
 type Tab = "rooms" | "students" | "sessions";
 
@@ -212,7 +213,7 @@ function SessionList({ title, items, teacherId }: { title: string; items: Teache
           {items.map((s) => (
             <li key={s.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2">
               <Link to={`/sessions/${s.id}`} className="min-w-0 truncate text-sm text-[var(--color-primary)]">
-                {s.title?.trim() || t("sessions.untitledTitle")} · {s.room_name}
+                {sessionTitle(t, s)} · {s.room_name}
               </Link>
               {s.status === "in_progress" ? (
                 <Link

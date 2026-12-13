@@ -19,6 +19,7 @@ import { RequirePermission } from "./components/ui/RequirePermission";
 import { CoursesPage } from "./pages/admin/CoursesPage";
 import { CourseDetailPage } from "./pages/admin/CourseDetailPage";
 import { MySeriesPage } from "./pages/courses/MySeriesPage";
+import { ChooseSeriesPage } from "./pages/courses/ChooseSeriesPage";
 import { SeriesTitlesPage } from "./pages/courses/SeriesTitlesPage";
 import { SupervisorPlacesPage } from "./pages/courses/SupervisorPlacesPage";
 import { AppLayout } from "./components/layout/AppLayout";
@@ -301,6 +302,15 @@ const router = createBrowserRouter([
         element: (
           <RequirePermission need="courses_manage">
             <CourseDetailPage />
+          </RequirePermission>
+        ),
+      },
+      // AF-024 phase C: «اختاري حلقتك» (students).
+      {
+        path: "choose-series",
+        element: (
+          <RequirePermission need="room_join">
+            <ChooseSeriesPage />
           </RequirePermission>
         ),
       },

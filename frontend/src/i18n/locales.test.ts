@@ -314,3 +314,36 @@ describe("AF-024 university e-mail strings", () => {
     }
   });
 });
+
+describe("AF-024 phase C registration strings", () => {
+  it("has a message for every seat refusal on the page and in the shared errors, in Arabic, English and French", async () => {
+    const { SEAT_ERROR_CODES } = await import("../data/seriesChoice");
+    const shared = [
+      "already_in_series",
+      "series_full",
+      "registration_not_open",
+      "registration_closed",
+      "series_not_confirmed",
+      "series_inactive",
+      "not_in_series",
+      "not_a_series",
+    ];
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const code of SEAT_ERROR_CODES) {
+        expect(typeof lookup(dict, `courses.choose.errors.${code}`), `${lang}: choose ${code}`).toBe("string");
+      }
+      for (const code of shared) {
+        expect(typeof lookup(dict, `errors.${code}`), `${lang}: errors.${code}`).toBe("string");
+      }
+      expect(typeof lookup(dict, "enrollment.openHerSeries"), lang).toBe("string");
+    }
+  });
+
+  it("uses the owner's words in Arabic", () => {
+    expect(lookup(ar, "courses.choose.title")).toBe("اختاري حلقتك");
+    expect(lookup(ar, "courses.nav.choose")).toBe("اختاري حلقتك");
+    expect(lookup(ar, "courses.choose.subscribe")).toBe("تأكيد الاشتراك");
+    expect(lookup(ar, "courses.choose.switch")).toBe("الانتقال إلى هذه السلسلة");
+    expect(lookup(ar, "courses.choose.full")).toBe("مكتملة");
+  });
+});

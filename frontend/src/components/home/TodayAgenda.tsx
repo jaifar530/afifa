@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils";
 import { isMeetSession, meetJoinWindowOpen, useNowTick } from "../../data/google";
 import { MeetJoinButton } from "../google/MeetJoinButton";
 import { VenueBadge } from "../google/VenueBadge";
+import { sessionTitle } from "../../lib/sessionTitle";
+import { InPersonPlace, isInPerson } from "../courses/InPersonPlace";
 
 function startOfLocalDay(d: Date): Date {
   const x = new Date(d);
@@ -170,10 +172,14 @@ export function TodayAgenda() {
             {daySessions.map((s) => {
               const isLive = s.status === "in_progress";
               const isMeet = isMeetSession(s);
-              const canJoin = isMeet
-                ? meetJoinWindowOpen(s, now)
-                : isLive || (s.status === "scheduled" && canStartScheduledSession(s.scheduled_at));
-              const title = s.title?.trim() || t("sessions.untitledTitle");
+              // AF-024: a حضوري حلقة is held at its place; no join or start.
+              const inPerson = isInPerson(s);
+              const canJoin = inPerson
+                ? false
+                : isMeet
+                  ? meetJoinWindowOpen(s, now)
+                  : isLive || (s.status === "scheduled" && canStartScheduledSession(s.scheduled_at));
+              const title = sessionTitle(t, s);
               return (
                 <li key={s.id}>
                   <div
@@ -207,6 +213,7 @@ export function TodayAgenda() {
                       >
                         {t("session.halaqahChip", { name: s.room_name })}
                       </Link>
+                      {inPerson ? <InPersonPlace place={s.place_name} className="flex" /> : null}
                     </div>
                     {canJoin && isMeet ? (
                       <MeetJoinButton

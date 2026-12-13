@@ -7,6 +7,7 @@ import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { SessionTimeDisplay } from "../time/SessionTimeDisplay";
 import { useAuthStore } from "../../stores/authStore";
+import { sessionTitle } from "../../lib/sessionTitle";
 
 interface DeleteSessionModalProps {
   open: boolean;
@@ -28,7 +29,7 @@ export function DeleteSessionModal({
   if (!session) return null;
 
   const blocked = session.status === "in_progress";
-  const title = session.title?.trim() || t("sessions.untitledTitle");
+  const title = sessionTitle(t, session);
 
   return (
     <Modal open={open} onClose={onClose} title={t("sessions.deleteSession")}>

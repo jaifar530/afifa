@@ -17,6 +17,9 @@ use crate::api::types::{
 };
 use crate::api::AppState;
 use crate::authz::{self, Permission, Refused, Role};
+use crate::config::AppConfig;
+use crate::courses::emails::{enqueue_seat_mail, SeatMail};
+use crate::courses::registration::{self, SeatError, SeatRefusal};
 use crate::notifications::{enqueue, TemplateVars};
 
 #[derive(Deserialize)]
@@ -33,6 +36,63 @@ pub struct CreateEnrollmentRequest {
 pub struct ApiMessage {
     pub message: &'static str,
     pub code: &'static str,
+}
+
+/// The error answer of the staff enrolment routes: the old `{message, code}`,
+/// or a seat refusal of a course series (AF-024 phase C) with its fields
+/// (`already_in_series` carries the student's series for «نقل»).
+#[derive(Debug)]
+pub enum EnrollError {
+    Msg(StatusCode, &'static str, &'static str),
+    Seat(SeatRefusal),
+}
+
+impl From<(StatusCode, Json<ApiMessage>)> for EnrollError {
+    fn from((status, Json(m)): (StatusCode, Json<ApiMessage>)) -> Self {
+        EnrollError::Msg(status, m.code, m.message)
+    }
+}
+
+impl From<SeatRefusal> for EnrollError {
+    fn from(r: SeatRefusal) -> Self {
+        EnrollError::Seat(r)
+    }
+}
+
+impl From<SeatError> for EnrollError {
+    fn from(e: SeatError) -> Self {
+        match e {
+            SeatError::Refused(r) => EnrollError::Seat(r),
+            SeatError::Db(e) => {
+                tracing::error!(error = %e, "enrolment: database error");
+                server_error_msg().into()
+            }
+        }
+    }
+}
+
+impl axum::response::IntoResponse for EnrollError {
+    fn into_response(self) -> axum::response::Response {
+        match self {
+            EnrollError::Msg(status, code, message) => (status, Json(ApiMessage { message, code })).into_response(),
+            EnrollError::Seat(r) => r.into_response(),
+        }
+    }
+}
+
+/// The `{message, code}` answer of a seat refusal (routes whose body has no
+/// other fields: join, share links).
+pub fn seat_message(r: &SeatRefusal) -> (StatusCode, Json<ApiMessage>) {
+    (r.status, Json(ApiMessage { message: r.message, code: r.code }))
+}
+
+/// The course of a room (`None` for a free halaqah or no such room).
+async fn room_course(db: &sqlx::PgPool, room_id: Uuid) -> Result<Option<Uuid>, sqlx::Error> {
+    let row: Option<Option<Uuid>> = sqlx::query_scalar("SELECT course_id FROM rooms WHERE id = $1")
+        .bind(room_id)
+        .fetch_optional(db)
+        .await?;
+    Ok(row.flatten())
 }
 
 pub async fn list_students(
@@ -192,12 +252,32 @@ pub async fn list_enrollments(
     Ok(Json(rows))
 }
 
+/// `POST /api/rooms/{room_id}/enrollments {student_id}`: direct enrolment
+/// by the admin or a supervisor in scope. A course series (AF-024 phase C)
+/// follows the seat rules: capacity under the lock, one series per student
+/// (`already_in_series` with her series, for «نقل»), confirmed series only,
+/// refused once the course is read-only. Staff add at any time, also after
+/// the registration window (late students, owner question 10).
 pub async fn create_enrollment(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Path(room_id): Path<Uuid>,
     Json(req): Json<CreateEnrollmentRequest>,
-) -> Result<(StatusCode, Json<EnrollmentPublic>), (StatusCode, Json<ApiMessage>)> {
+) -> Result<(StatusCode, Json<EnrollmentPublic>), EnrollError> {
+    direct_add_allowed(&state, &auth, req.student_id).await?;
+    if room_course(&state.db, room_id).await.map_err(|_| server_error_msg())?.is_some() {
+        return create_course_enrollment(&state, &auth, room_id, req.student_id).await;
+    }
+    Ok(create_free_enrollment(&state, &auth, room_id, req).await?)
+}
+
+/// Who may enrol whom directly (unchanged rules of the route).
+async fn direct_add_allowed(
+    state: &AppState,
+    auth: &AuthenticatedUser,
+    student_id: Uuid,
+) -> Result<(), (StatusCode, Json<ApiMessage>)> {
+    let req = CreateEnrollmentRequest { student_id };
     // Direct enrollment of existing accounts: the admin; AF-019 phase 5, a
     // supervisor for a student of her scope into a halaqah of her scope
     // (`supervisor_manage`). Teachers invite via share link.
@@ -245,6 +325,53 @@ pub async fn create_enrollment(
         ));
     }
 
+    Ok(())
+}
+
+/// A course series: the seat rules of phase C, then the same answer.
+async fn create_course_enrollment(
+    state: &AppState,
+    auth: &AuthenticatedUser,
+    room_id: Uuid,
+    student_id: Uuid,
+) -> Result<(StatusCode, Json<EnrollmentPublic>), EnrollError> {
+    let teacher_id: Uuid = sqlx::query_scalar("SELECT teacher_id FROM rooms WHERE id = $1")
+        .bind(room_id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|_| server_error_msg())?
+        .ok_or_else(|| move_error(StatusCode::NOT_FOUND, "not_found", "غير موجود"))?;
+    authz::check_room(&state.db, auth.actor(), Permission::EnrollDirect, teacher_id)
+        .await
+        .map_err(refused_msg)?;
+    let mut tx = state.db.begin().await.map_err(|_| server_error_msg())?;
+    let seat = registration::staff_add(&mut tx, student_id, room_id, Utc::now()).await?;
+    let row = sqlx::query_as::<_, EnrollmentPublic>(
+        "SELECT e.id, e.student_id, u.name AS student_name, e.enrolled_at          FROM enrollments e INNER JOIN users u ON u.id = e.student_id WHERE e.id = $1",
+    )
+    .bind(seat.enrollment_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|_| server_error_msg())?;
+    tx.commit().await.map_err(|_| server_error_msg())?;
+    crate::services::product_events::track(
+        &state.db,
+        "student_enrolled",
+        Some(auth.id),
+        Some(auth.role.key()),
+        serde_json::json!({ "room_id": room_id, "via": "teacher_added" }),
+    )
+    .await;
+    Ok((StatusCode::CREATED, Json(row)))
+}
+
+/// A free halaqah: the route as it was.
+async fn create_free_enrollment(
+    state: &AppState,
+    auth: &AuthenticatedUser,
+    room_id: Uuid,
+    req: CreateEnrollmentRequest,
+) -> Result<(StatusCode, Json<EnrollmentPublic>), (StatusCode, Json<ApiMessage>)> {
     let mut tx = state.db.begin().await.map_err(|_| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -534,8 +661,8 @@ pub struct MovedEnrollment {
     pub enrolled_at: DateTime<Utc>,
 }
 
-fn move_error(status: StatusCode, code: &'static str, message: &'static str) -> (StatusCode, Json<ApiMessage>) {
-    (status, Json(ApiMessage { message, code }))
+fn move_error(status: StatusCode, code: &'static str, message: &'static str) -> EnrollError {
+    EnrollError::Msg(status, code, message)
 }
 
 /// `POST /api/rooms/{room_id}/enrollments/{enrollment_id}/move` `{to_room_id}`
@@ -543,21 +670,26 @@ fn move_error(status: StatusCode, code: &'static str, message: &'static str) -> 
 /// halaqah. The admin across any halaqat; a supervisor when both halaqat are
 /// in her scope (`supervisor_manage`; 404 outside it); never a teacher.
 ///
-/// One transaction, both halaqat and the enrolment locked. The old enrolment
-/// ends as a removal does (the row is deleted, with her attendance rows of
-/// upcoming sessions there); the new one is approved, with attendance rows
-/// for the upcoming sessions of the new halaqah. Calendar guests of both
-/// halaqat are resynced through the outbox, and `enrollment_moved` is
-/// audited. Refusals: 400 `same_room`; 409 `enrollment_not_approved`,
-/// `room_inactive`, `already_enrolled` (approved or pending there),
-/// `room_full`.
+/// One transaction: the student row, both halaqat (in id order) and the
+/// enrolment locked (AF-024 phase C: the same order as every seat request).
+/// The old enrolment ends as a removal does (the row is deleted, with her
+/// attendance rows of upcoming sessions there); the new one is approved, with
+/// attendance rows for the upcoming sessions of the new halaqah. Calendar
+/// guests of both halaqat are resynced through the outbox, and
+/// `enrollment_moved` is audited. Refusals: 400 `same_room`; 409
+/// `enrollment_not_approved`, `room_inactive`, `already_enrolled` (approved or
+/// pending there), `room_full`. Into a course series (phase C): the move keeps
+/// her in one series of that course (`already_in_series` when she holds
+/// another seat there), `series_full`, `series_not_confirmed`, and
+/// `course_read_only` when either course is finished or archived. Staff move
+/// at any time, also after the registration window (D16).
 pub async fn move_enrollment(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     ClientIp(ip): ClientIp,
     Path((room_id, enrollment_id)): Path<(Uuid, Uuid)>,
     Json(req): Json<MoveEnrollmentRequest>,
-) -> Result<Json<MovedEnrollment>, (StatusCode, Json<ApiMessage>)> {
+) -> Result<Json<MovedEnrollment>, EnrollError> {
     let not_found = || move_error(StatusCode::NOT_FOUND, "not_found", "غير موجود");
     let teacher_of = |id: Uuid| {
         let db = state.db.clone();
@@ -586,17 +718,30 @@ pub async fn move_enrollment(
         .map_err(refused_msg)?;
 
     let mut tx = state.db.begin().await.map_err(|_| server_error_msg())?;
-    // Both halaqat in a fixed order, then the enrolment.
-    let rooms: Vec<(Uuid, i32, bool)> = sqlx::query_as(
-        "SELECT id, max_students, is_active FROM rooms WHERE id = ANY($1) ORDER BY id FOR UPDATE",
-    )
-    .bind(vec![room_id, req.to_room_id])
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(|_| server_error_msg())?;
-    let Some(&(_, max_students, target_active)) = rooms.iter().find(|r| r.0 == req.to_room_id) else {
+    // The student first (her id does not change), then both halaqat in a
+    // fixed order, then the enrolment.
+    let student_of: Option<Uuid> =
+        sqlx::query_scalar("SELECT student_id FROM enrollments WHERE id = $1 AND room_id = $2")
+            .bind(enrollment_id)
+            .bind(room_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|_| server_error_msg())?;
+    let Some(student_of) = student_of else {
         return Err(not_found());
     };
+    registration::lock_student(&mut tx, student_of).await?;
+    let rooms = registration::lock_rooms(&mut tx, &[room_id, req.to_room_id])
+        .await
+        .map_err(|_| server_error_msg())?;
+    let (Some(from_room), Some(to_room)) = (
+        rooms.iter().find(|r| r.id == room_id).cloned(),
+        rooms.iter().find(|r| r.id == req.to_room_id).cloned(),
+    ) else {
+        return Err(not_found());
+    };
+    let max_students = to_room.max_students;
+    let target_active = to_room.is_active;
     let enrolment: Option<(Uuid, String, String, String)> = sqlx::query_as(
         "SELECT e.student_id, e.status, u.name, u.email FROM enrollments e \
          INNER JOIN users u ON u.id = e.student_id \
@@ -646,6 +791,8 @@ pub async fn move_enrollment(
         }
         None => {}
     }
+    // AF-024 phase C: the course rules of both halaqat.
+    registration::move_rules(&mut tx, student_id, enrollment_id, &from_room, &to_room, Utc::now()).await?;
     let count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*)::bigint FROM enrollments WHERE room_id = $1 AND status = 'approved'",
     )
@@ -654,6 +801,9 @@ pub async fn move_enrollment(
     .await
     .map_err(|_| server_error_msg())?;
     if count >= max_students as i64 {
+        if to_room.course_id.is_some() {
+            return Err(registration::series_full().into());
+        }
         return Err(move_error(StatusCode::CONFLICT, "room_full", "سلسلة الحلقات ممتلئة"));
     }
 
@@ -683,7 +833,7 @@ pub async fn move_enrollment(
     .bind(student_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(|_| server_error_msg())?;
+    .map_err(|e| registration::map_unique(e, registration::Asker::Staff))?;
     sqlx::query(
         "INSERT INTO session_attendance (session_id, student_id, attended) \
          SELECT s.id, $1, false FROM sessions s \
@@ -759,16 +909,37 @@ pub enum EnrollStudentError {
     RoomNotAvailable,
     EnrollmentClosed,
     RoomFull,
+    /// AF-024 phase C: a course series refused the seat.
+    Course(SeatRefusal),
     Db(sqlx::Error),
 }
 
+/// A student enrols herself (`POST /api/rooms/{id}/join`, share links). A free
+/// halaqah keeps its rules exactly. A course series (AF-024 phase C) goes
+/// through [`registration::subscribe`]: inside the registration window, no
+/// approval (an invite link's auto-approve changes nothing), one series per
+/// student, `series_full`; the confirmation e-mail is queued in the same
+/// transaction. Her own row in the room (any status) answers
+/// `AlreadyEnrolled`, as before, so a link to her series still opens it after
+/// the window.
 pub async fn enroll_student(
     tx: &mut Transaction<'_, Postgres>,
+    config: &AppConfig,
     room_id: Uuid,
     student_id: Uuid,
     force_approved: bool,
     enrolled_via: &str,
 ) -> Result<EnrollOutcome, EnrollStudentError> {
+    let course: Option<Option<Uuid>> = sqlx::query_scalar("SELECT course_id FROM rooms WHERE id = $1")
+        .bind(room_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(EnrollStudentError::Db)?;
+    match course {
+        None => return Err(EnrollStudentError::NotFound),
+        Some(Some(_)) => return enroll_in_series(tx, config, room_id, student_id, enrolled_via).await,
+        Some(None) => {}
+    }
     let room_row: Option<(Uuid, i32, bool, bool, bool, bool)> = sqlx::query_as(
         "SELECT teacher_id, max_students, is_active, is_public, enrollment_open, requires_approval \
          FROM rooms WHERE id = $1 FOR UPDATE",
@@ -856,6 +1027,36 @@ pub async fn enroll_student(
     })
 }
 
+async fn enroll_in_series(
+    tx: &mut Transaction<'_, Postgres>,
+    config: &AppConfig,
+    room_id: Uuid,
+    student_id: Uuid,
+    enrolled_via: &str,
+) -> Result<EnrollOutcome, EnrollStudentError> {
+    let existing: Option<String> =
+        sqlx::query_scalar("SELECT status FROM enrollments WHERE room_id = $1 AND student_id = $2")
+            .bind(room_id)
+            .bind(student_id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(EnrollStudentError::Db)?;
+    if let Some(status) = existing {
+        return Ok(EnrollOutcome::AlreadyEnrolled { status });
+    }
+    let now = Utc::now();
+    match registration::subscribe(tx, student_id, room_id, enrolled_via, now).await {
+        Ok(seat) => {
+            enqueue_seat_mail(tx, config, SeatMail::Subscribed, seat.room_id, student_id, None, now)
+                .await
+                .map_err(EnrollStudentError::Db)?;
+            Ok(EnrollOutcome::Created { status: "approved".to_string() })
+        }
+        Err(SeatError::Refused(r)) => Err(EnrollStudentError::Course(r)),
+        Err(SeatError::Db(e)) => Err(EnrollStudentError::Db(e)),
+    }
+}
+
 pub async fn notify_pending_enrollment_request(
     state: &AppState,
     room_id: Uuid,
@@ -923,6 +1124,7 @@ fn enroll_student_http_error(err: EnrollStudentError) -> (StatusCode, Json<ApiMe
                 code: "room_full",
             }),
         ),
+        EnrollStudentError::Course(r) => seat_message(&r),
         EnrollStudentError::Db(_) => server_error_msg(),
     }
 }
@@ -955,10 +1157,41 @@ pub async fn my_enrollment(
     }
 }
 
+/// `DELETE /api/rooms/{room_id}/my-enrollment`: she leaves. A course series
+/// (AF-024 phase C, D16): only inside the registration window
+/// (`registration_not_open`, `registration_closed`; outside it only staff
+/// remove her); a free halaqah as before.
 pub async fn cancel_my_enrollment(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Path(room_id): Path<Uuid>,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    match room_course(&state.db, room_id).await {
+        Ok(Some(_)) => match leave_series(&state, auth.id, room_id).await {
+            Ok(()) => StatusCode::NO_CONTENT.into_response(),
+            Err(e) => e.into_response(),
+        },
+        Ok(None) => match cancel_free_enrollment(&state, &auth, room_id).await {
+            Ok(s) => s.into_response(),
+            Err(s) => s.into_response(),
+        },
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// D16: she leaves her course series inside the window.
+pub async fn leave_series(state: &AppState, student_id: Uuid, room_id: Uuid) -> Result<(), EnrollError> {
+    let mut tx = state.db.begin().await.map_err(|_| server_error_msg())?;
+    registration::leave(&mut tx, student_id, room_id, Utc::now()).await?;
+    tx.commit().await.map_err(|_| server_error_msg())?;
+    Ok(())
+}
+
+async fn cancel_free_enrollment(
+    state: &AppState,
+    auth: &AuthenticatedUser,
+    room_id: Uuid,
 ) -> Result<StatusCode, StatusCode> {
     let enrollment: Option<(Uuid, String)> = sqlx::query_as(
         "SELECT id, status::text FROM enrollments WHERE room_id = $1 AND student_id = $2",
@@ -1036,7 +1269,7 @@ pub async fn join_room(
 
     let mut tx = state.db.begin().await.map_err(|_| server_error_msg())?;
 
-    let outcome = enroll_student(&mut tx, room_id, auth.id, false, "self_join")
+    let outcome = enroll_student(&mut tx, &state.config, room_id, auth.id, false, "self_join")
         .await
         .map_err(enroll_student_http_error)?;
 
@@ -1124,10 +1357,56 @@ pub async fn list_pending_enrollments(
     Ok(Json(rows))
 }
 
+/// `PUT /api/rooms/{room_id}/enrollments/{id}/approve`. A course series has
+/// no approval step (B10), but a pending row there (made before, or by hand)
+/// is approved under the seat rules (AF-024 phase C): student and room
+/// locked, capacity under the lock (`series_full`), never a second seat in the
+/// course (`already_in_series`), refused once the course is read-only.
 pub async fn approve_enrollment(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Path((room_id, enrollment_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<EnrollmentPublic>, EnrollError> {
+    if room_course(&state.db, room_id).await.map_err(|_| server_error_msg())?.is_some() {
+        return approve_in_series(&state, &auth, room_id, enrollment_id).await;
+    }
+    Ok(approve_free_enrollment(&state, &auth, room_id, enrollment_id).await?)
+}
+
+async fn approve_in_series(
+    state: &AppState,
+    auth: &AuthenticatedUser,
+    room_id: Uuid,
+    enrollment_id: Uuid,
+) -> Result<Json<EnrollmentPublic>, EnrollError> {
+    let teacher_id: Uuid = sqlx::query_scalar("SELECT teacher_id FROM rooms WHERE id = $1")
+        .bind(room_id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|_| server_error_msg())?
+        .ok_or_else(|| move_error(StatusCode::NOT_FOUND, "not_found", "غير موجود"))?;
+    authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsManage, teacher_id)
+        .await
+        .map_err(refused_msg)?;
+    let mut tx = state.db.begin().await.map_err(|_| server_error_msg())?;
+    registration::approve(&mut tx, room_id, enrollment_id, Utc::now()).await?;
+    let row = sqlx::query_as::<_, EnrollmentPublic>(
+        "SELECT e.id, e.student_id, u.name AS student_name, e.enrolled_at \
+         FROM enrollments e INNER JOIN users u ON u.id = e.student_id WHERE e.id = $1",
+    )
+    .bind(enrollment_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|_| server_error_msg())?;
+    tx.commit().await.map_err(|_| server_error_msg())?;
+    Ok(Json(row))
+}
+
+async fn approve_free_enrollment(
+    state: &AppState,
+    auth: &AuthenticatedUser,
+    room_id: Uuid,
+    enrollment_id: Uuid,
 ) -> Result<Json<EnrollmentPublic>, (StatusCode, Json<ApiMessage>)> {
     let room: Option<(Uuid,)> = sqlx::query_as("SELECT teacher_id FROM rooms WHERE id = $1")
         .bind(room_id)

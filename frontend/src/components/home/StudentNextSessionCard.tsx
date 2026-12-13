@@ -13,6 +13,8 @@ import { sessionCountdownLabel } from "../sessions/UpcomingSessionsWidget";
 import { isMeetSession, meetJoinWindowOpen, useNowTick } from "../../data/google";
 import { MeetJoinButton } from "../google/MeetJoinButton";
 import { VenueBadge } from "../google/VenueBadge";
+import { sessionTitle } from "../../lib/sessionTitle";
+import { InPersonPlace, isInPerson } from "../courses/InPersonPlace";
 
 export interface StudentNextSessionCardProps {
   liveSession: SessionPublic | null;
@@ -35,7 +37,7 @@ export function StudentNextSessionCard({ liveSession, nextSession }: StudentNext
         <p className="text-sm font-semibold text-[var(--color-primary)]">{t("studentHome.liveNow")}</p>
         <p className="mt-1 font-medium text-[var(--color-text)]">{liveSession.room_name}</p>
         <p className="text-sm text-[var(--color-text-muted)]">
-          {liveSession.title?.trim() || t("sessions.untitledTitle")}
+          {sessionTitle(t, liveSession)}
         </p>
         <div className="mt-4">
           {isMeetSession(liveSession) ? (
@@ -72,6 +74,7 @@ export function StudentNextSessionCard({ liveSession, nextSession }: StudentNext
             userTz={user?.timezone}
           />
         </p>
+        {isInPerson(nextSession) ? <InPersonPlace place={nextSession.place_name} className="mt-1 flex text-sm" /> : null}
         <p className="mt-1 text-xs text-[var(--color-primary)]">
           {sessionCountdownLabel(
             nextSession.scheduled_at,
@@ -80,7 +83,11 @@ export function StudentNextSessionCard({ liveSession, nextSession }: StudentNext
           )}
         </p>
         <div className="mt-4">
-          {isMeetSession(nextSession) && meetJoinWindowOpen(nextSession, now) ? (
+          {isInPerson(nextSession) ? (
+            <Button type="button" variant="secondary" onClick={() => void navigate(`/sessions/${nextSession.id}`)}>
+              {t("courses.inPerson.toSession")}
+            </Button>
+          ) : isMeetSession(nextSession) && meetJoinWindowOpen(nextSession, now) ? (
             <MeetJoinButton session={nextSession} />
           ) : (
             <Button

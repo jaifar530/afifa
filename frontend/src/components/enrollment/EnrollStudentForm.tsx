@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { StudentOption } from "../../types";
 import { Input } from "../ui/Input";
-import { useAvailableStudentsForRoom, useEnrollStudent } from "../../data/rooms";
+import { Link } from "react-router-dom";
+import { seriesOfRefusal, useAvailableStudentsForRoom, useEnrollStudent } from "../../data/rooms";
 import { useAuthStore } from "../../stores/authStore";
 import { can } from "../../lib/permissions";
 
@@ -31,6 +32,8 @@ export function EnrollStudentForm({
   const mayEnrollDirect = can(user, "enroll_direct");
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // AF-024 phase C: her current series when she already has one in this مقرر.
+  const [herSeries, setHerSeries] = useState<string | null>(null);
 
   const full = currentCount >= maxStudents;
 
@@ -38,6 +41,7 @@ export function EnrollStudentForm({
     if (active) {
       setSearch("");
       setError(null);
+      setHerSeries(null);
     }
   }, [active, resetKey]);
 
@@ -58,7 +62,10 @@ export function EnrollStudentForm({
     () => {
       onEnrolled();
     },
-    (message) => setError(message),
+    (message, err) => {
+      setError(message);
+      setHerSeries(seriesOfRefusal(err));
+    },
   );
 
   const submitting = enrollMutation.isPending;
@@ -66,6 +73,7 @@ export function EnrollStudentForm({
   function enroll(s: StudentOption) {
     if (!mayEnrollDirect || full || submitting) return;
     setError(null);
+    setHerSeries(null);
     enrollMutation.mutate(s, {
       onSuccess: () => {
         setSearch("");
@@ -100,6 +108,14 @@ export function EnrollStudentForm({
       {error ? (
         <p className="text-center text-sm text-red-600" role="alert">
           {error}
+          {herSeries ? (
+            <>
+              {" "}
+              <Link to={`/rooms/${herSeries}`} className="font-semibold underline" data-testid="her-series-link">
+                {t("enrollment.openHerSeries")}
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
 

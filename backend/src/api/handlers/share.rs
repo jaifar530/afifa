@@ -1358,7 +1358,7 @@ pub async fn accept_share(
                     let force_approved =
                         link.target_type == "invite" && link.auto_approve;
                     let mut tx = state.db.begin().await.map_err(|_| server_error())?;
-                    match enroll_student(&mut tx, room_id, auth.id, force_approved, "share_link").await {
+                    match enroll_student(&mut tx, &state.config, room_id, auth.id, force_approved, "share_link").await {
                         Ok(EnrollOutcome::Created { status }) => {
                             tx.commit().await.map_err(|_| server_error())?;
                             joined = true;
@@ -1417,6 +1417,10 @@ pub async fn accept_share(
                                         code: "room_full",
                                     }),
                                 ),
+                                EnrollStudentError::Course(r) => {
+                                    let (status, Json(m)) = super::enrollments::seat_message(&r);
+                                    (status, Json(ApiMessage { message: m.message, code: m.code }))
+                                }
                                 EnrollStudentError::Db(_) => server_error(),
                             });
                         }
@@ -1515,7 +1519,7 @@ pub async fn accept_share(
 
                 if enrollment_open == Some(true) {
                     let mut tx = state.db.begin().await.map_err(|_| server_error())?;
-                    match enroll_student(&mut tx, row.room_id, auth.id, false, "share_link").await {
+                    match enroll_student(&mut tx, &state.config, row.room_id, auth.id, false, "share_link").await {
                         Ok(EnrollOutcome::Created { status }) => {
                             tx.commit().await.map_err(|_| server_error())?;
                             joined = true;
@@ -1574,6 +1578,10 @@ pub async fn accept_share(
                                         code: "room_full",
                                     }),
                                 ),
+                                EnrollStudentError::Course(r) => {
+                                    let (status, Json(m)) = super::enrollments::seat_message(&r);
+                                    (status, Json(ApiMessage { message: m.message, code: m.code }))
+                                }
                                 EnrollStudentError::Db(_) => server_error(),
                             });
                         }

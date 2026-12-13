@@ -228,4 +228,7 @@ export const courseKeys = {
     ["courses", "series", courseId, teacherId ?? null] as const,
   seriesSessions: (roomId: string) => ["courses", "series-sessions", roomId] as const,
   places: (institution?: string | null) => ["courses", "places", institution ?? null] as const,
+  /** AF-024 phase C: «اختاري حلقتك» with its filters (the query string). */
+  choice: (params: Record<string, string>) =>
+    ["courses", "choice", new URLSearchParams(params).toString()] as const,
 };

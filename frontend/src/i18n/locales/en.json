@@ -889,7 +889,8 @@
       "loading": "Loading halaqat…",
       "confirm": "Move",
       "done": "{{name}} was moved to {{room}}."
-    }
+    },
+    "openHerSeries": "Open her current series to move her"
   },
   "language": {
     "ar": "العربية",
@@ -955,7 +956,15 @@
     "enrollment_not_approved": "Only an approved student can be moved.",
     "join_session_first": "Join the session first",
     "university_required": "Choose your place of study",
-    "university_email_required": "Finish checking your university e-mail first"
+    "university_email_required": "Finish checking your university e-mail first",
+    "already_in_series": "Already in another series of this course; each student has one series.",
+    "series_full": "The series is full.",
+    "registration_not_open": "Registration for the course has not opened yet.",
+    "registration_closed": "Registration for the course has closed.",
+    "series_not_confirmed": "The series is a draft that is not confirmed yet.",
+    "series_inactive": "The series is archived.",
+    "not_in_series": "You are not in a series of this course.",
+    "not_a_series": "Not a series of a course."
   },
   "placeholder": {
     "calendar": "Calendar"
@@ -2817,7 +2826,8 @@
     "nav": {
       "courses": "Courses",
       "mySeries": "My series",
-      "places": "Places"
+      "places": "Places",
+      "choose": "Choose your series"
     },
     "create": "Create course",
     "loadError": "Could not load. Please try again.",
@@ -3046,7 +3056,99 @@
     },
     "inPerson": {
       "at": "In-person session at: {{place}}",
-      "noJoin": "It is held at its place; there is no online join."
+      "noJoin": "It is held at its place; there is no online join.",
+      "liveTitle": "In-person session",
+      "liveBody": "This session is held at its place, so there is no online join. Please attend at the place on time.",
+      "toSession": "Session details",
+      "noPlace": "The place is not set yet."
+    },
+    "choose": {
+      "title": "Choose your series",
+      "description": "Pick the series that suits you among the series of the current course.",
+      "noCourse": "No current course",
+      "noCourseHint": "The series will appear here once the course is published.",
+      "mine": "Your series",
+      "others": "Other series",
+      "all": "Series of the course",
+      "open": "Open the series",
+      "leave": "Leave the series",
+      "subscribe": "Confirm subscription",
+      "switch": "Move to this series",
+      "full": "Full",
+      "statusApproved": "Subscribed",
+      "statusPending": "Pending",
+      "slot": "Every {{day}} · {{time}} {{city}} time",
+      "yourTime": "Your time: {{time}}",
+      "online": "Online, on the platform",
+      "inPerson": "In person",
+      "inPersonAt": "In person: {{place}} — {{institution}}",
+      "inPersonPlace": "In person: {{place}}",
+      "seatsLeft": "Seats left: {{left}} of {{max}}",
+      "count": "{{shown}} of {{total}}",
+      "noSeries": "No series yet",
+      "noSeriesHint": "No series of this course has been confirmed yet.",
+      "noMatch": "No series matches the filters",
+      "noMatchHint": "Change or clear the filters to see every series.",
+      "closedNoSeries": "Registration has closed",
+      "closedNoSeriesHint": "You have no series. For late registration, contact the administration or a supervisor.",
+      "oneSeries": "Each student has one series per course. You can move to another series or leave while registration is open.",
+      "emailRequired": "You cannot subscribe before verifying your university e-mail.",
+      "emailRequiredLink": "Finish verification",
+      "window": {
+        "notOpen": "Registration opens {{date}}. You can look at the series now and subscribe once it opens.",
+        "open": "Registration is open until {{date}}.",
+        "closed": "Registration has closed. For a change, contact a supervisor or the administration."
+      },
+      "filters": {
+        "days": "Day",
+        "time": "Time",
+        "any": "Any",
+        "morning": "Morning (before 12:00)",
+        "afternoon": "Afternoon (12:00 to 17:00)",
+        "evening": "Evening (from 17:00)",
+        "range": "From … to …",
+        "from": "From",
+        "to": "To",
+        "mode": "How it meets",
+        "institution": "Institution",
+        "teacher": "Teacher name",
+        "teacherPlaceholder": "Search by teacher name",
+        "hideFull": "Hide full series",
+        "clear": "Clear filters"
+      },
+      "confirm": {
+        "subscribeTitle": "Confirm subscription",
+        "subscribeBody": "You will subscribe to \"{{series}}\" with {{teacher}}. Each student has one series per course.",
+        "switchTitle": "Move to another series",
+        "switchBody": "You will move from \"{{from}}\" to \"{{series}}\" with {{teacher}}, and your seat in the previous series is freed.",
+        "switchYes": "Confirm move",
+        "leaveTitle": "Leave the series",
+        "leaveBody": "You will leave \"{{series}}\" and your seat is freed. You can subscribe to another series while registration is open."
+      },
+      "done": {
+        "subscribed": "You are subscribed. A confirmation e-mail is on its way.",
+        "switched": "You moved to the new series.",
+        "left": "You left the series."
+      },
+      "errors": {
+        "already_in_series": "You are in another series of this course. Use \"Move to this series\".",
+        "already_enrolled": "You are already in this series.",
+        "registration_not_open": "Registration has not opened yet.",
+        "registration_closed": "Registration has closed.",
+        "series_full": "This series filled up before you confirmed. Please choose another.",
+        "not_in_series": "You are not in a series of this course.",
+        "university_email_required": "Verify your university e-mail first.",
+        "not_found": "This series is no longer available.",
+        "students_only": "Subscribing is for students only."
+      },
+      "home": {
+        "title": "Choose your series",
+        "open": "Registration for \"{{course}}\" is open. Pick the series that suits you.",
+        "notOpen": "Registration for \"{{course}}\" opens soon. Have a look at the series now.",
+        "cta": "Choose your series"
+      },
+      "fromRoom": "To change or leave your series while registration is open, use \"Choose your series\".",
+      "whereLabel": "Where it meets"
     }
   }
 }

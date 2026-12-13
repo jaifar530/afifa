@@ -214,9 +214,14 @@ impl Fx {
         .await
     }
 
+    /// Opens registration at the app's own clock. The handlers judge the
+    /// window with `Utc::now()`; the database's `NOW()` can run ahead of it
+    /// (a Docker VM clock drifting from the host), which left the course
+    /// "preparing" for a moment after it was meant to open.
     async fn open_registration_now(&self, course: Uuid) {
-        sqlx::query("UPDATE courses SET registration_opens_at = NOW() WHERE id = $1")
+        sqlx::query("UPDATE courses SET registration_opens_at = $2 WHERE id = $1")
             .bind(course)
+            .bind(Utc::now())
             .execute(&self.pool)
             .await
             .unwrap();

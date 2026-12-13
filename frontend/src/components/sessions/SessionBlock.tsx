@@ -8,6 +8,7 @@ import { useAuthStore } from "../../stores/authStore";
 import { formatSessionTime } from "../../lib/sessionTime";
 import { liveEntry } from "../../lib/joinableLive";
 import { cn } from "@/lib/utils";
+import { sessionTitle } from "../../lib/sessionTitle";
 
 interface SessionBlockProps {
   session: SessionPublic;
@@ -34,7 +35,7 @@ export function SessionBlock({ session, compact, onClick }: SessionBlockProps) {
   const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const f = formatSessionTime(session.scheduled_at, session.room_timezone, user?.timezone, i18n.language);
-  const title = session.title?.trim() || t("sessions.untitledTitle");
+  const title = sessionTitle(t, session);
   const isLive = session.status === "in_progress";
   // AF-019 phase 5: a live session she would only listen to says «استماع».
   const listens = isLive && liveEntry(session, user) === "listen";
