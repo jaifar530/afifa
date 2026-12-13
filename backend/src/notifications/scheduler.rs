@@ -17,7 +17,7 @@ use super::templates::TemplateVars;
 use crate::timezone::default_timezone;
 
 fn parse_display_tz(tz: &str) -> Tz {
-    tz.parse().unwrap_or(chrono_tz::Asia::Riyadh)
+    tz.parse().unwrap_or(chrono_tz::Asia::Muscat)
 }
 
 #[derive(sqlx::FromRow)]

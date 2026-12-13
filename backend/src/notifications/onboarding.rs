@@ -51,7 +51,7 @@ const WEEKDAYS_FR: [&str; 7] = [
 ];
 
 fn weekday_name(locale: &str, at: DateTime<Utc>, tz_name: &str) -> String {
-    let tz: Tz = tz_name.parse().unwrap_or(chrono_tz::Asia::Riyadh);
+    let tz: Tz = tz_name.parse().unwrap_or(chrono_tz::Asia::Muscat);
     let local = at.with_timezone(&tz);
     let idx = local.weekday().num_days_from_monday() as usize;
     match locale {

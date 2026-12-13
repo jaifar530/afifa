@@ -1851,7 +1851,8 @@
   "sessionForm": {
     "autoHalaqah": "Nouvelle halaqa automatique",
     "groupName": "Nom du groupe (optionnel)",
-    "groupNamePlaceholder": "Halaqa {{name}}"
+    "groupNamePlaceholder": "Halaqa {{name}}",
+    "timesInZone": "Heures de {{city}}."
   },
   "agenda": {
     "emptyDay": "Pas de حصص ce jour-là",

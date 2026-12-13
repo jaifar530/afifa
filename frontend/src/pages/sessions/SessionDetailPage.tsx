@@ -36,7 +36,7 @@ import { SessionCountdown } from "../../components/sessions/SessionCountdown";
 import { SessionTimeDisplay } from "../../components/time/SessionTimeDisplay";
 import { Modal } from "../../components/ui/Modal";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
-import { formatSessionTime } from "../../lib/sessionTime";
+import { formatSessionTime, DEFAULT_TIMEZONE } from "../../lib/sessionTime";
 import { cn } from "@/lib/utils";
 import { isMeetSession, meetJoinWindowOpen, useNowTick } from "../../data/google";
 import { MeetJoinButton } from "../../components/google/MeetJoinButton";
@@ -266,7 +266,7 @@ export function SessionDetailPage() {
   const infoDurationPod = useMemo(() => {
     if (!detail) return "";
     if (detail.status === "completed") {
-      const tz = detail.room_timezone?.trim() || "Asia/Riyadh";
+      const tz = detail.room_timezone?.trim() || DEFAULT_TIMEZONE;
       const loc = i18n.language.startsWith("ar")
         ? "ar"
         : i18n.language.startsWith("fr")

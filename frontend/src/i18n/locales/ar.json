@@ -1883,7 +1883,8 @@
   "sessionForm": {
     "autoHalaqah": "حلقة جديدة تلقائيًا",
     "groupName": "اسم المجموعة (اختياري)",
-    "groupNamePlaceholder": "حلقة {{name}}"
+    "groupNamePlaceholder": "حلقة {{name}}",
+    "timesInZone": "الأوقات بتوقيت {{city}}."
   },
   "agenda": {
     "emptyDay": "لا توجد حصص في هذا اليوم",

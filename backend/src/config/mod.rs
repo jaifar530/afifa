@@ -44,7 +44,7 @@ pub struct AppConfig {
     pub app_base_url: String,
     /// Public-facing app URL for share links (`{public_base_url}/s/{token}`).
     pub public_base_url: String,
-    /// IANA timezone for formatting session times in emails (e.g. Asia/Riyadh).
+    /// IANA timezone for formatting session times in emails (default Asia/Muscat, AF-024).
     pub app_display_tz: String,
     /// Local hour (0–23 in APP_DISPLAY_TZ) when the daily new-signup digest may send.
     pub digest_send_hour: u32,
@@ -272,7 +272,7 @@ impl AppConfig {
                 std::env::var("APP_BASE_URL").unwrap_or_else(|_| "http://localhost:5173".into())
             }),
             app_display_tz: std::env::var("APP_DISPLAY_TZ")
-                .unwrap_or_else(|_| "Asia/Riyadh".into()),
+                .unwrap_or_else(|_| crate::timezone::default_timezone().into()),
             digest_send_hour: std::env::var("DIGEST_SEND_HOUR")
                 .unwrap_or_else(|_| "6".into())
                 .parse()

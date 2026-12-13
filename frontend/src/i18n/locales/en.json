@@ -1851,7 +1851,8 @@
   "sessionForm": {
     "autoHalaqah": "New halaqah automatically",
     "groupName": "Group name (optional)",
-    "groupNamePlaceholder": "{{name}}'s halaqah"
+    "groupNamePlaceholder": "{{name}}'s halaqah",
+    "timesInZone": "Times are in {{city}} time."
   },
   "agenda": {
     "emptyDay": "No sessions on this day",

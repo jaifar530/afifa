@@ -222,7 +222,7 @@ const MONTHS_AR: [&str; 12] = [
 
 /// Format like: `الثلاثاء ٢٥ أغسطس · ٨:٠٠ م` in the given IANA timezone.
 pub fn format_session_ar(at: DateTime<Utc>, tz_name: &str) -> String {
-    let tz: Tz = tz_name.parse().unwrap_or(chrono_tz::Asia::Riyadh);
+    let tz: Tz = tz_name.parse().unwrap_or(chrono_tz::Asia::Muscat);
     let local = at.with_timezone(&tz);
     // chrono weekday: Mon=0 in our WEEKDAYS_AR (matches schedules day_of_week)
     let wd = local.weekday().num_days_from_monday() as usize;

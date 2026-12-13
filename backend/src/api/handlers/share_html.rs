@@ -281,7 +281,7 @@ pub fn html_escape(s: &str) -> String {
 }
 
 fn format_session_time_in_tz(at: DateTime<Utc>, lang: &str, tz_name: &str) -> String {
-    let tz: Tz = tz_name.parse().unwrap_or(chrono_tz::Asia::Riyadh);
+    let tz: Tz = tz_name.parse().unwrap_or(chrono_tz::Asia::Muscat);
     let local = at.with_timezone(&tz);
     match lang {
         "en" => local.format("%A %d %B %Y, %H:%M").to_string(),

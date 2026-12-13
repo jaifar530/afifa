@@ -7,9 +7,17 @@ import type { SessionPublic } from "../../types";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { FormSelect } from "../ui/select";
-import { formatDatetimeLocalValue } from "../../lib/calendarUtils";
 import { useAuthStore } from "../../stores/authStore";
-import { useRoomsList } from "../../data/rooms";
+import { useRoom, useRoomsList } from "../../data/rooms";
+import {
+  DEFAULT_TIMEZONE,
+  detectBrowserTimezone,
+  localDateEndToUtc,
+  localInputToUtc,
+  localInputWeekday,
+  tzCityLabel,
+  utcToLocalInput,
+} from "../../lib/sessionTime";
 import { useCreateSession, useUpdateSession } from "../../data/sessions";
 
 /** Sentinel: POST sessions with room_id null → backend auto-creates a halaqah. */
@@ -55,7 +63,7 @@ export function SessionForm({
   onSuccess,
   onPendingChange,
 }: SessionFormProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const [roomId, setRoomId] = useState("");
   const [groupName, setGroupName] = useState("");
@@ -70,6 +78,10 @@ export function SessionForm({
   const [repeatEndMode, setRepeatEndMode] = useState<"weeks" | "date">("weeks");
   const [repeatEndDate, setRepeatEndDate] = useState("");
   const [createdCount, setCreatedCount] = useState<number | null>(null);
+  // AF-024 (study 5, gap 3): in create mode the suggested start (an instant)
+  // is shown in the halaqah's zone until the user types her own.
+  const [defaultInstant, setDefaultInstant] = useState<Date | null>(null);
+  const [datetimeTouched, setDatetimeTouched] = useState(false);
 
   const effectiveDefaultRoomId = lockedRoomId ?? defaultRoomId;
 
@@ -80,7 +92,9 @@ export function SessionForm({
       setRoomId(session.room_id);
       setGroupName("");
       setTitle(session.title ?? "");
-      setDatetimeLocal(formatDatetimeLocalValue(new Date(session.scheduled_at)));
+      setDatetimeLocal(utcToLocalInput(session.scheduled_at, session.room_timezone || DEFAULT_TIMEZONE));
+      setDefaultInstant(null);
+      setDatetimeTouched(false);
       setDuration(session.duration_minutes);
       setNotes(session.notes ?? "");
       setRepeatEnabled(false);
@@ -91,9 +105,7 @@ export function SessionForm({
       setCreatedCount(null);
     } else {
       const dt = defaultDatetime ? new Date(defaultDatetime) : new Date();
-      if (presetMorningStart) {
-        dt.setHours(9, 0, 0, 0);
-      } else if (!defaultDatetime) {
+      if (!presetMorningStart && !defaultDatetime) {
         // datetime-local has no seconds — ceil so "now" isn't already in the past on submit.
         dt.setSeconds(0, 0);
         if (dt.getTime() <= Date.now()) {
@@ -103,7 +115,8 @@ export function SessionForm({
       setRoomId(effectiveDefaultRoomId ?? "");
       setGroupName("");
       setTitle((defaultTitle ?? lockedRoomName)?.trim() ?? "");
-      setDatetimeLocal(formatDatetimeLocalValue(dt));
+      setDefaultInstant(dt);
+      setDatetimeTouched(false);
       setDuration(60);
       setNotes("");
       setRepeatEnabled(defaultRepeat);
@@ -135,6 +148,26 @@ export function SessionForm({
   const hideRoomSelect = mode === "create" && !lockedRoomId && !loadingRooms && rooms.length === 0;
   const isAutoRoom = roomId === SESSION_FORM_AUTO_ROOM;
   const showGroupName = mode === "create" && isAutoRoom && repeatEnabled;
+  const lockedRoomQuery = useRoom(active && mode === "create" && lockedRoomId ? lockedRoomId : undefined);
+
+  // AF-024 (study 5, gap 3): the typed date and time are wall-clock time in
+  // the halaqah's zone, never the browser's. An auto-created halaqah takes
+  // the teacher's zone (as the server does).
+  const roomTz =
+    (mode === "edit" && session
+      ? session.room_timezone
+      : lockedRoomId
+        ? lockedRoomQuery.data?.timezone
+        : isAutoRoom
+          ? user?.timezone
+          : rooms.find((r) => r.id === roomId)?.timezone) || DEFAULT_TIMEZONE;
+  const browserTz = detectBrowserTimezone();
+
+  useEffect(() => {
+    if (!active || mode !== "create" || datetimeTouched || !defaultInstant) return;
+    const local = utcToLocalInput(defaultInstant, roomTz);
+    setDatetimeLocal(presetMorningStart ? `${local.slice(0, 10)}T09:00` : local);
+  }, [active, mode, datetimeTouched, defaultInstant, roomTz, presetMorningStart]);
 
   useEffect(() => {
     if (!active || mode === "edit") return;
@@ -158,9 +191,8 @@ export function SessionForm({
 
   useEffect(() => {
     if (!repeatEnabled || !datetimeLocal) return;
-    const d = new Date(datetimeLocal);
-    const day = d.getDay();
-    const mondayBased = day === 0 ? 6 : day - 1;
+    const mondayBased = localInputWeekday(datetimeLocal);
+    if (mondayBased === null) return;
     setRepeatDays((prev) => (prev.includes(mondayBased) ? prev : [...prev, mondayBased]));
   }, [repeatEnabled, datetimeLocal]);
 
@@ -202,8 +234,8 @@ export function SessionForm({
       return;
     }
 
-    const scheduled = new Date(datetimeLocal);
-    if (Number.isNaN(scheduled.getTime())) {
+    const scheduled = localInputToUtc(datetimeLocal, roomTz);
+    if (!scheduled || Number.isNaN(scheduled.getTime())) {
       setError(t("errors.badRequest"));
       return;
     }
@@ -249,7 +281,8 @@ export function SessionForm({
         if (repeatEndMode === "weeks") {
           payload.repeat_weeks = Math.max(1, Math.min(12, repeatWeeks));
         } else if (repeatEndDate) {
-          payload.repeat_end_date = new Date(`${repeatEndDate}T23:59:59`).toISOString();
+          const end = localDateEndToUtc(repeatEndDate, roomTz);
+          if (end) payload.repeat_end_date = end.toISOString();
         }
       }
 
@@ -332,9 +365,17 @@ export function SessionForm({
           type="datetime-local"
           className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-base text-[var(--color-text)] md:text-sm"
           value={datetimeLocal}
-          onChange={(e) => setDatetimeLocal(e.target.value)}
+          onChange={(e) => {
+            setDatetimeTouched(true);
+            setDatetimeLocal(e.target.value);
+          }}
           required
         />
+        {roomTz !== browserTz ? (
+          <p className="mt-1 text-xs text-[var(--color-text-muted)]" data-testid="session-form-zone-hint">
+            {t("sessionForm.timesInZone", { city: tzCityLabel(roomTz, i18n.language) })}
+          </p>
+        ) : null}
       </div>
       {mode === "create" ? (
         <div className="space-y-3">
