@@ -112,9 +112,9 @@ async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: D
         .map(|r| rules::notice_at(r.tz, facts.scheduled_at, r.notice_hour));
     let (reminder_sent_at, supervisor_told_at) = attendance::chase_times(&state.db, id).await?;
     let to_supervisor: bool = sqlx::query_scalar(&format!(
-        "SELECT {NOTICE_TO_SUPERVISOR_SQL} FROM rooms r JOIN users tu ON tu.id = r.teacher_id WHERE r.id = $1"
+        "SELECT {NOTICE_TO_SUPERVISOR_SQL} FROM users tu WHERE tu.id = $1"
     ))
-    .bind(facts.room_id)
+    .bind(facts.teacher_id)
     .fetch_one(&state.db)
     .await?;
     let tz = course
@@ -319,10 +319,10 @@ fn notice_to(to_supervisor: bool) -> &'static str {
     }
 }
 
-/// SQL (on `users tu`, `rooms r`): the notice of this أميرة's sheets goes
+/// SQL (on `users tu`, the أميرة): the notice of her sheets goes
 /// to her مشرفة (`course_jobs::notice_target`).
 const NOTICE_TO_SUPERVISOR_SQL: &str =
-    "(tu.role::text <> 'supervisor' AND EXISTS (SELECT 1 FROM teacher_supervision ts WHERE ts.teacher_id = r.teacher_id))";
+    "(tu.role::text <> 'supervisor' AND EXISTS (SELECT 1 FROM teacher_supervision ts WHERE ts.teacher_id = tu.id))";
 
 fn open_select() -> String {
     format!(
