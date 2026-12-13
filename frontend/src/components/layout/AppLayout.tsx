@@ -15,6 +15,7 @@ import { LiveSessionsErrorToast } from "./LiveSessionsErrorToast";
 import { VerifyEmailBanner } from "../VerifyEmailBanner";
 import { DemographicsBanner } from "../DemographicsBanner";
 import { useRoomsStats } from "../../data/rooms";
+import { useMyCertificates } from "../../data/certificates";
 import { useLiveSessions } from "../../contexts/LiveSessionsContext";
 
 /** YouTube-style LIVE chip — colors from `.live-nav-chip` in `index.css`. */
@@ -47,6 +48,8 @@ export function AppLayout() {
   const logout = useAuthStore((s) => s.logout);
   const location = useLocation();
   const isMushafRoute = location.pathname.startsWith("/mushaf");
+  // AF-018: the certificate designer uses the full width.
+  const isWideRoute = location.pathname.startsWith("/admin/certificates/templates/");
   const { hasLiveSession } = useLiveSessions();
 
   const roomStatsQuery = useRoomsStats(!!user);
@@ -60,10 +63,14 @@ export function AppLayout() {
 
   const showPendingDot = can(user, "enrollments_view") && (pendingTotal ?? 0) > 0;
 
+  // AF-018: the «شهاداتي» badge (not for those who manage templates: their link is «الشهادات»).
+  const myCertificates = useMyCertificates(!!user && !can(user, "certificate_templates"));
+  const certificatesUnseen = myCertificates.data?.unseen_count ?? 0;
+
   const liveActive = useMemo(() => location.pathname === "/live", [location.pathname]);
 
   /** Centered reading width on large viewports; mushaf stays edge-to-edge. */
-  const contentShell = "mx-auto w-full min-w-0 max-w-7xl";
+  const contentShell = cn("mx-auto w-full min-w-0", isWideRoute ? "max-w-none" : "max-w-7xl");
 
   const sidebar = (
     <AppSidebar
@@ -72,6 +79,7 @@ export function AppLayout() {
       user={user}
       showPendingDot={showPendingDot}
       onLogout={logout}
+      certificatesUnseen={certificatesUnseen}
     />
   );
 

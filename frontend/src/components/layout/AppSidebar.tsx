@@ -5,6 +5,7 @@ import { useMemo, type ComponentType } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
+  Award,
   BarChart3,
   BookOpen,
   Calendar,
@@ -43,6 +44,9 @@ type NavItem = {
   label: string;
   icon: ComponentType<{ className?: string }>;
   active: boolean;
+  /** AF-018: a count shown after the label (unseen certificates). */
+  badge?: number;
+  badgeLabel?: string;
 };
 
 function NavMenuItems({
@@ -68,6 +72,15 @@ function NavMenuItems({
             <NavLink to={item.to} end={item.end} onClick={onNavigate}>
               <item.icon className="opacity-80" aria-hidden />
               <span>{item.label}</span>
+              {item.badge ? (
+                <span
+                  className="ms-auto inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--color-gold)] px-1.5 text-xs font-bold text-[#1A1A1A] group-data-[collapsible=icon]:hidden"
+                  aria-label={item.badgeLabel}
+                  data-testid={`nav-badge-${item.to}`}
+                >
+                  {item.badge}
+                </span>
+              ) : null}
             </NavLink>
           </SidebarMenuButton>
         </SidebarMenuItem>
@@ -82,12 +95,15 @@ export function AppSidebar({
   user,
   showPendingDot,
   onLogout,
+  certificatesUnseen = 0,
 }: {
   side: "left" | "right";
   dir?: "ltr" | "rtl";
   user: User | null;
   showPendingDot: boolean;
   onLogout: () => void;
+  /** AF-018: certificates issued to her that she has not opened yet. */
+  certificatesUnseen?: number;
 }) {
   const { t, i18n } = useTranslation();
   const location = useLocation();
@@ -113,6 +129,8 @@ export function AppSidebar({
       rooms: p.startsWith("/rooms"),
       sessions: p === "/calendar",
       recitations: p === "/recitations",
+      certificatesAdmin: p.startsWith("/admin/certificates"),
+      certificates: p === "/certificates" || p.startsWith("/certificates/"),
     };
   }, [location.pathname]);
 
@@ -146,6 +164,20 @@ export function AppSidebar({
       icon: BookOpen,
       active: navActive.recitations,
     },
+    // AF-018: «شهاداتي» for everyone who does not manage templates; they get
+    // «الشهادات» in the admin group instead.
+    ...(user && !can(user, "certificate_templates")
+      ? [
+          {
+            to: "/certificates",
+            label: t("nav.myCertificates"),
+            icon: Award,
+            active: navActive.certificates,
+            badge: certificatesUnseen > 0 ? certificatesUnseen : undefined,
+            badgeLabel: t("nav.certificatesUnseen", { count: certificatesUnseen }),
+          } satisfies NavItem,
+        ]
+      : []),
   ];
 
   // AF-019: each admin link shows with the permission its page needs (App.tsx).
@@ -162,6 +194,15 @@ export function AppSidebar({
           label: t("nav.supervision"),
           icon: Network,
           active: navActive.supervision,
+        },
+      },
+      {
+        need: "certificate_templates",
+        item: {
+          to: "/admin/certificates",
+          label: t("nav.certificates"),
+          icon: Award,
+          active: navActive.certificatesAdmin || navActive.certificates,
         },
       },
       {
