@@ -48,6 +48,15 @@ export const PERMISSIONS = [
   "certificate_templates",
   "certificates_issue",
   "certificates_all",
+  // AF-024 phase B: المقررات (admin), series (her own; for an أميرة by her
+  // supervisor or the admin), capacity, places, titles, place changes.
+  "courses_manage",
+  "series_manage",
+  "series_add_for_teacher",
+  "series_capacity_edit",
+  "places_manage",
+  "session_titles",
+  "series_place_change",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

@@ -29,6 +29,7 @@ import { liveSessionPath } from "../../lib/sessionNav";
 import { useAuthStore } from "../../stores/authStore";
 import { Button } from "../../components/ui/Button";
 import { RoomFormModal } from "../../components/rooms/RoomFormModal";
+import { TeacherSeriesSection } from "../../components/courses/TeacherSeriesSection";
 
 type Tab = "rooms" | "students" | "sessions";
 
@@ -319,6 +320,10 @@ export function TeacherDetailPage() {
           if (created) void navigate(`/rooms/${created.id}`);
         }}
       />
+      {/* AF-024: her series in the current مقرر and «إضافة سلسلة لأميرة». */}
+      {can(user, "series_manage") ? (
+        <TeacherSeriesSection teacherId={teacher.id} teacherName={name} institutionCode={teacher.institution_code} />
+      ) : null}
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
         <TabsList className="h-auto w-full flex-wrap justify-start gap-1 bg-transparent p-0">
           <TabsTrigger value="rooms" className={TAB_CLASS}>

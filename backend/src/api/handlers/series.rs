@@ -893,6 +893,10 @@ pub struct SeriesSessions {
     pub name: String,
     pub timezone: String,
     pub delivery_mode: String,
+    /// The institution whose places a حضوري series may use.
+    pub institution_code: Option<String>,
+    /// The series' own place (a حلقة without its own place is held there).
+    pub place_id: Option<Uuid>,
     pub can_edit_titles: bool,
     pub can_change_place: bool,
     pub sessions: Vec<SeriesSession>,
@@ -932,6 +936,8 @@ async fn series_sessions(
         name,
         timezone,
         delivery_mode: facts.delivery_mode.clone(),
+        institution_code: facts.institution_code.clone(),
+        place_id: facts.place_id,
         can_edit_titles: !read_only && rel.check(actor, Permission::SessionTitles).is_ok(),
         can_change_place: !read_only
             && facts.is_course_series()

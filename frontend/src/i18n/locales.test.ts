@@ -192,3 +192,47 @@ describe("AF-023 institutions strings", () => {
     expect(lookup(ar, "institutions.form.label")).toBe("جهة الدراسة");
   });
 });
+
+describe("AF-024 course strings", () => {
+  function leaves(node: unknown, prefix: string): string[] {
+    if (node && typeof node === "object") {
+      return Object.entries(node as Record<string, unknown>).flatMap(([k, v]) => leaves(v, prefix ? `${prefix}.${k}` : k));
+    }
+    return [prefix];
+  }
+
+  it("has every courses.* key, the zone hint and the two switches in Arabic, English and French", () => {
+    const keys = [
+      ...leaves((ar as Record<string, unknown>).courses, "courses"),
+      "sessionForm.timesInZone",
+      "rolePermissions.groups.courses",
+      ...["teacher_change_place", "teacher_change_series_time"].flatMap((s) =>
+        ["label", "off", "description"].map((f) => `rolePermissions.switches.${s}.${f}`),
+      ),
+    ];
+    expect(keys.length).toBeGreaterThan(150);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+    // English and French have no extra course keys either.
+    for (const dict of [en, fr]) {
+      expect(leaves((dict as Record<string, unknown>).courses, "courses").sort()).toEqual(
+        leaves((ar as Record<string, unknown>).courses, "courses").sort(),
+      );
+    }
+  });
+
+  it("has a message for every refusal code the course screens know", async () => {
+    const { courseErrorKey } = await import("../data/courses");
+    const codes = Object.keys((ar as { courses: { errors: Record<string, string> } }).courses.errors);
+    for (const code of codes) {
+      const err = { isAxiosError: true, response: { data: { code } } };
+      expect(courseErrorKey(err), code).toBe(`courses.errors.${code}`);
+    }
+    expect(lookup(ar, "courses.mySeries.closed")).toBe("إضافة سلسلة جديدة بعد بدء التسجيل تتم عن طريق مشرفتكِ");
+    expect(lookup(ar, "courses.sessionN")).toBe("الحلقة {{n}}");
+  });
+});

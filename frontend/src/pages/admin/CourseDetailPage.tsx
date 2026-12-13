@@ -1,0 +1,480 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// AF-024 phase B: one مقرر for the admin (study 4.1, 4.3, R1, R2, D21, D26):
+// its state and actions (publish, archive, edit, delete while unpublished and
+// empty), the progress totals, the launch e-mail (all, chosen, re-send to
+// those without series), «تغيير مواعيد التدريس» (preview, then apply), every
+// أميرة with her series and «إضافة سلسلة لأميرة», and every series.
+
+import { useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { PageShell } from "../../components/layout/PageShell";
+import { PageCard } from "../../components/layout/PageCard";
+import { Button } from "../../components/ui/Button";
+import { CourseStateBadge } from "../../components/courses/CourseStateBadge";
+import { BreaksEditor, CourseForm, cleanBreaks, courseInputClass } from "../../components/courses/CourseForm";
+import { SeriesCard } from "../../components/courses/SeriesCard";
+import { SeriesForm } from "../../components/courses/SeriesForm";
+import {
+  courseDay,
+  courseErrorKey,
+  useAdminCourse,
+  useCourseAction,
+  useCourseSeries,
+  useCourseTeachers,
+  useDeleteCourse,
+  useScheduleChange,
+  useSendInvitations,
+  type Course,
+  type CourseBreak,
+  type ScheduleChangeResult,
+  type TeacherProgress,
+} from "../../data/courses";
+import { useLocaleDate } from "../../hooks/useLocaleDate";
+
+type Message = { kind: "ok" | "error"; text: string };
+
+function Notice({ message }: { message: Message | null }) {
+  if (!message) return null;
+  return (
+    <p
+      className={message.kind === "ok" ? "text-sm text-[#1B5E20]" : "text-sm text-red-600"}
+      role={message.kind === "ok" ? "status" : "alert"}
+    >
+      {message.text}
+    </p>
+  );
+}
+
+function Totals({ course }: { course: Course }) {
+  const { t } = useTranslation();
+  const totals = course.totals;
+  if (!totals) return null;
+  const items: [string, number][] = [
+    [t("courses.totals.teachers"), totals.teachers_total],
+    [t("courses.totals.teachersConfirmed"), totals.teachers_confirmed],
+    [t("courses.totals.seriesConfirmed"), totals.series_confirmed],
+    [t("courses.totals.seriesDraft"), totals.series_draft],
+    [t("courses.totals.seats"), totals.seats_total],
+    [t("courses.totals.enrolled"), totals.enrolled_total],
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" data-testid="course-totals">
+      {items.map(([label, value]) => (
+        <div key={label} className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-3 shadow-sm">
+          <p className="text-xs text-[var(--color-text-muted)]">{label}</p>
+          <p className="text-xl font-semibold tabular-nums text-[var(--color-text)]">{value}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ScheduleChange({ course }: { course: Course }) {
+  const { t } = useTranslation();
+  const [from, setFrom] = useState(course.teaching_starts_on);
+  const [to, setTo] = useState(course.teaching_ends_on);
+  const [breaks, setBreaks] = useState<CourseBreak[]>(course.breaks);
+  const [preview, setPreview] = useState<ScheduleChangeResult | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
+  const onError = (m: string, err: unknown) => {
+    const key = courseErrorKey(err);
+    setMessage({ kind: "error", text: key ? t(key) : m });
+  };
+  const previewing = useScheduleChange(course.id, false, (r) => setPreview(r), onError);
+  const applying = useScheduleChange(
+    course.id,
+    true,
+    (r) => {
+      setPreview(null);
+      setMessage({ kind: "ok", text: t("courses.schedule.applied", { added: r.added, cancelled: r.cancelled, changed: r.changed }) });
+    },
+    onError,
+  );
+  const body = () => ({ teaching_starts_on: from, teaching_ends_on: to, breaks: cleanBreaks(breaks) });
+
+  return (
+    <PageCard data-testid="schedule-change">
+      <h2 className="text-base font-semibold text-[var(--color-text)]">{t("courses.schedule.title")}</h2>
+      <p className="mt-1 text-sm text-[var(--color-text-muted)]">{t("courses.schedule.hint")}</p>
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="block text-sm font-medium text-[var(--color-text)]">
+          {t("courses.fields.teachingFrom")}
+          <input
+            type="date"
+            className={`${courseInputClass} mt-1`}
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              setPreview(null);
+            }}
+          />
+        </label>
+        <label className="block text-sm font-medium text-[var(--color-text)]">
+          {t("courses.fields.teachingTo")}
+          <input
+            type="date"
+            className={`${courseInputClass} mt-1`}
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+              setPreview(null);
+            }}
+          />
+        </label>
+      </div>
+      <div className="mt-3">
+        <BreaksEditor
+          breaks={breaks}
+          onChange={(b) => {
+            setBreaks(b);
+            setPreview(null);
+          }}
+        />
+      </div>
+      {preview ? (
+        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="schedule-preview">
+          <p className="font-semibold">
+            {t("courses.schedule.previewTotals", { added: preview.added, cancelled: preview.cancelled, changed: preview.changed })}
+          </p>
+          {preview.series.length > 0 ? (
+            <ul className="mt-2 space-y-1">
+              {preview.series.map((s) => (
+                <li key={s.room_id} className="break-words">
+                  {s.teacher_name} · {s.name}:{" "}
+                  {t("courses.schedule.previewLine", { added: s.added, cancelled: s.cancelled, changed: s.changed })}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <p className="mt-2 text-xs">{t("courses.schedule.pastKept")}</p>
+        </div>
+      ) : null}
+      <div className="mt-3">
+        <Notice message={message} />
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!from || !to || previewing.isPending}
+          onClick={() => {
+            setMessage(null);
+            previewing.mutate(body());
+          }}
+        >
+          {t("courses.schedule.preview")}
+        </Button>
+        <Button
+          type="button"
+          disabled={!preview || applying.isPending}
+          onClick={() => {
+            setMessage(null);
+            applying.mutate(body());
+          }}
+        >
+          {t("courses.schedule.apply")}
+        </Button>
+      </div>
+    </PageCard>
+  );
+}
+
+function Teachers({ course }: { course: Course }) {
+  const { t } = useTranslation();
+  const { mediumTime } = useLocaleDate();
+  const teachers = useCourseTeachers(course.id);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [addingFor, setAddingFor] = useState<TeacherProgress | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
+  const published = Boolean(course.published_at);
+  const readOnly = course.state === "finished" || course.state === "archived";
+  const invite = useSendInvitations(
+    course.id,
+    (r) => {
+      setChosen(new Set());
+      setMessage({
+        kind: "ok",
+        text: t("courses.invite.result", { sent: r.sent, recent: r.skipped_recent, hasSeries: r.skipped_has_series }),
+      });
+    },
+    (m, err) => {
+      const key = courseErrorKey(err);
+      setMessage({ kind: "error", text: key ? t(key) : m });
+    },
+  );
+  const list = teachers.data ?? [];
+
+  function toggle(id: string) {
+    setChosen((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  return (
+    <PageCard data-testid="course-teachers">
+      <h2 className="text-base font-semibold text-[var(--color-text)]">{t("courses.invite.title")}</h2>
+      <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+        {published ? t("courses.invite.hint") : t("courses.invite.publishFirst")}
+      </p>
+      {published && !readOnly ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button type="button" disabled={invite.isPending} onClick={() => invite.mutate({ only_without_series: false })}>
+            {t("courses.invite.all")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={invite.isPending}
+            onClick={() => invite.mutate({ only_without_series: true })}
+          >
+            {t("courses.invite.withoutSeries")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={invite.isPending || chosen.size === 0}
+            onClick={() => invite.mutate({ teacher_ids: [...chosen], only_without_series: false })}
+          >
+            {t("courses.invite.chosen", { n: chosen.size })}
+          </Button>
+        </div>
+      ) : null}
+      <div className="mt-3">
+        <Notice message={message} />
+      </div>
+
+      {addingFor ? (
+        <div className="mt-4 rounded-xl border border-gray-100 p-3" data-testid="add-for-teacher">
+          <h3 className="mb-2 text-sm font-semibold text-[var(--color-text)]">
+            {t("courses.teacherSeries.addFor", { name: addingFor.name })}
+          </h3>
+          <SeriesForm
+            course={course}
+            teacherId={addingFor.teacher_id}
+            institutionCode={addingFor.institution_code}
+            onDone={() => setAddingFor(null)}
+            onCancel={() => setAddingFor(null)}
+          />
+        </div>
+      ) : null}
+
+      {teachers.isPending ? (
+        <p className="mt-3 text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
+      ) : list.length === 0 ? (
+        <p className="mt-3 text-sm text-[var(--color-text-muted)]">{t("courses.invite.noTeachers")}</p>
+      ) : (
+        <ul className="mt-4 divide-y divide-gray-100">
+          {list.map((tp) => (
+            <li key={tp.teacher_id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between" data-testid="teacher-row">
+              <label className="flex min-w-0 items-start gap-2">
+                {published && !readOnly ? (
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={chosen.has(tp.teacher_id)}
+                    onChange={() => toggle(tp.teacher_id)}
+                    aria-label={tp.name}
+                  />
+                ) : null}
+                <span className="min-w-0">
+                  <span className="block break-words font-medium text-[var(--color-text)]">{tp.name}</span>
+                  <span className="block text-xs text-[var(--color-text-muted)]">
+                    {[tp.institution_name, tp.supervisor_name].filter(Boolean).join(" · ") || "—"}
+                  </span>
+                  <span className="block text-xs text-[var(--color-text-muted)]">
+                    {tp.invited_last_at
+                      ? t("courses.invite.lastSent", { when: mediumTime(tp.invited_last_at), n: tp.invite_count })
+                      : t("courses.invite.notSent")}
+                  </span>
+                </span>
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm tabular-nums text-[var(--color-text)]">
+                  {t("courses.invite.seriesCounts", { confirmed: tp.confirmed_series, draft: tp.draft_series })}
+                </span>
+                {!readOnly ? (
+                  <Button type="button" size="sm" variant="outline" onClick={() => setAddingFor(tp)}>
+                    {t("courses.teacherSeries.add")}
+                  </Button>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </PageCard>
+  );
+}
+
+function AllSeries({ course }: { course: Course }) {
+  const { t } = useTranslation();
+  const series = useCourseSeries(course.id);
+  const list = useMemo(() => series.data ?? [], [series.data]);
+  return (
+    <section data-testid="course-series">
+      <h2 className="mb-3 text-base font-semibold text-[var(--color-text)]">
+        {t("courses.admin.allSeries", { n: list.length })}
+      </h2>
+      {series.isPending ? (
+        <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
+      ) : list.length === 0 ? (
+        <p className="text-sm text-[var(--color-text-muted)]">{t("courses.admin.noSeries")}</p>
+      ) : (
+        <ul className="space-y-3">
+          {list.map((s) => (
+            <SeriesCard key={s.id} series={s} showTeacher />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function CourseDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const { t } = useTranslation();
+  const { medium, mediumTime } = useLocaleDate();
+  const navigate = useNavigate();
+  const query = useAdminCourse(id);
+  const [editing, setEditing] = useState(false);
+  const [message, setMessage] = useState<Message | null>(null);
+  const onError = (m: string, err: unknown) => {
+    const key = courseErrorKey(err);
+    setMessage({ kind: "error", text: key ? t(key) : m });
+  };
+  const action = useCourseAction(id ?? "", () => setMessage({ kind: "ok", text: t("courses.admin.saved") }), onError);
+  const remove = useDeleteCourse(id ?? "", () => void navigate("/admin/courses"), onError);
+  const backTo = { to: "/admin/courses", label: t("courses.nav.courses") };
+
+  if (query.isPending) {
+    return (
+      <PageShell backTo={backTo} title={t("courses.nav.courses")}>
+        <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
+      </PageShell>
+    );
+  }
+  if (query.isError || !query.data) {
+    return (
+      <PageShell backTo={backTo} title={t("courses.loadError")}>
+        <p className="text-sm text-red-600" role="alert">
+          {t("courses.loadError")}
+        </p>
+      </PageShell>
+    );
+  }
+
+  const course = query.data;
+  const readOnly = course.state === "finished" || course.state === "archived";
+  const empty = (course.totals?.series_confirmed ?? 0) + (course.totals?.series_draft ?? 0) === 0;
+
+  return (
+    <PageShell
+      backTo={backTo}
+      title={`${course.name_ar} · ${course.academic_year}`}
+      titleAside={<CourseStateBadge state={course.state} />}
+      actions={
+        <div className="flex flex-wrap gap-2">
+          {!course.published_at ? (
+            <Button type="button" disabled={action.isPending} onClick={() => action.mutate("publish")}>
+              {t("courses.admin.publish")}
+            </Button>
+          ) : null}
+          {!readOnly && !editing ? (
+            <Button type="button" variant="outline" onClick={() => setEditing(true)}>
+              {t("common.edit")}
+            </Button>
+          ) : null}
+          {course.archived_at ? (
+            <Button type="button" variant="outline" disabled={action.isPending} onClick={() => action.mutate("unarchive")}>
+              {t("courses.admin.unarchive")}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={action.isPending}
+              onClick={() => {
+                if (window.confirm(t("courses.admin.archiveConfirm"))) action.mutate("archive");
+              }}
+            >
+              {t("courses.admin.archive")}
+            </Button>
+          )}
+          {!course.published_at && empty ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-red-700"
+              disabled={remove.isPending}
+              onClick={() => {
+                if (window.confirm(t("courses.admin.deleteConfirm"))) remove.mutate();
+              }}
+            >
+              {t("common.delete")}
+            </Button>
+          ) : null}
+        </div>
+      }
+    >
+      <Notice message={message} />
+      <PageCard>
+        {editing ? (
+          <CourseForm course={course} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
+        ) : (
+          <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-[var(--color-text-muted)]">{t("courses.fields.registration")}</dt>
+              <dd>
+                {mediumTime(course.registration_opens_at)} – {mediumTime(course.registration_closes_at)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[var(--color-text-muted)]">{t("courses.fields.teaching")}</dt>
+              <dd>
+                {medium(courseDay(course.teaching_starts_on))} – {medium(courseDay(course.teaching_ends_on))}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[var(--color-text-muted)]">{t("courses.mySeries.lastDay")}</dt>
+              <dd>{medium(courseDay(course.last_day_to_add))}</dd>
+            </div>
+            <div>
+              <dt className="text-[var(--color-text-muted)]">{t("courses.fields.timezone")}</dt>
+              <dd dir="ltr" className="text-start">
+                {course.timezone}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[var(--color-text-muted)]">{t("courses.fields.defaults")}</dt>
+              <dd>
+                {t("courses.fields.defaultsValue", {
+                  capacity: course.default_capacity,
+                  minutes: course.default_duration_minutes,
+                })}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[var(--color-text-muted)]">{t("courses.fields.breaks")}</dt>
+              <dd>
+                {course.breaks.length === 0
+                  ? t("courses.fields.noBreaks")
+                  : course.breaks
+                      .map((b) => `${b.label ? `${b.label}: ` : ""}${medium(courseDay(b.starts_on))} – ${medium(courseDay(b.ends_on))}`)
+                      .join("، ")}
+              </dd>
+            </div>
+          </dl>
+        )}
+      </PageCard>
+      <Totals course={course} />
+      {!readOnly ? <ScheduleChange key={`${course.teaching_starts_on}-${course.teaching_ends_on}-${course.breaks.length}`} course={course} /> : null}
+      <Teachers course={course} />
+      <AllSeries course={course} />
+    </PageShell>
+  );
+}

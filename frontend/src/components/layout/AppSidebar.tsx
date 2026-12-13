@@ -13,12 +13,15 @@ import {
   Filter,
   Home,
   Link2,
+  MapPin,
   Network,
   ScrollText,
   Settings,
   ShieldCheck,
   UserRoundSearch,
   Users,
+  CalendarPlus,
+  GraduationCap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { can, type Permission } from "../../lib/permissions";
@@ -131,6 +134,9 @@ export function AppSidebar({
       recitations: p === "/recitations",
       certificatesAdmin: p.startsWith("/admin/certificates"),
       certificates: p === "/certificates" || p.startsWith("/certificates/"),
+      courses: p.startsWith("/admin/courses"),
+      mySeries: p.startsWith("/my-series") || p.startsWith("/series/"),
+      places: p.startsWith("/supervision/places"),
     };
   }, [location.pathname]);
 
@@ -148,9 +154,21 @@ export function AppSidebar({
         ]
       : [];
 
+  // AF-024: «أضيفي حلقاتك» for those who teach (not the admin, who adds
+  // from «المقررات»); a supervisor's «الأماكن» for her أميرات' institutions.
+  const courseItems: NavItem[] = [
+    ...(user && can(user, "series_manage") && !can(user, "courses_manage")
+      ? [{ to: "/my-series", label: t("courses.nav.mySeries"), icon: CalendarPlus, active: navActive.mySeries }]
+      : []),
+    ...(user && can(user, "places_manage") && !can(user, "app_settings")
+      ? [{ to: "/supervision/places", label: t("courses.nav.places"), icon: MapPin, active: navActive.places }]
+      : []),
+  ];
+
   const teachingItems: NavItem[] = [
     { to: "/", end: true, label: t("nav.home"), icon: Home, active: navActive.home },
     ...myTeachersItem,
+    ...courseItems,
     {
       to: "/calendar",
       label: t("nav.sessions"),
@@ -186,6 +204,10 @@ export function AppSidebar({
       {
         need: "users_manage",
         item: { to: "/users", label: t("nav.users"), icon: Users, active: navActive.users },
+      },
+      {
+        need: "courses_manage",
+        item: { to: "/admin/courses", label: t("courses.nav.courses"), icon: GraduationCap, active: navActive.courses },
       },
       {
         need: "users_manage",

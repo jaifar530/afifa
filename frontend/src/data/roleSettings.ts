@@ -19,6 +19,10 @@ export const ROLE_SWITCH_KEYS = [
   "teacher_manage_sessions",
   "teacher_archive_rooms",
   "supervisor_manage",
+  // AF-024: a whole-series time change by request (off; used later) and
+  // the place of a حضوري حلقة (on).
+  "teacher_change_series_time",
+  "teacher_change_place",
 ] as const;
 
 export type RoleSwitchKey = (typeof ROLE_SWITCH_KEYS)[number];

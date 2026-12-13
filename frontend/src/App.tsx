@@ -15,6 +15,11 @@ import { ProtectedRoute } from "./components/ui/ProtectedRoute";
 import { ProfileCompletionGuard } from "./components/auth/ProfileCompletionGuard";
 import { NameRequiredGuard } from "./components/auth/NameRequiredGuard";
 import { RequirePermission } from "./components/ui/RequirePermission";
+import { CoursesPage } from "./pages/admin/CoursesPage";
+import { CourseDetailPage } from "./pages/admin/CourseDetailPage";
+import { MySeriesPage } from "./pages/courses/MySeriesPage";
+import { SeriesTitlesPage } from "./pages/courses/SeriesTitlesPage";
+import { SupervisorPlacesPage } from "./pages/courses/SupervisorPlacesPage";
 import { AppLayout } from "./components/layout/AppLayout";
 import { HomePage } from "./pages/HomePage";
 import { UsersPage } from "./pages/users/UsersPage";
@@ -256,6 +261,47 @@ const router = createBrowserRouter([
         element: (
           <RequirePermission need="supervision_view">
             <TeacherDetailPage />
+          </RequirePermission>
+        ),
+      },
+      // AF-024 phase B: المقررات (admin), «أضيفي حلقاتك», titles, places.
+      {
+        path: "admin/courses",
+        element: (
+          <RequirePermission need="courses_manage">
+            <CoursesPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "admin/courses/:id",
+        element: (
+          <RequirePermission need="courses_manage">
+            <CourseDetailPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "my-series",
+        element: (
+          <RequirePermission need="series_manage">
+            <MySeriesPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "series/:id/titles",
+        element: (
+          <RequirePermission need="series_manage">
+            <SeriesTitlesPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "supervision/places",
+        element: (
+          <RequirePermission need="places_manage">
+            <SupervisorPlacesPage />
           </RequirePermission>
         ),
       },

@@ -70,9 +70,32 @@ const students = [
   },
 ];
 
+const currentCourse = {
+  id: "c1",
+  name_ar: "مقرر الربيع",
+  name_en: null,
+  academic_year: "1448",
+  timezone: "Asia/Muscat",
+  registration_opens_at: at(-1),
+  registration_closes_at: at(9),
+  teaching_starts_on: "2027-02-01",
+  teaching_ends_on: "2027-04-30",
+  default_capacity: 15,
+  default_duration_minutes: 60,
+  published_at: at(-10),
+  archived_at: null,
+  state: "registration",
+  last_day_to_add: "2027-01-19",
+  breaks: [],
+};
+
 const get = vi.fn(async (url: string) => {
   if (url === "supervision/teachers/t-1") return { data: detail };
   if (url === "supervision/teachers/t-1/students") return { data: students };
+  // AF-024: the current مقرر and her series in it.
+  if (url === "courses/current") return { data: { course: currentCourse, teacher_add_closed: true } };
+  if (url === "courses/c1/series") return { data: [] };
+  if (url === "places") return { data: { places: [], institutions: [], can_manage: true } };
   return Promise.reject({ isAxiosError: true, response: { status: 404, data: { code: "not_found" } } });
 });
 vi.mock("../../lib/api", () => ({
@@ -156,6 +179,32 @@ describe("TeacherDetailPage", () => {
     expect(past.closest("li")).toHaveTextContent("supervision.teacher.sessions.attendance 2 | 3");
     const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(headings).toEqual(["supervision.teacher.sessions.upcoming", "supervision.teacher.sessions.recent"]);
+  });
+
+  // AF-024: her series in the current مقرر and «إضافة سلسلة لأميرة» (after
+  // registration opens too: the lock binds only the أميرة herself).
+  it("shows her series in the current course and adds one for her", async () => {
+    useAuthStore.setState({
+      user: {
+        id: "s-1",
+        name: "Supervisor One",
+        role: "supervisor",
+        permissions: ["supervision_view", "series_manage", "series_add_for_teacher"],
+      } as User,
+    });
+    renderAt("t-1");
+    const section = await screen.findByTestId("teacher-series");
+    expect(section).toHaveTextContent("courses.teacherSeries.title مقرر الربيع");
+    expect(await within(section).findByText("courses.teacherSeries.none")).toBeInTheDocument();
+    fireEvent.click(within(section).getByTestId("add-series-for-teacher"));
+    expect(within(section).getByTestId("series-form")).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith("courses/c1/series");
+  });
+
+  it("has no series section without the series right", async () => {
+    renderAt("t-1");
+    await screen.findByRole("heading", { name: "Amal Bint Said" });
+    expect(screen.queryByTestId("teacher-series")).toBeNull();
   });
 
   it("says a teacher outside her scope is not hers (404)", async () => {
