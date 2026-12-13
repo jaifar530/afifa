@@ -503,7 +503,10 @@ function LiveSessionPageInner() {
   });
 
   isTeacherRef.current = sessionState.isTeacher;
-  isObserverRef.current = sessionState.isObserver;
+  // Sticky for this page: when the server drops her it also broadcasts
+  // `user-left` for her, so she vanishes from her own participant list and
+  // `isObserver` falls back to false just when the access check is needed.
+  if (sessionState.isObserver) isObserverRef.current = true;
 
   const planOps = usePlanTransitions(id ?? "");
 
