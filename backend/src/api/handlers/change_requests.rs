@@ -227,42 +227,51 @@ async fn deciders(conn: &mut PgConnection, teacher_id: Uuid) -> Result<Vec<Uuid>
     }
 }
 
+/// What the deciders' entry of a new request says.
+#[derive(sqlx::FromRow)]
+struct NewRequestFacts {
+    room_id: Uuid,
+    teacher_id: Uuid,
+    room_name: String,
+    room_tz: String,
+    teacher_name: String,
+    session_id: Option<Uuid>,
+    sequence_no: Option<i32>,
+    title: Option<String>,
+    scope: String,
+    kind: String,
+    original_at: Option<DateTime<Utc>>,
+    proposed_at: Option<DateTime<Utc>>,
+    proposed_weekday: Option<i16>,
+    proposed_start_minute: Option<i16>,
+}
+
 /// One in-app entry per decider for a new request.
 async fn tell_deciders(conn: &mut PgConnection, request_id: Uuid, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
-    let row: (Uuid, Uuid, String, String, String, Option<Uuid>, Option<i32>, Option<String>, String, String) =
-        sqlx::query_as(
-            "SELECT q.room_id, r.teacher_id, r.name, r.timezone, t.name, q.session_id, s.sequence_no, s.title, \
-             q.scope, q.kind FROM session_change_requests q JOIN rooms r ON r.id = q.room_id \
-             JOIN users t ON t.id = r.teacher_id LEFT JOIN sessions s ON s.id = q.session_id WHERE q.id = $1",
-        )
-        .bind(request_id)
-        .fetch_one(&mut *conn)
-        .await?;
-    let (room_id, teacher_id, room_name, room_tz, teacher_name, session_id, sequence_no, title, scope, kind) = row;
-    let (original_at, proposed_at, proposed_weekday, proposed_start_minute): (
-        Option<DateTime<Utc>>,
-        Option<DateTime<Utc>>,
-        Option<i16>,
-        Option<i16>,
-    ) = sqlx::query_as(
-        "SELECT original_at, proposed_at, proposed_weekday, proposed_start_minute FROM session_change_requests WHERE id = $1",
+    let f: NewRequestFacts = sqlx::query_as(
+        "SELECT q.room_id, r.teacher_id, r.name AS room_name, r.timezone AS room_tz, t.name AS teacher_name, \
+         q.session_id, s.sequence_no, s.title, q.scope, q.kind, q.original_at, q.proposed_at, \
+         q.proposed_weekday, q.proposed_start_minute FROM session_change_requests q \
+         JOIN rooms r ON r.id = q.room_id JOIN users t ON t.id = r.teacher_id \
+         LEFT JOIN sessions s ON s.id = q.session_id WHERE q.id = $1",
     )
     .bind(request_id)
     .fetch_one(&mut *conn)
     .await?;
     let d = Described {
-        scope: &scope,
-        kind: &kind,
-        room_name: &room_name,
-        room_tz: &room_tz,
-        title: title.as_deref(),
-        sequence_no,
-        original_at,
-        proposed_at,
-        proposed_weekday,
-        proposed_start_minute,
+        scope: &f.scope,
+        kind: &f.kind,
+        room_name: &f.room_name,
+        room_tz: &f.room_tz,
+        title: f.title.as_deref(),
+        sequence_no: f.sequence_no,
+        original_at: f.original_at,
+        proposed_at: f.proposed_at,
+        proposed_weekday: f.proposed_weekday,
+        proposed_start_minute: f.proposed_start_minute,
     };
-    let payload = rq::payload(request_id, &d, room_id, session_id, &teacher_name, STATUS_PENDING);
+    let payload = rq::payload(request_id, &d, f.room_id, f.session_id, &f.teacher_name, STATUS_PENDING);
+    let teacher_id = f.teacher_id;
     let key = rq::new_entry_key(request_id);
     for user in deciders(conn, teacher_id).await? {
         in_app::notify(conn, user, in_app::KIND_CHANGE_REQUEST, payload.clone(), Some(&key), now).await?;
