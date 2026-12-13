@@ -100,7 +100,7 @@ function DraftFields({ idPrefix, draft, onChange }: { idPrefix: string; draft: D
           spellCheck={false}
           autoCapitalize="none"
           value={draft.domains}
-          placeholder="utas.edu.om"
+          placeholder="example.edu"
           onChange={(e) => onChange({ ...draft, domains: e.target.value })}
           className={inputClass}
           style={{ textAlign: "left" }}

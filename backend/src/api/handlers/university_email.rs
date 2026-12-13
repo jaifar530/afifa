@@ -210,7 +210,7 @@ const SERVER_ERROR: GateRefusal = GateRefusal {
 /// halaqah through its links). Later phases call this too.
 pub async fn refuse_if_pending(state: &AppState, auth: &AuthenticatedUser, room_id: Uuid) -> Result<(), GateRefusal> {
     match ue::ensure_cleared(&state.db, auth.id).await {
-        Ok(()) => Ok(()),
+        Ok(()) => refuse_if_no_institution(state, auth, room_id).await,
         Err(Error::Refused(Refusal::Required)) => {
             let enrolled: bool = sqlx::query_scalar(
                 "SELECT EXISTS (SELECT 1 FROM enrollments WHERE room_id = $1 AND student_id = $2)",
@@ -227,5 +227,43 @@ pub async fn refuse_if_pending(state: &AppState, auth: &AuthenticatedUser, room_
             }
         }
         Err(Error::Refused(_)) | Err(Error::Db(_)) => Err(SERVER_ERROR),
+    }
+}
+
+/// `403 institution_required`: a student with no institution joining a
+/// course series while the check is on.
+pub const INSTITUTION_REQUIRED: GateRefusal = GateRefusal {
+    status: StatusCode::FORBIDDEN,
+    message: "اختاري جهة دراستك في ملفك الشخصي أولًا",
+    code: "institution_required",
+};
+
+/// AF-024 walk fix: the check above only applies once she has an institution
+/// with domains, so a student who never chose one (an account that skipped
+/// the website's profile step and called the API) would pass it. While the
+/// check is on, joining a course series needs an institution. The website
+/// never reaches this: its profile step asks for the institution first.
+/// Free rooms and seats she already holds keep the old behaviour.
+async fn refuse_if_no_institution(state: &AppState, auth: &AuthenticatedUser, room_id: Uuid) -> Result<(), GateRefusal> {
+    let Some(f) = ue::facts(&state.db, auth.id).await.map_err(|_| SERVER_ERROR)? else {
+        return Err(SERVER_ERROR);
+    };
+    let applies = f.role.is_some_and(crate::authz::university_email_applies);
+    if !applies || !f.check_on || f.university_code.as_deref().is_some_and(|c| !c.trim().is_empty()) {
+        return Ok(());
+    }
+    let refuse: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM rooms r WHERE r.id = $1 AND r.course_id IS NOT NULL \
+         AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.room_id = r.id AND e.student_id = $2))",
+    )
+    .bind(room_id)
+    .bind(auth.id)
+    .fetch_one(&state.db)
+    .await
+    .map_err(|_| SERVER_ERROR)?;
+    if refuse {
+        Err(INSTITUTION_REQUIRED)
+    } else {
+        Ok(())
     }
 }

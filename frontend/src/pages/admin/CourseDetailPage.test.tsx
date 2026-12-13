@@ -196,6 +196,8 @@ describe("CourseDetailPage", () => {
     expect(card).toHaveTextContent("Huda");
     expect(within(card).getByRole("link", { name: "courses.series.titles" })).toHaveAttribute("href", "/series/r1/titles");
     expect(within(card).getByRole("button", { name: "courses.series.editCapacity" })).toBeInTheDocument();
+    // The course zone reads as a city name, with the zone id beside it.
+    expect(screen.getByText("(Asia/Muscat)").parentElement).toHaveTextContent("مسقط (Asia/Muscat)");
   });
 
   it("publishes a draft course; the launch e-mail waits for it", async () => {
@@ -254,6 +256,8 @@ describe("CourseDetailPage", () => {
     const panel = screen.getByTestId("add-for-teacher");
     expect(panel).toHaveTextContent("courses.teacherSeries.addFor Amal");
     expect(within(panel).queryByLabelText("courses.series.saveAsDraft")).toBeNull();
+    expect(panel).toHaveTextContent("مسقط");
+    expect(panel).not.toHaveTextContent("Asia/Muscat");
     fireEvent.click(within(panel).getByRole("button", { name: "courses.series.addForHer" }));
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("courses/c1/series", expect.objectContaining({ teacher_id: "t1", draft: false })),

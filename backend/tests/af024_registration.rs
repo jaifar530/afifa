@@ -107,7 +107,21 @@ impl Fx {
         Some(Fx { pool, cfg, app, a, s1, s2, t1, t2, t3, inst_x, place_x })
     }
 
+    /// A student who finished the profile step: she has an institution
+    /// (`inst_x`, no e-mail domains, so the university check does not apply).
     async fn student(&self) -> U {
+        let s = user(&self.pool, "student").await;
+        sqlx::query("UPDATE users SET university_code = $2 WHERE id = $1")
+            .bind(s.id)
+            .bind(&self.inst_x)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        s
+    }
+
+    /// A student with no institution at all (never finished the profile step).
+    async fn bare_student(&self) -> U {
         user(&self.pool, "student").await
     }
 
@@ -1066,6 +1080,56 @@ async fn t_university_check_pending_refused() {
     assert_eq!(page.json["university_email_required"], json!(true), "{}", page.text);
     assert_eq!(page.json["can_subscribe"], json!(false));
     assert!(f.seats_in_course(p, c).await.is_empty());
+}
+
+/// Walk fix: while the check is on, a student who never chose an institution
+/// (she skipped the website's profile step and called the API) cannot join a
+/// course series, by any route; once she has one without domains she can,
+/// and the check off lets her in as before.
+#[tokio::test]
+async fn t_no_institution_refused_while_check_on() {
+    let Some(f) = Fx::new().await else { return };
+    let _g = lock().lock().await;
+    clean(&f.pool).await;
+    let set_check = |on: bool| {
+        let pool = f.pool.clone();
+        async move {
+            sqlx::query(
+                "INSERT INTO app_settings (key, value) VALUES ('university_email_check', to_jsonb($1::bool)) \
+                 ON CONFLICT (key) DO UPDATE SET value = to_jsonb($1::bool)",
+            )
+            .bind(on)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    set_check(true).await;
+    let c = f.open_course().await;
+    let a = f.series(c, f.t1, 6, 20 * 60, false).await;
+    let p = f.bare_student().await;
+    let r = f.subscribe(a, p).await;
+    assert_eq!((r.status, code(&r)), (StatusCode::FORBIDDEN, "institution_required"), "{}", r.text);
+    let r = f.post(&format!("/api/rooms/{a}/join"), json!({}), p).await;
+    assert_eq!(code(&r), "institution_required", "{}", r.text);
+    assert!(f.seats_in_course(p, c).await.is_empty());
+
+    // The check off: the old behaviour.
+    set_check(false).await;
+    assert_eq!(f.subscribe(a, p).await.status, StatusCode::CREATED);
+    set_check(true).await;
+
+    // With an institution that has no domains (B1a) she joins.
+    let q = f.bare_student().await;
+    let inst = format!("af24nd_{}", &Uuid::new_v4().simple().to_string()[..8]);
+    sqlx::query("INSERT INTO institutions (code, name_ar, kind, email_domains) VALUES ($1, $2, 'university', '{}')")
+        .bind(&inst)
+        .bind(format!("جهة {inst}"))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE users SET university_code = $2 WHERE id = $1").bind(q.id).bind(&inst).execute(&f.pool).await.unwrap();
+    assert_eq!(f.subscribe(a, q).await.status, StatusCode::CREATED);
 }
 
 /// «اختاري حلقتك»: every filter alone and combined, the time band in the

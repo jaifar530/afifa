@@ -2786,7 +2786,7 @@
       "kind": "Type",
       "enabled": "Activé",
       "domains": "Domaines e-mail universitaires",
-      "domainsHelp": "Un domaine par ligne, par exemple utas.edu.om, sans @ ni *. Les domaines doivent correspondre exactement (sous-domaines refusés). Laissez vide pour ne pas demander la vérification aux étudiantes de cet établissement."
+      "domainsHelp": "Un domaine par ligne, par exemple example.edu, sans @ ni *. Les domaines doivent correspondre exactement (sous-domaines refusés). Laissez vide pour ne pas demander la vérification aux étudiantes de cet établissement."
     },
     "actions": {
       "add": "Ajouter",
