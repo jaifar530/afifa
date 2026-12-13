@@ -9,6 +9,7 @@ import {
   BarChart3,
   BookOpen,
   Calendar,
+  ClipboardCheck,
   DoorOpen,
   Filter,
   Home,
@@ -137,6 +138,7 @@ export function AppSidebar({
       courses: p.startsWith("/admin/courses"),
       mySeries: p.startsWith("/my-series") || p.startsWith("/series/"),
       places: p.startsWith("/supervision/places"),
+      attendanceOpen: p.startsWith("/attendance"),
     };
   }, [location.pathname]);
 
@@ -165,9 +167,23 @@ export function AppSidebar({
       : []),
   ];
 
+  // AF-024 phase D (D35): «حضور لم يؤخذ» for a مشرفة and the admin.
+  const attendanceItems: NavItem[] =
+    user && can(user, "supervision_view")
+      ? [
+          {
+            to: "/attendance/open",
+            label: t("attendance.nav"),
+            icon: ClipboardCheck,
+            active: navActive.attendanceOpen,
+          },
+        ]
+      : [];
+
   const teachingItems: NavItem[] = [
     { to: "/", end: true, label: t("nav.home"), icon: Home, active: navActive.home },
     ...myTeachersItem,
+    ...attendanceItems,
     ...courseItems,
     {
       to: "/calendar",

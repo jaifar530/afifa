@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// AF-024 phase D: the bell with the unread count, and «الإشعارات».
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { InboxEntry } from "../../data/inbox";
+
+let items: InboxEntry[] = [];
+let unread = 0;
+const get = vi.fn(async (url: string) => {
+  if (url === "me/notifications") return { data: { items, unread } };
+  if (url === "me/notifications/unread") return { data: { unread } };
+  throw new Error(`unexpected ${url}`);
+});
+const post = vi.fn<(url: string) => Promise<{ data: { unread: number } }>>(async () => ({ data: { unread: 0 } }));
+vi.mock("../../lib/api", () => ({
+  api: { get: (url: string) => get(url), post: (url: string) => post(url) },
+  userFacingApiError: () => "generic error",
+}));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, opts?: Record<string, unknown>) =>
+      opts ? `${key} ${Object.values(opts).join(" | ")}` : key,
+    i18n: { language: "ar" },
+  }),
+}));
+
+import { NotificationsPage } from "./NotificationsPage";
+import { NotificationBell } from "../../components/inbox/NotificationBell";
+
+const session = {
+  session_id: "s1",
+  room_id: "r1",
+  room_name: "Series A",
+  title: null,
+  sequence_no: 4,
+  scheduled_at: "2030-02-02T14:00:00Z",
+  timezone: "Asia/Muscat",
+  teacher_id: "t1",
+  teacher_name: "T1",
+};
+
+function renderAt(path: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[path]}>
+        <NotificationBell />
+        <Routes>
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/sessions/:id/attendance" element={<p>sheet page</p>} />
+          <Route path="/series/:id/titles" element={<p>titles page</p>} />
+          <Route path="/" element={<p>home</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("in-app notifications", () => {
+  beforeEach(() => {
+    get.mockClear();
+    post.mockClear();
+    items = [
+      { id: "n1", kind: "attendance_notice", payload: session, created_at: new Date().toISOString(), read_at: null },
+      {
+        id: "n2",
+        kind: "title_reminder",
+        payload: { date: "2030-02-01", sessions: [{ ...session, days_left: 2 }] },
+        created_at: new Date().toISOString(),
+        read_at: "2030-02-01T06:00:00Z",
+      },
+    ];
+    unread = 1;
+  });
+
+  it("shows the unread count on the bell", async () => {
+    renderAt("/");
+    expect(await screen.findByTestId("notification-bell-count")).toHaveTextContent("1");
+    expect(screen.getByTestId("notification-bell")).toHaveAttribute("href", "/notifications");
+  });
+
+  it("hides the count when everything is read", async () => {
+    unread = 0;
+    renderAt("/");
+    await waitFor(() => expect(get).toHaveBeenCalledWith("me/notifications/unread"));
+    expect(screen.queryByTestId("notification-bell-count")).toBeNull();
+  });
+
+  it("lists the entries, marks one read when opened and goes to its sheet", async () => {
+    renderAt("/notifications");
+    const notice = await screen.findByTestId("inbox-entry-n1");
+    expect(notice).toHaveAttribute("data-unread", "true");
+    expect(notice).toHaveTextContent("inbox.kinds.attendance_notice T1");
+    expect(screen.getByTestId("inbox-entry-n2")).toHaveTextContent("inbox.kinds.title_reminder 1");
+    expect(screen.getByTestId("inbox-entry-n2")).not.toHaveAttribute("data-unread");
+    fireEvent.click(notice);
+    await waitFor(() => expect(post).toHaveBeenCalledWith("me/notifications/n1/read"));
+    expect(await screen.findByText("sheet page")).toBeInTheDocument();
+  });
+
+  it("marks everything read", async () => {
+    renderAt("/notifications");
+    fireEvent.click(await screen.findByRole("button", { name: "inbox.markAllRead" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("me/notifications/read-all"));
+  });
+
+  it("sends a title reminder of one series to its titles page", async () => {
+    renderAt("/notifications");
+    fireEvent.click(await screen.findByTestId("inbox-entry-n2"));
+    expect(await screen.findByText("titles page")).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+});

@@ -644,6 +644,18 @@ export interface IssueCandidate {
   email?: string | null;
   name_parts_pending: boolean;
   existing: { id: string; serial: string; issued_on: string; status: CertificateStatus }[];
+  /** AF-024 phase D (D36): an attendance template in a course series. */
+  attendance?: CandidateAttendance;
+}
+
+/** Confirmed حلقات only; `open_sessions` counts the series' open sheets. */
+export interface CandidateAttendance {
+  attended: number;
+  counted: number;
+  percent: number | null;
+  required: number;
+  eligible: boolean;
+  open_sessions?: number;
 }
 
 export interface Certificate {

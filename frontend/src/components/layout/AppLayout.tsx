@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../stores/authStore";
 import { can } from "../../lib/permissions";
 import { LanguageSwitcher } from "../ui/LanguageSwitcher";
+import { NotificationBell } from "../inbox/NotificationBell";
 import { cn } from "@/lib/utils";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "../ui/sidebar";
 import { AppSidebar } from "./AppSidebar";
@@ -99,6 +100,7 @@ export function AppLayout() {
               <LiveNavChipLabel />
             </NavLink>
           ) : null}
+          <NotificationBell />
           <LanguageSwitcher className="shrink-0" />
         </div>
       </header>

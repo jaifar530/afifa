@@ -93,6 +93,41 @@ async function toStudents() {
 }
 
 describe("IssueCertificatesPage", () => {
+  // AF-024 phase D (D36): an attendance template in a course series shows each
+  // student's share of the confirmed حلقات; one below the مقرر's share starts
+  // unticked, and open sheets are announced.
+  it("shows the attendance share and leaves a student below it unticked", async () => {
+    get.mockImplementation(async (url) => {
+      if (url === "certificate-templates") {
+        return {
+          data: [{ id: "tpl-1", name: "Completion", kind: "attendance", status: "published", teachers_can_issue: true, version: 1, issued_count: 0, updated_at: "" }],
+        };
+      }
+      if (url === "rooms") return { data: { items: [{ id: "r-1", name: "Halaqah One" }], total: 1, limit: 200, offset: 0 } };
+      if (url === "certificates/issue-candidates") {
+        const share = (attended: number, eligible: boolean) => ({
+          attended, counted: 4, percent: attended * 25, required: 75, eligible, open_sessions: 1,
+        });
+        return {
+          data: [
+            { id: "s-1", full_name: "Student Good", short_name: "S1", name_parts_pending: false, existing: [], attendance: share(3, true) },
+            { id: "s-2", full_name: "Student Low", short_name: "S2", name_parts_pending: false, existing: [], attendance: share(2, false) },
+          ],
+        };
+      }
+      return { data: [] };
+    });
+    renderPage();
+    await toStudents();
+    expect(screen.getByTestId("issue-attendance-s-1")).toHaveTextContent("certificates.issue.attendanceShare 3 | 4 | 75");
+    expect(screen.getByTestId("issue-attendance-s-2")).toHaveTextContent("certificates.issue.attendanceBelow 75");
+    expect(within(screen.getByTestId("issue-row-s-1")).getByRole("checkbox")).toBeChecked();
+    expect(within(screen.getByTestId("issue-row-s-2")).getByRole("checkbox")).not.toBeChecked();
+    expect(screen.getByTestId("issue-attendance-open")).toHaveTextContent("certificates.issue.attendanceOpen 1");
+    // Back to the default answers of `vi.fn` for the next tests.
+    get.mockReset();
+  });
+
   beforeEach(() => {
     get.mockClear();
     post.mockReset();

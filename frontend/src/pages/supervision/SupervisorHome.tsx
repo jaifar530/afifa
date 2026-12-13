@@ -12,6 +12,7 @@ import { UserRoundSearch } from "lucide-react";
 import { PageShell } from "../../components/layout/PageShell";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { WhatsNewStrip } from "../../components/home/WhatsNewStrip";
+import { TeachingRemindersBanner } from "../../components/attendance/TeachingRemindersBanner";
 import { LiveNowDashboardCard } from "../../components/home/LiveNowDashboardCard";
 import { SupervisionTotals } from "../../components/supervision/SupervisionTotals";
 import { TeacherCardView } from "../../components/supervision/TeacherCardView";
@@ -45,6 +46,8 @@ export function SupervisorHome({ user, homeGreeting }: { user: User; homeGreetin
       meta={t("supervision.home.subtitle")}
       contentClassName="space-y-8"
     >
+      {/* AF-024 phase D: a مشرفة who teaches gets her own banners too. */}
+      <TeachingRemindersBanner role={user.role} />
       <WhatsNewStrip role="supervisor" />
       <LiveNowDashboardCard />
 
