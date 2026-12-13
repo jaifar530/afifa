@@ -173,7 +173,12 @@ pub fn drop_from_media(state: &AppState, session_id: Uuid, user_id: Uuid) {
         let call = livekit.remove_participant(session_id, user_id);
         match tokio::time::timeout(std::time::Duration::from_secs(10), call).await {
             Ok(Ok(())) => tracing::info!(%session_id, %user_id, "observer removed from LiveKit room"),
-            Ok(Err(e)) => tracing::debug!(%session_id, %user_id, error = %e, "LiveKit remove participant"),
+            // "participant does not exist" is normal (she never connected the
+            // audio, or already left); anything else means she may still listen.
+            Ok(Err(e)) if e.to_string().contains("participant does not exist") => {
+                tracing::debug!(%session_id, %user_id, "LiveKit remove participant: not in the room")
+            }
+            Ok(Err(e)) => tracing::warn!(%session_id, %user_id, error = %e, "LiveKit remove participant failed"),
             Err(_) => tracing::warn!(%session_id, %user_id, "LiveKit remove participant timed out"),
         }
     });
