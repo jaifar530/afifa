@@ -175,3 +175,27 @@ export const googleKeys = {
   admin: () => ["google", "admin"] as const,
   publicConfig: () => ["google", "public-config"] as const,
 };
+
+// ─── Certificates (AF-018) ──────────────────────────────────────────────
+
+export const certificateKeys = {
+  all: ["certificates"] as const,
+  templates: () => ["certificates", "templates"] as const,
+  templateList: () => ["certificates", "templates", "list"] as const,
+  template: (id: string) => ["certificates", "templates", "detail", id] as const,
+  fonts: () => ["certificates", "fonts"] as const,
+  assets: () => ["certificates", "assets"] as const,
+  candidates: (templateId: string, roomId: string | null) =>
+    ["certificates", "candidates", templateId, roomId] as const,
+  lists: () => ["certificates", "list"] as const,
+  list: (filters: {
+    page: number;
+    status?: string;
+    templateId?: string;
+    roomId?: string;
+    q?: string;
+    scope?: string;
+  }) => ["certificates", "list", filters] as const,
+  mine: () => ["certificates", "mine"] as const,
+  verify: (serial: string) => ["certificates", "verify", serial] as const,
+};

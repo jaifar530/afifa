@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Archive, MoreHorizontal, Pencil, Radio, RotateCcw, Trash2, UserPlus } from "lucide-react";
+import { Archive, Award, MoreHorizontal, Pencil, Radio, RotateCcw, Trash2, UserPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Enrollment, Room, SessionPublic, User } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
@@ -63,6 +63,7 @@ import {
   useWithdrawRoom,
 } from "../../data/rooms";
 import { useCalendarSessions, useCreateInstantSession, useUpcomingSessions } from "../../data/sessions";
+import { useCertificateTemplates } from "../../data/certificates";
 
 /**
  * AF-019: edit and manage this halaqah (`room_edit` on it). Phase 5: from the
@@ -235,6 +236,16 @@ export function RoomDetailPage() {
   const listensLive = !!liveSession && liveEntry(liveSession, user) === "listen";
   const enrolledCount = room?.enrolled_count ?? 0;
   const isArchived = room ? !room.is_active : false;
+  // AF-018: «إصدار شهادات» for those who issue, on a halaqah in their scope,
+  // when at least one published template is open to them.
+  const issuesCertificates = can(user, "certificates_issue");
+  const certificateTemplates = useCertificateTemplates(issuesCertificates);
+  const mayIssueCertificates =
+    issuesCertificates &&
+    !!room &&
+    !isArchived &&
+    roomCan(user, "enrollments_view", room) &&
+    (certificateTemplates.data ?? []).some((tpl) => tpl.status === "published");
 
   const joinedAsStudent = can(user, "room_join") && room?.my_status === "approved";
   const showStudentsSection = showActions || joinedAsStudent;
@@ -408,7 +419,7 @@ export function RoomDetailPage() {
             <p className="text-sm text-[var(--color-text-muted)]">{t("studentHome.noUpcoming")}</p>
           )}
 
-          {(showActions || listensLive) && !isArchived ? (
+          {(showActions || listensLive || mayIssueCertificates) && !isArchived ? (
             <div className="mt-4 flex flex-wrap gap-2">
               {listensLive && liveSession ? (
                 <Button
@@ -463,6 +474,14 @@ export function RoomDetailPage() {
                     <UserPlus className="size-4" />
                     {t("invite.inviteStudents")}
                   </span>
+                </Button>
+              ) : null}
+              {mayIssueCertificates ? (
+                <Button asChild variant="secondary">
+                  <Link to={`/certificates/issue?room_id=${room.id}`} data-testid="room-issue-certificates">
+                    <Award className="size-4" aria-hidden />
+                    {t("certificates.issue.fromRoom")}
+                  </Link>
                 </Button>
               ) : null}
             </div>

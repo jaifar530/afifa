@@ -46,6 +46,11 @@ import { ProfileCompletePage } from "./pages/profile/ProfileCompletePage";
 import { ProfileNamePage } from "./pages/profile/ProfileNamePage";
 import { ShareAcceptPage } from "./pages/share/ShareAcceptPage";
 import { MushafPage } from "./pages/mushaf/MushafPage";
+import { VerifyCertificatePage } from "./pages/certificates/VerifyCertificatePage";
+import { CertificatesPage } from "./pages/certificates/CertificatesPage";
+import { IssueCertificatesPage } from "./pages/certificates/IssueCertificatesPage";
+import { AdminCertificatesPage } from "./pages/admin/certificates/AdminCertificatesPage";
+import { TemplateBuilderPage } from "./pages/admin/certificates/TemplateBuilderPage";
 import {
   NotificationSettingsEntry,
   NotificationSettingsPage,
@@ -88,6 +93,9 @@ const router = createBrowserRouter([
   { path: "/reset-password", element: <ResetPasswordPage /> },
   { path: "/verify-email/:token", element: <VerifyEmailPage /> },
   { path: "/verify-email", element: <VerifyEmailPage /> },
+  // AF-018: public certificate verification, no sign-in and no app chrome.
+  { path: "/c", element: <VerifyCertificatePage /> },
+  { path: "/c/:serial", element: <VerifyCertificatePage /> },
   {
     // AF-017: four-part name step, before everything else (no deferral).
     path: "/profile/name",
@@ -219,6 +227,23 @@ const router = createBrowserRouter([
         ),
       },
       {
+        // AF-018: templates and every issued certificate.
+        path: "admin/certificates",
+        element: (
+          <RequirePermission need="certificate_templates">
+            <AdminCertificatesPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "admin/certificates/templates/:id",
+        element: (
+          <RequirePermission need="certificate_templates">
+            <TemplateBuilderPage />
+          </RequirePermission>
+        ),
+      },
+      {
         path: "supervision/teachers",
         element: (
           <RequirePermission need="supervision_view">
@@ -269,6 +294,16 @@ const router = createBrowserRouter([
         element: <StudentRecitationPage />,
       },
       { path: "recitations", element: <RecitationsPage /> },
+      // AF-018: «شهاداتي» for everyone signed in (staff also see «ما أصدرتُه»).
+      { path: "certificates", element: <CertificatesPage /> },
+      {
+        path: "certificates/issue",
+        element: (
+          <RequirePermission need="certificates_issue">
+            <IssueCertificatesPage />
+          </RequirePermission>
+        ),
+      },
       { path: "live", element: <LiveSessionsPage /> },
       { path: "profile", element: <ProfilePage /> },
       { path: "students/:id/progress", element: <StudentProgressPage /> },
