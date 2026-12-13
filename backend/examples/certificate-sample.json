@@ -1,0 +1,48 @@
+{
+  "doc": {
+    "v": 1,
+    "page": { "width_mm": 297, "height_mm": 210, "background_color": "#FFFDF7" },
+    "digits": "arabic_indic",
+    "elements": [
+      { "id": "frame_top", "type": "line", "x": 12, "y": 12, "w": 273, "thickness": 1.5, "color": "#8A6200" },
+      { "id": "title", "type": "text", "x": 20, "y": 20, "w": 257, "h": 26,
+        "text": "شهادة إتمام", "font": "Aref Ruqaa", "weight": 700, "size_pt": 48, "color": "#8A6200" },
+      { "id": "intro", "type": "text", "x": 20, "y": 52, "w": 257, "h": 12,
+        "text": "تشهد منصة عفيفة لتعليم القرآن الكريم بأن الطالبة", "font": "IBM Plex Sans Arabic", "size_pt": 16, "color": "#374151" },
+      { "id": "name", "type": "text", "x": 20, "y": 66, "w": 257, "h": 22,
+        "text": "{{student_full_name}}", "font": "Amiri", "weight": 700, "size_pt": 34, "min_size_pt": 16,
+        "color": "#1A1A1A", "max_lines": 1 },
+      { "id": "body", "type": "text", "x": 35, "y": 92, "w": 227, "h": 30, "max_lines": 3,
+        "text": "قد أتمّت {{achievement}} في «{{room_name}}» بتقدير {{grade}}،\nبإشراف المعلّمة {{teacher_full_name}}.",
+        "font": "Noto Naskh Arabic", "size_pt": 18, "line_height": 1.6, "color": "#1A1A1A" },
+      { "id": "verse", "type": "text", "x": 35, "y": 125, "w": 227, "h": 14,
+        "text": "﴿وَلَقَدْ يَسَّرْنَا ٱلْقُرْءَانَ لِلذِّكْرِ فَهَلْ مِن مُّدَّكِرٍ﴾", "font": "Amiri Quran", "size_pt": 20, "color": "#00399E" },
+      { "id": "dates", "type": "text", "x": 60, "y": 143, "w": 177, "h": 10,
+        "text": "{{date_hijri}} الموافق {{date_gregorian}}", "font": "IBM Plex Sans Arabic", "size_pt": 13, "color": "#374151" },
+      { "id": "sig_line", "type": "line", "x": 205, "y": 176, "w": 62, "thickness": 0.4, "color": "#1A1A1A" },
+      { "id": "sig_label", "type": "text", "x": 205, "y": 178, "w": 62, "h": 10,
+        "text": "المعلّمة {{teacher_name}}", "font": "Amiri", "size_pt": 13, "color": "#1A1A1A" },
+      { "id": "qr", "type": "qr", "x": 24, "y": 156, "size": 26, "color": "#1A1A1A", "background": "#FFFFFF" },
+      { "id": "serial", "type": "text", "x": 54, "y": 168, "w": 90, "h": 8,
+        "text": "رقم الشهادة: {{serial}}", "font": "IBM Plex Sans Arabic", "size_pt": 10, "align": "left", "color": "#374151" },
+      { "id": "verify", "type": "text", "x": 54, "y": 175, "w": 90, "h": 8,
+        "text": "تحقّقي منها: {{verify_url}}", "font": "IBM Plex Sans Arabic", "size_pt": 10, "align": "left", "color": "#374151" },
+      { "id": "frame_bottom", "type": "line", "x": 12, "y": 196.5, "w": 273, "thickness": 1.5, "color": "#8A6200" }
+    ]
+  },
+  "values": {
+    "student_full_name": "فاطمة بنت سالم بن حمد البوسعيدية",
+    "student_short_name": "فاطمة البوسعيدية",
+    "teacher_full_name": "نورة بنت سيف الحارثية",
+    "teacher_name": "نورة الحارثية",
+    "room_name": "حلقة نور البيان",
+    "achievement": "حفظ جزء عمّ",
+    "grade": "ممتاز",
+    "date_hijri": "3 رجب 1448 هـ",
+    "date_gregorian": "12 ديسمبر 2026 م",
+    "date_gregorian_numeric": "2026-12-12",
+    "serial": "AF-K7QXM-2PD4T",
+    "verify_url": "afifa.om/c/AF-K7QXM-2PD4T"
+  },
+  "qr_url": "https://afifa.om/c/AF-K7QXM-2PD4T"
+}

@@ -9,6 +9,11 @@
 pub mod doc;
 pub mod hijri;
 pub mod layout;
+pub mod render;
 pub mod serial;
+pub mod svg;
 
 pub use doc::{CertificateDoc, Values, FONT_FAMILIES, PLACEHOLDERS};
+pub use render::{
+    prepare, Asset, AssetKind, AssetMap, Prepared, RenderError, RenderInput, RenderPool,
+};
