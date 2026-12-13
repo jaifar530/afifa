@@ -1029,6 +1029,11 @@ pub async fn join_room(
         ));
     }
 
+    // AF-024: no subscribing while the university e-mail check is pending.
+    crate::api::handlers::university_email::refuse_if_pending(&state, &auth, room_id)
+        .await
+        .map_err(|g| (g.status, Json(ApiMessage { message: g.message, code: g.code })))?;
+
     let mut tx = state.db.begin().await.map_err(|_| server_error_msg())?;
 
     let outcome = enroll_student(&mut tx, room_id, auth.id, false, "self_join")

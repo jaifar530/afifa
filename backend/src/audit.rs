@@ -49,10 +49,13 @@ pub enum Action {
     /// AF-019 phase 5, a student's enrolment moved to another halaqah (admin
     /// or supervisor): `{student_id, from_room_id, to_room_id}`.
     EnrollmentMoved,
+    /// AF-024: the admin marked a student's university e-mail verified by
+    /// hand: `{email, manual: true}`.
+    UniversityEmailVerified,
 }
 
 impl Action {
-    pub const ALL: [Action; 11] = [
+    pub const ALL: [Action; 12] = [
         Action::RoleChanged,
         Action::StaffInvited,
         Action::SettingChanged,
@@ -64,6 +67,7 @@ impl Action {
         Action::SupervisorChanged,
         Action::SupervisorUnassigned,
         Action::EnrollmentMoved,
+        Action::UniversityEmailVerified,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -79,6 +83,7 @@ impl Action {
             Action::SupervisorChanged => "supervisor_changed",
             Action::SupervisorUnassigned => "supervisor_unassigned",
             Action::EnrollmentMoved => "enrollment_moved",
+            Action::UniversityEmailVerified => "university_email_verified",
         }
     }
 

@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
+use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::config::AppConfig;
 
+use super::budget::class_for_template;
 use super::preferences::{apply_footer, category_for_template, settings_url, Category};
 use super::templates::{render, TemplateVars, EMAIL_VERIFIED_VAR};
 
 /// One statement: the row is inserted only if the recipient has not switched the
 /// email's category off (AF-013). `category.column()` is a fixed column name,
-/// never user input.
+/// never user input. AF-024: `$10` is the budget class, `$11` the moment after
+/// which a held reminder or nudge is dropped.
 fn insert_sql(category: Option<Category>) -> String {
     let base = "INSERT INTO notifications \
          (template_key, locale, recipient_email, recipient_user_id, subject, body_html, body_text, \
-          attachment_filename, attachment_content) \
-         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9";
+          attachment_filename, attachment_content, email_class, send_before) \
+         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11";
     match category {
         None => base.to_string(),
         Some(c) => format!(
@@ -70,8 +73,64 @@ pub async fn enqueue_in_tx(
     .await
 }
 
+/// AF-024: like [`enqueue_in_tx`], for a reminder or nudge that is useless
+/// after `send_before` (a session reminder: the session start). If the daily
+/// budget holds it back until then, it is dropped.
+#[allow(clippy::too_many_arguments)]
+pub async fn enqueue_in_tx_until(
+    conn: &mut PgConnection,
+    config: &AppConfig,
+    template_key: &str,
+    locale: &str,
+    recipient_email: &str,
+    recipient_user_id: Option<Uuid>,
+    vars: TemplateVars,
+    send_before: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    insert_one(
+        conn,
+        config,
+        template_key,
+        locale,
+        recipient_email,
+        recipient_user_id,
+        vars,
+        None,
+        None,
+        Some(send_before),
+    )
+    .await
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn enqueue_with_attachment_in_tx(
+    conn: &mut PgConnection,
+    config: &AppConfig,
+    template_key: &str,
+    locale: &str,
+    recipient_email: &str,
+    recipient_user_id: Option<Uuid>,
+    vars: TemplateVars,
+    attachment_filename: Option<&str>,
+    attachment_content: Option<&[u8]>,
+) -> Result<(), sqlx::Error> {
+    insert_one(
+        conn,
+        config,
+        template_key,
+        locale,
+        recipient_email,
+        recipient_user_id,
+        vars,
+        attachment_filename,
+        attachment_content,
+        None,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn insert_one(
     conn: &mut PgConnection,
     config: &AppConfig,
     template_key: &str,
@@ -81,6 +140,7 @@ pub async fn enqueue_with_attachment_in_tx(
     mut vars: TemplateVars,
     attachment_filename: Option<&str>,
     attachment_content: Option<&[u8]>,
+    send_before: Option<DateTime<Utc>>,
 ) -> Result<(), sqlx::Error> {
     if !config.notifications_enabled {
         return Ok(());
@@ -116,6 +176,8 @@ pub async fn enqueue_with_attachment_in_tx(
         .bind(&body_text)
         .bind(attachment_filename)
         .bind(attachment_content)
+        .bind(class_for_template(template_key).as_str())
+        .bind(send_before)
         .execute(&mut *conn)
         .await?;
 
@@ -205,6 +267,8 @@ mod tests {
         let sql = insert_sql(Some(Category::SessionReminders));
         assert!(sql.contains("np.session_reminders = FALSE"));
         assert!(sql.contains("np.user_id = $4"));
+        // AF-024: the budget class and the moment are stored with every row.
+        assert!(sql.contains("email_class, send_before") && sql.contains("$10, $11"));
     }
 
     /// Needs a throwaway database in `TEST_DATABASE_URL` (migrated here); skips without one.

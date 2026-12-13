@@ -71,7 +71,14 @@ export function ProfileCompletePage() {
         url: "profile",
         data: payload(),
       });
-      setUser(normalizeUserFromApi(data));
+      const saved = normalizeUserFromApi(data);
+      setUser(saved);
+      // AF-024: her institution has e-mail domains: the university e-mail step
+      // comes next (an invitation link stays stashed for after it).
+      if (saved.university_email_required) {
+        navigate("/profile/university-email", { replace: true });
+        return;
+      }
       if (deferLive) {
         navigate(deferLive, { replace: true });
         return;

@@ -20,6 +20,8 @@ export const AUDIT_ACTIONS = [
   "supervisor_unassigned",
   // AF-019 phase 5: a student moved to another halaqah.
   "enrollment_moved",
+  // AF-024: the admin confirmed a student's university e-mail by hand.
+  "university_email_verified",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

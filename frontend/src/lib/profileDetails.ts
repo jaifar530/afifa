@@ -104,6 +104,8 @@ export function normalizeUserFromApi(data: User): User {
     full_name: typeof data.full_name === "string" && data.full_name.trim() ? data.full_name : data.name,
     // Older servers do not send the flag: never gate on its absence.
     name_parts_pending: data.name_parts_pending === true,
+    // AF-024: same rule for the university e-mail step.
+    university_email_required: data.university_email_required === true,
   };
 }
 

@@ -13,6 +13,7 @@ type Row = {
   name_en: string | null;
   kind: "university" | "college" | "school";
   enabled: boolean;
+  email_domains?: string[];
   users_count: number;
   created_at: string;
   updated_at: string;
@@ -158,6 +159,7 @@ describe("InstitutionsCard", () => {
         name_en: null,
         kind: "college",
         enabled: false,
+        email_domains: [],
       }),
     );
     expect(await screen.findByRole("status")).toHaveTextContent("institutions.messages.added");
@@ -224,6 +226,7 @@ describe("InstitutionsCard", () => {
         name_ar: "جامعة الشرقية",
         name_en: "",
         kind: "college",
+        email_domains: [],
       }),
     );
     await waitFor(() =>
@@ -232,6 +235,60 @@ describe("InstitutionsCard", () => {
       ).toBeInTheDocument(),
     );
     expect(screen.queryByText("A'Sharqiyah University")).toBeNull();
+  });
+
+  it("AF-024: warns on an enabled institution without e-mail domains, not on a disabled one", async () => {
+    rows = [{ ...SHARQIYAH, email_domains: [] }, SCHOOL];
+    renderCard();
+    const first = await screen.findByTestId("institution-row-a_sharqiyah");
+    expect(within(first).getByTestId("institution-domains-missing")).toHaveTextContent(
+      "institutions.domainsMissingWarning",
+    );
+    const school = screen.getByTestId("institution-row-inst_5c400001");
+    expect(within(school).queryByTestId("institution-domains-missing")).toBeNull();
+    expect(within(school).getByTestId("institution-domains")).toHaveTextContent("institutions.domainsNone");
+  });
+
+  it("AF-024: shows each institution's e-mail domains and edits them", async () => {
+    rows = [{ ...SHARQIYAH, email_domains: ["asu.edu.om"] }, SCHOOL];
+    renderCard();
+    const first = await screen.findByTestId("institution-row-a_sharqiyah");
+    expect(within(first).getByTestId("institution-domains")).toHaveTextContent("institutions.domainsList");
+    expect(within(screen.getByTestId("institution-row-inst_5c400001")).getByTestId("institution-domains")).toHaveTextContent(
+      "institutions.domainsNone",
+    );
+    fireEvent.click(within(first).getByRole("button", { name: "institutions.actions.edit" }));
+    const editing = screen.getByTestId("institution-row-a_sharqiyah");
+    const box = within(editing).getByLabelText("institutions.fields.domains");
+    expect(box).toHaveValue("asu.edu.om");
+    expect(box).toHaveAttribute("dir", "ltr");
+    fireEvent.change(box, { target: { value: ["ASU.edu.om", "student.asu.edu.om, asu.edu.om"].join("\n") } });
+    fireEvent.click(within(editing).getByRole("button", { name: "institutions.actions.save" }));
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith("admin/institutions/a_sharqiyah", {
+        name_ar: "جامعة الشرقية",
+        name_en: "A'Sharqiyah University",
+        kind: "university",
+        email_domains: ["asu.edu.om", "student.asu.edu.om"],
+      }),
+    );
+  });
+
+  it("AF-024: refuses a domain with @ or * without calling the API, and shows the server's refusal", async () => {
+    renderCard();
+    const first = await screen.findByTestId("institution-row-a_sharqiyah");
+    fireEvent.click(within(first).getByRole("button", { name: "institutions.actions.edit" }));
+    const editing = screen.getByTestId("institution-row-a_sharqiyah");
+    for (const bad of ["@asu.edu.om", "*.asu.edu.om", "asu"]) {
+      fireEvent.change(within(editing).getByLabelText("institutions.fields.domains"), { target: { value: bad } });
+      fireEvent.click(within(editing).getByRole("button", { name: "institutions.actions.save" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("institutions.errors.invalid_domain");
+    }
+    expect(put).not.toHaveBeenCalled();
+    fireEvent.change(within(editing).getByLabelText("institutions.fields.domains"), { target: { value: "asu.edu.om" } });
+    failNext = { status: 400, error: "too_many_domains" };
+    fireEvent.click(within(editing).getByRole("button", { name: "institutions.actions.save" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("institutions.errors.too_many_domains"));
   });
 
   it("deletes after a confirmation", async () => {

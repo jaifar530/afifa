@@ -68,3 +68,57 @@ pub fn tz_city_label(locale: &str, tz: &str) -> String {
 pub fn default_timezone() -> &'static str {
     DEFAULT_TZ
 }
+
+/// AF-024: the calendar day of `now` in `tz` as a UTC interval `[start, end)`.
+/// Daily limits (codes per student, the e-mail budget) count by the Oman day.
+pub fn local_day_bounds(
+    tz: Tz,
+    now: chrono::DateTime<chrono::Utc>,
+) -> (chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>) {
+    use chrono::{Duration, TimeZone, Utc};
+    let day = now.with_timezone(&tz).date_naive();
+    let start_of = |d: chrono::NaiveDate| {
+        let midnight = d.and_hms_opt(0, 0, 0).expect("midnight exists");
+        // A zone whose clocks jump at midnight has no local 00:00 that day:
+        // take the first instant of the day (UTC midnight is a safe stand-in).
+        tz.from_local_datetime(&midnight)
+            .earliest()
+            .map(|t| t.with_timezone(&Utc))
+            .unwrap_or_else(|| Utc.from_utc_datetime(&midnight))
+    };
+    let start = start_of(day);
+    let end = start_of(day + Duration::days(1));
+    (start, end)
+}
+
+/// AF-024: the Asia/Muscat calendar day of `now`.
+pub fn muscat_day(now: chrono::DateTime<chrono::Utc>) -> chrono::NaiveDate {
+    now.with_timezone(&chrono_tz::Asia::Muscat).date_naive()
+}
+
+/// AF-024: [`local_day_bounds`] in Asia/Muscat.
+pub fn muscat_day_bounds(
+    now: chrono::DateTime<chrono::Utc>,
+) -> (chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>) {
+    local_day_bounds(chrono_tz::Asia::Muscat, now)
+}
+
+#[cfg(test)]
+mod day_bounds_tests {
+    use super::*;
+    use chrono::{TimeZone, Utc};
+
+    #[test]
+    fn muscat_day_runs_from_20_00_utc_to_20_00_utc() {
+        // 2026-12-13 23:30 Muscat = 19:30 UTC: still the 13th.
+        let now = Utc.with_ymd_and_hms(2026, 12, 13, 19, 30, 0).unwrap();
+        let (start, end) = muscat_day_bounds(now);
+        assert_eq!(start, Utc.with_ymd_and_hms(2026, 12, 12, 20, 0, 0).unwrap());
+        assert_eq!(end, Utc.with_ymd_and_hms(2026, 12, 13, 20, 0, 0).unwrap());
+        assert_eq!(muscat_day(now).to_string(), "2026-12-13");
+        // 00:00 Muscat (20:00 UTC) starts the 14th.
+        let midnight = Utc.with_ymd_and_hms(2026, 12, 13, 20, 0, 0).unwrap();
+        assert_eq!(muscat_day(midnight).to_string(), "2026-12-14");
+        assert_eq!(muscat_day_bounds(midnight).0, midnight);
+    }
+}

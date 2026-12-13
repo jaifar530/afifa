@@ -7,20 +7,24 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
-let stored = { male_registration_open: false };
-const get = vi.fn<(url: string, opts?: unknown) => Promise<{ data: typeof stored }>>(async () => ({
+type Stored = { male_registration_open: boolean; university_email_check?: boolean };
+let stored: Stored = { male_registration_open: false };
+const get = vi.fn<(url: string, opts?: unknown) => Promise<{ data: Stored }>>(async () => ({
   data: { ...stored },
 }));
-const put = vi.fn(async (_url: string, body: { male_registration_open?: boolean }) => {
+const put = vi.fn(async (_url: string, body: Partial<Stored>) => {
   if (typeof body.male_registration_open === "boolean") {
-    stored = { male_registration_open: body.male_registration_open };
+    stored = { ...stored, male_registration_open: body.male_registration_open };
+  }
+  if (typeof body.university_email_check === "boolean") {
+    stored = { ...stored, university_email_check: body.university_email_check };
   }
   return { data: { ...stored } };
 });
 vi.mock("../../lib/api", () => ({
   api: {
     get: (url: string, opts?: unknown) => get(url, opts),
-    put: (url: string, body: { male_registration_open?: boolean }) => put(url, body),
+    put: (url: string, body: Partial<Stored>) => put(url, body),
   },
   userFacingApiError: () => "generic error",
 }));
@@ -74,6 +78,28 @@ describe("AdminSettingsPage", () => {
     fireEvent.click(sw);
     await waitFor(() => expect(sw).toHaveAttribute("aria-checked", "false"));
     expect(put).toHaveBeenLastCalledWith("admin/settings", { male_registration_open: false });
+  });
+
+  it("AF-024: switches the university e-mail check, with its explanation", async () => {
+    stored = { male_registration_open: false, university_email_check: true };
+    renderPage();
+    const sw = await screen.findByTestId("university-email-switch");
+    await waitFor(() => expect(sw).not.toBeDisabled());
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText("adminSettings.universitySwitch")).toBeInTheDocument();
+    expect(screen.getByText("adminSettings.universitySwitchHelp")).toBeInTheDocument();
+    fireEvent.click(sw);
+    await waitFor(() => expect(sw).toHaveAttribute("aria-checked", "false"));
+    expect(put).toHaveBeenCalledWith("admin/settings", { university_email_check: false });
+    // The other switch is untouched.
+    expect(screen.getByTestId("male-registration-switch")).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("AF-024: an older server without the switch shows it on and does not send it", async () => {
+    renderPage();
+    const sw = await screen.findByTestId("university-email-switch");
+    await waitFor(() => expect(screen.getByTestId("male-registration-switch")).not.toBeDisabled());
+    expect(sw).toBeDisabled();
   });
 
   it("shows an error when the settings cannot be loaded", async () => {

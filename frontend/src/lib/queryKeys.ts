@@ -169,6 +169,12 @@ export const supervisionKeys = {
 
 // ─── Institutions (AF-023) ──────────────────────────────────────────────
 
+/** AF-024: the signed-in student's university e-mail step. */
+export const universityEmailKeys = {
+  all: ["university-email"] as const,
+  mine: () => ["university-email", "mine"] as const,
+};
+
 export const institutionKeys = {
   all: ["institutions"] as const,
   publicLists: () => ["institutions", "public"] as const,

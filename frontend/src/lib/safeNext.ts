@@ -87,7 +87,8 @@ export function navigateAfterAuth(navigate: (path: string, opts?: { replace?: bo
 }
 
 /** After login/register: honor onboarding guards before consuming share_next.
- * Order (AF-017): the four-part name step, then the demographics step, then the link. */
+ * Order (AF-017): the four-part name step, then the demographics step, then
+ * (AF-024) the university e-mail step, then the link. */
 export function finishAuthNavigation(
   navigate: (path: string, opts?: { replace?: boolean }) => void,
   user: User,
@@ -98,6 +99,10 @@ export function finishAuthNavigation(
   }
   if (user.profile_completion_pending) {
     navigate("/profile/complete", { replace: true });
+    return;
+  }
+  if (user.university_email_required === true) {
+    navigate("/profile/university-email", { replace: true });
     return;
   }
   if (!navigateAfterAuth(navigate)) {

@@ -75,6 +75,20 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/auth/password", put(handlers::auth::change_password))
         .route("/api/profile", put(handlers::profile::complete_profile))
         .route("/api/profile/name", put(handlers::profile::update_name_parts))
+        // AF-024 phase A: the university e-mail step.
+        .route("/api/me/university-email", get(handlers::university_email::my_status))
+        .route(
+            "/api/me/university-email/code",
+            post(handlers::university_email::request_code),
+        )
+        .route(
+            "/api/me/university-email/verify",
+            post(handlers::university_email::verify_code),
+        )
+        .route(
+            "/api/admin/users/{id}/university-email/verify",
+            post(handlers::university_email::admin_verify),
+        )
         .route(
             "/api/notification-preferences",
             get(handlers::notification_prefs::get_preferences)

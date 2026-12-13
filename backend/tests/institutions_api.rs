@@ -150,7 +150,11 @@ async fn migration_creates_the_table_and_seeds_a_sharqiyah() {
     .fetch_all(&ctx.pool)
     .await
     .unwrap();
-    assert_eq!(cols, ["code", "name_ar", "name_en", "kind", "enabled", "created_at", "updated_at", "updated_by"]);
+    // AF-024 (migration 070) added `email_domains`.
+    assert_eq!(
+        cols,
+        ["code", "name_ar", "name_en", "kind", "enabled", "created_at", "updated_at", "updated_by", "email_domains"]
+    );
     let list = ctx.public_list("").await;
     assert_eq!(
         list,

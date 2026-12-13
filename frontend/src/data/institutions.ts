@@ -23,6 +23,8 @@ export interface Institution {
 }
 
 export interface AdminInstitution extends Institution {
+  /** AF-024: student-mail domains (lowercase); empty = no university e-mail step. */
+  email_domains: string[];
   users_count: number;
   created_at: string;
   updated_at: string;
@@ -33,10 +35,42 @@ export interface NewInstitutionInput {
   name_en?: string | null;
   kind: InstitutionKind;
   enabled?: boolean;
+  /** AF-024. */
+  email_domains?: string[];
 }
 
-/** Only the keys present change; `name_en` null or "" clears it. */
-export type InstitutionPatch = Partial<Pick<Institution, "name_ar" | "name_en" | "kind" | "enabled">>;
+/** Only the keys present change; `name_en` null or "" clears it; `email_domains` replaces the list. */
+export type InstitutionPatch = Partial<Pick<Institution, "name_ar" | "name_en" | "kind" | "enabled">> & {
+  email_domains?: string[];
+};
+
+/** AF-024: at most this many domains per institution (as the server). */
+export const MAX_EMAIL_DOMAINS = 10;
+
+/**
+ * AF-024: the domains typed in the admin form (one per line, or separated by
+ * commas or spaces), trimmed, lowercased, duplicates removed. `null` when one
+ * is not a plain domain name (no `@`, no `*`, at least two labels): the same
+ * rule the server applies (`invalid_domain`).
+ */
+export function parseEmailDomains(raw: string): string[] | null {
+  const out: string[] = [];
+  for (const part of raw.split(/[\s,،]+/)) {
+    const d = part.trim().toLowerCase();
+    if (!d) continue;
+    if (!isEmailDomain(d)) return null;
+    if (!out.includes(d)) out.push(d);
+  }
+  return out;
+}
+
+export function isEmailDomain(d: string): boolean {
+  if (d.length > 253) return false;
+  const labels = d.split(".");
+  if (labels.length < 2) return false;
+  const labelOk = (l: string) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(l);
+  return labels.every(labelOk) && !/^[0-9]+$/.test(labels[labels.length - 1]!);
+}
 
 /** Arabic name in Arabic; English name in English and French (Arabic when it has none). */
 export function institutionLabel(
@@ -72,6 +106,9 @@ const ADMIN_ERROR_CODES = new Set([
   "duplicate_institution",
   "institution_in_use",
   "last_enabled_institution",
+  // AF-024.
+  "invalid_domain",
+  "too_many_domains",
 ]);
 
 /**

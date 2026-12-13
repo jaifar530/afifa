@@ -553,7 +553,8 @@
         "queued": "Queued",
         "sending": "Sending",
         "sent": "Sent",
-        "failed": "Failed"
+        "failed": "Failed",
+        "dropped": "Dropped (daily e-mail limit)"
       },
       "templates": {
         "welcome_verify": "Welcome & verify email",
@@ -571,7 +572,10 @@
         "student_custom_message": "Custom message (student)",
         "first_session_guide": "First session guide",
         "halaqah_invite": "Halaqah invite",
-        "new_signup_digest": "New signup digest"
+        "new_signup_digest": "New signup digest",
+        "university_email_code": "University e-mail code",
+        "staff_invite": "Staff invitation",
+        "certificate_issued": "Certificate issued"
       }
     },
     "notSignedIn": "Not signed in yet",
@@ -621,6 +625,22 @@
       "save": "Save",
       "saved": "Supervisor saved.",
       "teachersLink": "Her teachers"
+    },
+    "universityEmail": {
+      "title": "University e-mail",
+      "address": "Address",
+      "none": "No university address entered yet",
+      "state": "State",
+      "verified": "Verified",
+      "verifiedManually": "Confirmed by hand by {{name}}",
+      "verifiedAt": "Verified on",
+      "pending": "Waiting for the check",
+      "notRequired": "Not needed (no domains for her place of study, or the check is off)",
+      "manualVerify": "Confirm by hand",
+      "manualConfirm": "Confirm this student's university e-mail by hand? Use it when the code cannot reach her. It is written to the audit log.",
+      "manualDone": "University e-mail confirmed",
+      "manualEmailLabel": "University e-mail (optional)",
+      "cancel": "Cancel"
     }
   },
   "rooms": {
@@ -934,7 +954,8 @@
     "room_inactive": "This halaqah is archived.",
     "enrollment_not_approved": "Only an approved student can be moved.",
     "join_session_first": "Join the session first",
-    "university_required": "Choose your place of study"
+    "university_required": "Choose your place of study",
+    "university_email_required": "Finish checking your university e-mail first"
   },
   "placeholder": {
     "calendar": "Calendar"
@@ -2006,7 +2027,9 @@
     "off": "Off",
     "saved": "Settings saved",
     "loadError": "Could not load the settings",
-    "saveError": "Could not save the settings"
+    "saveError": "Could not save the settings",
+    "universitySwitch": "University e-mail check at sign-up",
+    "universitySwitchHelp": "When on, every student whose place of study has e-mail domains confirms her university address with a code before the platform opens. Places without domains (such as schools) skip the step, and admins, supervisors and teachers are never asked. When off, the step is removed for everyone."
   },
   "rolePermissions": {
     "nav": "Role permissions",
@@ -2075,7 +2098,8 @@
       "supervisor_assigned": "Teacher assigned to a supervisor",
       "supervisor_changed": "Teacher moved to another supervisor",
       "supervisor_unassigned": "Teacher left without a supervisor",
-      "enrollment_moved": "Student moved to another halaqah"
+      "enrollment_moved": "Student moved to another halaqah",
+      "university_email_verified": "University e-mail confirmed by hand"
     },
     "details": {
       "roleChanged": "From {{from}} to {{to}}",
@@ -2086,7 +2110,9 @@
       "emailSent": "Invitation e-mail sent",
       "emailNotSent": "No e-mail sent",
       "teachersMoved": "Her teachers moved: {{n}}",
-      "teachersUnassigned": "Her teachers left without a supervisor: {{n}}"
+      "teachersUnassigned": "Her teachers left without a supervisor: {{n}}",
+      "universityEmailManual": "Confirmed by hand · {{email}}",
+      "universityEmailNone": "Confirmed by hand, no address"
     }
   },
   "supervision": {
@@ -2692,7 +2718,9 @@
       "nameAr": "Arabic name",
       "nameEn": "English name (optional)",
       "kind": "Type",
-      "enabled": "Enabled"
+      "enabled": "Enabled",
+      "domains": "University e-mail domains",
+      "domainsHelp": "One domain per line, such as utas.edu.om, without @ or *. Domains match exactly (sub-domains are not accepted). Leave empty to skip the check for this institution's students."
     },
     "actions": {
       "add": "Add",
@@ -2716,13 +2744,61 @@
       "institution_in_use": "This institution has users and cannot be deleted; disable it instead",
       "last_enabled_institution": "At least one institution must stay enabled",
       "not_found": "This institution no longer exists",
-      "generic": "Could not save the change, please try again"
+      "generic": "Could not save the change, please try again",
+      "invalid_domain": "Invalid domain: use a lowercase domain name, without @ or *",
+      "too_many_domains": "At most ten domains per institution"
     },
     "form": {
       "label": "Place of study",
       "placeholder": "Choose your place of study",
       "errRequired": "Choose your place of study",
       "loading": "Loading the list…"
-    }
+    },
+    "domainsNone": "No e-mail domains (no university e-mail check)",
+    "domainsList": "E-mail domains: {{domains}}",
+    "domainsMissingWarning": "⚠ No e-mail domains: students of this institution are not asked to verify a university e-mail. Add the domains to turn the check on."
+  },
+  "universityEmail": {
+    "title": "University e-mail check",
+    "subtitle": "To finish creating your account, prove that you belong to your place of study with your university e-mail. We send a six-digit code to it.",
+    "institution": "Place of study: {{name}}",
+    "emailLabel": "Your university e-mail",
+    "emailPlaceholder": "name@{{domain}}",
+    "domainHint": "The address must end with {{domains}}",
+    "send": "Send the code",
+    "sentTo": "We sent a code to {{email}}. It usually arrives within a minute; check the spam folder too.",
+    "codeLabel": "Verification code",
+    "codeHelp": "Six digits, valid for {{minutes}} minutes.",
+    "confirm": "Confirm",
+    "resend": "Send a new code",
+    "resendIn": "New code in {{seconds}} s",
+    "changeEmail": "Change the address",
+    "codesLeft": "Codes left today: {{count}}",
+    "attemptsLeft": "Attempts left: {{count}}",
+    "done": "Your university e-mail is verified",
+    "loadError": "Could not load the check",
+    "retry": "Try again",
+    "helpNoCode": "If the code does not reach you, contact the Afifa administration to confirm your address by hand.",
+    "errors": {
+      "invalid_email": "Enter a valid e-mail address",
+      "wrong_domain": "This address is not on your place of study's domain",
+      "email_taken": "This university address is already verified for another account",
+      "resend_too_soon": "Wait a moment before asking for a new code",
+      "daily_code_limit": "You reached today's limit of 5 codes. Try again tomorrow",
+      "no_code": "Ask for a code first",
+      "invalid_code": "The code has six digits",
+      "code_expired": "The code has expired. Ask for a new one",
+      "code_wrong": "Wrong code",
+      "code_used": "This code was already used. Ask for a new one",
+      "too_many_attempts": "Five wrong attempts: the code is cancelled. Ask for a new one",
+      "not_required": "Your account does not need the university e-mail check",
+      "already_verified": "The university e-mail is already verified",
+      "not_student": "The university e-mail check is for students only",
+      "generic": "Could not complete the request. Try again"
+    },
+    "changeInstitution": "Change the place of study",
+    "institutionLabel": "Place of study",
+    "saveInstitution": "Save",
+    "cancel": "Cancel"
   }
 }

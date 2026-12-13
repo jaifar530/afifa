@@ -6,6 +6,7 @@
 //!   that one even when disabled (a user's own stored value).
 //! - `GET/POST /api/admin/institutions`, `PUT/DELETE /api/admin/institutions/{code}`
 //!   (admins only, `403` otherwise). Errors: `{"error": code}`.
+//! - AF-024: `email_domains` (array) on the admin rows, create and update.
 
 use axum::{
     extract::{Path, Query, State},
@@ -22,6 +23,7 @@ use crate::institutions::{
     self, AdminInstitution, Institution, InstitutionError, InstitutionPatch, NewInstitution,
     ERR_INVALID_KIND, ERR_INVALID_NAME,
 };
+use crate::university_email::ERR_INVALID_DOMAIN;
 
 // Managing institutions is an admin setting (AF-019 `authz`).
 fn require_admin(auth: &AuthenticatedUser) -> Result<(), StatusError> {
@@ -75,7 +77,8 @@ fn parse_new(body: &Map<String, Value>) -> Result<NewInstitution, StatusError> {
     let kind = text_field(body, "kind", ERR_INVALID_KIND)?.flatten().unwrap_or("");
     let kind = institutions::validate_kind(kind).map_err(bad_request)?;
     let enabled = bool_field(body, "enabled")?.unwrap_or(true);
-    Ok(NewInstitution { name_ar, name_en, kind, enabled })
+    let email_domains = domains_field(body)?.unwrap_or_default();
+    Ok(NewInstitution { name_ar, name_en, kind, enabled, email_domains })
 }
 
 /// Only the keys present change; `name_en` null or "" clears it.
@@ -93,7 +96,24 @@ fn parse_patch(body: &Map<String, Value>) -> Result<InstitutionPatch, StatusErro
         Some(raw) => Some(institutions::validate_kind(raw.unwrap_or("")).map_err(bad_request)?),
     };
     let enabled = bool_field(body, "enabled")?;
-    Ok(InstitutionPatch { name_ar, name_en, kind, enabled })
+    let email_domains = domains_field(body)?;
+    Ok(InstitutionPatch { name_ar, name_en, kind, enabled, email_domains })
+}
+
+/// AF-024 `email_domains`: absent → `None`; null → empty; an array of
+/// strings, each a lowercase domain name without `@` or wildcard
+/// (`invalid_domain`), at most ten (`too_many_domains`).
+fn domains_field(body: &Map<String, Value>) -> Result<Option<Vec<String>>, StatusError> {
+    let raw: Vec<&str> = match body.get("email_domains") {
+        None => return Ok(None),
+        Some(Value::Null) => Vec::new(),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|v| v.as_str().ok_or_else(|| bad_request(ERR_INVALID_DOMAIN)))
+            .collect::<Result<_, _>>()?,
+        Some(_) => return Err(bad_request(ERR_INVALID_DOMAIN)),
+    };
+    crate::university_email::validate_domains(&raw).map(Some).map_err(bad_request)
 }
 
 #[derive(Deserialize)]

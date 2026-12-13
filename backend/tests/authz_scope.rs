@@ -901,6 +901,8 @@ async fn t_scope_me_lists_permissions() {
         "supervision_manage", "enrollment_move",
         // AF-018: certificates.
         "certificate_templates", "certificates_issue", "certificates_all",
+        // AF-024: confirming a student's university e-mail by hand.
+        "university_email_verify_manual",
     ]);
     let teacher = owned(&[
         "calendar_connect", "room_create", "room_edit", "room_make_public", "room_archive",

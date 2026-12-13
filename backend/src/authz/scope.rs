@@ -113,7 +113,8 @@ fn supervisor_right(p: Permission) -> SupervisorRight {
         | Permission::RecordsWrite
         | Permission::SupervisionView
         | Permission::CertificateTemplates
-        | Permission::CertificatesAll => SupervisorRight::No,
+        | Permission::CertificatesAll
+        | Permission::UniversityEmailVerifyManual => SupervisorRight::No,
     }
 }
 

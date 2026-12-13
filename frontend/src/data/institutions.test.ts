@@ -8,6 +8,8 @@ import { AxiosError, AxiosHeaders } from "axios";
 vi.mock("../lib/api", () => ({ api: {}, userFacingApiError: () => "error" }));
 
 import {
+  isEmailDomain,
+  parseEmailDomains,
   groupByKind,
   institutionErrorKey,
   institutionLabel,
@@ -80,5 +82,24 @@ describe("institutionErrorKey", () => {
   it("leaves other errors to the generic message", () => {
     expect(institutionErrorKey(axiosErr(500, { error: "server_error" }))).toBeNull();
     expect(institutionErrorKey(new Error("x"))).toBeNull();
+  });
+});
+
+describe("AF-024 parseEmailDomains", () => {
+  it("reads one domain per line (or commas, spaces), lowercased, without duplicates", () => {
+    expect(parseEmailDomains("")).toEqual([]);
+    expect(parseEmailDomains([" UTAS.edu.om ", " utas.edu.om, chs.moh.gov.om  "].join("\n"))).toEqual([
+      "utas.edu.om",
+      "chs.moh.gov.om",
+    ]);
+    expect(parseEmailDomains("a.om، b.om")).toEqual(["a.om", "b.om"]);
+  });
+
+  it("refuses @, wildcards, single labels and IP addresses, like the server", () => {
+    for (const bad of ["@utas.edu.om", "s@utas.edu.om", "*.utas.edu.om", "utas", "10.0.0.1", "-a.om", "a_b.om", "جامعة.om"]) {
+      expect(parseEmailDomains(bad), bad).toBeNull();
+      expect(isEmailDomain(bad), bad).toBe(false);
+    }
+    expect(isEmailDomain("chs-ibra.moh.gov.om")).toBe(true);
   });
 });
