@@ -27,6 +27,8 @@ export interface UsersListParams {
   offset?: number;
   sort?: UsersListSortKey;
   order?: UsersListSortOrder;
+  /** AF-018: false to skip the request (e.g. a search box not in use). */
+  enabled?: boolean;
 }
 
 const USERS_PAGE_SIZE = 20;
@@ -38,6 +40,7 @@ export function useUsersList({
   offset = 0,
   sort = "created_at",
   order = "desc",
+  enabled = true,
 }: UsersListParams) {
   const trimmedSearch = search.trim();
   return useQuery({
@@ -64,6 +67,7 @@ export function useUsersList({
       return data;
     },
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

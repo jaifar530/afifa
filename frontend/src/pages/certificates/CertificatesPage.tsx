@@ -7,7 +7,7 @@
 // clears the sidebar badge.
 
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Award, FilePlus2 } from "lucide-react";
@@ -122,7 +122,8 @@ export function CertificatesPage() {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const issues = can(user, "certificates_issue");
-  const [tab, setTab] = useState<"mine" | "issued">("mine");
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<"mine" | "issued">(params.get("tab") === "issued" ? "issued" : "mine");
 
   return (
     <PageShell

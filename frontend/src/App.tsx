@@ -48,6 +48,7 @@ import { ShareAcceptPage } from "./pages/share/ShareAcceptPage";
 import { MushafPage } from "./pages/mushaf/MushafPage";
 import { VerifyCertificatePage } from "./pages/certificates/VerifyCertificatePage";
 import { CertificatesPage } from "./pages/certificates/CertificatesPage";
+import { IssueCertificatesPage } from "./pages/certificates/IssueCertificatesPage";
 import {
   NotificationSettingsEntry,
   NotificationSettingsPage,
@@ -276,6 +277,14 @@ const router = createBrowserRouter([
       { path: "recitations", element: <RecitationsPage /> },
       // AF-018: «شهاداتي» for everyone signed in (staff also see «ما أصدرتُه»).
       { path: "certificates", element: <CertificatesPage /> },
+      {
+        path: "certificates/issue",
+        element: (
+          <RequirePermission need="certificates_issue">
+            <IssueCertificatesPage />
+          </RequirePermission>
+        ),
+      },
       { path: "live", element: <LiveSessionsPage /> },
       { path: "profile", element: <ProfilePage /> },
       { path: "students/:id/progress", element: <StudentProgressPage /> },

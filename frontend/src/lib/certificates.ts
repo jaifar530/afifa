@@ -252,14 +252,23 @@ export function docPlaceholders(doc: CertificateDoc): string[] {
   return out;
 }
 
-/** What the issue form must ask for, from the template's placeholders (plan section 4). */
-export function docNeeds(doc: CertificateDoc): { room: boolean; achievement: boolean; grade: boolean } {
-  const used = docPlaceholders(doc);
+export interface IssueNeeds {
+  room: boolean;
+  achievement: boolean;
+  grade: boolean;
+}
+
+/** What the issue form must ask for, from the placeholder keys a template uses (plan section 4). */
+export function needsFromPlaceholders(used: readonly string[]): IssueNeeds {
   return {
     room: used.some((k) => (ROOM_PLACEHOLDERS as readonly string[]).includes(k)),
     achievement: used.includes("achievement"),
     grade: used.includes("grade"),
   };
+}
+
+export function docNeeds(doc: CertificateDoc): IssueNeeds {
+  return needsFromPlaceholders(docPlaceholders(doc));
 }
 
 /** A template can be verified when it has a QR element or prints the serial. */
@@ -560,6 +569,8 @@ export interface TemplateListItem {
   issued_count: number;
   thumb_asset_id?: string | null;
   updated_at: string;
+  /** Placeholder keys the document uses (contract deviation 1a; older servers omit it). */
+  placeholders?: string[];
 }
 
 export interface CertificateTemplate {
