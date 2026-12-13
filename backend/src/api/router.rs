@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
 use axum::{
+    extract::DefaultBodyLimit,
+    handler::Handler,
     http::{header, HeaderValue, Method},
     routing::{delete, get, post, put},
     Router,
@@ -371,6 +373,63 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/share-links/{token}/accept",
             post(handlers::share::accept_share),
+        )
+        // AF-018: certificates (templates, images, previews).
+        .route(
+            "/api/certificate-fonts",
+            get(handlers::certificates::templates::list_fonts),
+        )
+        .route(
+            "/api/certificate-assets",
+            get(handlers::certificates::assets::list_assets).post(
+                handlers::certificates::assets::upload_asset.layer(DefaultBodyLimit::max(
+                    crate::certificates::assets::UPLOAD_BODY_LIMIT,
+                )),
+            ),
+        )
+        .route(
+            "/api/certificate-assets/{id}",
+            get(handlers::certificates::assets::get_asset)
+                .delete(handlers::certificates::assets::delete_asset),
+        )
+        .route(
+            "/api/certificate-templates",
+            get(handlers::certificates::templates::list_templates)
+                .post(handlers::certificates::templates::create_template),
+        )
+        .route(
+            "/api/certificate-templates/from-starter",
+            post(handlers::certificates::templates::from_starter),
+        )
+        .route(
+            "/api/certificate-templates/preview",
+            post(handlers::certificates::templates::preview),
+        )
+        .route(
+            "/api/certificate-templates/{id}",
+            get(handlers::certificates::templates::get_template)
+                .put(handlers::certificates::templates::save_template)
+                .delete(handlers::certificates::templates::delete_template),
+        )
+        .route(
+            "/api/certificate-templates/{id}/publish",
+            post(handlers::certificates::templates::publish_template),
+        )
+        .route(
+            "/api/certificate-templates/{id}/archive",
+            post(handlers::certificates::templates::archive_template),
+        )
+        .route(
+            "/api/certificate-templates/{id}/duplicate",
+            post(handlers::certificates::templates::duplicate_template),
+        )
+        .route(
+            "/api/certificate-templates/{id}/preview.pdf",
+            get(handlers::certificates::templates::preview_pdf),
+        )
+        .route(
+            "/api/certificate-templates/{id}/thumb.png",
+            get(handlers::certificates::templates::template_thumb),
         )
         .merge(crate::google::routes())
         .with_state(state)

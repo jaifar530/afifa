@@ -5,6 +5,7 @@ pub mod admin;
 pub mod app_settings;
 pub mod audit_log;
 pub mod auth;
+pub mod certificates;
 pub mod enrollments;
 pub mod error_annotations;
 pub mod error_annotations_db;

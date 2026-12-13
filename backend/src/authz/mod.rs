@@ -19,6 +19,7 @@
 //! scope. Role names in SQL are listed in study 6.4; [`TEACHING_ROLES_SQL`]
 //! is the shared one.
 
+pub mod certificates;
 pub mod refusal;
 pub mod scope;
 
@@ -31,6 +32,10 @@ pub use scope::{
     teacher_relation, EnrollmentStatus, LiveRole, RoomAccess, RoomRelation, StudentRelation,
 };
 pub use refusal::{Denial, Refused, PERMISSION_DISABLED, PERMISSION_DISABLED_MESSAGE};
+pub use certificates::{
+    issuer_needs_room, issues_from_template, manages_certificate, push_certificate_scope,
+    push_template_scope, sees_certificate, CertificateFacts,
+};
 
 use uuid::Uuid;
 
@@ -159,10 +164,21 @@ pub enum Permission {
     /// Phase 5: move a student's enrolment to another halaqah (study 9.2).
     /// The admin; a supervisor within her scope, behind `supervisor_manage`.
     EnrollmentMove,
+    /// AF-018: certificate templates, their images, fonts and previews
+    /// (`/admin/certificates`). The admin only.
+    CertificateTemplates,
+    /// AF-018: issue certificates, list those issued by her or in her scope,
+    /// revoke and re-issue her own. The admin; a teacher in her halaqat from
+    /// templates opened to teachers; a supervisor in her scope from any
+    /// published template. Which halaqah: the room relation
+    /// ([`scope::RoomRelation::check_role`]).
+    CertificatesIssue,
+    /// AF-018: list and act on every certificate. The admin only.
+    CertificatesAll,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 31] = [
+    pub const ALL: [Permission; 34] = [
         Permission::ScopeAll,
         Permission::UsersManage,
         Permission::AdminDashboard,
@@ -194,6 +210,9 @@ impl Permission {
         Permission::SupervisionView,
         Permission::SupervisionManage,
         Permission::EnrollmentMove,
+        Permission::CertificateTemplates,
+        Permission::CertificatesIssue,
+        Permission::CertificatesAll,
     ];
 
     pub fn name(self) -> &'static str {
@@ -229,6 +248,9 @@ impl Permission {
             Permission::SupervisionView => "supervision_view",
             Permission::SupervisionManage => "supervision_manage",
             Permission::EnrollmentMove => "enrollment_move",
+            Permission::CertificateTemplates => "certificate_templates",
+            Permission::CertificatesIssue => "certificates_issue",
+            Permission::CertificatesAll => "certificates_all",
         }
     }
 
@@ -461,7 +483,10 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::RecordsWrite
             | Permission::SupervisionView
             | Permission::SupervisionManage
-            | Permission::EnrollmentMove => true,
+            | Permission::EnrollmentMove
+            | Permission::CertificateTemplates
+            | Permission::CertificatesIssue
+            | Permission::CertificatesAll => true,
             // An admin is not enrolled, and a session without a halaqah
             // needs one: she picks the halaqah (400 room_required).
             Permission::RoomJoin | Permission::SessionAutoRoom => false,
@@ -483,6 +508,9 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::AttendanceEdit
             | Permission::SessionRun
             | Permission::RecordsWrite => true,
+            // AF-018: in her own halaqat, from templates an admin opened to
+            // teachers (`teachers_can_issue`; checked by the handler).
+            Permission::CertificatesIssue => true,
             Permission::ScopeAll
             | Permission::UsersManage
             | Permission::AdminDashboard
@@ -498,7 +526,9 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::LiveObserve
             | Permission::SupervisionView
             | Permission::SupervisionManage
-            | Permission::EnrollmentMove => false,
+            | Permission::EnrollmentMove
+            | Permission::CertificateTemplates
+            | Permission::CertificatesAll => false,
         },
         // Phase 4 (study D3): on the halaqat she teaches herself she has the
         // teacher's rights, under the teacher switches; she also sees her
@@ -530,6 +560,9 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::SessionRun
             | Permission::RecordsWrite
             | Permission::SupervisionView => true,
+            // AF-018 (study 12.1): in her scope, from any published template;
+            // not behind `supervisor_manage` (it is not organising).
+            Permission::CertificatesIssue => true,
             Permission::ScopeAll
             | Permission::UsersManage
             | Permission::AdminDashboard
@@ -540,7 +573,9 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::RoomPurge
             | Permission::RoomJoin
             | Permission::InstanceLinks
-            | Permission::ShareLinksAll => false,
+            | Permission::ShareLinksAll
+            | Permission::CertificateTemplates
+            | Permission::CertificatesAll => false,
         },
         Role::Student => matches!(p, Permission::RoomJoin),
     }
@@ -616,7 +651,7 @@ mod tests {
         // room-scoped cells are "on her own halaqat" (the room relation
         // decides); on her teachers' halaqat the relation gives her
         // `SupervisionManage`'s actions (phase 5).
-        let table: [(Permission, bool, bool, bool, bool); 31] = [
+        let table: [(Permission, bool, bool, bool, bool); 34] = [
             (ScopeAll, true, false, false, false),
             (UsersManage, true, false, false, false),
             (AdminDashboard, true, false, false, false),
@@ -648,6 +683,10 @@ mod tests {
             (SupervisionView, true, true, false, false),
             (SupervisionManage, true, true, false, false),
             (EnrollmentMove, true, true, false, false),
+            // AF-018.
+            (CertificateTemplates, true, false, false, false),
+            (CertificatesIssue, true, true, true, false),
+            (CertificatesAll, true, false, false, false),
         ];
         let s = RoleSettings::default();
         // Every permission is in the table exactly once.

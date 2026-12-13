@@ -1293,6 +1293,8 @@ async fn t_scope4_me_permissions_and_supervisor() {
         "enroll_direct",
         "enrollment_move",
         "live_observe",
+        // AF-018: issuing in her scope.
+        "certificates_issue",
     ]
     .iter()
     .map(|x| x.to_string())

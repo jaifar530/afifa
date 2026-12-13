@@ -80,6 +80,9 @@ pub struct AppConfig {
     /// `PASSWORD_LOGIN_ROLES` (default `admin`): roles that may sign in with a
     /// password; everyone else signs in with Google.
     pub password_login_roles: Vec<String>,
+    /// AF-018: `CERTIFICATES_BLOCK_IJAZAH_WORDS`, `CERTIFICATE_RENDER_CONCURRENCY`,
+    /// `CERTIFICATE_ASSETS_MAX_TOTAL_MB` (each with a default).
+    pub certificates: crate::certificates::CertificateSettings,
 }
 
 /// `"<set>"` or `"<empty>"`: what `Debug` prints instead of a secret.
@@ -143,6 +146,7 @@ impl std::fmt::Debug for AppConfig {
             .field("resend_rate_limit", &self.resend_rate_limit)
             .field("password_registration_enabled", &self.password_registration_enabled)
             .field("password_login_roles", &self.password_login_roles)
+            .field("certificates", &self.certificates)
             .finish()
     }
 }
@@ -310,6 +314,7 @@ impl AppConfig {
             password_login_roles: parse_password_login_roles(
                 std::env::var("PASSWORD_LOGIN_ROLES").ok().as_deref(),
             ),
+            certificates: crate::certificates::CertificateSettings::from_env(),
         })
     }
 
@@ -369,6 +374,7 @@ impl AppConfig {
             resend_rate_limit: DEFAULT_RESEND_RATE_LIMIT,
             password_registration_enabled: false,
             password_login_roles: parse_password_login_roles(None),
+            certificates: crate::certificates::CertificateSettings::default(),
         }
     }
 }

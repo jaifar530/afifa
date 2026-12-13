@@ -899,11 +899,15 @@ async fn t_scope_me_lists_permissions() {
         "supervision_view",
         // AF-019 phase 5: organising her teachers' halaqat, moving students.
         "supervision_manage", "enrollment_move",
+        // AF-018: certificates.
+        "certificate_templates", "certificates_issue", "certificates_all",
     ]);
     let teacher = owned(&[
         "calendar_connect", "room_create", "room_edit", "room_make_public", "room_archive",
         "enrollments_view", "enrollments_manage", "students_list", "invite", "sessions_manage",
         "session_instant", "session_auto_room", "attendance_edit", "session_run", "records_write",
+        // AF-018: in her own halaqat, from templates opened to teachers.
+        "certificates_issue",
     ]);
     let student = owned(&["room_join"]);
     for (who, want) in [(A, &admin), (T1, &teacher), (St1, &student)] {

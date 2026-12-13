@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3508" height="2480" viewBox="0 0 297 210">
+  <!-- AF-018 starter "modern": white page, blue header band, gold rule, logo badge. A4 landscape, mm. -->
+  <defs>
+    <linearGradient id="band" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1F3B8C"/>
+      <stop offset="1" stop-color="#3559B5"/>
+    </linearGradient>
+  </defs>
+  <rect width="297" height="210" fill="#FFFFFF"/>
+  <rect width="297" height="46" fill="url(#band)"/>
+  <rect y="46" width="297" height="1.6" fill="#C9A227"/>
+  <rect y="203" width="297" height="7" fill="url(#band)"/>
+  <rect y="201.6" width="297" height="0.8" fill="#C9A227"/>
+  <circle cx="148.5" cy="46.8" r="18" fill="#FFFFFF" stroke="#C9A227" stroke-width="1.2"/>
+</svg>

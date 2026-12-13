@@ -78,7 +78,11 @@ enum SupervisorRight {
 /// be placed in one of the three rows.
 fn supervisor_right(p: Permission) -> SupervisorRight {
     match p {
-        Permission::EnrollmentsView | Permission::LiveObserve => SupervisorRight::View,
+        // AF-018: issuing a certificate to a student of her teacher's halaqah
+        // (study 12.1) is not organising, so it is not behind the switch.
+        Permission::EnrollmentsView | Permission::LiveObserve | Permission::CertificatesIssue => {
+            SupervisorRight::View
+        }
         Permission::RoomCreate
         | Permission::RoomEdit
         | Permission::RoomMakePublic
@@ -107,7 +111,9 @@ fn supervisor_right(p: Permission) -> SupervisorRight {
         | Permission::AttendanceEdit
         | Permission::SessionRun
         | Permission::RecordsWrite
-        | Permission::SupervisionView => SupervisorRight::No,
+        | Permission::SupervisionView
+        | Permission::CertificateTemplates
+        | Permission::CertificatesAll => SupervisorRight::No,
     }
 }
 
@@ -1178,7 +1184,7 @@ mod tests {
         let theirs_t_off = RoomAccess::new(sup_teacher_off, OTHER, false, true, None, true);
         let outside = RoomAccess::new(sup, OTHER, true, true, None, false);
         for p in Permission::ALL {
-            let (on, off) = if p == EnrollmentsView || p == LiveObserve {
+            let (on, off) = if p == EnrollmentsView || p == LiveObserve || p == CertificatesIssue {
                 (Ok(()), Ok(()))
             } else if manage.contains(&p) {
                 (Ok(()), Err(Denial::Disabled))

@@ -96,6 +96,7 @@ pub fn spawn_background_tasks(state: AppState) -> Result<()> {
         state.login_limiter.clone(),
         state.registration_limiter.clone(),
     );
+    crate::certificates::runtime::spawn_pruning(state.certificates.clone());
 
     let idle_state = state.clone();
     tokio::spawn(async move {

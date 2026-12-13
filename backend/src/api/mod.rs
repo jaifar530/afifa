@@ -47,6 +47,8 @@ pub struct AppState {
     pub http: reqwest::Client,
     /// Cloudflare siteverify endpoint; a field so tests can point it elsewhere.
     pub turnstile_verify_url: String,
+    /// AF-018: render pool, image caches and the verification limit.
+    pub certificates: Arc<crate::certificates::CertificateRuntime>,
 }
 
 impl AppState {
@@ -67,6 +69,9 @@ impl AppState {
             .google_client_id
             .as_ref()
             .map(|id| Arc::new(GoogleVerifier::new(id.clone())) as Arc<dyn GoogleTokenVerifier>);
+        let certificates = Arc::new(crate::certificates::CertificateRuntime::new(
+            config.certificates,
+        ));
         Self {
             db,
             storage,
@@ -81,6 +86,7 @@ impl AppState {
             invite_mail: Arc::new(crate::invite_quota::InviteMailLog::default()),
             http,
             turnstile_verify_url: TURNSTILE_VERIFY_URL.to_string(),
+            certificates,
         }
     }
 
