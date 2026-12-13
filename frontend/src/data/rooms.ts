@@ -149,7 +149,12 @@ export function useCompleteRoomSetup(roomId: string) {
       );
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      // Into the cache at once: the halaqah page, opened right after, reads it
+      // and must not send her back to the setup on the stale value.
+      qc.setQueryData<Room>(roomKeys.detail(roomId), (old) =>
+        old ? { ...old, setup_completed_at: data.setup_completed_at } : old,
+      );
       void qc.invalidateQueries({ queryKey: roomKeys.detail(roomId) });
     },
   });

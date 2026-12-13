@@ -82,6 +82,7 @@
     "sessionSubmit": "Set the date and continue",
     "sessionLocked": "This step can't be skipped — a halaqah without a date can't be shared",
     "shareTitle": "Your halaqah is ready — share it so students can find it",
+    "shareTitleForTeacher": "{{teacher}}'s halaqah is ready — share it so students can find it",
     "shareSkip": "Already shared — skip",
     "shareDone": "Done — go to the halaqah",
     "firstSessionTitle": "First session"
@@ -1549,6 +1550,7 @@
     "email": "Email",
     "nativeShare": "Share…",
     "inviteMessage": "Join my circle \"{{name}}\" on Afifa:",
+    "inviteMessageForTeacher": "Join the circle \"{{name}}\" with {{teacher}} on Afifa:",
     "advanced": "Advanced",
     "expiry": "Expiry date",
     "maxUses": "Max uses",

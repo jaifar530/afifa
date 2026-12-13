@@ -176,6 +176,8 @@ describe("AF-019 phase 5 fix-ups (browser pass)", () => {
     "sessions.primaryLiveHelperObserver",
     "sessions.primaryLiveHelperObserverCanEnd",
     "sessions.recitationsEmptyObserver",
+    "wizard.shareTitleForTeacher",
+    "share.inviteMessageForTeacher",
   ];
 
   it("has every key in Arabic, English and French", () => {
@@ -193,5 +195,16 @@ describe("AF-019 phase 5 fix-ups (browser pass)", () => {
     expect(lookup(ar, "sessions.primaryLiveHelperObserver")).toContain("يمكنكِ الاستماع");
     expect(lookup(ar, "sessions.primaryLiveHelperObserverCanEnd")).toContain("إنهاؤها");
     expect(lookup(ar, "sessions.recitationsEmptyObserver")).toBe("ستظهر هنا تلاوات الطالبات فور تقييمها من الأميرة.");
+  });
+
+  it("the setup wizard names the teacher's halaqah, not «حلقتي»", () => {
+    expect(lookup(ar, "wizard.shareTitleForTeacher")).toBe("حلقة الأميرة {{teacher}} جاهزة — شاركيها الآن لتجدها طالباتها");
+    expect(lookup(ar, "share.inviteMessageForTeacher")).toContain("الأميرة {{teacher}}");
+    for (const dict of [ar, en, fr]) {
+      expect(lookup(dict, "wizard.shareTitleForTeacher")).toContain("{{teacher}}");
+      expect(lookup(dict, "share.inviteMessageForTeacher")).toContain("{{teacher}}");
+      expect(lookup(dict, "share.inviteMessageForTeacher")).toContain("{{name}}");
+    }
+    expect(lookup(ar, "share.inviteMessageForTeacher")).not.toContain("حلقتي");
   });
 });
