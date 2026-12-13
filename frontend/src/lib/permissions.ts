@@ -43,6 +43,11 @@ export const PERMISSIONS = [
   // `supervisor_manage` switch), and moving a student to another halaqah.
   "supervision_manage",
   "enrollment_move",
+  // AF-018: certificates. Templates and the builder (admin); issuing (admin,
+  // supervisor, teacher, within her scope); every certificate (admin).
+  "certificate_templates",
+  "certificates_issue",
+  "certificates_all",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
