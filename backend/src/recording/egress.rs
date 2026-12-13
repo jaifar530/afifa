@@ -116,15 +116,24 @@ impl EgressSnapshot {
     }
 }
 
+/// Frame rate of video recordings; see `encoding_for`.
+pub const RECORDING_FPS: i32 = 30;
+
 /// The encoding Egress uses. Every field is set: the library's defaults are
 /// 1080p30 at 4500 kbps.
+///
+/// Frame rate 30 is required, not a taste: with Egress v1.15.0's SDK compositor
+/// and a room that has only audio tracks (every Afifa session until the teacher
+/// shares her screen), 15, 18 and 20 fps fail within a second ("GStreamer error:
+/// clock problem", mp4mux: "Impossible to configure latency"), while 24 and 30
+/// work (measured 2026-12-13). 30 is LiveKit's own 720p preset rate.
 pub fn encoding_for(mode: RecordingMode, video_kbps: u32) -> EncodingOptions {
     let video = mode == RecordingMode::Video;
     EncodingOptions {
         width: 1280,
         height: 720,
         depth: 24,
-        framerate: 15,
+        framerate: RECORDING_FPS,
         audio_codec: if video { proto::AudioCodec::Aac } else { proto::AudioCodec::Opus },
         audio_bitrate: 64,
         audio_frequency: 48000,
@@ -302,12 +311,12 @@ mod tests {
     }
 
     #[test]
-    fn video_request_is_720p15_h264_aac_mp4_to_the_egress_endpoint() {
+    fn video_request_is_720p30_h264_aac_mp4_to_the_egress_endpoint() {
         let (output, options) = room_composite_request(&start_request(RecordingMode::Video));
         assert_eq!(options.layout, "speaker");
         assert!(!options.audio_only && !options.video_only);
         let e = options.encoding;
-        assert_eq!((e.width, e.height, e.framerate, e.depth), (1280, 720, 15, 24));
+        assert_eq!((e.width, e.height, e.framerate, e.depth), (1280, 720, 30, 24));
         assert_eq!(e.video_codec, proto::VideoCodec::H264Main);
         assert_eq!(e.video_bitrate, 1000);
         assert_eq!(e.audio_codec, proto::AudioCodec::Aac);
