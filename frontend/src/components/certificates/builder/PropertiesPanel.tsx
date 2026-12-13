@@ -165,7 +165,7 @@ function TextProps({ el, dispatch, fonts }: { el: TextElement; dispatch: Dispatc
   return (
     <>
       <Section title={t("certificates.builder.props.text")}>
-        <div className="flex items-center justify-end gap-2">
+        <div className="relative flex items-center justify-end gap-2">
           <label htmlFor={`text-${el.id}`} className="sr-only">
             {t("certificates.builder.props.text")}
           </label>

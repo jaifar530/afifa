@@ -76,7 +76,9 @@ export function PlaceholderMenu({
   }, [open]);
 
   return (
-    <div className="relative" ref={menuRef}>
+    // Not positioned itself: the menu spans the positioned row around it (the
+    // properties panel), so it is never wider than the panel and never clipped.
+    <div ref={menuRef}>
       <Button
         type="button"
         variant="outline"
@@ -97,7 +99,7 @@ export function PlaceholderMenu({
         <div
           role="menu"
           aria-label={t("certificates.builder.placeholders.menuTitle")}
-          className="absolute end-0 z-30 mt-1 max-h-72 w-72 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg"
+          className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg"
         >
           {PLACEHOLDER_KEYS.map((key) => (
             <button
