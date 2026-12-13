@@ -7,6 +7,7 @@ pub mod attendance;
 pub mod audit_log;
 pub mod auth;
 pub mod certificates;
+pub mod change_requests;
 pub mod courses;
 pub mod enrollments;
 pub mod error_annotations;

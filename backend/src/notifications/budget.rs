@@ -86,7 +86,9 @@ pub fn classify(template_key: &str) -> Option<EmailClass> {
         | "place_changed"
         // AF-024 phase C: the confirmation of a seat or a switch.
         | "series_subscribed"
-        | "series_switched" => Change,
+        | "series_switched"
+        // AF-024 phase E: a change request decided (B7).
+        | "change_request_decided" => Change,
         // Timely: useless a day late. AF-024 phase D: the notice to the
         // مشرفة (D33) is a reminder.
         "session_reminder" | "session_summary" | "attendance_notice" => Reminder,

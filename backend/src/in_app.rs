@@ -20,8 +20,20 @@ pub const KIND_ATTENDANCE_DUE: &str = "attendance_due";
 /// A حلقة of one of her أميرات entered its second day open (D33).
 pub const KIND_ATTENDANCE_NOTICE: &str = "attendance_notice";
 
+/// AF-024 phase E: a new change request for the decider (her مشرفة, or the
+/// admins): the request's payload (`courses::requests::payload`).
+pub const KIND_CHANGE_REQUEST: &str = "change_request";
+/// AF-024 phase E: her change request was approved or rejected (`status`).
+pub const KIND_CHANGE_REQUEST_DECIDED: &str = "change_request_decided";
+
 /// Every kind the website knows how to draw.
-pub const KINDS: [&str; 3] = [KIND_TITLE_REMINDER, KIND_ATTENDANCE_DUE, KIND_ATTENDANCE_NOTICE];
+pub const KINDS: [&str; 5] = [
+    KIND_TITLE_REMINDER,
+    KIND_ATTENDANCE_DUE,
+    KIND_ATTENDANCE_NOTICE,
+    KIND_CHANGE_REQUEST,
+    KIND_CHANGE_REQUEST_DECIDED,
+];
 
 /// Adds an entry for `user_id`. With a `dedupe_key` a second call for the
 /// same user and key does nothing; `true` when a row was written.

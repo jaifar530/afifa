@@ -10,6 +10,11 @@
 //! - `POST /api/admin/courses/{id}/schedule-change/preview|apply`: new
 //!   teaching dates or breaks; the preview counts the future حلقات that would
 //!   be added or cancelled, the apply does it (past حلقات never change).
+//! - Phase E: `POST /api/admin/courses/{id}/clone` (the body of a create):
+//!   next year's مقرر «نسخ من مقرر سابق», every confirmed series of the
+//!   source copied as a draft for the same أميرة (D1, 4.1). Archive is for a
+//!   finished (or never published) course only (`409 course_not_finished`);
+//!   archive, unarchive and clone write an audit row.
 //!
 //! Every signed-in user: `GET /api/courses/current` (the current course, or
 //! null).
@@ -27,12 +32,14 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::api::coded_error::CodedError;
 use crate::api::extractors::AuthenticatedUser;
 use crate::api::AppState;
+use crate::audit;
 use crate::authz::{self, Denial, Permission, Refused};
 use crate::courses::schedule::BreakRange;
 use crate::courses::{
@@ -122,6 +129,21 @@ pub struct CourseTotals {
     /// Seats of the confirmed series.
     pub seats_total: i64,
     pub enrolled_total: i64,
+    /// AF-024 phase E, per-year figures. حلقات whose attendance was taken
+    /// (confirmed, held; D28).
+    pub sessions_confirmed: i64,
+    /// Present or late on those حلقات (D36: late counts as attended).
+    pub attendance_attended: i64,
+    /// Present, late or absent on them (excused left out, D36).
+    pub attendance_counted: i64,
+    /// `attended / counted` in whole percent; null with nothing counted.
+    #[sqlx(skip)]
+    pub attendance_percent: Option<i64>,
+    /// حلقات past their end with attendance still open (phase D's rule).
+    pub attendance_open: i64,
+    pub requests_pending: i64,
+    /// Every change request of the course but the withdrawn ones.
+    pub requests_total: i64,
 }
 
 #[derive(Serialize)]
@@ -238,8 +260,8 @@ async fn replace_breaks(conn: &mut PgConnection, course_id: Uuid, breaks: &[Brea
     Ok(())
 }
 
-async fn totals(db: &sqlx::PgPool, course_id: Uuid) -> Result<CourseTotals, sqlx::Error> {
-    sqlx::query_as(
+async fn totals(db: &sqlx::PgPool, course_id: Uuid, now: DateTime<Utc>) -> Result<CourseTotals, sqlx::Error> {
+    let mut t: CourseTotals = sqlx::query_as(&format!(
         "SELECT \
            (SELECT COUNT(*) FROM users u WHERE u.role = 'teacher' \
               OR EXISTS (SELECT 1 FROM rooms r WHERE r.teacher_id = u.id AND r.course_id = $1))::bigint AS teachers_total, \
@@ -250,16 +272,42 @@ async fn totals(db: &sqlx::PgPool, course_id: Uuid) -> Result<CourseTotals, sqlx
            COALESCE((SELECT SUM(r.max_students) FROM rooms r WHERE r.course_id = $1 AND r.series_state = 'confirmed'), 0)::bigint \
               AS seats_total, \
            (SELECT COUNT(*) FROM enrollments e JOIN rooms r ON r.id = e.room_id \
-              WHERE r.course_id = $1 AND e.status = 'approved')::bigint AS enrolled_total",
-    )
+              WHERE r.course_id = $1 AND e.status = 'approved')::bigint AS enrolled_total, \
+           (SELECT COUNT(*) FROM sessions s JOIN rooms r ON r.id = s.room_id WHERE r.course_id = $1 \
+              AND s.attendance_confirmed_at IS NOT NULL AND s.not_held_reason IS NULL \
+              AND s.status::text <> 'cancelled')::bigint AS sessions_confirmed, \
+           (SELECT COUNT(*) FROM session_attendance sa JOIN sessions s ON s.id = sa.session_id \
+              JOIN rooms r ON r.id = s.room_id WHERE r.course_id = $1 AND s.attendance_confirmed_at IS NOT NULL \
+              AND s.not_held_reason IS NULL AND s.status::text <> 'cancelled' \
+              AND sa.status IN ('present', 'late'))::bigint AS attendance_attended, \
+           (SELECT COUNT(*) FROM session_attendance sa JOIN sessions s ON s.id = sa.session_id \
+              JOIN rooms r ON r.id = s.room_id WHERE r.course_id = $1 AND s.attendance_confirmed_at IS NOT NULL \
+              AND s.not_held_reason IS NULL AND s.status::text <> 'cancelled' \
+              AND sa.status IN ('present', 'late', 'absent'))::bigint AS attendance_counted, \
+           (SELECT COUNT(*) FROM sessions s JOIN rooms r ON r.id = s.room_id JOIN courses c ON c.id = r.course_id \
+              WHERE r.course_id = $1 AND {open})::bigint AS attendance_open, \
+           (SELECT COUNT(*) FROM session_change_requests q JOIN rooms r ON r.id = q.room_id \
+              WHERE r.course_id = $1 AND q.status = 'pending')::bigint AS requests_pending, \
+           (SELECT COUNT(*) FROM session_change_requests q JOIN rooms r ON r.id = q.room_id \
+              WHERE r.course_id = $1 AND q.status <> 'withdrawn')::bigint AS requests_total",
+        open = crate::attendance::open_where("$2")
+    ))
     .bind(course_id)
+    .bind(now)
     .fetch_one(db)
-    .await
+    .await?;
+    t.attendance_percent = attendance_percent(t.attendance_attended, t.attendance_counted);
+    Ok(t)
+}
+
+/// Whole percent, rounded half up; `None` with nothing counted.
+fn attendance_percent(attended: i64, counted: i64) -> Option<i64> {
+    (counted > 0).then(|| (attended * 100 + counted / 2) / counted)
 }
 
 async fn view(db: &sqlx::PgPool, course: Course, with_totals: bool, now: DateTime<Utc>) -> Result<CourseView, CodedError> {
     let breaks = load_breaks(db, course.id).await?;
-    let totals = if with_totals { Some(totals(db, course.id).await?) } else { None };
+    let totals = if with_totals { Some(totals(db, course.id, now).await?) } else { None };
     Ok(CourseView {
         state: course_state(&course, now),
         last_day_to_add: course.last_day_to_add(),
@@ -521,6 +569,17 @@ pub async fn publish_course(
     Ok(Json(view(&state.db, c, true, Utc::now()).await?))
 }
 
+/// May a course in this state be archived? A finished one (phase E: "a
+/// finished مقرر can be archived"), one never published (it held nothing),
+/// and an archived one again (nothing happens). A published course that is
+/// preparing, registering or running is refused (`course_not_finished`).
+pub fn may_archive(state: CourseState) -> bool {
+    match state {
+        CourseState::Finished | CourseState::Draft | CourseState::Archived => true,
+        CourseState::Preparing | CourseState::Registration | CourseState::Running => false,
+    }
+}
+
 /// `POST /api/admin/courses/{id}/archive`: read-only from now on.
 pub async fn archive_course(
     State(state): State<AppState>,
@@ -528,11 +587,30 @@ pub async fn archive_course(
     Path(id): Path<Uuid>,
 ) -> Result<Json<CourseView>, CodedError> {
     authz::require(auth.actor(), Permission::CoursesManage)?;
-    load_or_404(&state.db, id).await?;
-    sqlx::query("UPDATE courses SET archived_at = COALESCE(archived_at, NOW()), updated_at = NOW() WHERE id = $1")
-        .bind(id)
-        .execute(&state.db)
+    let now = Utc::now();
+    let mut tx = state.db.begin().await?;
+    lock_courses(&mut tx).await?;
+    let c = courses::load(&mut *tx, id).await?.ok_or(CodedError::from(StatusCode::NOT_FOUND))?;
+    if !may_archive(course_state(&c, now)) {
+        return Err(CodedError::new(StatusCode::CONFLICT, "course_not_finished"));
+    }
+    if c.archived_at.is_none() {
+        sqlx::query("UPDATE courses SET archived_at = $2, updated_at = NOW() WHERE id = $1")
+            .bind(id)
+            .bind(now)
+            .execute(&mut *tx)
+            .await?;
+        audit::record(
+            &mut tx,
+            audit::Who::from(&auth),
+            audit::Action::CourseArchived,
+            audit::Target::course(id, &c.name_ar),
+            json!({}),
+            None,
+        )
         .await?;
+    }
+    tx.commit().await?;
     let c = load_or_404(&state.db, id).await?;
     Ok(Json(view(&state.db, c, true, Utc::now()).await?))
 }
@@ -555,6 +633,15 @@ pub async fn unarchive_course(
             .bind(id)
             .execute(&mut *tx)
             .await?;
+        audit::record(
+            &mut tx,
+            audit::Who::from(&auth),
+            audit::Action::CourseUnarchived,
+            audit::Target::course(id, &c.name_ar),
+            json!({}),
+            None,
+        )
+        .await?;
     }
     tx.commit().await?;
     let c = load_or_404(&state.db, id).await?;
@@ -569,6 +656,213 @@ fn dates_of(c: &Course) -> CourseDates {
         teaching_starts_on: c.teaching_starts_on,
         teaching_ends_on: c.teaching_ends_on,
     }
+}
+
+/// A source series the clone did not copy, or copied with a place to fix.
+#[derive(Serialize, Clone)]
+pub struct CloneNote {
+    pub room_id: Uuid,
+    pub room_name: String,
+    pub teacher_id: Uuid,
+    pub teacher_name: String,
+    /// `teacher_not_teaching` (her role changed: skipped) or
+    /// `place_unavailable` (copied; its place is disabled or no longer of
+    /// her institution, so she picks another before confirming).
+    pub reason: &'static str,
+}
+
+#[derive(Serialize)]
+pub struct CloneResult {
+    #[serde(flatten)]
+    pub course: CourseView,
+    /// Drafts made, one per copied series.
+    pub drafts: usize,
+    pub skipped: Vec<CloneNote>,
+    pub needs_place: Vec<CloneNote>,
+}
+
+#[derive(sqlx::FromRow)]
+struct SourceSeries {
+    id: Uuid,
+    name: String,
+    teacher_id: Uuid,
+    teacher_name: String,
+    teaching: bool,
+    teacher_institution: Option<String>,
+    series_weekday: i16,
+    series_start_minute: i16,
+    series_duration_minutes: i32,
+    delivery_mode: String,
+    institution_code: Option<String>,
+    place_id: Option<Uuid>,
+    place_enabled: Option<bool>,
+    place_institution: Option<String>,
+}
+
+/// `POST /api/admin/courses/{id}/clone` → `201`: next year's مقرر (D1, 4.1),
+/// a draft (unpublished) with `cloned_from_id`, from the dates and names in
+/// the body; numbers not given are taken from the source, breaks are not
+/// copied (they belong to a year). Every confirmed, active series of the
+/// source becomes a **draft** for the same أميرة: weekday, time, duration,
+/// mode, place, institution; capacity from the new course's default; no
+/// students, حلقات, titles, requests or attendance. An أميرة who no longer
+/// teaches (role changed) is skipped and listed.
+pub async fn clone_course(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Path(source_id): Path<Uuid>,
+    Json(b): Json<CourseBody>,
+) -> Result<(StatusCode, Json<CloneResult>), CodedError> {
+    authz::require(auth.actor(), Permission::CoursesManage)?;
+    let src = load_or_404(&state.db, source_id).await?;
+    let name_ar = text(b.name_ar.as_deref().unwrap_or(""), 2, 120)?;
+    let name_en = match b.name_en.clone() {
+        None => src.name_en.clone(),
+        Some(Some(n)) if !n.trim().is_empty() => Some(text(&n, 2, 120)?),
+        Some(_) => None,
+    };
+    let academic_year = text(b.academic_year.as_deref().unwrap_or(""), 1, 40)?;
+    let timezone = match b.timezone.as_deref() {
+        None => src.timezone.clone(),
+        Some(tz) => validate_iana_timezone(tz).ok_or(bad("invalid_timezone"))?.to_string(),
+    };
+    let (Some(opens), Some(closes), Some(starts_on), Some(ends_on)) = (
+        b.registration_opens_at,
+        b.registration_closes_at,
+        b.teaching_starts_on,
+        b.teaching_ends_on,
+    ) else {
+        return Err(bad("missing_dates"));
+    };
+    check_numbers(&b)?;
+    let dates = CourseDates {
+        timezone: crate::timezone::parse_tz(&timezone),
+        registration_opens_at: opens,
+        registration_closes_at: closes,
+        teaching_starts_on: starts_on,
+        teaching_ends_on: ends_on,
+    };
+    courses::validate_dates(&dates).map_err(bad)?;
+    let breaks = b.breaks.clone().unwrap_or_default();
+    break_ranges(&breaks)?;
+    let capacity = b.default_capacity.unwrap_or(src.default_capacity);
+
+    let mut tx = state.db.begin().await?;
+    lock_courses(&mut tx).await?;
+    check_overlap(&mut tx, None, &dates).await?;
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO courses (name_ar, name_en, academic_year, timezone, registration_opens_at, \
+         registration_closes_at, teaching_starts_on, teaching_ends_on, default_capacity, default_duration_minutes, \
+         late_after_minutes, attendance_reminder_after_minutes, attendance_notice_hour, \
+         teacher_attendance_edit_days, attendance_certificate_percent, cloned_from_id, created_by) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id",
+    )
+    .bind(&name_ar)
+    .bind(&name_en)
+    .bind(&academic_year)
+    .bind(&timezone)
+    .bind(opens)
+    .bind(closes)
+    .bind(starts_on)
+    .bind(ends_on)
+    .bind(capacity)
+    .bind(b.default_duration_minutes.unwrap_or(src.default_duration_minutes))
+    .bind(b.late_after_minutes.unwrap_or(src.late_after_minutes))
+    .bind(b.attendance_reminder_after_minutes.unwrap_or(src.attendance_reminder_after_minutes))
+    .bind(b.attendance_notice_hour.unwrap_or(src.attendance_notice_hour))
+    .bind(b.teacher_attendance_edit_days.unwrap_or(src.teacher_attendance_edit_days))
+    .bind(b.attendance_certificate_percent.unwrap_or(src.attendance_certificate_percent))
+    .bind(source_id)
+    .bind(auth.id)
+    .fetch_one(&mut *tx)
+    .await?;
+    replace_breaks(&mut tx, id, &breaks).await?;
+
+    let series: Vec<SourceSeries> = sqlx::query_as(&format!(
+        "SELECT r.id, r.name, r.teacher_id, u.name AS teacher_name, (u.role IN {teaching}) AS teaching, \
+         u.university_code AS teacher_institution, r.series_weekday, r.series_start_minute, \
+         r.series_duration_minutes, r.delivery_mode, r.institution_code, r.place_id, \
+         p.enabled AS place_enabled, p.institution_code AS place_institution \
+         FROM rooms r JOIN users u ON u.id = r.teacher_id LEFT JOIN places p ON p.id = r.place_id \
+         WHERE r.course_id = $1 AND r.series_state = 'confirmed' AND r.is_active \
+         ORDER BY u.name, r.series_weekday, r.series_start_minute, r.id",
+        teaching = authz::TEACHING_ROLES_SQL
+    ))
+    .bind(source_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let note = |s: &SourceSeries, reason: &'static str| CloneNote {
+        room_id: s.id,
+        room_name: s.name.clone(),
+        teacher_id: s.teacher_id,
+        teacher_name: s.teacher_name.clone(),
+        reason,
+    };
+    let mut drafts = 0;
+    let mut skipped = Vec::new();
+    let mut needs_place = Vec::new();
+    for s in &series {
+        if !s.teaching {
+            skipped.push(note(s, "teacher_not_teaching"));
+            continue;
+        }
+        let slot = courses::schedule::Slot {
+            weekday: s.series_weekday,
+            start_minute: s.series_start_minute,
+            duration_minutes: s.series_duration_minutes,
+        };
+        let name = if s.name == courses::default_series_name(&src.name_ar, slot) {
+            courses::default_series_name(&name_ar, slot)
+        } else {
+            s.name.clone()
+        };
+        if s.delivery_mode == courses::DELIVERY_IN_PERSON {
+            let usable = s.place_enabled == Some(true)
+                && s.place_institution.is_some()
+                && s.place_institution == s.teacher_institution;
+            if !usable {
+                needs_place.push(note(s, "place_unavailable"));
+            }
+        }
+        sqlx::query(
+            "INSERT INTO rooms (id, name, teacher_id, max_students, is_active, riwaya, halaqah_type, is_public, \
+             enrollment_open, requires_approval, setup_completed_at, timezone, website_listed, course_id, delivery_mode, \
+             institution_code, place_id, series_state, series_weekday, series_start_minute, series_duration_minutes, \
+             series_added_by, cloned_from_id) \
+             VALUES (gen_random_uuid(), $1, $2, $3, true, 'hafs', 'hifz'::halaqah_type, false, true, false, NOW(), $4, \
+             false, $5, $6, $7, $8, 'draft', $9, $10, $11, $12, $13)",
+        )
+        .bind(&name)
+        .bind(s.teacher_id)
+        .bind(capacity)
+        .bind(&timezone)
+        .bind(id)
+        .bind(&s.delivery_mode)
+        .bind(&s.institution_code)
+        .bind(s.place_id)
+        .bind(slot.weekday)
+        .bind(slot.start_minute)
+        .bind(slot.duration_minutes)
+        .bind(auth.id)
+        .bind(s.id)
+        .execute(&mut *tx)
+        .await?;
+        drafts += 1;
+    }
+    audit::record(
+        &mut tx,
+        audit::Who::from(&auth),
+        audit::Action::CourseCloned,
+        audit::Target::course(id, &name_ar),
+        json!({ "source_id": source_id, "drafts": drafts, "skipped": skipped.len() }),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    tracing::info!(admin = %auth.id, source = %source_id, course = %id, drafts, "course cloned");
+    let c = load_or_404(&state.db, id).await?;
+    let course = view(&state.db, c, true, Utc::now()).await?;
+    Ok((StatusCode::CREATED, Json(CloneResult { course, drafts, skipped, needs_place })))
 }
 
 /// The current course for any signed-in user, with the أميرة's lock.

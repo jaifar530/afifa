@@ -412,6 +412,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/admin/courses/{id}/publish", post(handlers::courses::publish_course))
         .route("/api/admin/courses/{id}/archive", post(handlers::courses::archive_course))
         .route("/api/admin/courses/{id}/unarchive", post(handlers::courses::unarchive_course))
+        .route("/api/admin/courses/{id}/clone", post(handlers::courses::clone_course))
         .route("/api/admin/courses/{id}/teachers", get(handlers::courses::course_teachers))
         .route("/api/admin/courses/{id}/invitations", post(handlers::courses::send_invitations))
         .route(
@@ -453,6 +454,14 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/attendance/open", get(handlers::attendance::open_list))
         .route("/api/attendance/overview", get(handlers::attendance::overview))
         .route("/api/me/teaching-reminders", get(handlers::attendance::my_teaching_reminders))
+        // AF-024 phase E: change requests.
+        .route("/api/sessions/{id}/change-requests", post(handlers::change_requests::create_for_session))
+        .route("/api/series/{id}/change-requests", post(handlers::change_requests::create_for_series))
+        .route("/api/change-requests", get(handlers::change_requests::list_to_decide))
+        .route("/api/change-requests/{id}/withdraw", post(handlers::change_requests::withdraw))
+        .route("/api/change-requests/{id}/approve", post(handlers::change_requests::approve))
+        .route("/api/change-requests/{id}/reject", post(handlers::change_requests::reject))
+        .route("/api/me/change-requests", get(handlers::change_requests::my_requests))
         .route("/api/me/notifications", get(handlers::attendance::my_notifications))
         .route("/api/me/notifications/unread", get(handlers::attendance::my_unread))
         .route("/api/me/notifications/read-all", post(handlers::attendance::mark_all_read))

@@ -79,7 +79,7 @@ pub fn local_instant(tz: Tz, date: NaiveDate, minute: i16) -> DateTime<Utc> {
 }
 
 /// The first date on or after `from` that falls on `weekday` (0 = Monday).
-fn first_on_weekday(from: NaiveDate, weekday: i16) -> NaiveDate {
+pub fn first_on_weekday(from: NaiveDate, weekday: i16) -> NaiveDate {
     let have = from.weekday().num_days_from_monday() as i64;
     let want = weekday.clamp(0, 6) as i64;
     from + Duration::days((want - have).rem_euclid(7))

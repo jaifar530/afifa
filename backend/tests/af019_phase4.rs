@@ -1305,6 +1305,10 @@ async fn t_scope4_me_permissions_and_supervisor() {
         "series_place_change",
         // AF-024 phase D: attendance in place of her أميرات (switch on).
         "attendance_supervise",
+        // AF-024 phase E: asking for a change on her own حلقة, deciding her
+        // أميرات' requests (a series-wide request stays off by default).
+        "change_request_create",
+        "change_request_decide",
     ]
     .iter()
     .map(|x| x.to_string())

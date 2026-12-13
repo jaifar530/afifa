@@ -1072,7 +1072,28 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         }
         "session_rescheduled" => {
             let untitled = vars.values.get("session_title").map_or(true, |t| t.trim().is_empty());
+            // AF-024 phase E: a whole series moved by an approved request
+            // (one e-mail per student, not one per حلقة).
+            let series = vars.values.get("scope").map(String::as_str) == Some("series");
             let (subject, heading, p1, cta_label) = match locale {
+                "ar" if series => (
+                    "تغيير موعد حلقات «{{room_name}}»",
+                    "تغيير موعد الحلقات",
+                    "تغيّر موعد الحلقات القادمة في سلسلة حلقات «{{room_name}}»: أصبحت تُعقد يوم {{weekday}}. أول حلقة بالموعد الجديد: {{session_time}}.",
+                    "الذهاب إلى سلسلة الحلقات",
+                ),
+                "fr" if series => (
+                    "Nouvel horaire — {{room_name}}",
+                    "Nouvel horaire",
+                    "Les prochaines séances de « {{room_name}} » ont lieu désormais le {{weekday}}. Première séance au nouvel horaire : {{session_time}}.",
+                    "Voir la série",
+                ),
+                _ if series => (
+                    "New schedule — {{room_name}}",
+                    "New schedule",
+                    "The coming sessions of \"{{room_name}}\" now take place on {{weekday}}. First session at the new time: {{session_time}}.",
+                    "View series",
+                ),
                 "ar" if untitled => (
                     "تغيير موعد حلقة في سلسلة حلقات «{{room_name}}»",
                     "تغيير موعد الحلقة",
@@ -1117,6 +1138,67 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 &[sub(p1)],
                 Some((cta_label, &session_url)),
             );
+            RenderedEmail {
+                subject: sub(subject),
+                html,
+                text,
+            }
+        }
+        // AF-024 phase E: her change request was approved or rejected
+        // (D9, D10); class change.
+        "change_request_decided" => {
+            let approved = vars.values.get("decision").map(String::as_str) == Some("approved");
+            let has_note = vars.values.get("note").is_some_and(|n| !n.trim().is_empty());
+            let (subject, heading, p1, note, cta_label) = match (locale, approved) {
+                ("ar", true) => (
+                    "قُبل طلب التغيير: «{{room_name}}»",
+                    "السلام عليكم {{name}}",
+                    "قُبل طلبك: {{what}}. أُبلغت الطالبات بالتغيير.",
+                    "ملاحظة: {{note}}",
+                    "طلبات التغيير",
+                ),
+                ("ar", false) => (
+                    "لم يُقبل طلب التغيير: «{{room_name}}»",
+                    "السلام عليكم {{name}}",
+                    "لم يُقبل طلبك: {{what}}. تبقى الحلقة على موعدها.",
+                    "السبب: {{note}}",
+                    "طلبات التغيير",
+                ),
+                ("fr", true) => (
+                    "Demande acceptée — {{room_name}}",
+                    "Assalamou alaykoum {{name}}",
+                    "Votre demande a été acceptée : {{what}}. Les étudiantes ont été informées.",
+                    "Note : {{note}}",
+                    "Mes demandes",
+                ),
+                ("fr", false) => (
+                    "Demande refusée — {{room_name}}",
+                    "Assalamou alaykoum {{name}}",
+                    "Votre demande n'a pas été acceptée : {{what}}. La séance garde son horaire.",
+                    "Raison : {{note}}",
+                    "Mes demandes",
+                ),
+                (_, true) => (
+                    "Change request approved — {{room_name}}",
+                    "Assalamu alaykum {{name}}",
+                    "Your request was approved: {{what}}. The students have been told.",
+                    "Note: {{note}}",
+                    "My requests",
+                ),
+                (_, false) => (
+                    "Change request not approved — {{room_name}}",
+                    "Assalamu alaykum {{name}}",
+                    "Your request was not approved: {{what}}. The session keeps its time.",
+                    "Reason: {{note}}",
+                    "My requests",
+                ),
+            };
+            let app_url = vars.values.get("app_url").cloned().unwrap_or_default();
+            let mut paragraphs = vec![sub(p1)];
+            if has_note {
+                paragraphs.push(sub(note));
+            }
+            let (html, text) = email_layout(locale, &sub(heading), &paragraphs, Some((cta_label, &app_url)));
             RenderedEmail {
                 subject: sub(subject),
                 html,
@@ -1648,6 +1730,7 @@ mod tests {
         "share_nudge", "new_signup_digest", "student_custom_message", "teacher_custom_message",
         "staff_invite", "certificate_issued", "university_email_code", "series_subscribed",
         "series_switched", "title_reminder", "attendance_reminder", "attendance_notice",
+        "change_request_decided",
     ];
 
     fn vars() -> TemplateVars {
@@ -1656,7 +1739,7 @@ mod tests {
             "name", "teacher_name", "student_name", "room_name", "halaqah_name", "session_title",
             "session_time", "session_date", "weekday", "recitation_ref", "grade_label", "recited_line",
             "corrections_summary", "next_target_line", "count", "subject", "message", "kind_label",
-            "left_room_name", "where", "session_label",
+            "left_room_name", "where", "session_label", "what", "note",
         ] {
             v = v.with(k, "س");
         }
@@ -1686,6 +1769,29 @@ mod tests {
         let ar = render("session_reminder", "ar", &vars().with("meet_url", "https://meet.google.com/x"));
         assert!(ar.html.contains("dir=\"rtl\""));
         assert!(ar.html.contains("رابط Google Meet"));
+    }
+
+    /// AF-024 phase E: the decided e-mail (approved / rejected, the note
+    /// only when given) and the series variant of `session_rescheduled`.
+    #[test]
+    fn change_request_emails() {
+        for locale in ["ar", "en", "fr"] {
+            let ok = render("change_request_decided", locale, &vars().with("decision", "approved").with("what", "نقل X"));
+            let no = render("change_request_decided", locale, &vars().with("decision", "rejected").with("note", "تعارض"));
+            assert_ne!(ok.subject, no.subject, "{locale}");
+            assert!(no.text.contains("تعارض"), "{locale}");
+            let bare = render("change_request_decided", locale, &vars().with("decision", "rejected").with("note", " "));
+            assert!(!bare.text.contains("{{"), "{locale}");
+            let series = render("session_rescheduled", locale, &vars().with("scope", "series").with("weekday", "W"));
+            let one = render("session_rescheduled", locale, &vars());
+            assert_ne!(series.subject, one.subject, "{locale}");
+            assert!(series.text.contains('W'), "{locale}");
+        }
+        let ar = render("change_request_decided", "ar", &vars().with("decision", "approved").with("what", "نقل الحلقة ٣"));
+        assert!(ar.subject.starts_with("قُبل طلب التغيير"));
+        assert!(ar.text.contains("نقل الحلقة ٣"));
+        let ar_no = render("change_request_decided", "ar", &vars().with("decision", "rejected"));
+        assert!(ar_no.subject.starts_with("لم يُقبل"));
     }
 
     #[test]

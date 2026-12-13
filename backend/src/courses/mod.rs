@@ -16,6 +16,7 @@
 
 pub mod emails;
 pub mod registration;
+pub mod requests;
 pub mod schedule;
 pub mod series;
 

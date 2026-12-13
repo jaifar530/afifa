@@ -897,6 +897,9 @@ pub async fn issue_candidates(
                 v["attendance"] = share.1.to_json();
                 if let Some(open) = &open_sessions {
                     v["attendance"]["open_sessions"] = json!(open.len());
+                    // AF-024 phase E: which ones, so the issue screen links
+                    // to their sheets (as the `attendance_open` refusal does).
+                    v["attendance"]["open_list"] = Value::Array(open.clone());
                 }
             }
             v

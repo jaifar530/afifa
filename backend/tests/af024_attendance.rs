@@ -1419,6 +1419,8 @@ async fn t_certificate_counts_confirmed_halaqat() {
     assert_eq!(st1["attendance"]["percent"], json!(100));
     assert_eq!(st1["attendance"]["required"], json!(75));
     assert_eq!(st1["attendance"]["open_sessions"], json!(1));
+    // AF-024 phase E: and which one, for the links on the issue screen.
+    assert_eq!(st1["attendance"]["open_list"][0]["id"], json!(s[5]));
     // The last one taken: St1 at exactly 75% passes, St2 at 50% is refused.
     let changes = vec![(f.id(St1), Some(Status::Absent)), (f.id(St2), Some(Status::Excused))];
     f.write(s[5], A, Editor::Admin, Write::Statuses { changes, notes: None, confirm: true }, now).await.unwrap();

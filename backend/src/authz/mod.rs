@@ -209,10 +209,24 @@ pub enum Permission {
     /// `supervisor_edit_attendance` (on by default). The أميرة uses
     /// [`Permission::AttendanceEdit`] on her own.
     AttendanceSupervise,
+    /// AF-024 phase E (R8, D9, D11): ask to move or cancel one future حلقة
+    /// of her own series. The أميرة, and a supervisor on a series she
+    /// teaches (the room relation must be `Owner`). Never the admin: she
+    /// decides.
+    ChangeRequestCreate,
+    /// AF-024 phase E (R8, D10): ask to move a whole series to another
+    /// weekday and time. As [`Permission::ChangeRequestCreate`], behind
+    /// `teacher_change_series_time` (off by default).
+    ChangeRequestSeries,
+    /// AF-024 phase E (D9, owner question 5): approve or reject a change
+    /// request. The admin (any, always); a supervisor on her أميرات' series
+    /// (not behind `supervisor_manage`: it is an approval, not organising);
+    /// never on her own request (the handler refuses the `Owner` relation).
+    ChangeRequestDecide,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 43] = [
+    pub const ALL: [Permission; 46] = [
         Permission::ScopeAll,
         Permission::UsersManage,
         Permission::AdminDashboard,
@@ -256,6 +270,9 @@ impl Permission {
         Permission::SessionTitles,
         Permission::SeriesPlaceChange,
         Permission::AttendanceSupervise,
+        Permission::ChangeRequestCreate,
+        Permission::ChangeRequestSeries,
+        Permission::ChangeRequestDecide,
     ];
 
     pub fn name(self) -> &'static str {
@@ -303,6 +320,9 @@ impl Permission {
             Permission::SessionTitles => "session_titles",
             Permission::SeriesPlaceChange => "series_place_change",
             Permission::AttendanceSupervise => "attendance_supervise",
+            Permission::ChangeRequestCreate => "change_request_create",
+            Permission::ChangeRequestSeries => "change_request_series",
+            Permission::ChangeRequestDecide => "change_request_decide",
         }
     }
 
@@ -362,8 +382,8 @@ pub enum RoleSwitch {
     /// ([`Permission::SupervisionManage`]). Off: she only views and listens
     /// (study 5.1); listening is not behind it.
     SupervisorManage,
-    /// AF-024 (R8, D10): the أميرة may ask to move a whole series. Off by
-    /// default; read by the change-request phase, gates nothing yet.
+    /// AF-024 (R8, D10): the أميرة may ask to move a whole series
+    /// ([`Permission::ChangeRequestSeries`]). Off by default.
     TeacherChangeSeriesTime,
     /// AF-024 (R5, D5): the أميرة changes the place of one حلقة or of all
     /// future ones without approval ([`Permission::SeriesPlaceChange`]).
@@ -599,10 +619,15 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::PlacesManage
             | Permission::SessionTitles
             | Permission::SeriesPlaceChange
-            | Permission::AttendanceSupervise => true,
+            | Permission::AttendanceSupervise
+            | Permission::ChangeRequestDecide => true,
             // An admin is not enrolled, and a session without a halaqah
-            // needs one: she picks the halaqah (400 room_required).
-            Permission::RoomJoin | Permission::SessionAutoRoom => false,
+            // needs one: she picks the halaqah (400 room_required). AF-024
+            // phase E: she decides change requests; she does not ask.
+            Permission::RoomJoin
+            | Permission::SessionAutoRoom
+            | Permission::ChangeRequestCreate
+            | Permission::ChangeRequestSeries => false,
         },
         Role::Teacher => match p {
             Permission::RoomCreate => s.teacher_create_rooms,
@@ -628,6 +653,9 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             // and their titles; the place behind `teacher_change_place`.
             Permission::SeriesManage | Permission::SessionTitles => true,
             Permission::SeriesPlaceChange => s.teacher_change_place,
+            // AF-024 phase E: she asks; the whole series behind its switch.
+            Permission::ChangeRequestCreate => true,
+            Permission::ChangeRequestSeries => s.teacher_change_series_time,
             Permission::ScopeAll
             | Permission::UsersManage
             | Permission::AdminDashboard
@@ -651,7 +679,8 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::SeriesAddForTeacher
             | Permission::SeriesCapacityEdit
             | Permission::PlacesManage
-            | Permission::AttendanceSupervise => false,
+            | Permission::AttendanceSupervise
+            | Permission::ChangeRequestDecide => false,
         },
         // Phase 4 (study D3): on the halaqat she teaches herself she has the
         // teacher's rights, under the teacher switches; she also sees her
@@ -696,6 +725,12 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             Permission::SeriesAddForTeacher | Permission::SeriesCapacityEdit => s.supervisor_manage,
             // AF-024 phase D (D34): attendance of her teachers' حلقات.
             Permission::AttendanceSupervise => s.supervisor_edit_attendance,
+            // AF-024 phase E: on a series she teaches she asks like an
+            // أميرة (the teacher switch binds her there); she decides her
+            // أميرات' requests (the room relation decides which).
+            Permission::ChangeRequestCreate => true,
+            Permission::ChangeRequestSeries => s.teacher_change_series_time,
+            Permission::ChangeRequestDecide => true,
             Permission::ScopeAll
             | Permission::UsersManage
             | Permission::AdminDashboard
@@ -795,7 +830,7 @@ mod tests {
         // room-scoped cells are "on her own halaqat" (the room relation
         // decides); on her teachers' halaqat the relation gives her
         // `SupervisionManage`'s actions (phase 5).
-        let table: [(Permission, bool, bool, bool, bool); 43] = [
+        let table: [(Permission, bool, bool, bool, bool); 46] = [
             (ScopeAll, true, false, false, false),
             (UsersManage, true, false, false, false),
             (AdminDashboard, true, false, false, false),
@@ -842,6 +877,10 @@ mod tests {
             (SeriesPlaceChange, true, true, true, false),
             // AF-024 phase D (D34): attendance in place of her أميرات.
             (AttendanceSupervise, true, true, false, false),
+            // AF-024 phase E: the series kind is off by default (its switch).
+            (ChangeRequestCreate, false, true, true, false),
+            (ChangeRequestSeries, false, false, false, false),
+            (ChangeRequestDecide, true, true, false, false),
         ];
         let s = RoleSettings::default();
         // Every permission is in the table exactly once.
@@ -906,11 +945,11 @@ mod tests {
                     SeriesCapacityEdit,
                 ],
             ),
-            // AF-024: read by the change-request phase; narrows nothing yet.
+            // AF-024 phase E: the series-wide request.
             (
                 "teacher_change_series_time",
                 |s| s.teacher_change_series_time = false,
-                &[],
+                &[ChangeRequestSeries],
             ),
             (
                 "teacher_change_place",
@@ -923,7 +962,7 @@ mod tests {
                 &[AttendanceSupervise],
             ),
         ];
-        let on = RoleSettings::default();
+        let on = RoleSettings::ALL_ON;
         for (name, off, affected) in cases {
             let mut s = on;
             off(&mut s);
@@ -1044,6 +1083,8 @@ mod tests {
             "places_manage",
             // AF-024 phase D.
             "attendance_supervise",
+            // AF-024 phase E.
+            "change_request_decide",
         ]);
         supervisor.sort();
         want.sort();
@@ -1054,7 +1095,13 @@ mod tests {
         off.supervisor_manage = false;
         let mut supervisor = permission_names(Role::Supervisor, &off);
         let mut want = teacher.clone();
-        want.extend(["supervision_view", "live_observe", "places_manage", "attendance_supervise"]);
+        want.extend([
+            "supervision_view",
+            "live_observe",
+            "places_manage",
+            "attendance_supervise",
+            "change_request_decide",
+        ]);
         supervisor.sort();
         want.sort();
         assert_eq!(supervisor, want);

@@ -87,6 +87,9 @@ fn supervisor_right(p: Permission) -> SupervisorRight {
         // attendance is behind its own switch (`allows` reads it), not
         // behind `supervisor_manage`.
         Permission::AttendanceSupervise => SupervisorRight::View,
+        // AF-024 phase E: deciding her أميرات' change requests is an
+        // approval, not organising: not behind `supervisor_manage`.
+        Permission::ChangeRequestDecide => SupervisorRight::View,
         Permission::RoomCreate
         | Permission::RoomEdit
         | Permission::RoomMakePublic
@@ -128,7 +131,10 @@ fn supervisor_right(p: Permission) -> SupervisorRight {
         | Permission::UniversityEmailVerifyManual
         // AF-024: not tied to a halaqah (the handler checks the institution).
         | Permission::CoursesManage
-        | Permission::PlacesManage => SupervisorRight::No,
+        | Permission::PlacesManage
+        // AF-024 phase E: she asks only on a series she teaches (`Owner`).
+        | Permission::ChangeRequestCreate
+        | Permission::ChangeRequestSeries => SupervisorRight::No,
     }
 }
 
@@ -1133,18 +1139,21 @@ mod tests {
 
     #[test]
     fn manage_needs_role_and_relation() {
+        // The actors carry every switch on (`actor`), so the role is asked
+        // with the same switches (AF-024 phase E: `change_request_series`
+        // is off by default).
         for p in Permission::ALL {
             let admin = access(Role::Admin, OTHER, false, None);
             assert_eq!(
                 admin.may(p),
-                allows(Role::Admin, p, &RoleSettings::default()),
+                allows(Role::Admin, p, &RoleSettings::ALL_ON),
                 "{p:?}"
             );
             // The halaqah's teacher never observes it: she teaches it.
             let own = access(Role::Teacher, OWNER, false, None);
             assert_eq!(
                 own.may(p),
-                allows(Role::Teacher, p, &RoleSettings::default()) && p != Permission::LiveObserve,
+                allows(Role::Teacher, p, &RoleSettings::ALL_ON) && p != Permission::LiveObserve,
                 "{p:?}"
             );
             let other = access(Role::Teacher, OTHER, false, None);
@@ -1155,7 +1164,7 @@ mod tests {
             let sup_own = access(Role::Supervisor, OWNER, false, None);
             assert_eq!(
                 sup_own.may(p),
-                allows(Role::Supervisor, p, &RoleSettings::default()) && p != Permission::LiveObserve,
+                allows(Role::Supervisor, p, &RoleSettings::ALL_ON) && p != Permission::LiveObserve,
                 "{p:?}"
             );
         }
@@ -1208,8 +1217,8 @@ mod tests {
         for p in Permission::ALL {
             let (on, off) = if p == EnrollmentsView || p == LiveObserve || p == CertificatesIssue {
                 (Ok(()), Ok(()))
-            } else if p == AttendanceSupervise {
-                // AF-024 phase D: its own switch, not `supervisor_manage`.
+            } else if p == AttendanceSupervise || p == ChangeRequestDecide {
+                // AF-024 phases D and E: not behind `supervisor_manage`.
                 (Ok(()), Ok(()))
             } else if manage.contains(&p) {
                 (Ok(()), Err(Denial::Disabled))

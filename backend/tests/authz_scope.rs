@@ -908,6 +908,8 @@ async fn t_scope_me_lists_permissions() {
         "places_manage", "session_titles", "series_place_change",
         // AF-024 phase D: attendance in place of an أميرة.
         "attendance_supervise",
+        // AF-024 phase E: deciding change requests.
+        "change_request_decide",
     ]);
     let teacher = owned(&[
         "calendar_connect", "room_create", "room_edit", "room_make_public", "room_archive",
@@ -917,6 +919,8 @@ async fn t_scope_me_lists_permissions() {
         "certificates_issue",
         // AF-024 phase B: her own series, their titles and (switch on) place.
         "series_manage", "session_titles", "series_place_change",
+        // AF-024 phase E: asking her مشرفة to move or cancel a حلقة.
+        "change_request_create",
     ]);
     let student = owned(&["room_join"]);
     for (who, want) in [(A, &admin), (T1, &teacher), (St1, &student)] {

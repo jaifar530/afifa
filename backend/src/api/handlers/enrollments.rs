@@ -553,10 +553,62 @@ async fn create_free_enrollment(
     Ok((StatusCode::CREATED, Json(row)))
 }
 
+/// AF-024 phase E: a finished or archived مقرر is read-only, its
+/// enrolments included (`409 course_read_only`). `true` when the room is a
+/// series of such a course.
+async fn course_read_only(db: &sqlx::PgPool, room_id: Uuid) -> Result<bool, sqlx::Error> {
+    let Some(course_id) = room_course(db, room_id).await? else { return Ok(false) };
+    Ok(crate::courses::load(db, course_id)
+        .await?
+        .is_some_and(|c| crate::courses::read_only(&c, Utc::now())))
+}
+
+fn read_only_message() -> (StatusCode, Json<ApiMessage>) {
+    (
+        StatusCode::CONFLICT,
+        Json(ApiMessage {
+            message: "انتهى المقرر أو أُرشف: لا تُغيَّر تسجيلاته",
+            code: crate::courses::CODE_COURSE_READ_ONLY,
+        }),
+    )
+}
+
+/// `DELETE /api/rooms/{room_id}/enrollments/{enrollment_id}`: staff remove a
+/// student (a course series of a read-only مقرر refuses it).
 pub async fn delete_enrollment(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Path((room_id, enrollment_id)): Path<(Uuid, Uuid)>,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let teacher: Result<Option<Uuid>, sqlx::Error> = sqlx::query_scalar("SELECT teacher_id FROM rooms WHERE id = $1")
+        .bind(room_id)
+        .fetch_optional(&state.db)
+        .await;
+    let teacher_id = match teacher {
+        Ok(Some(t)) => t,
+        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    if let Err(r) = authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsManage, teacher_id).await {
+        return r.into_response();
+    }
+    match course_read_only(&state.db, room_id).await {
+        Ok(true) => return read_only_message().into_response(),
+        Ok(false) => {}
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+    match remove_enrollment(state, auth, room_id, enrollment_id).await {
+        Ok(s) => s.into_response(),
+        Err(r) => r.into_response(),
+    }
+}
+
+async fn remove_enrollment(
+    state: AppState,
+    auth: AuthenticatedUser,
+    room_id: Uuid,
+    enrollment_id: Uuid,
 ) -> Result<StatusCode, Refused> {
     let room: Option<(Uuid,)> = sqlx::query_as("SELECT teacher_id FROM rooms WHERE id = $1")
         .bind(room_id)
@@ -1587,6 +1639,10 @@ pub async fn reject_enrollment(
     authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsManage, teacher_id)
         .await
         .map_err(refused_msg)?;
+    // AF-024 phase E: nothing changes in a read-only مقرر.
+    if course_read_only(&state.db, room_id).await.map_err(|_| server_error_msg())? {
+        return Err(read_only_message());
+    }
 
     let current: Option<(String,)> = sqlx::query_as(
         "SELECT status FROM enrollments WHERE id = $1 AND room_id = $2",
