@@ -785,6 +785,17 @@ async fn t_in_person_join_refused() {
         .execute(&f.pool)
         .await
         .unwrap();
+    // Nor can the series or one of its حلقات be moved to Google Meet (the
+    // calendar invite would carry a Meet link).
+    let r = f.put(&format!("/api/rooms/{room}/venue"), json!({ "venue": "google_meet" }), T1).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.text);
+    assert_eq!(code(&r), "in_person_session");
+    let r = f.put(&format!("/api/sessions/{s}/venue"), json!({ "venue": "google_meet" }), A).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.text);
+    assert_eq!(code(&r), "in_person_session");
+    // The audio-room venue is still accepted (it is the default).
+    let r = f.put(&format!("/api/rooms/{room}/venue"), json!({ "venue": "livekit" }), T1).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
 }
 
 /// A change of the teaching dates or breaks: the preview counts, the apply

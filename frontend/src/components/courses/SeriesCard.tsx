@@ -5,7 +5,7 @@
 // lock after registration opens and the course read-only rule show here too.
 
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -20,6 +20,7 @@ import {
 
 export function SeriesCard({ series, showTeacher = false }: { series: Series; showTeacher?: boolean }) {
   const { t } = useTranslation();
+  const location = useLocation();
   const [error, setError] = useState<string | null>(null);
   const [capacity, setCapacity] = useState<string>(String(series.max_students));
   const [editingCapacity, setEditingCapacity] = useState(false);
@@ -126,7 +127,9 @@ export function SeriesCard({ series, showTeacher = false }: { series: Series; sh
         ) : null}
         {!draft && (series.can_edit_titles || series.can_change_place) ? (
           <Button asChild size="sm" variant="outline">
-            <Link to={`/series/${series.id}/titles`}>{t("courses.series.titles")}</Link>
+            <Link to={`/series/${series.id}/titles`} state={{ from: location.pathname }}>
+              {t("courses.series.titles")}
+            </Link>
           </Button>
         ) : null}
         {series.can_edit_capacity && !editingCapacity ? (

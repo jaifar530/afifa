@@ -64,11 +64,11 @@ vi.mock("react-i18next", () => ({
 
 import { SeriesTitlesPage } from "./SeriesTitlesPage";
 
-function renderPage() {
+function renderPage(from?: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={["/series/r1/titles"]}>
+      <MemoryRouter initialEntries={[from ? { pathname: "/series/r1/titles", state: { from } } : "/series/r1/titles"]}>
         <Routes>
           <Route path="/series/:id/titles" element={<SeriesTitlesPage />} />
         </Routes>
@@ -100,6 +100,18 @@ describe("SeriesTitlesPage", () => {
       expect(put).toHaveBeenCalledWith("series/r1/titles", { titles: [{ session_id: "s2", title: "البقرة ١-٥" }] }),
     );
     expect(await screen.findByRole("status")).toHaveTextContent("courses.titles.saved");
+  });
+
+  it("goes back to the page that opened it, else to her series", async () => {
+    renderPage("/supervision/teachers/t-1");
+    await screen.findAllByTestId("title-row");
+    expect(screen.getByRole("link", { name: /common.back/ })).toHaveAttribute("href", "/supervision/teachers/t-1");
+  });
+
+  it("without an origin goes back to «سلاسل حلقاتي»", async () => {
+    renderPage();
+    await screen.findAllByTestId("title-row");
+    expect(screen.getByRole("link", { name: /courses.nav.mySeries/ })).toHaveAttribute("href", "/my-series");
   });
 
   it("is read-only without the titles right", async () => {

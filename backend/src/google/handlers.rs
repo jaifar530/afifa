@@ -277,12 +277,12 @@ pub async fn set_room_venue(
     if venue != VENUE_LIVEKIT && venue != VENUE_MEET {
         return Err(err(StatusCode::BAD_REQUEST, "invalid_venue"));
     }
-    let teacher_id: Option<Uuid> = sqlx::query_scalar("SELECT teacher_id FROM rooms WHERE id = $1")
+    let row: Option<(Uuid, String)> = sqlx::query_as("SELECT teacher_id, delivery_mode FROM rooms WHERE id = $1")
         .bind(room_id)
         .fetch_optional(&state.db)
         .await
         .map_err(server_error)?;
-    let Some(teacher_id) = teacher_id else {
+    let Some((teacher_id, delivery_mode)) = row else {
         return Err(err(StatusCode::NOT_FOUND, "not_found"));
     };
     // 403 (no teacher switch refuses an edit), 404 outside a supervisor's
@@ -301,6 +301,11 @@ pub async fn set_room_venue(
         });
     }
     if venue == VENUE_MEET {
+        // AF-024 (B9): a حضوري series has no Meet (nor a Meet link in the
+        // calendar invite).
+        if delivery_mode == crate::courses::DELIVERY_IN_PERSON {
+            return Err(err(StatusCode::CONFLICT, crate::courses::CODE_IN_PERSON));
+        }
         if !state.config.google.meet_ready() {
             return Err(err(StatusCode::CONFLICT, "google_meet_disabled"));
         }
@@ -358,14 +363,14 @@ pub async fn set_session_venue(
             return Err(err(StatusCode::BAD_REQUEST, "invalid_venue"));
         }
     }
-    let row: Option<(Uuid, Uuid, String, String)> = sqlx::query_as(
-        "SELECT s.room_id, r.teacher_id, s.status::text, r.venue FROM sessions s JOIN rooms r ON r.id = s.room_id WHERE s.id = $1",
+    let row: Option<(Uuid, Uuid, String, String, String)> = sqlx::query_as(
+        "SELECT s.room_id, r.teacher_id, s.status::text, r.venue, r.delivery_mode FROM sessions s JOIN rooms r ON r.id = s.room_id WHERE s.id = $1",
     )
     .bind(session_id)
     .fetch_optional(&state.db)
     .await
     .map_err(server_error)?;
-    let Some((room_id, teacher_id, status, room_venue)) = row else {
+    let Some((room_id, teacher_id, status, room_venue, delivery_mode)) = row else {
         return Err(err(StatusCode::NOT_FOUND, "not_found"));
     };
     // AF-019 phase 2: `permission_disabled` when her switch is off.
@@ -387,6 +392,10 @@ pub async fn set_session_venue(
     }
     let effective = venue.unwrap_or(room_venue.as_str()).to_string();
     if effective == VENUE_MEET && venue == Some(VENUE_MEET) {
+        // AF-024 (B9): no Meet for a حلقة of a حضوري series.
+        if delivery_mode == crate::courses::DELIVERY_IN_PERSON {
+            return Err(err(StatusCode::CONFLICT, crate::courses::CODE_IN_PERSON));
+        }
         if !state.config.google.meet_ready() {
             return Err(err(StatusCode::CONFLICT, "google_meet_disabled"));
         }

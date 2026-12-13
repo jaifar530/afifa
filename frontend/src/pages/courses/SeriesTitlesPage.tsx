@@ -7,7 +7,7 @@
 // future حلقات or for one حلقة e-mails the students.
 
 import { useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
@@ -22,13 +22,26 @@ import {
   type SeriesSession,
 } from "../../data/courses";
 import { formatSessionTime } from "../../lib/sessionTime";
+import { can } from "../../lib/permissions";
+import { useAuthStore } from "../../stores/authStore";
 
 const inputClass =
   "h-10 w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 text-base text-[var(--color-text)] md:text-sm";
 
+/** Back to the page that opened it (her series, the course, the teacher page). */
+function backTo(state: unknown, admin: boolean, t: (k: string) => string) {
+  const from = (state as { from?: unknown } | null)?.from;
+  if (typeof from === "string" && from.startsWith("/")) return { to: from, label: t("common.back") };
+  return admin
+    ? { to: "/admin/courses", label: t("courses.nav.courses") }
+    : { to: "/my-series", label: t("courses.nav.mySeries") };
+}
+
 export function SeriesTitlesPage() {
   const { id = "" } = useParams<{ id: string }>();
   const { t, i18n } = useTranslation();
+  const location = useLocation();
+  const user = useAuthStore((s) => s.user);
   const query = useSeriesSessions(id);
   const data = query.data;
   const [titles, setTitles] = useState<Record<string, string>>({});
@@ -100,7 +113,7 @@ export function SeriesTitlesPage() {
     <PageShell
       title={data ? t("courses.titles.titleOf", { name: data.name }) : t("courses.titles.title")}
       description={t("courses.titles.description")}
-      backTo={{ to: "/my-series", label: t("courses.nav.mySeries") }}
+      backTo={backTo(location.state, can(user, "courses_manage"), t)}
     >
       {query.isPending ? (
         <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
