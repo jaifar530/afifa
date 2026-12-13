@@ -8,7 +8,13 @@ import { api } from "../lib/api";
 import { inboxKeys } from "../lib/queryKeys";
 import { useApiMutation } from "../lib/useApiMutation";
 
-export type InboxKind = "title_reminder" | "attendance_due" | "attendance_notice";
+export type InboxKind =
+  | "title_reminder"
+  | "attendance_due"
+  | "attendance_notice"
+  // AF-024 phase E: a new request for its deciders; the decision for her.
+  | "change_request"
+  | "change_request_decided";
 
 export interface InboxSession {
   session_id: string;
@@ -91,6 +97,10 @@ export function entryLink(entry: InboxEntry): string {
       return sessions[0] ? `/sessions/${sessions[0].session_id}/attendance` : "/";
     case "attendance_notice":
       return sessions[0] ? `/sessions/${sessions[0].session_id}/attendance` : "/attendance/open";
+    case "change_request":
+      return "/change-requests";
+    case "change_request_decided":
+      return "/my-change-requests";
     default:
       return "/";
   }

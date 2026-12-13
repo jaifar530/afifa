@@ -2087,9 +2087,9 @@
         "description": "Changer le lieu d'une série en présentiel ou d'une de ses séances, avec un e-mail aux élèves."
       },
       "teacher_change_series_time": {
-        "label": "Les enseignantes changent l'horaire de leur série",
-        "off": "Une enseignante ne déplace plus sa série après l'ouverture des inscriptions. Les demandes de changement restent.",
-        "description": "Déplacer le jour ou l'heure d'une série après l'ouverture des inscriptions (les demandes de changement s'appuieront dessus)."
+        "label": "Les enseignantes demandent à déplacer toute une série",
+        "off": "Une enseignante peut demander de déplacer ou d'annuler une seule séance, pas toute la série.",
+        "description": "Après l'ouverture des inscriptions, l'enseignante demande à sa superviseure de déplacer toutes ses séances à venir à un autre jour ou une autre heure ; rien ne change avant l'accord."
       },
       "supervisor_edit_attendance": {
         "label": "Les superviseuses prennent les présences à la place de leurs enseignantes",
@@ -2127,7 +2127,12 @@
       "enrollment_moved": "Étudiante déplacée vers une autre halaqah",
       "university_email_verified": "E-mail universitaire confirmé manuellement",
       "attendance_changed": "Présence modifiée après validation",
-      "attendance_not_held_changed": "« Non tenue » modifiée"
+      "attendance_not_held_changed": "« Non tenue » modifiée",
+      "change_request_approved": "Demande de changement acceptée",
+      "change_request_rejected": "Demande de changement refusée",
+      "course_cloned": "Cours copié",
+      "course_archived": "Cours archivé",
+      "course_unarchived": "Cours désarchivé"
     },
     "details": {
       "roleChanged": "De {{from}} à {{to}}",
@@ -2144,7 +2149,13 @@
       "attendanceChanged": "de {{from}} à {{to}}",
       "notHeldSet": "Non tenue : {{reason}}",
       "notHeldChanged": "Raison : de « {{from}} » à « {{to}} »",
-      "notHeldWithdrawn": "« Non tenue » retirée ({{reason}})"
+      "notHeldWithdrawn": "« Non tenue » retirée ({{reason}})",
+      "requestTime": "Séance déplacée",
+      "requestCancel": "Séance annulée",
+      "requestSeries": "Série déplacée",
+      "requestMoved": "Séances déplacées : {{n}}",
+      "note": "Note : {{note}}",
+      "courseCloned": "Séries en brouillon : {{drafts}} · non copiées : {{skipped}}"
     }
   },
   "supervision": {
@@ -2906,7 +2917,9 @@
       "deleteConfirm": "Supprimer définitivement ce cursus ?",
       "saved": "Enregistré.",
       "allSeries": "Séries ({{n}})",
-      "noSeries": "Aucune série dans ce cursus."
+      "noSeries": "Aucune série dans ce cursus.",
+      "archivedNote": "Le cours est archivé : lecture seule, ses chiffres sont conservés.",
+      "finishedNote": "Le cours est terminé : lecture seule, les présences non saisies peuvent encore être complétées."
     },
     "totals": {
       "teachers": "Enseignantes",
@@ -2914,7 +2927,12 @@
       "seriesConfirmed": "Séries confirmées",
       "seriesDraft": "Brouillons",
       "seats": "Places",
-      "enrolled": "Élèves inscrites"
+      "enrolled": "Élèves inscrites",
+      "sessionsConfirmed": "Séances avec présences",
+      "attendanceRate": "Taux de présence",
+      "attendanceOpen": "Présences non saisies",
+      "requests": "Demandes de changement",
+      "requestsValue": "{{pending}} en attente sur {{total}}"
     },
     "schedule": {
       "title": "Changer les dates d'enseignement",
@@ -2970,7 +2988,9 @@
       "editCapacity": "Modifier les places",
       "confirm": "Confirmer",
       "titles": "Titres des séances",
-      "deleteConfirm": "Supprimer la série « {{name}} » ?"
+      "deleteConfirm": "Supprimer la série « {{name}} » ?",
+      "editSlot": "Modifier le jour et l'heure",
+      "slotEditHint": "Les séances de la série suivent le nouveau jour et la nouvelle heure."
     },
     "mySeries": {
       "title": "Ajoutez vos séances",
@@ -2980,7 +3000,8 @@
       "lastDay": "Dernier jour pour ajouter",
       "mine": "Mes séries",
       "none": "Vous n'avez pas encore ajouté de série.",
-      "closed": "Après l'ouverture des inscriptions, une nouvelle série s'ajoute via votre superviseure"
+      "closed": "Après l'ouverture des inscriptions, une nouvelle série s'ajoute via votre superviseure",
+      "closedRequests": "Pour changer l'horaire d'une séance, demandez-le depuis sa page et suivez vos demandes dans"
     },
     "teacherSeries": {
       "title": "Séries de {{course}}",
@@ -3068,7 +3089,8 @@
       "invalid_timezone": "Fuseau horaire invalide.",
       "invalid_delivery_mode": "Mode de présence invalide.",
       "not_a_series": "Ce n'est pas une série de cursus.",
-      "too_many_titles": "Trop de titres dans une requête."
+      "too_many_titles": "Trop de titres dans une requête.",
+      "course_not_finished": "Un cours n'est archivé qu'une fois terminé."
     },
     "inPerson": {
       "at": "Séance en présentiel : {{place}}",
@@ -3165,6 +3187,17 @@
       },
       "fromRoom": "Pour changer de série ou la quitter pendant les inscriptions, utilisez « Choisir ma série ».",
       "whereLabel": "Lieu"
+    },
+    "clone": {
+      "action": "Copier vers une nouvelle année",
+      "title": "Un nouveau cours à partir de celui-ci",
+      "hint": "Les séries confirmées sont copiées en brouillons pour leurs enseignantes, mêmes jour, heure et lieu. Saisissez l'année, les dates et les pauses du nouveau cours.",
+      "submit": "Créer le nouveau cours",
+      "done": "« {{name}} » ({{year}}) créé avec {{drafts}} séries en brouillon.",
+      "skipped": "Non copiées ({{n}}) : l'enseignante n'enseigne plus.",
+      "needsPlace": "Lieu à changer ({{n}}) : le lieu n'est plus disponible.",
+      "next": "Publiez le cours pour que chaque enseignante revoie et confirme ses brouillons dans « Ajoutez vos séances ».",
+      "open": "Ouvrir le nouveau cours"
     }
   },
   "attendance": {
@@ -3301,7 +3334,97 @@
       "title_reminder": "Séances à titrer ({{count}})",
       "attendance_due": "Présences pas encore validées",
       "attendance_notice": "Présences non prises par {{teacher}}",
-      "other": "Notification"
+      "other": "Notification",
+      "change_request_time": "{{teacher}} demande de déplacer une séance",
+      "change_request_cancel": "{{teacher}} demande d'annuler une séance",
+      "change_request_series": "{{teacher}} demande de déplacer sa série",
+      "change_request_approved": "Votre demande de changement est acceptée",
+      "change_request_rejected": "Votre demande de changement est refusée"
+    }
+  },
+  "changeRequests": {
+    "nav": {
+      "decide": "Demandes de changement",
+      "mine": "Mes demandes"
+    },
+    "status": {
+      "pending": "En attente de décision",
+      "approved": "Acceptée",
+      "rejected": "Refusée",
+      "withdrawn": "Retirée"
+    },
+    "what": {
+      "time": "Déplacer du {{from}} au {{to}}",
+      "cancel": "Annuler la séance du {{at}}",
+      "series": "Déplacer toutes les séances à venir du {{from}} au {{to}}"
+    },
+    "wholeSeries": "Toute la série",
+    "fromTeacher": "De {{name}}",
+    "zoneNote": "Heures de {{city}}",
+    "reason": "Motif",
+    "decidedBySupervisor": "Décision : la superviseure {{name}}",
+    "decidedByAdmins": "Décision : l'administration",
+    "decidedBy": "Décision : {{name}} · {{at}}",
+    "moved": "Séances déplacées : {{count}}",
+    "askTitle": "Demande de changement",
+    "askHint": "Demandez à déplacer cette séance ou à l'annuler. Votre superviseure décide, ou l'administration si vous n'en avez pas. Rien ne change avant l'accord.",
+    "ask": "Demander un changement",
+    "kindLabel": "Type de demande",
+    "kind": {
+      "time": "Un autre horaire",
+      "cancel": "Annuler la séance"
+    },
+    "newDate": "Nouvelle date",
+    "newTime": "Nouvelle heure",
+    "cancelHint": "Si la demande est acceptée, la séance est annulée et ses étudiantes sont prévenues.",
+    "chars": "{{n}} / {{max}}",
+    "send": "Envoyer la demande",
+    "withdraw": "Retirer la demande",
+    "sentToSupervisor": "Demande envoyée à votre superviseure.",
+    "sentToAdmins": "Demande envoyée à l'administration.",
+    "askSeries": "Demander de déplacer la série",
+    "askSeriesHint": "Après accord, toutes les séances à venir passent au nouveau jour et à la nouvelle heure ; les séances passées ne changent pas.",
+    "decideTitle": "Demandes de changement",
+    "decideSubtitle": "Demandes des enseignantes pour déplacer ou annuler une séance. L'accord applique le changement et prévient les étudiantes.",
+    "filterLabel": "Afficher",
+    "filter": {
+      "pending": "En attente",
+      "decided": "Traitées",
+      "all": "Toutes"
+    },
+    "note": "Note de décision",
+    "notePlaceholder": "Facultative pour accepter, obligatoire pour refuser",
+    "approve": "Accepter",
+    "reject": "Refuser",
+    "loadError": "Impossible de charger les demandes.",
+    "empty": "Aucune demande.",
+    "emptyPending": "Aucune demande en attente.",
+    "mineTitle": "Mes demandes",
+    "mineSubtitle": "Vos demandes de changement de séances et leur état.",
+    "emptyMine": "Vous n'avez envoyé aucune demande.",
+    "emptyMineHint": "Ouvrez une de vos séances à venir et choisissez « Demander un changement ».",
+    "errors": {
+      "session_started": "La séance a commencé ou est passée : elle ne peut plus être modifiée.",
+      "session_cancelled": "La séance est annulée.",
+      "request_pending": "Une demande est déjà en attente pour elle.",
+      "request_not_pending": "Cette demande a déjà été traitée ou retirée.",
+      "course_read_only": "Le cours est terminé ou archivé : rien n'y change.",
+      "series_not_confirmed": "La série est un brouillon : modifiez-la directement.",
+      "proposed_in_past": "L'horaire proposé est passé.",
+      "proposed_outside_period": "L'horaire proposé est hors de la période d'enseignement.",
+      "proposed_in_break": "La date proposée tombe pendant une pause.",
+      "proposed_same_time": "L'horaire proposé est l'horaire actuel.",
+      "proposed_time_required": "Choisissez la nouvelle date et l'heure.",
+      "reason_required": "Indiquez le motif.",
+      "reason_too_long": "Le motif dépasse 500 caractères.",
+      "note_required": "Indiquez le motif du refus.",
+      "note_too_long": "La note dépasse 500 caractères.",
+      "invalid_kind": "Type de demande invalide.",
+      "invalid_slot": "Jour ou heure invalide.",
+      "series_cancel_not_allowed": "Une série entière ne peut pas être annulée par une demande.",
+      "not_a_series": "Ce n'est pas une série de cours.",
+      "own_request": "Vous ne pouvez pas décider de votre propre demande.",
+      "permission_disabled": "La demande de déplacement d'une série entière est désactivée."
     }
   }
 }

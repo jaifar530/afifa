@@ -6,6 +6,7 @@
 // her (the message says so).
 
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
@@ -15,6 +16,7 @@ import { SeriesCard } from "../../components/courses/SeriesCard";
 import { SeriesForm } from "../../components/courses/SeriesForm";
 import { courseDay, useCourseSeries, useCurrentCourse } from "../../data/courses";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
+import { can } from "../../lib/permissions";
 import { useAuthStore } from "../../stores/authStore";
 
 export function MySeriesPage() {
@@ -58,6 +60,15 @@ export function MySeriesPage() {
             {closed ? (
               <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="note" data-testid="add-closed">
                 {t("courses.mySeries.closed")}
+                {can(user, "change_request_create") ? (
+                  <>
+                    {" "}
+                    {t("courses.mySeries.closedRequests")}{" "}
+                    <Link className="font-semibold underline underline-offset-2" to="/my-change-requests">
+                      {t("changeRequests.nav.mine")}
+                    </Link>
+                  </>
+                ) : null}
               </p>
             ) : null}
           </PageCard>

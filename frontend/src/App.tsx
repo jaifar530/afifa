@@ -23,6 +23,8 @@ import { ChooseSeriesPage } from "./pages/courses/ChooseSeriesPage";
 import { SeriesTitlesPage } from "./pages/courses/SeriesTitlesPage";
 import { SupervisorPlacesPage } from "./pages/courses/SupervisorPlacesPage";
 import { AttendanceOpenPage } from "./pages/attendance/AttendanceOpenPage";
+import { ChangeRequestsPage } from "./pages/changeRequests/ChangeRequestsPage";
+import { MyChangeRequestsPage } from "./pages/changeRequests/MyChangeRequestsPage";
 import { AttendanceSheetPage } from "./pages/sessions/AttendanceSheetPage";
 import { NotificationsPage } from "./pages/inbox/NotificationsPage";
 import { AppLayout } from "./components/layout/AppLayout";
@@ -352,6 +354,23 @@ const router = createBrowserRouter([
         ),
       },
       { path: "notifications", element: <NotificationsPage /> },
+      // AF-024 phase E: change requests — the deciders' list and hers.
+      {
+        path: "change-requests",
+        element: (
+          <RequirePermission need="change_request_decide">
+            <ChangeRequestsPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "my-change-requests",
+        element: (
+          <RequirePermission need="change_request_create">
+            <MyChangeRequestsPage />
+          </RequirePermission>
+        ),
+      },
       {
         path: "admin/invites",
         element: (

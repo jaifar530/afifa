@@ -6,7 +6,7 @@
 
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { BellOff, ClipboardCheck, PenLine, UserRoundSearch } from "lucide-react";
+import { BellOff, CalendarClock, ClipboardCheck, PenLine, UserRoundSearch } from "lucide-react";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -20,13 +20,56 @@ const ICONS = {
   title_reminder: PenLine,
   attendance_due: ClipboardCheck,
   attendance_notice: UserRoundSearch,
+  change_request: CalendarClock,
+  change_request_decided: CalendarClock,
 } as const;
+
+/** AF-024 phase E: «تطلب … تغيير موعد / إلغاء …» and «قُبل / رُفض طلبك». */
+function ChangeRequestEntry({ entry, lang }: { entry: InboxEntry; lang: string }) {
+  const { t } = useTranslation();
+  const p = entry.payload as {
+    room_name?: string;
+    teacher_name?: string;
+    scope?: string;
+    kind?: string;
+    status?: string;
+    title?: string | null;
+    sequence_no?: number | null;
+    original_at?: string | null;
+    timezone?: string;
+  };
+  const what = p.scope === "series" ? "series" : p.kind === "cancel" ? "cancel" : "time";
+  const head =
+    entry.kind === "change_request"
+      ? t(`inbox.kinds.change_request_${what}`, { teacher: p.teacher_name ?? "" })
+      : p.status === "approved"
+        ? t("inbox.kinds.change_request_approved")
+        : t("inbox.kinds.change_request_rejected");
+  return (
+    <>
+      <p className="font-medium">{head}</p>
+      <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+        <bdi>{p.room_name ?? ""}</bdi>
+        {p.scope === "series" ? null : (
+          <>
+            {" "}
+            · <bdi>{sheetLabel(t, p.title ?? null, p.sequence_no ?? null)}</bdi>
+            {p.original_at && p.timezone ? <> · {formatDayTime(p.original_at, p.timezone, lang)}</> : null}
+          </>
+        )}
+      </p>
+    </>
+  );
+}
 
 function EntryText({ entry, lang }: { entry: InboxEntry; lang: string }) {
   const { t } = useTranslation();
   const sessions = entrySessions(entry);
   const first = sessions[0];
   switch (entry.kind) {
+    case "change_request":
+    case "change_request_decided":
+      return <ChangeRequestEntry entry={entry} lang={lang} />;
     case "title_reminder":
       return (
         <>

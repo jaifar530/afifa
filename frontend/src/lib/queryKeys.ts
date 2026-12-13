@@ -248,3 +248,10 @@ export const inboxKeys = {
   list: () => ["inbox", "list"] as const,
   unread: () => ["inbox", "unread"] as const,
 };
+
+/** AF-024 phase E: change requests (hers, and the ones she decides). */
+export const changeRequestKeys = {
+  all: ["change-requests"] as const,
+  mine: () => ["change-requests", "mine"] as const,
+  toDecide: (status: string) => ["change-requests", "decide", status] as const,
+};

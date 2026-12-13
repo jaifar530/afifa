@@ -27,6 +27,15 @@ export interface CourseTotals {
   series_draft: number;
   seats_total: number;
   enrolled_total: number;
+  /** AF-024 phase E, per-year figures: حلقات whose attendance was taken. */
+  sessions_confirmed?: number;
+  attendance_attended?: number;
+  attendance_counted?: number;
+  /** Whole percent over confirmed حلقات (late counts, excused does not); null with none. */
+  attendance_percent?: number | null;
+  attendance_open?: number;
+  requests_pending?: number;
+  requests_total?: number;
 }
 
 export interface Course {
@@ -48,6 +57,8 @@ export interface Course {
   attendance_certificate_percent: number;
   published_at: string | null;
   archived_at: string | null;
+  /** AF-024 phase E: the مقرر this one was cloned from. */
+  cloned_from_id?: string | null;
   state: CourseState;
   last_day_to_add: string;
   breaks: CourseBreak[];
@@ -70,6 +81,28 @@ export interface CourseInput {
   default_capacity?: number;
   default_duration_minutes?: number;
   breaks?: CourseBreak[];
+}
+
+/** A source series the clone skipped (`teacher_not_teaching`) or copied with
+ * a place to fix (`place_unavailable`). */
+export interface CloneNote {
+  room_id: string;
+  room_name: string;
+  teacher_id: string;
+  teacher_name: string;
+  reason: "teacher_not_teaching" | "place_unavailable";
+}
+
+/** `POST /api/admin/courses/{id}/clone`: the new مقرر and what was copied. */
+export interface CloneResult extends Course {
+  drafts: number;
+  skipped: CloneNote[];
+  needs_place: CloneNote[];
+}
+
+/** A course may be archived when finished, never published, or already archived. */
+export function mayArchive(state: CourseState): boolean {
+  return state === "finished" || state === "draft" || state === "archived";
 }
 
 export interface TeacherProgress {
@@ -294,6 +327,8 @@ const ERROR_CODES = new Set([
   "invalid_delivery_mode",
   "not_a_series",
   "too_many_titles",
+  // AF-024 phase E.
+  "course_not_finished",
 ]);
 
 /** `courses.errors.<code>` for a known API refusal, else null. */
@@ -368,6 +403,16 @@ export function useCourseAction(id: string, onSuccess?: (c: Course) => void, onE
     mutationFn: async (action) => (await api.post<Course>(`admin/courses/${id}/${action}`, {})).data,
     invalidates: [courseKeys.all],
     onSuccess: (c) => onSuccess?.(c),
+    onError: (m, e) => onError?.(m, e),
+  });
+}
+
+/** «نسخ من مقرر سابق» (phase E, D1): next year's مقرر with drafts. */
+export function useCloneCourse(sourceId: string, onSuccess?: (r: CloneResult) => void, onError?: OnError) {
+  return useApiMutation<CloneResult, CourseInput & { timezone?: string }>({
+    mutationFn: async (input) => (await api.post<CloneResult>(`admin/courses/${sourceId}/clone`, input)).data,
+    invalidates: [courseKeys.all],
+    onSuccess: (r) => onSuccess?.(r),
     onError: (m, e) => onError?.(m, e),
   });
 }
@@ -455,6 +500,17 @@ export function useSeriesAction(onSuccess?: () => void, onError?: OnError) {
       if (action === "delete") await api.delete(`series/${id}`);
       else await api.post(`series/${id}/confirm`, {});
     },
+    invalidates: [courseKeys.all, sessionKeys.all],
+    onSuccess: () => onSuccess?.(),
+    onError: (m, e) => onError?.(m, e),
+  });
+}
+
+/** Phase E: a series' weekday, time and length (`PUT /api/series/{id}`):
+ * the أميرة before registration opens, her مشرفة and the admin after. */
+export function useUpdateSeriesSlot(onSuccess?: () => void, onError?: OnError) {
+  return useApiMutation<Series, { id: string; weekday: number; start_minute: number; duration_minutes: number }>({
+    mutationFn: async ({ id, ...body }) => (await api.put<Series>(`series/${id}`, body)).data,
     invalidates: [courseKeys.all, sessionKeys.all],
     onSuccess: () => onSuccess?.(),
     onError: (m, e) => onError?.(m, e),

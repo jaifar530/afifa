@@ -53,6 +53,8 @@ function renderAt(path: string) {
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/sessions/:id/attendance" element={<p>sheet page</p>} />
           <Route path="/series/:id/titles" element={<p>titles page</p>} />
+          <Route path="/change-requests" element={<p>requests to decide</p>} />
+          <Route path="/my-change-requests" element={<p>my requests</p>} />
           <Route path="/" element={<p>home</p>} />
         </Routes>
       </MemoryRouter>
@@ -113,5 +115,51 @@ describe("in-app notifications", () => {
     fireEvent.click(await screen.findByTestId("inbox-entry-n2"));
     expect(await screen.findByText("titles page")).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
+  });
+
+  // AF-024 phase E: a new request for its deciders, the decision for her.
+  it("says who asks for what, and leads to the requests lists", async () => {
+    const request = {
+      request_id: "q1",
+      room_id: "r1",
+      room_name: "Series A",
+      session_id: "s1",
+      sequence_no: 4,
+      title: null,
+      teacher_name: "T1",
+      timezone: "Asia/Muscat",
+      original_at: "2030-02-02T14:00:00Z",
+    };
+    items = [
+      { id: "n3", kind: "change_request", payload: { ...request, scope: "one", kind: "cancel", status: "pending" }, created_at: new Date().toISOString(), read_at: null },
+      { id: "n4", kind: "change_request_decided", payload: { ...request, scope: "one", kind: "time", status: "rejected" }, created_at: new Date().toISOString(), read_at: null },
+      { id: "n5", kind: "change_request", payload: { ...request, session_id: null, scope: "series", kind: "time", status: "pending" }, created_at: new Date().toISOString(), read_at: null },
+    ];
+    renderAt("/notifications");
+    const asked = await screen.findByTestId("inbox-entry-n3");
+    expect(asked).toHaveTextContent("inbox.kinds.change_request_cancel T1");
+    expect(asked).toHaveTextContent("courses.sessionN 4");
+    expect(screen.getByTestId("inbox-entry-n4")).toHaveTextContent("inbox.kinds.change_request_rejected");
+    expect(screen.getByTestId("inbox-entry-n5")).toHaveTextContent("inbox.kinds.change_request_series T1");
+    expect(screen.getByTestId("inbox-entry-n5")).not.toHaveTextContent("courses.sessionN");
+    fireEvent.click(asked);
+    expect(await screen.findByText("requests to decide")).toBeInTheDocument();
+  });
+
+  it("sends a decision to her own list", async () => {
+    items = [
+      {
+        id: "n4",
+        kind: "change_request_decided",
+        payload: { request_id: "q1", room_name: "Series A", scope: "one", kind: "time", status: "approved", sequence_no: 4, title: null },
+        created_at: new Date().toISOString(),
+        read_at: null,
+      },
+    ];
+    renderAt("/notifications");
+    const decided = await screen.findByTestId("inbox-entry-n4");
+    expect(decided).toHaveTextContent("inbox.kinds.change_request_approved");
+    fireEvent.click(decided);
+    expect(await screen.findByText("my requests")).toBeInTheDocument();
   });
 });
