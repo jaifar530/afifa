@@ -3217,7 +3217,8 @@
       "skipped": "Non copiées ({{n}}) : l'enseignante n'enseigne plus.",
       "needsPlace": "Lieu à changer ({{n}}) : le lieu n'est plus disponible.",
       "next": "Publiez le cours pour que chaque enseignante revoie et confirme ses brouillons dans « Ajoutez vos séances ».",
-      "open": "Ouvrir le nouveau cours"
+      "open": "Ouvrir le nouveau cours",
+      "institutionChanged": "L’établissement de l’enseignante a changé depuis l’an dernier ({{n}}) : copiée avec son établissement actuel ; vérifiez le lieu avant de confirmer."
     }
   },
   "attendance": {
@@ -3363,7 +3364,8 @@
       "series_seat_subscribed": "Vous avez rejoint la série «{{room}}»",
       "series_seat_switched": "Vous êtes passée à la série «{{room}}»",
       "place_changed_all": "Les prochaines séances de «{{room}}» ont lieu à {{place}}",
-      "place_changed_one": "Une séance de «{{room}}» a lieu à {{place}}"
+      "place_changed_one": "Une séance de «{{room}}» a lieu à {{place}}",
+      "change_request_expired": "Demande de changement expirée"
     }
   },
   "changeRequests": {
@@ -3375,7 +3377,8 @@
       "pending": "En attente de décision",
       "approved": "Acceptée",
       "rejected": "Refusée",
-      "withdrawn": "Retirée"
+      "withdrawn": "Retirée",
+      "expired": "Expirée"
     },
     "what": {
       "time": "Déplacer du {{from}} au {{to}}",
@@ -3448,7 +3451,33 @@
       "series_cancel_not_allowed": "Une série entière ne peut pas être annulée par une demande.",
       "not_a_series": "Ce n'est pas une série de cours.",
       "own_request": "Vous ne pouvez pas décider de votre propre demande.",
-      "permission_disabled": "La demande de déplacement d'une série entière est désactivée."
+      "permission_disabled": "La demande de déplacement d'une série entière est désactivée.",
+      "proposed_outside_week": "L’horaire proposé est hors de la semaine de la séance : choisissez un jour de la même semaine.",
+      "proposed_collides": "L’horaire proposé tombe sur une autre séance de la série.",
+      "switch_off": "L’administration a désactivé le déplacement des séries entières : cette demande ne peut pas être acceptée ; elle peut être refusée ou retirée.",
+      "too_many_requests": "Vous avez envoyé 10 demandes aujourd’hui ; vous pourrez en faire une autre demain.",
+      "invalid_text": "Le texte contient des caractères non autorisés (caractères de contrôle ou de direction). Retirez-les puis réessayez."
+    },
+    "expiredNote": "La demande a expiré {{at}} : la séance a commencé ou le cours s’est terminé avant une décision.",
+    "approveClosed": "Elle ne peut pas être acceptée maintenant : le cours est terminé, ou l’administration a désactivé le déplacement des séries entières. Vous pouvez toujours la refuser avec une raison.",
+    "supervisorReadOnly": "L’administration a désactivé l’organisation pour les superviseures : elle décide pour l’instant des demandes de vos enseignantes, affichées ici en lecture seule.",
+    "sameWeekHint": "Le nouvel horaire reste dans la même semaine que la séance et ne peut pas tomber sur une autre séance de la série.",
+    "preview": {
+      "title": "Ce que fait l’acceptation",
+      "loading": "Calcul de l’effet de l’acceptation…",
+      "loadError": "Impossible d’afficher l’effet de l’acceptation.",
+      "moves": "Séances déplacées au nouvel horaire : {{count}}",
+      "kept": "Séances qui gardent leur horaire : {{count}}",
+      "moveLine": "{{label}} : du {{from}} au {{to}}",
+      "keptLine": "{{label}} ({{at}}) : {{reason}}",
+      "reason": {
+        "past": "son nouvel horaire cette semaine est passé",
+        "outside_period": "son nouvel horaire est hors de la période d’enseignement",
+        "in_break": "son nouvel horaire tombe pendant une pause",
+        "same_time": "elle est déjà au nouvel horaire",
+        "placed_by_request": "déplacée ou gardée par une demande antérieure",
+        "collides": "une autre séance occupe son nouvel horaire"
+      }
     }
   }
 }

@@ -12,6 +12,14 @@
 //! (after a change of the course's dates or breaks, or of the slot) and says
 //! which to keep (with their new week number), which to cancel and which to
 //! add. Past حلقات are never part of it. Pure: `now` is a parameter.
+//!
+//! Fix pass 2 (finding 1): a stored حلقة is matched to a wanted week by
+//! **course week** (seven days from the first teaching day, the definition
+//! the change requests use; in Oman Sunday to Saturday), not by ISO Monday
+//! week, and by its number in the calendar it was placed under; a حلقة an
+//! approved request placed off the pattern stays where it is, and a week
+//! that already had its حلقة (held, or cancelled by a request) is never
+//! re-created.
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
@@ -128,6 +136,43 @@ pub struct Existing {
     pub id: Uuid,
     pub scheduled_at: DateTime<Utc>,
     pub sequence_no: Option<i32>,
+    /// Fix pass 2 (finding 1): an approved change request put it off the
+    /// weekly pattern (`sessions.placed_by_request_id`): it stays where it is.
+    pub placed_by_request: bool,
+}
+
+/// The course week of `d`: whole weeks since `anchor` (the first teaching
+/// day), negative before it. Fix pass 2 (finding 1): the one week definition
+/// of the sync and of the change requests.
+pub fn course_week(anchor: NaiveDate, d: NaiveDate) -> i64 {
+    (d - anchor).num_days().div_euclid(7)
+}
+
+/// What a sync compares the stored حلقات with.
+#[derive(Clone, Copy, Debug)]
+pub struct SyncCalendar<'a> {
+    pub tz: Tz,
+    /// The first teaching day the stored حلقات were placed under (before a
+    /// change of the dates): course weeks are counted from it.
+    pub anchor: NaiveDate,
+    /// The new teaching period and breaks.
+    pub starts_on: NaiveDate,
+    pub ends_on: NaiveDate,
+    pub breaks: &'a [BreakRange],
+    /// The full new calendar of the slot.
+    pub weeks: &'a [Week],
+    /// The calendar the stored week numbers come from (before the change).
+    pub old_weeks: &'a [Week],
+    /// Local dates of the series' حلقات that already filled their week: held
+    /// ones (started at or before `now`, not cancelled) and ones a request
+    /// cancelled. No حلقة is added in their course weeks.
+    pub filled: &'a [NaiveDate],
+}
+
+impl SyncCalendar<'_> {
+    fn removed(&self, d: NaiveDate) -> bool {
+        d < self.starts_on || d > self.ends_on || self.breaks.iter().any(|b| b.contains(d))
+    }
 }
 
 /// What to do with a series' future حلقات.
@@ -136,6 +181,8 @@ pub struct SyncPlan {
     /// Kept, with the week they now stand for. When the slot changed the
     /// caller moves them to `week.starts_at`.
     pub keep: Vec<(Uuid, Week)>,
+    /// Kept where they are (placed by a request), with their new week number.
+    pub renumber: Vec<(Uuid, i32)>,
     /// To cancel (no week of the new calendar for them).
     pub cancel: Vec<Uuid>,
     /// Weeks with no حلقة yet.
@@ -145,15 +192,22 @@ pub struct SyncPlan {
 impl SyncPlan {
     /// Kept حلقات whose time or number changes.
     pub fn changed_keeps(&self, existing: &[Existing], move_kept: bool) -> usize {
-        self.keep
+        let number = |id: &Uuid| existing.iter().find(|e| e.id == *id);
+        let moved = self
+            .keep
             .iter()
             .filter(|(id, w)| {
-                existing.iter().any(|e| {
-                    e.id == *id
-                        && (e.sequence_no != Some(w.sequence_no) || (move_kept && e.scheduled_at != w.starts_at))
+                number(id).is_some_and(|e| {
+                    e.sequence_no != Some(w.sequence_no) || (move_kept && e.scheduled_at != w.starts_at)
                 })
             })
-            .count()
+            .count();
+        let renumbered = self
+            .renumber
+            .iter()
+            .filter(|(id, n)| number(id).is_some_and(|e| e.sequence_no != Some(*n)))
+            .count();
+        moved + renumbered
     }
 
     pub fn is_noop(&self, existing: &[Existing], move_kept: bool) -> bool {
@@ -161,30 +215,54 @@ impl SyncPlan {
     }
 }
 
-/// The Monday that starts the week of `d` (the matching key between a stored
-/// حلقة and a wanted week).
-fn week_key(d: NaiveDate) -> NaiveDate {
-    d - Duration::days(d.weekday().num_days_from_monday() as i64)
-}
-
-/// Compares the wanted weeks (`weeks`: the full new calendar) with the
+/// Compares the wanted weeks (`cal.weeks`: the full new calendar) with the
 /// series' stored future حلقات (`existing`: not cancelled, starting after
-/// `now`). Each stored حلقة is matched to the wanted week of its calendar
-/// week (so one moved inside its week by a request stays); unmatched stored
-/// ones are cancelled; unmatched future weeks are added. Past weeks are never
-/// added and past حلقات never appear here.
-pub fn plan_sync(tz: Tz, weeks: &[Week], existing: &[Existing], now: DateTime<Utc>) -> SyncPlan {
-    let wanted = future_weeks(weeks, now);
+/// `now`), by course week (`cal.anchor`):
+///
+/// 1. A حلقة placed by a request stays where it is and holds the wanted week
+///    of its course week (so that week is not added), taking its number; it
+///    is cancelled only when its own date leaves the period or falls in a
+///    break.
+/// 2. Any other حلقة is matched to the wanted week of its home week (the
+///    course week of its number in `cal.old_weeks`), else of its own course
+///    week; unmatched, it is cancelled.
+/// 3. Future wanted weeks left are added, except in a course week already
+///    filled (`cal.filled`).
+///
+/// Past weeks are never added and past حلقات never appear here.
+pub fn plan_sync(cal: &SyncCalendar<'_>, existing: &[Existing], now: DateTime<Utc>) -> SyncPlan {
+    let wanted = future_weeks(cal.weeks, now);
+    let week_of = |d: NaiveDate| course_week(cal.anchor, d);
     let mut taken = vec![false; wanted.len()];
+    let free = |taken: &[bool], k: i64| {
+        wanted
+            .iter()
+            .enumerate()
+            .position(|(i, w)| !taken[i] && week_of(w.local_date) == k)
+    };
     let mut plan = SyncPlan::default();
     let mut sorted: Vec<Existing> = existing.iter().copied().filter(|e| e.scheduled_at > now).collect();
     sorted.sort_by_key(|e| e.scheduled_at);
-    for e in sorted {
-        let key = week_key(e.scheduled_at.with_timezone(&tz).date_naive());
-        let hit = wanted
-            .iter()
-            .enumerate()
-            .position(|(i, w)| !taken[i] && week_key(w.local_date) == key);
+    let local = |e: &Existing| e.scheduled_at.with_timezone(&cal.tz).date_naive();
+    for e in sorted.iter().filter(|e| e.placed_by_request) {
+        let d = local(e);
+        let hit = free(&taken, week_of(d));
+        if let Some(i) = hit {
+            taken[i] = true;
+        }
+        if cal.removed(d) {
+            plan.cancel.push(e.id);
+        } else if let Some(i) = hit {
+            plan.renumber.push((e.id, wanted[i].sequence_no));
+        }
+    }
+    for e in sorted.iter().filter(|e| !e.placed_by_request) {
+        let own = week_of(local(e));
+        let home = e
+            .sequence_no
+            .and_then(|n| cal.old_weeks.iter().find(|w| w.sequence_no == n))
+            .map(|w| week_of(w.local_date));
+        let hit = home.and_then(|k| free(&taken, k)).or_else(|| free(&taken, own));
         match hit {
             Some(i) => {
                 taken[i] = true;
@@ -193,8 +271,9 @@ pub fn plan_sync(tz: Tz, weeks: &[Week], existing: &[Existing], now: DateTime<Ut
             None => plan.cancel.push(e.id),
         }
     }
+    let filled: Vec<i64> = cal.filled.iter().map(|d| week_of(*d)).collect();
     for (i, w) in wanted.iter().enumerate() {
-        if !taken[i] {
+        if !taken[i] && !filled.contains(&week_of(w.local_date)) {
             plan.add.push(*w);
         }
     }
@@ -324,8 +403,21 @@ mod tests {
                 id: Uuid::from_u128(i as u128 + 1),
                 scheduled_at: w.starts_at,
                 sequence_no: Some(w.sequence_no),
+                placed_by_request: false,
             })
             .collect()
+    }
+
+    /// A sync calendar for a course whose first teaching day is `anchor`.
+    fn cal<'a>(
+        anchor: NaiveDate,
+        ends_on: NaiveDate,
+        breaks: &'a [BreakRange],
+        weeks: &'a [Week],
+        old_weeks: &'a [Week],
+        filled: &'a [NaiveDate],
+    ) -> SyncCalendar<'a> {
+        SyncCalendar { tz: MUSCAT, anchor, starts_on: anchor, ends_on, breaks, weeks, old_weeks, filled }
     }
 
     /// The same calendar: nothing to do. Extending the end adds weeks;
@@ -333,55 +425,128 @@ mod tests {
     #[test]
     fn sync_after_date_change() {
         let s = slot(6, 20 * 60);
-        let old = generate(MUSCAT, d(2027, 1, 3), d(2027, 1, 31), &[], s);
+        let (start, end) = (d(2027, 1, 3), d(2027, 1, 31));
+        let old = generate(MUSCAT, start, end, &[], s);
         let have = existing(&old);
         let now = utc("2027-01-12T00:00:00Z"); // after weeks 1 and 2
-        let same = plan_sync(MUSCAT, &old, &have, now);
+        let same = plan_sync(&cal(start, end, &[], &old, &old, &[]), &have, now);
         assert!(same.is_noop(&have, false), "{same:?}");
         assert_eq!(same.keep.len(), 3);
 
-        let longer = generate(MUSCAT, d(2027, 1, 3), d(2027, 2, 14), &[], s);
-        let plan = plan_sync(MUSCAT, &longer, &have, now);
+        let longer = generate(MUSCAT, start, d(2027, 2, 14), &[], s);
+        let plan = plan_sync(&cal(start, d(2027, 2, 14), &[], &longer, &old, &[]), &have, now);
         assert_eq!(plan.add.len(), 2);
         assert!(plan.cancel.is_empty());
         assert_eq!(plan.add[0].sequence_no, 6);
 
-        let shorter = generate(MUSCAT, d(2027, 1, 3), d(2027, 1, 20), &[], s);
-        let plan = plan_sync(MUSCAT, &shorter, &have, now);
+        let shorter = generate(MUSCAT, start, d(2027, 1, 20), &[], s);
+        let plan = plan_sync(&cal(start, d(2027, 1, 20), &[], &shorter, &old, &[]), &have, now);
         assert_eq!(plan.cancel, vec![have[3].id, have[4].id]);
         assert!(plan.add.is_empty());
         // Week 1 and 2 are past: never cancelled.
         assert!(!plan.cancel.contains(&have[0].id) && !plan.cancel.contains(&have[1].id));
 
         // A break added over a future week cancels it and renumbers the rest.
-        let br = BreakRange { starts_on: d(2027, 1, 17), ends_on: d(2027, 1, 17) };
-        let with_break = generate(MUSCAT, d(2027, 1, 3), d(2027, 1, 31), &[br], s);
-        let plan = plan_sync(MUSCAT, &with_break, &have, now);
+        let br = [BreakRange { starts_on: d(2027, 1, 17), ends_on: d(2027, 1, 17) }];
+        let with_break = generate(MUSCAT, start, end, &br, s);
+        let plan = plan_sync(&cal(start, end, &br, &with_break, &old, &[]), &have, now);
         assert_eq!(plan.cancel, vec![have[2].id]);
         assert_eq!(plan.keep.iter().map(|(_, w)| w.sequence_no).collect::<Vec<_>>(), vec![3, 4]);
         assert_eq!(plan.changed_keeps(&have, false), 2);
 
         // Starting earlier while the course already runs adds nothing in the past.
-        let earlier = generate(MUSCAT, d(2026, 12, 20), d(2027, 1, 31), &[], s);
-        let plan = plan_sync(MUSCAT, &earlier, &have, now);
+        let earlier = generate(MUSCAT, d(2026, 12, 20), end, &[], s);
+        let plan = plan_sync(&cal(start, end, &[], &earlier, &old, &[]), &have, now);
         assert!(plan.add.is_empty() && plan.cancel.is_empty());
     }
 
     /// A slot change (Sunday 20:00 → Tuesday 18:00) keeps each week's حلقة
-    /// and gives it the new instant.
+    /// and gives it the new instant. Fix pass 2 (finding 1): the weeks are
+    /// course weeks (Sunday to Saturday here), so the first Sunday's حلقة
+    /// moves to the Tuesday of its own week (with ISO Monday weeks it was
+    /// cancelled).
     #[test]
     fn sync_after_slot_change() {
-        let old = generate(MUSCAT, d(2027, 1, 3), d(2027, 1, 31), &[], slot(6, 20 * 60));
+        let (start, end) = (d(2027, 1, 3), d(2027, 1, 31));
+        let old = generate(MUSCAT, start, end, &[], slot(6, 20 * 60));
         let have = existing(&old);
         let now = utc("2027-01-01T00:00:00Z");
-        let new = generate(MUSCAT, d(2027, 1, 3), d(2027, 1, 31), &[], slot(1, 18 * 60));
-        let plan = plan_sync(MUSCAT, &new, &have, now);
-        // Week of 2027-01-03 (Mon 12-28 .. Sun 01-03) has no Tuesday in the
-        // teaching period: that حلقة is cancelled; the others move.
-        assert_eq!(plan.cancel, vec![have[0].id]);
+        let new = generate(MUSCAT, start, end, &[], slot(1, 18 * 60));
+        let plan = plan_sync(&cal(start, end, &[], &new, &old, &[]), &have, now);
+        // The last Sunday (01-31) has no Tuesday in the period: cancelled.
+        assert_eq!(plan.cancel, vec![have[4].id]);
         assert_eq!(plan.keep.len(), 4);
         assert_eq!(plan.keep[0].1.local_date, d(2027, 1, 5));
         assert!(plan.add.is_empty());
         assert!(!plan.is_noop(&have, true));
+    }
+
+    /// Fix pass 2 (finding 1, R3): this Sunday's حلقة moved to the Monday
+    /// after by a request. The same calendar changes nothing: the Monday keeps
+    /// its week (Sunday to Saturday) and its number, the Sunday is not
+    /// re-created and next week's حلقة is not cancelled. With a slot change
+    /// it stays where it is too. A break over its own date cancels it, and
+    /// its week is still not re-created.
+    #[test]
+    fn f01_request_placed_halqa_keeps_its_week() {
+        let s = slot(6, 20 * 60);
+        let (start, end) = (d(2027, 1, 3), d(2027, 1, 31));
+        let weeks = generate(MUSCAT, start, end, &[], s);
+        let mut have = existing(&weeks);
+        have[1].scheduled_at = utc("2027-01-11T16:00:00Z");
+        have[1].placed_by_request = true;
+        let now = utc("2027-01-02T00:00:00Z");
+        let plan = plan_sync(&cal(start, end, &[], &weeks, &weeks, &[]), &have, now);
+        assert!(plan.is_noop(&have, false), "{plan:?}");
+        assert_eq!(plan.renumber, vec![(have[1].id, 2)]);
+        // A slot change: the others move, the request's حلقة stays.
+        let tuesday = generate(MUSCAT, start, end, &[], slot(1, 18 * 60));
+        let plan = plan_sync(&cal(start, end, &[], &tuesday, &weeks, &[]), &have, now);
+        assert!(plan.keep.iter().all(|(id, _)| *id != have[1].id));
+        assert_eq!(plan.renumber, vec![(have[1].id, 2)]);
+        assert!(plan.add.is_empty());
+        // A break over its Monday: cancelled, its week not re-created.
+        let br = [BreakRange { starts_on: d(2027, 1, 11), ends_on: d(2027, 1, 11) }];
+        let plan = plan_sync(&cal(start, end, &br, &weeks, &weeks, &[]), &have, now);
+        assert_eq!(plan.cancel, vec![have[1].id]);
+        assert!(plan.add.is_empty(), "{plan:?}");
+        // A break over the Sunday it came from (not over its Monday): kept.
+        let br = [BreakRange { starts_on: d(2027, 1, 10), ends_on: d(2027, 1, 10) }];
+        let with_break = generate(MUSCAT, start, end, &br, s);
+        let plan = plan_sync(&cal(start, end, &br, &with_break, &weeks, &[]), &have, now);
+        assert!(plan.cancel.is_empty() && plan.add.is_empty(), "{plan:?}");
+    }
+
+    /// Fix pass 2 (finding 1): a week whose حلقة was held earlier in the week,
+    /// or cancelled by a request, is not re-created; a حلقة moved by a
+    /// staff route into another week keeps its own week by its number.
+    #[test]
+    fn f01_filled_weeks_and_moved_numbers() {
+        let s = slot(6, 20 * 60);
+        let (start, end) = (d(2027, 1, 3), d(2027, 1, 31));
+        let weeks = generate(MUSCAT, start, end, &[], s);
+        let mut have = existing(&weeks);
+        // Week 2's حلقة cancelled by a request: not stored as future.
+        let cancelled = have.remove(1);
+        let now = utc("2027-01-02T00:00:00Z");
+        let plan = plan_sync(&cal(start, end, &[], &weeks, &weeks, &[]), &have, now);
+        assert_eq!(plan.add.len(), 1, "without the filled week it is re-created");
+        let filled = [cancelled.scheduled_at.with_timezone(&MUSCAT).date_naive()];
+        let plan = plan_sync(&cal(start, end, &[], &weeks, &weeks, &filled), &have, now);
+        assert!(plan.is_noop(&have, false), "{plan:?}");
+        // The series moved to Tuesday on Monday 01-04: this week's Sunday was
+        // held, its Tuesday is not added.
+        let tuesday = generate(MUSCAT, start, end, &[], slot(1, 18 * 60));
+        let now = utc("2027-01-04T06:00:00Z");
+        let future: Vec<Existing> = existing(&tuesday).into_iter().skip(1).collect();
+        let held = [d(2027, 1, 3)];
+        let plan = plan_sync(&cal(start, end, &[], &tuesday, &tuesday, &held), &future, now);
+        assert!(plan.is_noop(&future, false), "{plan:?}");
+        // Week 2's حلقة moved by the admin onto week 1's Monday: both stay.
+        let mut have = existing(&weeks);
+        have[1].scheduled_at = utc("2027-01-04T14:00:00Z");
+        let now = utc("2027-01-02T00:00:00Z");
+        let plan = plan_sync(&cal(start, end, &[], &weeks, &weeks, &[]), &have, now);
+        assert!(plan.is_noop(&have, false), "{plan:?}");
     }
 }

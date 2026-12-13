@@ -13,9 +13,16 @@
 -- the حلقة or the series had when she asked.
 --
 -- status: pending -> approved | rejected (by decided_by, with an optional
--- note; a reject needs one) or withdrawn (by her). One pending request per
+-- note; a reject needs one) or withdrawn (by her), or expired (fix pass 2,
+-- finding 7: closed by run-jobs once its حلقة started or its مقرر finished;
+-- decided_at holds when, decided_by stays NULL). One pending request per
 -- حلقة and one pending series request per series, enforced by partial unique
 -- indexes. applied_count: حلقات moved or cancelled by the approval.
+--
+-- Fix pass 2 (finding 1): sessions.placed_by_request_id names the approved
+-- request that put a حلقة off its series' weekly pattern (moved or cancelled
+-- one حلقة, or kept one where it was while the rest of the series moved).
+-- The weekly sync keeps such a حلقة where it is and never re-creates its week.
 -- Idempotent (IF NOT EXISTS).
 CREATE TABLE IF NOT EXISTS session_change_requests (
     id                       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -32,7 +39,7 @@ CREATE TABLE IF NOT EXISTS session_change_requests (
     original_start_minute    SMALLINT NULL,
     reason                   TEXT NOT NULL CHECK (char_length(btrim(reason)) BETWEEN 1 AND 500),
     status                   TEXT NOT NULL DEFAULT 'pending'
-                             CHECK (status IN ('pending', 'approved', 'rejected', 'withdrawn')),
+                             CHECK (status IN ('pending', 'approved', 'rejected', 'withdrawn', 'expired')),
     requested_by             UUID NULL REFERENCES users(id) ON DELETE SET NULL,
     decided_by               UUID NULL REFERENCES users(id) ON DELETE SET NULL,
     decided_at               TIMESTAMPTZ NULL,
@@ -58,3 +65,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS session_change_requests_one_pending_per_series
 CREATE INDEX IF NOT EXISTS session_change_requests_room_idx ON session_change_requests (room_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS session_change_requests_pending_idx
     ON session_change_requests (created_at) WHERE status = 'pending';
+-- Fix pass 2 (finding 9): requests asked by one أميرة in a day.
+CREATE INDEX IF NOT EXISTS session_change_requests_asker_idx
+    ON session_change_requests (requested_by, created_at);
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS placed_by_request_id UUID NULL
+    REFERENCES session_change_requests(id) ON DELETE SET NULL;

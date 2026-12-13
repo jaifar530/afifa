@@ -118,6 +118,10 @@ const post = vi.fn<(url: string, body?: unknown) => Promise<unknown>>(async (url
         drafts: 3,
         skipped: [{ room_id: "r7", room_name: "حلقة الاثنين 18:00", teacher_id: "t9", teacher_name: "Mona", reason: "teacher_not_teaching" }],
         needs_place: [{ room_id: "r8", room_name: "حلقة الثلاثاء 17:00", teacher_id: "t2", teacher_name: "Huda", reason: "place_unavailable" }],
+        // Fix pass 2 (finding 8).
+        institution_changed: [
+          { room_id: "r8", room_name: "حلقة الثلاثاء 17:00", teacher_id: "t2", teacher_name: "Huda", reason: "institution_changed" },
+        ],
       },
     };
   if (url === "admin/courses/c1/archive") {
@@ -331,6 +335,11 @@ describe("CourseDetailPage", () => {
     expect(result).toHaveTextContent("courses.clone.skipped 1");
     expect(result).toHaveTextContent("Mona");
     expect(result).toHaveTextContent("courses.clone.needsPlace 1");
+    // Fix pass 2 (finding 8): drafts copied with the أميرة's new institution.
+    expect(within(result).getByTestId("clone-institution-changed")).toHaveTextContent(
+      "courses.clone.institutionChanged 1",
+    );
+    expect(within(result).getByTestId("clone-institution-changed")).toHaveTextContent("Huda");
     expect(within(result).getByRole("link", { name: "courses.clone.open" })).toHaveAttribute("href", "/admin/courses/c2");
     expect(screen.queryByTestId("clone-form")).toBeNull();
   });

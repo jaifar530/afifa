@@ -3217,7 +3217,8 @@
       "skipped": "Not copied ({{n}}): the teacher no longer teaches.",
       "needsPlace": "Need another place ({{n}}): the place is no longer available.",
       "next": "Publish the course so each teacher can review and confirm her drafts in “Add your sessions”.",
-      "open": "Open the new course"
+      "open": "Open the new course",
+      "institutionChanged": "The teacher’s institution changed since last year ({{n}}): copied with her current institution; check the place before confirming."
     }
   },
   "attendance": {
@@ -3363,7 +3364,8 @@
       "series_seat_subscribed": "You joined the series «{{room}}»",
       "series_seat_switched": "You moved to the series «{{room}}»",
       "place_changed_all": "The coming sessions of «{{room}}» moved to {{place}}",
-      "place_changed_one": "A session of «{{room}}» moved to {{place}}"
+      "place_changed_one": "A session of «{{room}}» moved to {{place}}",
+      "change_request_expired": "Change request expired"
     }
   },
   "changeRequests": {
@@ -3375,7 +3377,8 @@
       "pending": "Awaiting decision",
       "approved": "Approved",
       "rejected": "Rejected",
-      "withdrawn": "Withdrawn"
+      "withdrawn": "Withdrawn",
+      "expired": "Expired"
     },
     "what": {
       "time": "Move from {{from}} to {{to}}",
@@ -3448,7 +3451,33 @@
       "series_cancel_not_allowed": "A whole series cannot be cancelled by request.",
       "not_a_series": "This is not a course series.",
       "own_request": "You cannot decide your own request.",
-      "permission_disabled": "Asking to move a whole series is turned off."
+      "permission_disabled": "Asking to move a whole series is turned off.",
+      "proposed_outside_week": "The proposed time is outside the session’s week: pick a day of the same week.",
+      "proposed_collides": "The proposed time falls on another session of the series.",
+      "switch_off": "The administration turned off moving whole series: this request cannot be approved; it can be rejected or withdrawn.",
+      "too_many_requests": "You sent 10 requests today; you can ask again tomorrow.",
+      "invalid_text": "The text contains characters that are not allowed (control or direction marks). Remove them and try again."
+    },
+    "expiredNote": "The request expired {{at}}: the session started or the course ended before a decision.",
+    "approveClosed": "It cannot be approved now: the course has ended, or the administration turned off moving whole series. You can still reject it with a reason.",
+    "supervisorReadOnly": "The administration turned off organising for supervisors: it decides your teachers’ requests for now; they are shown here for reading only.",
+    "sameWeekHint": "The new time stays in the same week as the session and cannot fall on another session of the series.",
+    "preview": {
+      "title": "What approving does",
+      "loading": "Working out what approving does…",
+      "loadError": "Could not show what approving does.",
+      "moves": "Sessions moving to the new time: {{count}}",
+      "kept": "Sessions keeping their time: {{count}}",
+      "moveLine": "{{label}}: from {{from}} to {{to}}",
+      "keptLine": "{{label}} ({{at}}): {{reason}}",
+      "reason": {
+        "past": "its new time this week has passed",
+        "outside_period": "its new time is outside the teaching period",
+        "in_break": "its new time falls in a break",
+        "same_time": "it is already at the new time",
+        "placed_by_request": "moved or kept by an earlier request",
+        "collides": "another session takes its new time"
+      }
     }
   }
 }

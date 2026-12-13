@@ -219,9 +219,10 @@ pub enum Permission {
     /// `teacher_change_series_time` (off by default).
     ChangeRequestSeries,
     /// AF-024 phase E (D9, owner question 5): approve or reject a change
-    /// request. The admin (any, always); a supervisor on her أميرات' series
-    /// (not behind `supervisor_manage`: it is an approval, not organising);
-    /// never on her own request (the handler refuses the `Owner` relation).
+    /// request. The admin (any, always); a supervisor on her أميرات' series,
+    /// behind `supervisor_manage` (fix pass 2, finding 4: off, the admins
+    /// decide; she still sees the list); never on her own request (the
+    /// handler refuses the `Owner` relation).
     ChangeRequestDecide,
 }
 

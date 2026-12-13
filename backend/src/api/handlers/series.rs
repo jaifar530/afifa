@@ -452,7 +452,8 @@ pub async fn create_series(
         SyncCounts::default()
     } else {
         let breaks = courses::breaks(&mut *tx, course_id).await?;
-        sync::sync_sessions(&mut tx, room_id, &course, &breaks, slot, now, true).await?
+        let before = sync::Before { course: &course, breaks: &breaks, slot };
+        sync::sync_sessions(&mut tx, room_id, &course, &breaks, slot, before, now, true).await?
     };
     tx.commit().await?;
     tracing::info!(actor = %auth.id, teacher = %teacher_id, room = %room_id, added = counts.added, "series added");
@@ -565,7 +566,10 @@ pub async fn update_series(
     .await?;
     let counts = if slot_changed && !draft {
         let breaks = courses::breaks(&mut *tx, course.id).await?;
-        sync::sync_sessions(&mut tx, room_id, &course, &breaks, slot, now, true).await?
+        // Fix pass 2 (finding 1): the stored حلقات were placed under the
+        // old slot.
+        let before = sync::Before { course: &course, breaks: &breaks, slot: old };
+        sync::sync_sessions(&mut tx, room_id, &course, &breaks, slot, before, now, true).await?
     } else {
         SyncCounts::default()
     };
@@ -605,9 +609,19 @@ pub async fn confirm_series(
     }
     // AF-024 phase E: a draft copied from last year may carry a place that
     // was disabled since (or is not of her institution): she picks another.
+    // Fix pass 2 (finding 8): checked against her institution of now, which
+    // the series takes.
+    let institution = teacher_institution(&mut tx, facts.teacher_id).await?;
     if facts.in_person() {
         let place = facts.place_id.ok_or(err(StatusCode::BAD_REQUEST, "place_required"))?;
-        check_place(&mut tx, place, facts.institution_code.as_deref()).await?;
+        check_place(&mut tx, place, institution.as_deref()).await?;
+    }
+    if institution != facts.institution_code {
+        sqlx::query("UPDATE rooms SET institution_code = $2 WHERE id = $1")
+            .bind(room_id)
+            .bind(&institution)
+            .execute(&mut *tx)
+            .await?;
     }
     let slot = facts.slot.ok_or(CodedError::server())?;
     sqlx::query("UPDATE rooms SET series_state = 'confirmed' WHERE id = $1")
@@ -615,7 +629,8 @@ pub async fn confirm_series(
         .execute(&mut *tx)
         .await?;
     let breaks = courses::breaks(&mut *tx, course.id).await?;
-    let counts = sync::sync_sessions(&mut tx, room_id, &course, &breaks, slot, now, true).await?;
+    let before = sync::Before { course: &course, breaks: &breaks, slot };
+    let counts = sync::sync_sessions(&mut tx, room_id, &course, &breaks, slot, before, now, true).await?;
     tx.commit().await?;
     let series = view_of(&state, actor, room_id, Utc::now()).await?;
     Ok(Json(SeriesWriteResponse { series, sessions: counts }))

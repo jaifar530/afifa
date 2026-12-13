@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // AF-024 phase E: «طلباتي» — the أميرة's own change requests with their
-// state (بانتظار القرار، مقبول، مرفوض، مسحوب), who decides, the decision and
-// its note. A pending one can be withdrawn. New requests start on the حلقة
+// state (بانتظار القرار، مقبول، مرفوض، مسحوب، and since fix pass 2 «انتهت
+// صلاحية الطلب»), who decides, the decision and its note. A pending one can be
+// withdrawn. New requests start on the حلقة
 // page («طلب تغيير») or, with the switch on, on her series card.
 
 import { useState } from "react";
