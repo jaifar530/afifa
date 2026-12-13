@@ -4,14 +4,14 @@
 //! Server-rendered shareable halaqah card PNG (`GET /s/{token}/card.png`).
 
 mod data;
-mod qr;
+pub(crate) mod qr;
 mod render;
 
 pub use data::{
     arabic_riwaya_label, arabic_type_label, format_rhythm_ar, format_session_ar,
     resolve_public_halaqah, seats_available, PublicHalaqah, ShareCardError,
 };
-pub use render::{render_card_png, CardFormat};
+pub use render::{render_card_png, xml_escape, CardFormat};
 
 use axum::{
     extract::{Path, Query, State},

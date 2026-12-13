@@ -24,6 +24,7 @@ pub mod audit;
 pub mod auth;
 pub mod authz;
 pub mod bootstrap;
+pub mod certificates;
 pub mod config;
 pub mod db;
 pub mod display_name;
