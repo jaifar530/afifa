@@ -465,6 +465,14 @@ pub fn build_router(state: AppState) -> Router {
             "/api/certificates/{id}/thumb.png",
             get(handlers::certificates::files::certificate_thumb),
         )
+        .route(
+            "/api/certificates/{id}/revoke",
+            post(handlers::certificates::issue::revoke_certificate),
+        )
+        .route(
+            "/api/certificates/{id}/reissue",
+            post(handlers::certificates::issue::reissue_certificate),
+        )
         // AF-018: public verification (rate limited, never indexed).
         .route(
             "/api/public/certificates/{serial}",

@@ -25,7 +25,7 @@ use super::{bad_request, doc_error, forbidden, not_found, public_host, require, 
 use crate::api::coded_error::CodedError;
 use crate::api::extractors::AuthenticatedUser;
 use crate::api::AppState;
-use crate::authz::{self, Permission, Role};
+use crate::authz::{self, Denial, Permission, Role};
 use crate::certificates::doc::{check_free_text, placeholder, CertificateDoc, Requirement, Values};
 use crate::certificates::hijri::{check_hijri, format_gregorian, format_hijri, HijriError};
 use crate::certificates::kind::Kind;
@@ -187,6 +187,8 @@ pub(crate) struct PlannedStudent {
     pub id: Uuid,
     pub full_name: String,
     pub short_name: String,
+    pub email: String,
+    pub locale: String,
     pub achievement: Option<String>,
     pub grade: Option<String>,
 }
@@ -421,6 +423,8 @@ pub(crate) async fn plan_issue(
             id: s.id,
             full_name: r.1.clone(),
             short_name: r.2.clone(),
+            email: r.3.clone(),
+            locale: r.4.clone(),
             achievement: a,
             grade: g,
         });
@@ -486,24 +490,42 @@ pub(crate) fn certificate_values(
     v
 }
 
+/// One certificate row to insert (issuing and re-issuing). `values` are completed with the
+/// serial and the verification address of the serial drawn.
+pub(crate) struct NewCertificate<'a> {
+    pub template_id: Option<Uuid>,
+    pub template_name: &'a str,
+    pub student_id: Uuid,
+    pub room_id: Option<Uuid>,
+    pub issued_by: Uuid,
+    pub kind: &'a str,
+    pub printed_name: &'a str,
+    pub achievement: Option<&'a str>,
+    pub grade: Option<&'a str>,
+    pub issued_on: NaiveDate,
+    pub hijri: (i32, i32, i32),
+    pub doc: &'a CertificateDoc,
+    pub doc_json: &'a Value,
+    pub values: Values,
+}
+
 /// Inserts one certificate with a fresh serial (another serial is drawn on the rare clash)
 /// and its image references. Returns its id and stored serial.
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn insert_certificate(
+pub(crate) async fn insert_new(
     conn: &mut PgConnection,
     state: &AppState,
-    plan: &IssuePlan,
-    s: &PlannedStudent,
-    issued_by: Uuid,
-    doc_json: &Value,
+    n: &NewCertificate<'_>,
 ) -> ApiResult<(Uuid, String)> {
     for _ in 0..8 {
         let stored = serial::generate();
-        let values = certificate_values(state, plan, s, &serial::display(&stored));
+        let shown = serial::display(&stored);
+        let mut values = n.values.clone();
+        values.set("serial", shown.clone());
+        values.set("verify_url", format!("{}/c/{shown}", public_host(state)));
         let snapshot = json!({
-            "doc": doc_json,
+            "doc": n.doc_json,
             "values": values,
-            "template_name": plan.template.name,
+            "template_name": n.template_name,
         });
         let id: Option<Uuid> = sqlx::query_scalar(
             "INSERT INTO certificates (serial, template_id, student_id, room_id, issued_by, kind, printed_name, \
@@ -512,23 +534,23 @@ pub(crate) async fn insert_certificate(
              ON CONFLICT (serial) DO NOTHING RETURNING id",
         )
         .bind(&stored)
-        .bind(plan.template.id)
-        .bind(s.id)
-        .bind(plan.room.as_ref().map(|r| r.id))
-        .bind(issued_by)
-        .bind(plan.kind.key())
-        .bind(&s.full_name)
-        .bind(&s.achievement)
-        .bind(&s.grade)
-        .bind(plan.issued_on)
-        .bind(plan.hijri.y)
-        .bind(plan.hijri.m as i32)
-        .bind(plan.hijri.d as i32)
+        .bind(n.template_id)
+        .bind(n.student_id)
+        .bind(n.room_id)
+        .bind(n.issued_by)
+        .bind(n.kind)
+        .bind(n.printed_name)
+        .bind(n.achievement)
+        .bind(n.grade)
+        .bind(n.issued_on)
+        .bind(n.hijri.0)
+        .bind(n.hijri.1)
+        .bind(n.hijri.2)
         .bind(&snapshot)
         .fetch_optional(&mut *conn)
         .await?;
         if let Some(id) = id {
-            for asset in plan.doc.asset_ids() {
+            for asset in n.doc.asset_ids() {
                 sqlx::query(
                     "INSERT INTO certificate_asset_refs (asset_id, certificate_id) VALUES ($1, $2)",
                 )
@@ -542,6 +564,45 @@ pub(crate) async fn insert_certificate(
     }
     tracing::error!("eight serial clashes in a row");
     Err(CodedError::server())
+}
+
+/// Queues the `certificate_issued` e-mail for one student in the issuing transaction (one per
+/// certificate). It follows her "other e-mails" switch (AF-013).
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn queue_email(
+    conn: &mut PgConnection,
+    state: &AppState,
+    kind: Kind,
+    student: Uuid,
+    short_name: &str,
+    email: &str,
+    locale: &str,
+    achievement: Option<&str>,
+) -> ApiResult<()> {
+    let mut vars = crate::notifications::TemplateVars::new()
+        .with("name", short_name)
+        .with("kind_label", kind.label(locale))
+        .with(
+            "app_url",
+            format!(
+                "{}/certificates",
+                state.config.app_base_url.trim_end_matches('/')
+            ),
+        );
+    if let Some(a) = achievement {
+        vars = vars.with("achievement", a);
+    }
+    crate::notifications::enqueue_in_tx(
+        conn,
+        &state.config,
+        "certificate_issued",
+        locale,
+        email,
+        Some(student),
+        vars,
+    )
+    .await?;
+    Ok(())
 }
 
 /// Students of the plan who received the same certificate (template, halaqah, achievement)
@@ -596,7 +657,36 @@ pub async fn issue_certificates(
     let mut tx = state.db.begin().await?;
     let mut created = Vec::with_capacity(plan.students.len());
     for s in &plan.students {
-        let (id, _) = insert_certificate(&mut tx, &state, &plan, s, user.id, &doc_json).await?;
+        let n = NewCertificate {
+            template_id: Some(plan.template.id),
+            template_name: &plan.template.name,
+            student_id: s.id,
+            room_id: plan.room.as_ref().map(|r| r.id),
+            issued_by: user.id,
+            kind: plan.kind.key(),
+            printed_name: &s.full_name,
+            achievement: s.achievement.as_deref(),
+            grade: s.grade.as_deref(),
+            issued_on: plan.issued_on,
+            hijri: (plan.hijri.y, plan.hijri.m as i32, plan.hijri.d as i32),
+            doc: &plan.doc,
+            doc_json: &doc_json,
+            values: certificate_values(&state, &plan, s, PREVIEW_SERIAL),
+        };
+        let (id, _) = insert_new(&mut tx, &state, &n).await?;
+        if body.send_email {
+            queue_email(
+                &mut tx,
+                &state,
+                plan.kind,
+                s.id,
+                &s.short_name,
+                &s.email,
+                &s.locale,
+                s.achievement.as_deref(),
+            )
+            .await?;
+        }
         created.push(id);
     }
     let rows = load_certs(&mut tx, &created).await?;
@@ -873,4 +963,199 @@ pub async fn issue_preview(
         "width_px": r.width_px,
         "height_px": r.height_px,
     })))
+}
+
+/// The status of a refusal decided by `authz` for one certificate.
+pub(crate) fn denial(d: Denial) -> CodedError {
+    match d {
+        Denial::Hidden => not_found(),
+        Denial::Forbidden | Denial::Disabled => forbidden(),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Revoke and re-issue (plan section 6)
+// ---------------------------------------------------------------------------------------------
+
+/// Longest revocation reason.
+pub const MAX_REASON_CHARS: usize = 500;
+
+#[derive(Deserialize)]
+pub struct RevokeBody {
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+fn not_issued() -> CodedError {
+    CodedError::new(StatusCode::CONFLICT, "certificate_not_issued")
+}
+
+async fn answer_for(state: &AppState, id: Uuid) -> ApiResult<Value> {
+    let mut conn = state.db.acquire().await?;
+    let rows = load_certs(&mut conn, &[id]).await?;
+    rows.first()
+        .map(CertRow::to_json)
+        .ok_or_else(CodedError::server)
+}
+
+/// `POST /api/certificates/{id}/revoke` `{reason}`: the admin any certificate, another issuer
+/// only one she issued (`403` when she sees it but did not issue it, `404` when she does not
+/// see it). The reason is required and kept (never shown publicly). Not reversible: a
+/// revoked or replaced certificate answers `409 certificate_not_issued`.
+pub async fn revoke_certificate(
+    State(state): State<AppState>,
+    user: AuthenticatedUser,
+    axum::extract::Path(id): axum::extract::Path<Uuid>,
+    raw: axum::body::Bytes,
+) -> ApiResult<Json<Value>> {
+    require(&user, Permission::CertificatesIssue)?;
+    let stored = super::files::load_visible(&state, &user, id).await?;
+    super::files::check_manage(&state, &user, &stored).await?;
+    // Parsed after the permission checks, so a refusal does not depend on the body.
+    let body: RevokeBody = if raw.iter().all(u8::is_ascii_whitespace) {
+        RevokeBody { reason: None }
+    } else {
+        serde_json::from_slice(&raw).map_err(|_| bad_request("invalid_body"))?
+    };
+    let reason = super::clean_line(body.reason.as_deref(), MAX_REASON_CHARS)
+        .map_err(|_| {
+            bad_request("certificate_field_too_long")
+                .with("field", "reason")
+                .with("max", MAX_REASON_CHARS)
+        })?
+        .ok_or_else(|| bad_request("certificate_revoke_reason_required"))?;
+    let done = sqlx::query(
+        "UPDATE certificates SET status = 'revoked', revoked_at = now(), revoked_by = $2, revoke_reason = $3 \
+         WHERE id = $1 AND status = 'issued'",
+    )
+    .bind(id)
+    .bind(user.id)
+    .bind(&reason)
+    .execute(&state.db)
+    .await?
+    .rows_affected();
+    if done == 0 {
+        return Err(not_issued());
+    }
+    Ok(Json(answer_for(&state, id).await?))
+}
+
+/// The fields of the certificate being re-issued that the new one copies.
+#[derive(sqlx::FromRow)]
+struct ReissuedRow {
+    template_id: Option<Uuid>,
+    room_id: Option<Uuid>,
+    kind: String,
+    achievement: Option<String>,
+    grade: Option<String>,
+    issued_on: NaiveDate,
+    hijri_year: i32,
+    hijri_month: i32,
+    hijri_day: i32,
+}
+
+#[derive(Deserialize)]
+pub struct ReissueBody {
+    /// Queue the `certificate_issued` e-mail for the new certificate (default true).
+    #[serde(default = "yes")]
+    pub send_email: bool,
+}
+
+/// `POST /api/certificates/{id}/reissue` (optional body `{send_email}`): a new certificate
+/// with a new serial, the same snapshot (document, texts, dates, halaqah) and the student's
+/// current four-part name; the old one becomes `replaced` and points to it. Same permission
+/// rule as revoking. Answers `201` with the new certificate.
+pub async fn reissue_certificate(
+    State(state): State<AppState>,
+    user: AuthenticatedUser,
+    axum::extract::Path(id): axum::extract::Path<Uuid>,
+    raw: axum::body::Bytes,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    require(&user, Permission::CertificatesIssue)?;
+    let stored = super::files::load_visible(&state, &user, id).await?;
+    super::files::check_manage(&state, &user, &stored).await?;
+    let body: ReissueBody = if raw.iter().all(u8::is_ascii_whitespace) {
+        ReissueBody { send_email: true }
+    } else {
+        serde_json::from_slice(&raw).map_err(|_| bad_request("invalid_body"))?
+    };
+    if stored.status != "issued" {
+        return Err(not_issued());
+    }
+    let full = sql_full_name("u.");
+    let has = sql_has_parts("u.");
+    let (full_name, short_name, email, locale, has_parts): (String, String, String, String, bool) =
+        sqlx::query_as(&format!(
+            "SELECT {full}, u.name, u.email, u.preferred_language, {has} FROM users u WHERE u.id = $1"
+        ))
+        .bind(stored.student_id)
+        .fetch_one(&state.db)
+        .await?;
+    if !has_parts {
+        return Err(students_error(
+            StatusCode::CONFLICT,
+            "certificate_name_incomplete",
+            &[stored.student_id],
+        ));
+    }
+    let (doc, mut values, _) = super::files::snapshot_parts(&state, &stored)?;
+    values.set("student_full_name", full_name.clone());
+    values.set("student_short_name", short_name.clone());
+    let template_name = stored.snapshot["template_name"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+
+    let mut tx = state.db.begin().await?;
+    // The old row, locked: it must still be in force.
+    let old: Option<ReissuedRow> = sqlx::query_as(
+        "SELECT template_id, room_id, kind, achievement, grade, issued_on, hijri_year, hijri_month, \
+         hijri_day FROM certificates WHERE id = $1 AND status = 'issued' FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(old) = old else {
+        return Err(not_issued());
+    };
+    let kind = Kind::parse(&old.kind).ok_or_else(CodedError::server)?;
+    let achievement = old.achievement;
+    let doc_json = stored.snapshot["doc"].clone();
+    let n = NewCertificate {
+        template_id: old.template_id,
+        template_name: &template_name,
+        student_id: stored.student_id,
+        room_id: old.room_id,
+        issued_by: user.id,
+        kind: kind.key(),
+        printed_name: &full_name,
+        achievement: achievement.as_deref(),
+        grade: old.grade.as_deref(),
+        issued_on: old.issued_on,
+        hijri: (old.hijri_year, old.hijri_month, old.hijri_day),
+        doc: &doc,
+        doc_json: &doc_json,
+        values,
+    };
+    let (new_id, _) = insert_new(&mut tx, &state, &n).await?;
+    sqlx::query("UPDATE certificates SET status = 'replaced', replaced_by = $2 WHERE id = $1")
+        .bind(id)
+        .bind(new_id)
+        .execute(&mut *tx)
+        .await?;
+    if body.send_email {
+        queue_email(
+            &mut tx,
+            &state,
+            kind,
+            stored.student_id,
+            &short_name,
+            &email,
+            &locale,
+            achievement.as_deref(),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(answer_for(&state, new_id).await?)))
 }

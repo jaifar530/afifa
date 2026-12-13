@@ -55,6 +55,13 @@ fn samples(locale: &str) -> Vec<(&'static str, TemplateVars)> {
                 format!("{name} — student@example.com — {} — {when}", role_label("student", locale)),
                 format!("{teacher} — teacher@example.com — {} — {when}", role_label("teacher", locale)),
             ])),
+        ("certificate_issued", v().with("name", name)
+            .with("kind_label", maqraa::certificates::Kind::Memorization.label(locale))
+            .with("achievement", if ar { "حفظ جزء عمّ" } else { "Juz Amma memorised" })
+            .with("app_url", format!("{base}/certificates"))),
+        ("certificate_issued__no_achievement", v().with("name", name)
+            .with("kind_label", maqraa::certificates::Kind::Appreciation.label(locale))
+            .with("app_url", format!("{base}/certificates"))),
         ("student_custom_message", v().with("name", name)
             .with("subject", if ar { "تذكير بموعد الاختبار" } else { "Exam reminder" })
             .with("message", if ar { "نذكّركم بأن اختبار الحفظ يوم الخميس.\n\nبالتوفيق للجميع." } else { "A reminder that the memorisation test is on Thursday.\n\nGood luck." })),

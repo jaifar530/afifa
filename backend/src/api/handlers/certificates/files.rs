@@ -125,6 +125,17 @@ pub(crate) async fn facts(
     })
 }
 
+/// Checks [`authz::manages_certificate`] (revoke, re-issue): `403` when she sees it but did
+/// not issue it (and is not the admin).
+pub(crate) async fn check_manage(
+    state: &AppState,
+    user: &AuthenticatedUser,
+    s: &Stored,
+) -> ApiResult<()> {
+    let f = facts(state, user, s).await?;
+    authz::manages_certificate(user.actor(), f).map_err(super::issue::denial)
+}
+
 /// `410` for a certificate no longer in force.
 fn gone(s: &Stored) -> Option<CodedError> {
     match s.status.as_str() {

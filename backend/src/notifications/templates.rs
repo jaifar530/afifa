@@ -1215,6 +1215,61 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 text,
             }
         }
+        "certificate_issued" => {
+            // AF-018: a certificate was issued (or re-issued with a corrected name). No
+            // attachment: the student downloads it from "my certificates".
+            let (subject, heading, p1, p2, cta_label) = match locale {
+                "ar" => (
+                    "مبارك! صدرت لكِ {{kind_label}}",
+                    "مبارك {{name}}",
+                    "صدرت لكِ {{kind_label}} من منصة عفيفة.",
+                    "يمكنكِ عرضها وتنزيلها من صفحة «شهاداتي»، ولكل شهادة رقم ورمز (QR) يُتحقّق بهما من صحتها.",
+                    "عرض شهاداتي",
+                ),
+                "fr" => (
+                    "Félicitations ! Vous avez reçu un {{kind_label}}",
+                    "Félicitations, {{name}}",
+                    "Afifa vous a délivré un {{kind_label}}.",
+                    "Vous pouvez le consulter et le télécharger depuis « Mes certificats ». Chaque certificat porte un numéro et un code QR qui permettent de vérifier son authenticité.",
+                    "Voir mes certificats",
+                ),
+                _ => (
+                    "Congratulations! You have received a {{kind_label}}",
+                    "Congratulations, {{name}}",
+                    "Afifa has issued you a {{kind_label}}.",
+                    "You can view and download it from \"My certificates\". Each certificate carries a serial and a QR code that confirm it is genuine.",
+                    "View my certificates",
+                ),
+            };
+            let mut paragraphs = vec![sub(p1)];
+            if let Some(achievement) = vars
+                .values
+                .get("achievement")
+                .map(|a| a.trim())
+                .filter(|a| !a.is_empty())
+            {
+                let label = match locale {
+                    "ar" => "الإنجاز",
+                    "fr" => "Acquis",
+                    _ => "Achievement",
+                };
+                let sep = if locale == "fr" { " : " } else { ": " };
+                paragraphs.push(format!("{label}{sep}{}", html_escape_body(achievement)));
+            }
+            paragraphs.push(sub(p2));
+            let app_url = vars.values.get("app_url").cloned().unwrap_or_default();
+            let (html, text) = email_layout(
+                locale,
+                &sub(heading),
+                &paragraphs,
+                Some((cta_label, &app_url)),
+            );
+            RenderedEmail {
+                subject: sub(subject),
+                html,
+                text,
+            }
+        }
         other => {
             tracing::warn!(template_key = %other, "unknown email template");
             let title = match locale {
@@ -1242,7 +1297,7 @@ mod tests {
         "enrollment_removed", "session_reminder", "teacher_session_nudge", "session_cancelled",
         "session_rescheduled", "session_summary", "recitation_feedback", "setup_incomplete",
         "share_nudge", "new_signup_digest", "student_custom_message", "teacher_custom_message",
-        "staff_invite",
+        "staff_invite", "certificate_issued",
     ];
 
     fn vars() -> TemplateVars {
@@ -1250,7 +1305,7 @@ mod tests {
         for k in [
             "name", "teacher_name", "student_name", "room_name", "halaqah_name", "session_title",
             "session_time", "session_date", "weekday", "recitation_ref", "grade_label", "recited_line",
-            "corrections_summary", "next_target_line", "count", "subject", "message",
+            "corrections_summary", "next_target_line", "count", "subject", "message", "kind_label",
         ] {
             v = v.with(k, "س");
         }
@@ -1357,5 +1412,56 @@ mod tests {
         assert!(en.text.contains("as a supervisor"), "{}", en.text);
         let fr = render("staff_invite", "fr", &TemplateVars::new().with("staff_role", "supervisor"));
         assert!(fr.text.contains("superviseure"), "{}", fr.text);
+    }
+
+    /// AF-018: the certificate e-mail in three languages; the achievement line only when
+    /// given, escaped in HTML; the button to "my certificates".
+    #[test]
+    fn certificate_issued_email() {
+        let base = TemplateVars::new()
+            .with("name", "فاطمة")
+            .with("app_url", "https://afifa.om/certificates");
+        for (locale, kind) in [
+            ("ar", "شهادة إتمام"),
+            ("en", "certificate of completion"),
+            ("fr", "certificat d'achèvement"),
+        ] {
+            let v = base
+                .clone()
+                .with("kind_label", kind)
+                .with("achievement", "حفظ <جزء> عمّ");
+            let r = render("certificate_issued", locale, &v);
+            assert!(r.subject.contains(kind), "{locale}: {}", r.subject);
+            assert!(r.html.contains("https://afifa.om/certificates"), "{locale}");
+            assert!(
+                r.html.contains("حفظ &lt;جزء&gt; عمّ"),
+                "{locale}: achievement escaped"
+            );
+            assert!(
+                r.text.contains("حفظ <جزء> عمّ"),
+                "{locale}: plain text unescaped"
+            );
+            assert!(!r.html.contains("{{") && !r.text.contains("{{"), "{locale}");
+            for word in ["إجازة", "ijazah", "sanad"] {
+                assert!(!r.html.contains(word), "{locale}: {word}");
+            }
+            let without = render(
+                "certificate_issued",
+                locale,
+                &base.clone().with("kind_label", kind),
+            );
+            assert!(
+                !without.html.contains("الإنجاز") && !without.html.contains("Achievement:"),
+                "{locale}"
+            );
+        }
+        let ar = render(
+            "certificate_issued",
+            "ar",
+            &base.clone().with("kind_label", "شهادة حفظ"),
+        );
+        assert!(ar.html.contains("dir=\"rtl\" lang=\"ar\""));
+        assert_eq!(ar.subject, "مبارك! صدرت لكِ شهادة حفظ");
+        assert!(ar.html.contains("«شهاداتي»"));
     }
 }

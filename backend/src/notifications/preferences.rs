@@ -77,7 +77,9 @@ pub fn classify_template(template_key: &str) -> Option<EmailClass> {
         | "first_session_guide"
         | "setup_incomplete"
         | "share_nudge"
-        | "new_signup_digest" => Switchable(OtherEmails),
+        | "new_signup_digest"
+        // AF-018: follows the "other e-mails" switch (plan section 6, decision 13).
+        | "certificate_issued" => Switchable(OtherEmails),
         _ => return None,
     })
 }
@@ -347,6 +349,11 @@ mod tests {
         assert_eq!(category_for_template("session_cancelled"), Some(Category::SessionUpdates));
         assert_eq!(category_for_template("share_nudge"), Some(Category::OtherEmails));
         assert_eq!(category_for_template("something_new"), Some(Category::OtherEmails));
+        // AF-018.
+        assert_eq!(
+            classify_template("certificate_issued"),
+            Some(EmailClass::Switchable(Category::OtherEmails))
+        );
     }
 
     #[test]
