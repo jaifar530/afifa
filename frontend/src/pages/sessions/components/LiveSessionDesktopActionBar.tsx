@@ -18,6 +18,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { MicError } from "@/hooks/useLivekitConnection";
 import { formatLocaleNumber } from "@/lib/formatLocaleNumber";
+import { recordLabelKey } from "@/lib/recordingFormat";
 import { getAdjacentSurahStartPage, type Riwaya } from "@/lib/quranService";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ScreenShareButton } from "@/components/session/ScreenShareButton";
@@ -227,7 +228,7 @@ export function LiveSessionDesktopActionBar(props: LiveSessionDesktopActionBarPr
         ) : null}
 
         {isTeacher && canRecord && onToggleRecord ? (
-          <DockTip label={isRecording ? t("recording.stop") : t("recording.start")}>
+          <DockTip label={t(recordLabelKey(isRecording, recordBusy))}>
             <RecordButton
               className={DOCK_BTN}
               recording={isRecording}

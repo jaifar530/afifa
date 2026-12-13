@@ -43,8 +43,14 @@ describe("RecordButton", () => {
     const btn = screen.getByTestId("record-button");
     expect(btn).toBeDisabled();
     expect(btn).toHaveAttribute("aria-busy", "true");
+    expect(btn).toHaveAttribute("aria-label", "recording.starting");
     fireEvent.click(btn);
     expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("busy while recording: says it is stopping", () => {
+    render(<RecordButton recording busy onClick={() => {}} />);
+    expect(screen.getByTestId("record-button")).toHaveAttribute("aria-label", "recording.stopping");
   });
 });
 

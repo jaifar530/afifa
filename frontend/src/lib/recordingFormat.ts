@@ -43,3 +43,9 @@ export function elapsedSince(startedAtIso: string, now: number = Date.now()): st
   if (Number.isNaN(start)) return formatDuration(0);
   return formatDuration(now - start);
 }
+
+/** Translation key for the record control's label; while a request runs it says what is happening. */
+export function recordLabelKey(recording: boolean, busy: boolean): string {
+  if (busy) return recording ? "recording.stopping" : "recording.starting";
+  return recording ? "recording.stop" : "recording.start";
+}

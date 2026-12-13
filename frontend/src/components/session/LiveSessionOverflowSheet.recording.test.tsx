@@ -55,6 +55,7 @@ describe("LiveSessionOverflowSheet record row", () => {
       recordControl: { isRecording: true, busy: true, elapsedLabel: "3:07", onToggle: () => {} },
     });
     expect(screen.getByTestId("overflow-record")).toBeDisabled();
+    expect(screen.getByTestId("overflow-record")).toHaveAccessibleName("recording.stopping");
   });
 
   it("students see no record row once recording exists; the old placeholder stays when it is off", () => {

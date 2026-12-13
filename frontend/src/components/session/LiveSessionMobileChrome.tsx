@@ -22,6 +22,7 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { recordLabelKey } from "@/lib/recordingFormat";
 import { cn } from "@/lib/utils";
 import { MEET_ICON_BTN_BASE, MENU_ICON_BUTTON_CLASS } from "./sessionMeetButtonStyles";
 
@@ -340,7 +341,7 @@ export function LiveSessionOverflowSheet({
                   <Circle className="h-5 w-5 shrink-0 fill-rose-500 text-rose-600" aria-hidden />
                 )
               }
-              label={recordControl.isRecording ? t("recording.stop") : t("recording.start")}
+              label={t(recordLabelKey(recordControl.isRecording, recordControl.busy))}
               end={
                 recordControl.isRecording ? (
                   <span className="text-xs font-semibold tabular-nums text-[#C62828]" dir="ltr">

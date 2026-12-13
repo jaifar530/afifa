@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { elapsedSince, formatBytes, formatDuration } from "./recordingFormat";
+import { elapsedSince, formatBytes, formatDuration, recordLabelKey } from "./recordingFormat";
 
 describe("recordingFormat", () => {
   it("formats lengths as m:ss and h:mm:ss", () => {
@@ -24,5 +24,12 @@ describe("recordingFormat", () => {
     const start = "2026-12-13T10:00:00Z";
     expect(elapsedSince(start, Date.parse("2026-12-13T10:12:04Z"))).toBe("12:04");
     expect(elapsedSince("not a date", 0)).toBe("0:00");
+  });
+
+  it("labels the record control, with the in-flight text while busy", () => {
+    expect(recordLabelKey(false, false)).toBe("recording.start");
+    expect(recordLabelKey(true, false)).toBe("recording.stop");
+    expect(recordLabelKey(false, true)).toBe("recording.starting");
+    expect(recordLabelKey(true, true)).toBe("recording.stopping");
   });
 });

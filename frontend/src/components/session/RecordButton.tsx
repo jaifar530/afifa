@@ -6,6 +6,7 @@
 import { forwardRef, type ButtonHTMLAttributes } from "react";
 import { useTranslation } from "react-i18next";
 import { Circle, Loader2, Square } from "lucide-react";
+import { recordLabelKey } from "@/lib/recordingFormat";
 import { cn } from "@/lib/utils";
 
 export interface RecordButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> {
@@ -23,7 +24,7 @@ export const RecordButton = forwardRef<HTMLButtonElement, RecordButtonProps>(fun
   ref,
 ) {
   const { t } = useTranslation();
-  const label = recording ? t("recording.stop") : t("recording.start");
+  const label = t(recordLabelKey(recording, busy));
   return (
     <button
       ref={ref}
