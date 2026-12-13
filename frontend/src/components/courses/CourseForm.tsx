@@ -9,7 +9,15 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";
-import { courseErrorKey, useCreateCourse, useUpdateCourse, type Course, type CourseBreak } from "../../data/courses";
+import {
+  courseErrorKey,
+  useCloneCourse,
+  useCreateCourse,
+  useUpdateCourse,
+  type CloneResult,
+  type Course,
+  type CourseBreak,
+} from "../../data/courses";
 import { DEFAULT_TIMEZONE, listTimezoneOptions, localInputToUtc, utcToLocalInput } from "../../lib/sessionTime";
 
 export const courseInputClass =
@@ -79,23 +87,28 @@ export function cleanBreaks(breaks: CourseBreak[]): CourseBreak[] {
 
 export interface CourseFormProps {
   course?: Course;
+  /** Phase E «نسخ إلى سنة جديدة»: a new مقرر from this one (names, zone and
+   * defaults filled in; the year, dates and breaks are the new year's). */
+  cloneFrom?: Course;
   onDone?: (c: Course) => void;
+  onCloned?: (r: CloneResult) => void;
   onCancel?: () => void;
 }
 
-export function CourseForm({ course, onDone, onCancel }: CourseFormProps) {
+export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel }: CourseFormProps) {
   const { t } = useTranslation();
   const editing = Boolean(course);
-  const [timezone, setTimezone] = useState(course?.timezone ?? DEFAULT_TIMEZONE);
-  const [nameAr, setNameAr] = useState(course?.name_ar ?? "");
-  const [nameEn, setNameEn] = useState(course?.name_en ?? "");
+  const base = course ?? cloneFrom;
+  const [timezone, setTimezone] = useState(base?.timezone ?? DEFAULT_TIMEZONE);
+  const [nameAr, setNameAr] = useState(base?.name_ar ?? "");
+  const [nameEn, setNameEn] = useState(base?.name_en ?? "");
   const [year, setYear] = useState(course?.academic_year ?? "");
   const [regOpens, setRegOpens] = useState(course ? utcToLocalInput(course.registration_opens_at, course.timezone) : "");
   const [regCloses, setRegCloses] = useState(course ? utcToLocalInput(course.registration_closes_at, course.timezone) : "");
   const [teachFrom, setTeachFrom] = useState(course?.teaching_starts_on ?? "");
   const [teachTo, setTeachTo] = useState(course?.teaching_ends_on ?? "");
-  const [capacity, setCapacity] = useState(course?.default_capacity ?? 15);
-  const [duration, setDuration] = useState(course?.default_duration_minutes ?? 60);
+  const [capacity, setCapacity] = useState(base?.default_capacity ?? 15);
+  const [duration, setDuration] = useState(base?.default_duration_minutes ?? 60);
   const [breaks, setBreaks] = useState<CourseBreak[]>(course?.breaks ?? []);
   const [error, setError] = useState<string | null>(null);
 
@@ -105,7 +118,8 @@ export function CourseForm({ course, onDone, onCancel }: CourseFormProps) {
   };
   const create = useCreateCourse((c) => onDone?.(c), onError);
   const update = useUpdateCourse(course?.id ?? "", (c) => onDone?.(c), onError);
-  const pending = create.isPending || update.isPending;
+  const clone = useCloneCourse(cloneFrom?.id ?? "", (r) => onCloned?.(r), onError);
+  const pending = create.isPending || update.isPending || clone.isPending;
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -126,8 +140,10 @@ export function CourseForm({ course, onDone, onCancel }: CourseFormProps) {
       default_capacity: capacity,
       default_duration_minutes: duration,
     };
+    const dated = { ...common, teaching_starts_on: teachFrom, teaching_ends_on: teachTo, breaks: cleanBreaks(breaks) };
     if (course) update.mutate(common);
-    else create.mutate({ ...common, teaching_starts_on: teachFrom, teaching_ends_on: teachTo, breaks: cleanBreaks(breaks) });
+    else if (cloneFrom) clone.mutate(dated);
+    else create.mutate(dated);
   }
 
   return (
@@ -216,7 +232,7 @@ export function CourseForm({ course, onDone, onCancel }: CourseFormProps) {
       ) : null}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={pending}>
-          {editing ? t("common.save") : t("courses.create")}
+          {editing ? t("common.save") : cloneFrom ? t("courses.clone.submit") : t("courses.create")}
         </Button>
         {onCancel ? (
           <Button type="button" variant="ghost" onClick={onCancel}>
