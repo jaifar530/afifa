@@ -2755,7 +2755,8 @@
       "loading": "Loading the list…"
     },
     "domainsNone": "No e-mail domains (no university e-mail check)",
-    "domainsList": "E-mail domains: {{domains}}"
+    "domainsList": "E-mail domains: {{domains}}",
+    "domainsMissingWarning": "⚠ No e-mail domains: students of this institution are not asked to verify a university e-mail. Add the domains to turn the check on."
   },
   "universityEmail": {
     "title": "University e-mail check",

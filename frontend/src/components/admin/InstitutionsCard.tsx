@@ -180,13 +180,24 @@ function InstitutionRow({
           <Badge variant="gray">{t(kindLabelKey(row.kind))}</Badge>
           <span data-testid="institution-users-count">{t("institutions.usersCount", { count: row.users_count })}</span>
         </div>
-        <p className="mt-1 break-words text-xs text-[var(--color-text-muted)]" data-testid="institution-domains">
-          {(row.email_domains ?? []).length > 0
-            ? t("institutions.domainsList", {
-                domains: (row.email_domains ?? []).map((d) => `\u2066${d}\u2069`).join(listSeparator),
-              })
-            : t("institutions.domainsNone")}
-        </p>
+        {row.enabled && (row.email_domains ?? []).length === 0 ? (
+          // AF-024 B1a: an enabled institution without domains lets its students skip the check.
+          <p
+            role="note"
+            className="mt-2 break-words rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900"
+            data-testid="institution-domains-missing"
+          >
+            {t("institutions.domainsMissingWarning")}
+          </p>
+        ) : (
+          <p className="mt-1 break-words text-xs text-[var(--color-text-muted)]" data-testid="institution-domains">
+            {(row.email_domains ?? []).length > 0
+              ? t("institutions.domainsList", {
+                  domains: (row.email_domains ?? []).map((d) => `\u2066${d}\u2069`).join(listSeparator),
+                })
+              : t("institutions.domainsNone")}
+          </p>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button

@@ -2755,7 +2755,8 @@
       "loading": "Chargement de la liste…"
     },
     "domainsNone": "Aucun domaine e-mail (pas de vérification universitaire)",
-    "domainsList": "Domaines e-mail : {{domains}}"
+    "domainsList": "Domaines e-mail : {{domains}}",
+    "domainsMissingWarning": "⚠ Aucun domaine e-mail : les étudiantes de cet établissement ne vérifient pas d’adresse universitaire. Ajoutez les domaines pour activer la vérification."
   },
   "universityEmail": {
     "title": "Vérification de l'e-mail universitaire",

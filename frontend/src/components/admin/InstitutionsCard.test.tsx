@@ -237,6 +237,18 @@ describe("InstitutionsCard", () => {
     expect(screen.queryByText("A'Sharqiyah University")).toBeNull();
   });
 
+  it("AF-024: warns on an enabled institution without e-mail domains, not on a disabled one", async () => {
+    rows = [{ ...SHARQIYAH, email_domains: [] }, SCHOOL];
+    renderCard();
+    const first = await screen.findByTestId("institution-row-a_sharqiyah");
+    expect(within(first).getByTestId("institution-domains-missing")).toHaveTextContent(
+      "institutions.domainsMissingWarning",
+    );
+    const school = screen.getByTestId("institution-row-inst_5c400001");
+    expect(within(school).queryByTestId("institution-domains-missing")).toBeNull();
+    expect(within(school).getByTestId("institution-domains")).toHaveTextContent("institutions.domainsNone");
+  });
+
   it("AF-024: shows each institution's e-mail domains and edits them", async () => {
     rows = [{ ...SHARQIYAH, email_domains: ["asu.edu.om"] }, SCHOOL];
     renderCard();
