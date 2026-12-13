@@ -49,3 +49,6 @@ frontend-dist/
 
 # Monitoring credentials restored from a bundle (never commit)
 alloy.env
+
+# AF-007/008: local recording keys written by deploy/dev/recording-init.sh
+.env.recording

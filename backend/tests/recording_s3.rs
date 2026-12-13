@@ -2,7 +2,10 @@
 //! AF-008: the S3 store against a real S3 server (a throwaway Garage).
 //!
 //! Runs only when these are set (otherwise it prints a note and passes):
-//!   TEST_S3_ENDPOINT          e.g. http://localhost:39007 (signed links use this host)
+//!   TEST_S3_ENDPOINT          e.g. http://localhost:39007 (the backend's own calls)
+//!   TEST_S3_PUBLIC_ENDPOINT   optional: signed links are made for this host and fetched
+//!                             through it, e.g. a Caddy with the /afifa-recordings/ route
+//!                             (deploy/docker/Caddyfile.dev); default TEST_S3_ENDPOINT
 //!   TEST_S3_ACCESS_KEY_ID, TEST_S3_SECRET_ACCESS_KEY
 //!   TEST_S3_BUCKET            default afifa-recordings
 //!   TEST_S3_REGION            default garage
@@ -26,7 +29,7 @@ fn s3_config() -> Option<S3Config> {
     };
     Some(S3Config {
         egress_endpoint: endpoint.clone(),
-        public_endpoint: endpoint.clone(),
+        public_endpoint: get("TEST_S3_PUBLIC_ENDPOINT").unwrap_or_else(|| endpoint.clone()),
         endpoint,
         region: get("TEST_S3_REGION").unwrap_or_else(|| "garage".into()),
         bucket: get("TEST_S3_BUCKET").unwrap_or_else(|| "afifa-recordings".into()),
@@ -98,6 +101,15 @@ async fn store_works_against_a_real_s3_server() {
     let res = http.get(url.as_str()).send().await;
     if let Ok(res) = res {
         assert_eq!(res.status().as_u16(), 403, "a link must only work through its own host");
+    }
+
+    // Through a public proxy (the Caddy route) nothing can be written.
+    if cfg.public_endpoint != cfg.endpoint {
+        let url = format!("{}/{}/{key}", cfg.public_endpoint, cfg.bucket);
+        let res = http.put(&url).body("x").send().await.unwrap();
+        assert_eq!(res.status().as_u16(), 405, "PUT through the public endpoint");
+        let res = http.delete(&url).send().await.unwrap();
+        assert_eq!(res.status().as_u16(), 405, "DELETE through the public endpoint");
     }
 
     // Delete, then it is gone; deleting again is fine.
