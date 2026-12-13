@@ -34,6 +34,7 @@ import {
   type TeacherProgress,
 } from "../../data/courses";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
+import { tzCityLabel } from "../../lib/sessionTime";
 
 type Message = { kind: "ok" | "error"; text: string };
 
@@ -411,7 +412,7 @@ function AllSeries({ course }: { course: Course }) {
 
 export function CourseDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { medium, mediumTime } = useLocaleDate();
   const navigate = useNavigate();
   const query = useAdminCourse(id);
@@ -553,8 +554,8 @@ export function CourseDetailPage() {
             </div>
             <div>
               <dt className="text-[var(--color-text-muted)]">{t("courses.fields.timezone")}</dt>
-              <dd dir="ltr" className="text-start">
-                {course.timezone}
+              <dd>
+                {tzCityLabel(course.timezone, i18n.language)} <span dir="ltr">({course.timezone})</span>
               </dd>
             </div>
             <div>

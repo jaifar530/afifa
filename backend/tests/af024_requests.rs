@@ -128,8 +128,18 @@ impl Fx {
         Some(Fx { pool, cfg, app, a, s1, s2, t1, t2, t3, place_x })
     }
 
+    /// A student who finished the profile step: she has an institution (the
+    /// fixture's, no e-mail domains), as joining a course series needs one
+    /// while the university check is on.
     async fn student(&self) -> U {
-        user(&self.pool, "student").await
+        let s = user(&self.pool, "student").await;
+        sqlx::query("UPDATE users SET university_code = (SELECT institution_code FROM places WHERE id = $2) WHERE id = $1")
+            .bind(s.id)
+            .bind(self.place_x)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        s
     }
 
     fn token(&self, u: U) -> String {

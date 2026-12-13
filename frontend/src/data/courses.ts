@@ -8,7 +8,7 @@
 import axios from "axios";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import { courseKeys, sessionKeys } from "../lib/queryKeys";
+import { courseKeys, roomKeys, sessionKeys, supervisionKeys } from "../lib/queryKeys";
 import { useApiMutation } from "../lib/useApiMutation";
 
 export type CourseState = "draft" | "preparing" | "registration" | "running" | "finished" | "archived";
@@ -490,7 +490,7 @@ export function usePreviewSeries(courseId: string, onSuccess?: (p: SeriesPreview
 export function useCreateSeries(courseId: string, onSuccess?: (s: Series) => void, onError?: OnError) {
   return useApiMutation<Series, SeriesInput>({
     mutationFn: async (body) => (await api.post<Series>(`courses/${courseId}/series`, body)).data,
-    invalidates: [courseKeys.all, sessionKeys.all],
+    invalidates: [courseKeys.all, sessionKeys.all, roomKeys.all, supervisionKeys.all],
     onSuccess: (s) => onSuccess?.(s),
     onError: (m, e) => onError?.(m, e),
   });
@@ -502,7 +502,7 @@ export function useSeriesAction(onSuccess?: () => void, onError?: OnError) {
       if (action === "delete") await api.delete(`series/${id}`);
       else await api.post(`series/${id}/confirm`, {});
     },
-    invalidates: [courseKeys.all, sessionKeys.all],
+    invalidates: [courseKeys.all, sessionKeys.all, roomKeys.all, supervisionKeys.all],
     onSuccess: () => onSuccess?.(),
     onError: (m, e) => onError?.(m, e),
   });
@@ -513,7 +513,7 @@ export function useSeriesAction(onSuccess?: () => void, onError?: OnError) {
 export function useUpdateSeriesSlot(onSuccess?: () => void, onError?: OnError) {
   return useApiMutation<Series, { id: string; weekday: number; start_minute: number; duration_minutes: number }>({
     mutationFn: async ({ id, ...body }) => (await api.put<Series>(`series/${id}`, body)).data,
-    invalidates: [courseKeys.all, sessionKeys.all],
+    invalidates: [courseKeys.all, sessionKeys.all, roomKeys.all, supervisionKeys.all],
     onSuccess: () => onSuccess?.(),
     onError: (m, e) => onError?.(m, e),
   });
@@ -522,7 +522,7 @@ export function useUpdateSeriesSlot(onSuccess?: () => void, onError?: OnError) {
 export function useUpdateSeriesCapacity(onSuccess?: () => void, onError?: OnError) {
   return useApiMutation<Series, { id: string; max_students: number }>({
     mutationFn: async ({ id, max_students }) => (await api.put<Series>(`series/${id}/capacity`, { max_students })).data,
-    invalidates: [courseKeys.all],
+    invalidates: [courseKeys.all, roomKeys.all, supervisionKeys.all],
     onSuccess: () => onSuccess?.(),
     onError: (m, e) => onError?.(m, e),
   });

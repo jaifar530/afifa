@@ -23,7 +23,7 @@ import {
   type DeliveryMode,
   type SeriesPreview,
 } from "../../data/courses";
-import { formatSessionTime } from "../../lib/sessionTime";
+import { formatSessionTime, tzCityLabel } from "../../lib/sessionTime";
 
 export interface SeriesFormProps {
   course: Course;
@@ -152,7 +152,7 @@ export function SeriesForm({ course, teacherId, institutionCode, onDone, onCance
         </label>
       </div>
       <p className="text-xs text-[var(--color-text-muted)]">
-        {t("courses.series.zoneHint", { zone: course.timezone })}
+        {t("courses.series.zoneHint", { zone: tzCityLabel(course.timezone, i18n.language) })}
       </p>
 
       <fieldset className="space-y-2">

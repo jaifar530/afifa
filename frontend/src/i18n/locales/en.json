@@ -2786,7 +2786,7 @@
       "kind": "Type",
       "enabled": "Enabled",
       "domains": "University e-mail domains",
-      "domainsHelp": "One domain per line, such as utas.edu.om, without @ or *. Domains match exactly (sub-domains are not accepted). Leave empty to skip the check for this institution's students."
+      "domainsHelp": "One domain per line, such as example.edu, without @ or *. Domains match exactly (sub-domains are not accepted). Leave empty to skip the check for this institution's students."
     },
     "actions": {
       "add": "Add",

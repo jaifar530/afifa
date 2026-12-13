@@ -6,6 +6,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AxiosError, AxiosHeaders } from "axios";
+import ar from "../../i18n/locales/ar.json";
+import en from "../../i18n/locales/en.json";
+import fr from "../../i18n/locales/fr.json";
+
+const locales = { ar, en, fr };
 
 type Row = {
   code: string;
@@ -247,6 +252,19 @@ describe("InstitutionsCard", () => {
     const school = screen.getByTestId("institution-row-inst_5c400001");
     expect(within(school).queryByTestId("institution-domains-missing")).toBeNull();
     expect(within(school).getByTestId("institution-domains")).toHaveTextContent("institutions.domainsNone");
+  });
+
+  it("AF-024: the domains field's example is neutral, never a guessed real domain", async () => {
+    renderCard();
+    const first = await screen.findByTestId("institution-row-a_sharqiyah");
+    fireEvent.click(within(first).getByRole("button", { name: "institutions.actions.edit" }));
+    const field = within(screen.getByTestId("institution-row-a_sharqiyah")).getByLabelText("institutions.fields.domains");
+    expect(field).toHaveAttribute("placeholder", "example.edu");
+    for (const lang of ["ar", "en", "fr"] as const) {
+      const help = (locales[lang] as { institutions: { fields: { domainsHelp: string } } }).institutions.fields.domainsHelp;
+      expect(help).toContain("example.edu");
+      expect(help).not.toMatch(/\.om\b/);
+    }
   });
 
   it("AF-024: shows each institution's e-mail domains and edits them", async () => {
