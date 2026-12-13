@@ -553,7 +553,8 @@
         "queued": "En file",
         "sending": "Envoi",
         "sent": "Envoyé",
-        "failed": "Échec"
+        "failed": "Échec",
+        "dropped": "Abandonné (limite d'envoi quotidienne)"
       },
       "templates": {
         "welcome_verify": "Bienvenue et vérification",
@@ -571,7 +572,10 @@
         "student_custom_message": "Message personnalisé (élève)",
         "first_session_guide": "Guide première séance",
         "halaqah_invite": "Invitation halaqah",
-        "new_signup_digest": "Résumé des inscriptions"
+        "new_signup_digest": "Résumé des inscriptions",
+        "university_email_code": "Code e-mail universitaire",
+        "staff_invite": "Invitation du personnel",
+        "certificate_issued": "Certificat délivré"
       }
     },
     "notSignedIn": "Pas encore connectée",
@@ -621,6 +625,22 @@
       "save": "Enregistrer",
       "saved": "Superviseure enregistrée.",
       "teachersLink": "Ses enseignantes"
+    },
+    "universityEmail": {
+      "title": "E-mail universitaire",
+      "address": "Adresse",
+      "none": "Aucune adresse universitaire saisie",
+      "state": "État",
+      "verified": "Vérifié",
+      "verifiedManually": "Confirmé manuellement par {{name}}",
+      "verifiedAt": "Vérifié le",
+      "pending": "En attente de vérification",
+      "notRequired": "Non requis (pas de domaine pour son établissement, ou vérification désactivée)",
+      "manualVerify": "Confirmer manuellement",
+      "manualConfirm": "Confirmer manuellement l'e-mail universitaire de cette étudiante ? À utiliser quand le code ne lui parvient pas. L'action est inscrite au journal d'audit.",
+      "manualDone": "E-mail universitaire confirmé",
+      "manualEmailLabel": "E-mail universitaire (facultatif)",
+      "cancel": "Annuler"
     }
   },
   "rooms": {
@@ -934,7 +954,8 @@
     "room_inactive": "Cette halaqah est archivée.",
     "enrollment_not_approved": "Seule une étudiante acceptée peut être déplacée.",
     "join_session_first": "Rejoignez d'abord la séance",
-    "university_required": "Choisissez votre lieu d'études"
+    "university_required": "Choisissez votre lieu d'études",
+    "university_email_required": "Terminez d'abord la vérification de votre e-mail universitaire"
   },
   "placeholder": {
     "calendar": "Calendrier"
@@ -2006,7 +2027,9 @@
     "off": "Désactivé",
     "saved": "Paramètres enregistrés",
     "loadError": "Impossible de charger les paramètres",
-    "saveError": "Impossible d'enregistrer les paramètres"
+    "saveError": "Impossible d'enregistrer les paramètres",
+    "universitySwitch": "Vérification de l'e-mail universitaire à l'inscription",
+    "universitySwitchHelp": "Activée, chaque étudiante dont l'établissement a des domaines e-mail confirme son adresse universitaire avec un code avant d'accéder à la plateforme. Les établissements sans domaine (comme les écoles) passent l'étape, et l'administration, les superviseures et les enseignantes ne sont jamais concernées. Désactivée, l'étape disparaît pour toutes."
   },
   "rolePermissions": {
     "nav": "Permissions des rôles",
@@ -2075,7 +2098,8 @@
       "supervisor_assigned": "Enseignante confiée à une superviseure",
       "supervisor_changed": "Enseignante confiée à une autre superviseure",
       "supervisor_unassigned": "Enseignante sans superviseure",
-      "enrollment_moved": "Étudiante déplacée vers une autre halaqah"
+      "enrollment_moved": "Étudiante déplacée vers une autre halaqah",
+      "university_email_verified": "E-mail universitaire confirmé manuellement"
     },
     "details": {
       "roleChanged": "De {{from}} à {{to}}",
@@ -2086,7 +2110,9 @@
       "emailSent": "E-mail d'invitation envoyé",
       "emailNotSent": "Aucun e-mail envoyé",
       "teachersMoved": "Ses enseignantes transférées : {{n}}",
-      "teachersUnassigned": "Ses enseignantes laissées sans superviseure : {{n}}"
+      "teachersUnassigned": "Ses enseignantes laissées sans superviseure : {{n}}",
+      "universityEmailManual": "Confirmé manuellement · {{email}}",
+      "universityEmailNone": "Confirmé manuellement, sans adresse"
     }
   },
   "supervision": {
@@ -2692,7 +2718,9 @@
       "nameAr": "Nom en arabe",
       "nameEn": "Nom en anglais (facultatif)",
       "kind": "Type",
-      "enabled": "Activé"
+      "enabled": "Activé",
+      "domains": "Domaines e-mail universitaires",
+      "domainsHelp": "Un domaine par ligne, par exemple utas.edu.om, sans @ ni *. Les domaines doivent correspondre exactement (sous-domaines refusés). Laissez vide pour ne pas demander la vérification aux étudiantes de cet établissement."
     },
     "actions": {
       "add": "Ajouter",
@@ -2716,13 +2744,56 @@
       "institution_in_use": "Cet établissement a des utilisateurs et ne peut pas être supprimé ; désactivez-le",
       "last_enabled_institution": "Au moins un établissement doit rester activé",
       "not_found": "Cet établissement n'existe plus",
-      "generic": "Impossible d'enregistrer la modification, réessayez"
+      "generic": "Impossible d'enregistrer la modification, réessayez",
+      "invalid_domain": "Domaine invalide : utilisez un nom de domaine en minuscules, sans @ ni *",
+      "too_many_domains": "Dix domaines au maximum par établissement"
     },
     "form": {
       "label": "Lieu d'études",
       "placeholder": "Choisissez votre lieu d'études",
       "errRequired": "Choisissez votre lieu d'études",
       "loading": "Chargement de la liste…"
+    },
+    "domainsNone": "Aucun domaine e-mail (pas de vérification universitaire)",
+    "domainsList": "Domaines e-mail : {{domains}}"
+  },
+  "universityEmail": {
+    "title": "Vérification de l'e-mail universitaire",
+    "subtitle": "Pour terminer la création de votre compte, prouvez votre appartenance à votre établissement avec votre e-mail universitaire. Nous y envoyons un code à six chiffres.",
+    "institution": "Établissement : {{name}}",
+    "emailLabel": "Votre e-mail universitaire",
+    "emailPlaceholder": "nom@{{domain}}",
+    "domainHint": "L'adresse doit se terminer par {{domains}}",
+    "send": "Envoyer le code",
+    "sentTo": "Nous avons envoyé un code à {{email}}. Il arrive en général en une minute ; vérifiez aussi les indésirables.",
+    "codeLabel": "Code de vérification",
+    "codeHelp": "Six chiffres, valable {{minutes}} minutes.",
+    "confirm": "Confirmer",
+    "resend": "Renvoyer un code",
+    "resendIn": "Nouveau code dans {{seconds}} s",
+    "changeEmail": "Changer d'adresse",
+    "codesLeft": "Codes restants aujourd'hui : {{count}}",
+    "attemptsLeft": "Essais restants : {{count}}",
+    "done": "Votre e-mail universitaire est vérifié",
+    "loadError": "Impossible de charger la vérification",
+    "retry": "Réessayer",
+    "helpNoCode": "Si le code ne vous parvient pas, contactez l'administration d'Afifa pour confirmer votre adresse manuellement.",
+    "errors": {
+      "invalid_email": "Saisissez une adresse e-mail valide",
+      "wrong_domain": "Cette adresse n'est pas sur le domaine de votre établissement",
+      "email_taken": "Cette adresse universitaire est déjà vérifiée pour un autre compte",
+      "resend_too_soon": "Patientez un instant avant de demander un nouveau code",
+      "daily_code_limit": "Vous avez atteint la limite de 5 codes aujourd'hui. Réessayez demain",
+      "no_code": "Demandez d'abord un code",
+      "invalid_code": "Le code comporte six chiffres",
+      "code_expired": "Le code a expiré. Demandez-en un nouveau",
+      "code_wrong": "Code incorrect",
+      "code_used": "Ce code a déjà été utilisé. Demandez-en un nouveau",
+      "too_many_attempts": "Cinq essais erronés : le code est annulé. Demandez-en un nouveau",
+      "not_required": "Votre compte n'a pas besoin de la vérification universitaire",
+      "already_verified": "L'e-mail universitaire est déjà vérifié",
+      "not_student": "La vérification universitaire concerne uniquement les étudiantes",
+      "generic": "Impossible de terminer la demande. Réessayez"
     }
   }
 }

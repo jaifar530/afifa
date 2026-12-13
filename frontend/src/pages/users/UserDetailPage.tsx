@@ -16,6 +16,7 @@ import { PageCard } from "../../components/layout/PageCard";
 import { PageShell } from "../../components/layout/PageShell";
 import { ProfileDetailsSummary } from "../../components/profile/ProfileDetailsSummary";
 import { AssignSupervisorModal } from "../../components/supervision/AssignSupervisorModal";
+import { UniversityEmailCard } from "../../components/users/UniversityEmailCard";
 import { roleBadgeVariant, roleTranslationKey } from "../../lib/roleLabels";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { useUser } from "../../data/users";
@@ -102,6 +103,14 @@ export function UserDetailPage() {
         <h2 className="mb-4 text-lg font-semibold text-[var(--color-text)]">{t("users.personalDetails")}</h2>
         <ProfileDetailsSummary user={user} />
       </PageCard>
+
+      {user.university_email_status?.applies ? (
+        <UniversityEmailCard
+          userId={user.id}
+          status={user.university_email_status}
+          onChanged={() => void userQuery.refetch()}
+        />
+      ) : null}
 
       {user.role === "teacher" ? (
         <PageCard data-testid="teacher-supervisor">

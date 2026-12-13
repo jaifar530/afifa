@@ -2,7 +2,8 @@
 
 // AF-023: the admin card «الجامعات والكليات والمدارس» on /admin/settings:
 // list (name, type, state, users), add, edit, enable/disable, delete (only
-// when no user stores the institution).
+// when no user stores the institution). AF-024: each institution's
+// university e-mail domains (shown on the row, edited with the names).
 
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,8 +13,10 @@ import { Button } from "../ui/Button";
 import { cn } from "@/lib/utils";
 import {
   INSTITUTION_KINDS,
+  MAX_EMAIL_DOMAINS,
   institutionErrorKey,
   kindLabelKey,
+  parseEmailDomains,
   useAdminInstitutions,
   useCreateInstitution,
   useDeleteInstitution,
@@ -30,6 +33,8 @@ interface Draft {
   nameAr: string;
   nameEn: string;
   kind: InstitutionKind;
+  /** AF-024: one domain per line. */
+  domains: string;
 }
 
 type Message = { kind: "ok" | "error"; text: string };
@@ -84,13 +89,36 @@ function DraftFields({ idPrefix, draft, onChange }: { idPrefix: string; draft: D
           ))}
         </select>
       </div>
+      <div className="min-w-0 sm:col-span-3">
+        <label htmlFor={`${idPrefix}-domains`} className={labelClass}>
+          {t("institutions.fields.domains")}
+        </label>
+        <textarea
+          id={`${idPrefix}-domains`}
+          dir="ltr"
+          rows={2}
+          spellCheck={false}
+          autoCapitalize="none"
+          value={draft.domains}
+          placeholder="utas.edu.om"
+          onChange={(e) => onChange({ ...draft, domains: e.target.value })}
+          className={inputClass}
+          style={{ textAlign: "left" }}
+        />
+        <p className="mt-1 text-xs text-[var(--color-text-muted)]">{t("institutions.fields.domainsHelp")}</p>
+      </div>
     </div>
   );
 }
 
-function draftIsValid(draft: Draft): boolean {
+/** The `institutions.errors.*` key of what is wrong with the draft, or null. */
+function draftError(draft: Draft): string | null {
   const ar = draft.nameAr.trim().length;
-  return ar >= 2 && ar <= 120 && draft.nameEn.trim().length <= 120;
+  if (!(ar >= 2 && ar <= 120 && draft.nameEn.trim().length <= 120)) return "institutions.errors.invalid_name";
+  const domains = parseEmailDomains(draft.domains);
+  if (!domains) return "institutions.errors.invalid_domain";
+  if (domains.length > MAX_EMAIL_DOMAINS) return "institutions.errors.too_many_domains";
+  return null;
 }
 
 function InstitutionRow({
@@ -106,9 +134,10 @@ function InstitutionRow({
   onSave: (draft: Draft, done: () => void) => void;
   onToggle: () => void;
   onDelete: () => void;
-  onInvalid: () => void;
+  onInvalid: (key: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const listSeparator = (i18n.language || "ar").startsWith("ar") ? "، " : ", ";
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -118,7 +147,8 @@ function InstitutionRow({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!draftIsValid(draft)) return onInvalid();
+            const invalid = draftError(draft);
+            if (invalid) return onInvalid(invalid);
             onSave(draft, () => setDraft(null));
           }}
           className="space-y-3"
@@ -150,6 +180,13 @@ function InstitutionRow({
           <Badge variant="gray">{t(kindLabelKey(row.kind))}</Badge>
           <span data-testid="institution-users-count">{t("institutions.usersCount", { count: row.users_count })}</span>
         </div>
+        <p className="mt-1 break-words text-xs text-[var(--color-text-muted)]" data-testid="institution-domains">
+          {(row.email_domains ?? []).length > 0
+            ? t("institutions.domainsList", {
+                domains: (row.email_domains ?? []).map((d) => `\u2066${d}\u2069`).join(listSeparator),
+              })
+            : t("institutions.domainsNone")}
+        </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -174,7 +211,14 @@ function InstitutionRow({
           type="button"
           size="sm"
           variant="outline"
-          onClick={() => setDraft({ nameAr: row.name_ar, nameEn: row.name_en ?? "", kind: row.kind })}
+          onClick={() =>
+            setDraft({
+              nameAr: row.name_ar,
+              nameEn: row.name_en ?? "",
+              kind: row.kind,
+              domains: (row.email_domains ?? []).join("\n"),
+            })
+          }
         >
           {t("institutions.actions.edit")}
         </Button>
@@ -199,7 +243,7 @@ function InstitutionRow({
   );
 }
 
-const EMPTY_DRAFT: Draft = { nameAr: "", nameEn: "", kind: "university" };
+const EMPTY_DRAFT: Draft = { nameAr: "", nameEn: "", kind: "university", domains: "" };
 
 export function InstitutionsCard() {
   const { t } = useTranslation();
@@ -231,18 +275,20 @@ export function InstitutionsCard() {
     onError: failWith,
   });
   const busy = create.isPending || update.isPending || remove.isPending;
-  const invalidName = () => fail(t("institutions.errors.invalid_name"));
+  const invalid = (key: string) => fail(t(key));
 
   function add(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (!draftIsValid(draft)) return invalidName();
+    const problem = draftError(draft);
+    if (problem) return invalid(problem);
     setMessage(null);
     create.mutate({
       name_ar: draft.nameAr.trim(),
       name_en: draft.nameEn.trim() || null,
       kind: draft.kind,
       enabled: addEnabled,
+      email_domains: parseEmailDomains(draft.domains) ?? [],
     });
   }
 
@@ -270,11 +316,19 @@ export function InstitutionsCard() {
                 key={row.code}
                 row={row}
                 busy={busy}
-                onInvalid={invalidName}
+                onInvalid={invalid}
                 onSave={(d, done) => {
                   setMessage(null);
                   update.mutate(
-                    { code: row.code, patch: { name_ar: d.nameAr.trim(), name_en: d.nameEn.trim(), kind: d.kind } },
+                    {
+                      code: row.code,
+                      patch: {
+                        name_ar: d.nameAr.trim(),
+                        name_en: d.nameEn.trim(),
+                        kind: d.kind,
+                        email_domains: parseEmailDomains(d.domains) ?? [],
+                      },
+                    },
                     { onSuccess: done },
                   );
                 }}

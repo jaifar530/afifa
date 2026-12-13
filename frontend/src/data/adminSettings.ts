@@ -11,6 +11,11 @@ import { useApiMutation } from "../lib/useApiMutation";
 export interface AdminSettings {
   /** Off by default: the profile forms fix the gender to female and the API refuses male. */
   male_registration_open: boolean;
+  /**
+   * AF-024: students prove a university e-mail at sign-up when their
+   * institution has e-mail domains. On by default; older servers omit it.
+   */
+  university_email_check?: boolean;
 }
 
 export function useAdminSettings() {

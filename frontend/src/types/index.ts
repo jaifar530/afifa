@@ -52,6 +52,27 @@ export interface User {
    * (`/auth/me`, the user detail); absent for other roles and older servers.
    */
   supervisor?: SupervisorRef | null;
+  /**
+   * AF-024: true while this student must prove her university e-mail; the
+   * website keeps the app closed until then. Absent on older servers (never
+   * gate on its absence).
+   */
+  university_email_required?: boolean;
+  /** AF-024: the verified university address, or the one a code was last sent to. */
+  university_email?: string | null;
+  university_email_verified_at?: string | null;
+}
+
+/** AF-024: a user's university e-mail state on the admin's user page. */
+export interface UniversityEmailAdminView {
+  applies: boolean;
+  required: boolean;
+  email: string | null;
+  verified_at: string | null;
+  /** The admin who confirmed it by hand; null when confirmed with a code. */
+  verified_by: string | null;
+  verified_by_name: string | null;
+  domains: string[];
 }
 
 /** Resolved entitlements from /api/auth/me. Community: empty + unlimited. */
@@ -67,6 +88,8 @@ export interface UserPublic extends User {
   created_at: string;
   /** AF-019 phase 2: never signed in (staff invited by the admin until their first sign-in). */
   never_signed_in?: boolean;
+  /** AF-024: on the user detail only (`GET /api/users/{id}`). */
+  university_email_status?: UniversityEmailAdminView;
 }
 
 export interface UserStats {
@@ -78,7 +101,8 @@ export interface UserStats {
   admins: number;
 }
 
-export type NotificationStatus = "queued" | "sending" | "sent" | "failed";
+/** AF-024: `dropped` = held by the daily e-mail budget until its moment passed. */
+export type NotificationStatus = "queued" | "sending" | "sent" | "failed" | "dropped";
 
 export interface UserNotificationItem {
   id: string;

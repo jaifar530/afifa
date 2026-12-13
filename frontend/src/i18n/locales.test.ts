@@ -192,3 +192,52 @@ describe("AF-023 institutions strings", () => {
     expect(lookup(ar, "institutions.form.label")).toBe("جهة الدراسة");
   });
 });
+
+describe("AF-024 university e-mail strings", () => {
+  function leafKeys(node: unknown, prefix: string): string[] {
+    if (node && typeof node === "object") {
+      return Object.entries(node as Record<string, unknown>).flatMap(([k, v]) => leafKeys(v, `${prefix}.${k}`));
+    }
+    return [prefix];
+  }
+
+  it("has every key in Arabic, English and French", () => {
+    const arDict = ar as unknown as { universityEmail: unknown; users: { universityEmail: unknown } };
+    const keys = [
+      ...leafKeys(arDict.universityEmail, "universityEmail"),
+      ...leafKeys(arDict.users.universityEmail, "users.universityEmail"),
+      "adminSettings.universitySwitch",
+      "adminSettings.universitySwitchHelp",
+      "institutions.fields.domains",
+      "institutions.fields.domainsHelp",
+      "institutions.domainsNone",
+      "institutions.domainsList",
+      "institutions.errors.invalid_domain",
+      "institutions.errors.too_many_domains",
+      "auditLog.actions.university_email_verified",
+      "auditLog.details.universityEmailManual",
+      "auditLog.details.universityEmailNone",
+      "users.notifications.statuses.dropped",
+      "users.notifications.templates.university_email_code",
+      "errors.university_email_required",
+    ];
+    expect(keys.length).toBeGreaterThan(40);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+    expect(lookup(ar, "universityEmail.title")).toBe("التحقق من البريد الجامعي");
+    expect(lookup(ar, "users.universityEmail.manualVerify")).toBe("تأكيد يدوي");
+  });
+
+  it("has a message for every refusal code of the server", async () => {
+    const { UNIVERSITY_EMAIL_ERROR_CODES } = await import("../data/universityEmail");
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const code of UNIVERSITY_EMAIL_ERROR_CODES) {
+        expect(typeof lookup(dict, `universityEmail.errors.${code}`), `${lang}: ${code}`).toBe("string");
+      }
+    }
+  });
+});

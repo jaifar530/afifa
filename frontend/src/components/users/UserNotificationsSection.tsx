@@ -24,6 +24,7 @@ function statusBadgeVariant(status: NotificationStatus): "green" | "blue" | "gol
     case "sending":
       return "blue";
     case "failed":
+    case "dropped":
       return "gold";
     default:
       return "gray";

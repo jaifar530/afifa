@@ -48,6 +48,8 @@ export const PERMISSIONS = [
   "certificate_templates",
   "certificates_issue",
   "certificates_all",
+  // AF-024: confirm a student's university e-mail by hand (admin).
+  "university_email_verify_manual",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

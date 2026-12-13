@@ -26,6 +26,7 @@ function roleWord(t: TFunction, role: unknown): string {
 function settingWord(t: TFunction, key: unknown): string {
   if (typeof key !== "string") return "";
   if (key === "male_registration_open") return t("adminSettings.maleSwitch");
+  if (key === "university_email_check") return t("adminSettings.universitySwitch");
   if ((ROLE_SWITCH_KEYS as readonly string[]).includes(key)) return t(`rolePermissions.switches.${key}.label`);
   return key;
 }
@@ -58,6 +59,10 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
       return roleWord(t, d.role);
     case "room_purged":
       return typeof d.name === "string" ? d.name : "";
+    case "university_email_verified":
+      return typeof d.email === "string" && d.email
+        ? t("auditLog.details.universityEmailManual", { email: d.email })
+        : t("auditLog.details.universityEmailNone");
     default:
       return "";
   }

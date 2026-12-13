@@ -14,6 +14,7 @@ import { VerifyEmailPage } from "./pages/auth/VerifyEmailPage";
 import { ProtectedRoute } from "./components/ui/ProtectedRoute";
 import { ProfileCompletionGuard } from "./components/auth/ProfileCompletionGuard";
 import { NameRequiredGuard } from "./components/auth/NameRequiredGuard";
+import { UniversityEmailGuard } from "./components/auth/UniversityEmailGuard";
 import { RequirePermission } from "./components/ui/RequirePermission";
 import { AppLayout } from "./components/layout/AppLayout";
 import { HomePage } from "./pages/HomePage";
@@ -44,6 +45,7 @@ import { StudentProgressPage } from "./pages/recitations/StudentProgressPage";
 import { ProfilePage } from "./pages/profile/ProfilePage";
 import { ProfileCompletePage } from "./pages/profile/ProfileCompletePage";
 import { ProfileNamePage } from "./pages/profile/ProfileNamePage";
+import { UniversityEmailPage } from "./pages/profile/UniversityEmailPage";
 import { ShareAcceptPage } from "./pages/share/ShareAcceptPage";
 import { MushafPage } from "./pages/mushaf/MushafPage";
 import { VerifyCertificatePage } from "./pages/certificates/VerifyCertificatePage";
@@ -116,6 +118,19 @@ const router = createBrowserRouter([
     ),
   },
   {
+    // AF-024: the university e-mail step, after the name and profile steps (no deferral).
+    path: "/profile/university-email",
+    element: (
+      <ProtectedRoute>
+        <NameRequiredGuard>
+          <ProfileCompletionGuard>
+            <UniversityEmailPage />
+          </ProfileCompletionGuard>
+        </NameRequiredGuard>
+      </ProtectedRoute>
+    ),
+  },
+  {
     // AF-013: works signed in (app layout) or from an email link with ?token= (no sign-in).
     path: "/settings/notifications",
     element: <NotificationSettingsEntry />,
@@ -127,7 +142,9 @@ const router = createBrowserRouter([
       <ProtectedRoute>
         <NameRequiredGuard>
           <ProfileCompletionGuard>
-            <ShareAcceptPage />
+            <UniversityEmailGuard>
+              <ShareAcceptPage />
+            </UniversityEmailGuard>
           </ProfileCompletionGuard>
         </NameRequiredGuard>
       </ProtectedRoute>
@@ -139,7 +156,9 @@ const router = createBrowserRouter([
       <ProtectedRoute>
         <NameRequiredGuard>
           <ProfileCompletionGuard>
-            <LiveSessionPage />
+            <UniversityEmailGuard>
+              <LiveSessionPage />
+            </UniversityEmailGuard>
           </ProfileCompletionGuard>
         </NameRequiredGuard>
       </ProtectedRoute>
@@ -151,7 +170,9 @@ const router = createBrowserRouter([
       <ProtectedRoute>
         <NameRequiredGuard>
           <ProfileCompletionGuard>
-            <DemoSessionPage />
+            <UniversityEmailGuard>
+              <DemoSessionPage />
+            </UniversityEmailGuard>
           </ProfileCompletionGuard>
         </NameRequiredGuard>
       </ProtectedRoute>
@@ -163,7 +184,9 @@ const router = createBrowserRouter([
       <ProtectedRoute>
         <NameRequiredGuard>
           <ProfileCompletionGuard>
-            <AppLayout />
+            <UniversityEmailGuard>
+              <AppLayout />
+            </UniversityEmailGuard>
           </ProfileCompletionGuard>
         </NameRequiredGuard>
       </ProtectedRoute>
