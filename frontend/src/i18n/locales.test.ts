@@ -173,6 +173,9 @@ describe("AF-019 phase 5 fix-ups (browser pass)", () => {
     "liveSession.observeLost.title",
     "liveSession.observeLost.body",
     "liveSession.observeLost.action",
+    "sessions.primaryLiveHelperObserver",
+    "sessions.primaryLiveHelperObserverCanEnd",
+    "sessions.recitationsEmptyObserver",
   ];
 
   it("has every key in Arabic, English and French", () => {
@@ -187,5 +190,8 @@ describe("AF-019 phase 5 fix-ups (browser pass)", () => {
   it("speaks to the observer in the feminine", () => {
     expect(lookup(ar, "liveSession.observeLost.title")).toBe("انتهى استماعكِ لهذه الحصة");
     expect(lookup(ar, "liveSession.observeLost.body")).toContain("صلاحياتكِ");
+    expect(lookup(ar, "sessions.primaryLiveHelperObserver")).toContain("يمكنكِ الاستماع");
+    expect(lookup(ar, "sessions.primaryLiveHelperObserverCanEnd")).toContain("إنهاؤها");
+    expect(lookup(ar, "sessions.recitationsEmptyObserver")).toBe("ستظهر هنا تلاوات الطالبات فور تقييمها من الأميرة.");
   });
 });

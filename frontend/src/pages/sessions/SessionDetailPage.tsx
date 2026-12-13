@@ -224,6 +224,10 @@ export function SessionDetailPage() {
 
   const manage = detail && user ? canManage(user, detail) : false;
   const runs = detail && user ? canRun(user, detail) : false;
+  // AF-019 phase 5: she would only listen to this session live (the admin, a
+  // supervisor on her teacher's session): her own wording, not the teacher's
+  // or the student's.
+  const observes = detail && user ? liveEntry(detail, user) === "listen" : false;
   const canShare = runs && can(user, "invite");
   const canEditSession = manage && (detail?.status === "scheduled" || detail?.status === "in_progress");
   const canDeleteSession = manage && detail?.status !== "in_progress";
@@ -482,7 +486,9 @@ export function SessionDetailPage() {
     !runs
       ? {
           title: t("roomDetail.recitationsEmptyTitle"),
-          description: t("roomDetail.recitationsEmptyDescriptionStudent"),
+          description: observes
+            ? t("sessions.recitationsEmptyObserver")
+            : t("roomDetail.recitationsEmptyDescriptionStudent"),
           primaryLabel: undefined as string | undefined,
         }
       : status === "scheduled"
@@ -624,14 +630,16 @@ export function SessionDetailPage() {
               ? t("sessions.primaryRunningJustStarted")
               : t("sessions.primaryRunningFor", { count: minutesRunning })}
           </p>
-          <p className="mt-2 text-sm text-[var(--color-text)]">{t("sessions.primaryLiveHelper")}</p>
+          <p className="mt-2 text-sm text-[var(--color-text)]">
+            {observes ? t("sessions.primaryLiveHelperObserverCanEnd") : t("sessions.primaryLiveHelper")}
+          </p>
           <div className="mt-4 flex flex-wrap items-start gap-2">
             {isMeet ? (
-              <MeetJoinButton session={detail} size="lg" />
+              <MeetJoinButton session={detail} size="lg" label={observes ? t("liveSession.listen") : undefined} />
             ) : (
               <Link to={`/sessions/${detail.id}/live`}>
                 <Button type="button" variant="primary" size="lg">
-                  {t("liveSession.enterLive")}
+                  {observes ? t("liveSession.listen") : t("liveSession.enterLive")}
                 </Button>
               </Link>
             )}
@@ -644,19 +652,17 @@ export function SessionDetailPage() {
 
       {!runs && status === "in_progress" ? (
         <div className="rounded-2xl border-2 border-orange-400/50 bg-gradient-to-br from-orange-50/90 to-red-50/50 p-4 shadow-sm dark:border-orange-500/30 dark:from-orange-950/30 dark:to-red-950/20">
-          <p className="text-sm text-[var(--color-text)]">{t("sessions.primaryLiveHelper")}</p>
+          <p className="text-sm text-[var(--color-text)]">
+            {observes ? t("sessions.primaryLiveHelperObserver") : t("sessions.primaryLiveHelper")}
+          </p>
           <div className="mt-4">
             {/* AF-019 phase 5: «استماع» where she would only listen (observer). */}
             {isMeet ? (
-              <MeetJoinButton
-                session={detail}
-                size="lg"
-                label={liveEntry(detail, user) === "listen" ? t("liveSession.listen") : undefined}
-              />
+              <MeetJoinButton session={detail} size="lg" label={observes ? t("liveSession.listen") : undefined} />
             ) : (
               <Link to={`/sessions/${detail.id}/live`}>
                 <Button type="button" variant="primary" size="lg" data-testid="session-live-entry">
-                  {liveEntry(detail, user) === "listen" ? t("liveSession.listen") : t("liveSession.enterLive")}
+                  {observes ? t("liveSession.listen") : t("liveSession.enterLive")}
                 </Button>
               </Link>
             )}
