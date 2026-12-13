@@ -31,6 +31,8 @@ vi.mock("../../lib/publicConfig", () => ({
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "ar" } }),
 }));
+// AF-023: the institutions card has its own tests (InstitutionsCard.test.tsx).
+vi.mock("../../components/admin/InstitutionsCard", () => ({ InstitutionsCard: () => null }));
 
 import { AdminSettingsPage } from "./AdminSettingsPage";
 

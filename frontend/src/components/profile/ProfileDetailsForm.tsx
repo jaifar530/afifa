@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { getCountryName } from "../../data/countries";
 import { SPOKEN_LANGUAGE_CODES } from "../../data/languages";
 import {
+  DEFAULT_UNIVERSITY,
   PHONE_DIAL_CODE,
   phoneRule,
   cleanOmanLocalPhone,
   genderModeFor,
   type GenderMode,
 } from "../../data/profilePolicy";
+import {
+  groupByKind,
+  institutionLabel,
+  kindGroupKey,
+  usePublicInstitutions,
+  type Institution,
+} from "../../data/institutions";
 import { usePublicConfig } from "../../lib/publicConfig";
 import { QIRAAT_OPTIONS, QIRAAT_VISIBLE_COUNT } from "../../data/qiraat";
 import { cn } from "@/lib/utils";
@@ -53,6 +61,7 @@ export function ProfileDetailsForm({
   const isTeacher = isTeachingRole(user.role);
   const genderMode = useGenderMode(user);
   const shownGender = effectiveGender(values, genderMode);
+  const university = useUniversityOptions(user);
   const years = useMemo(() => birthYearOptions(), []);
   const [qiraatExpanded, setQiraatExpanded] = useState(() =>
     hasCollapsedQiraatSelection(values.qiraatTaught),
@@ -213,22 +222,12 @@ export function ProfileDetailsForm({
         ) : null}
       </fieldset>
 
-      <div>
-        <label htmlFor="profile-university" className="mb-1 block text-sm font-medium text-[var(--color-text)]">
-          {t("profile.oman.university")}
-        </label>
-        <input
-          id="profile-university"
-          type="text"
-          readOnly
-          aria-readonly="true"
-          value={t(`profile.universities.${values.universityCode}`)}
-          className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-[var(--color-text)]"
-        />
-        <p className="mt-1 text-sm text-[var(--color-text-muted)]" data-testid="profile-university-notice">
-          {t("profile.oman.universityNotice")}
-        </p>
-      </div>
+      <UniversityField
+        options={university}
+        value={values.universityCode}
+        error={fieldErrors.university}
+        onChange={(code) => patch({ universityCode: code })}
+      />
 
       {isTeacher ? (
         <fieldset>
@@ -279,6 +278,123 @@ export function ProfileDetailsForm({
   );
 }
 
+/** AF-023: the institutions offered to this user, or why there is no list. */
+export interface UniversityOptions {
+  /** `fallback`: the list could not be loaded (AF-020's read-only default). */
+  status: "loading" | "ready" | "fallback";
+  /** When ready: the enabled ones plus the user's own stored one. */
+  offered: Institution[];
+}
+
+/**
+ * The enabled institutions, plus the user's stored one: the public list
+ * includes it when disabled; when it is missing (removed), it is added with an
+ * empty name so it is labelled by the old locale key, then by its code.
+ */
+export function offeredInstitutions(list: readonly Institution[], stored: string | null): Institution[] {
+  const offered = [...list];
+  if (stored && !offered.some((i) => i.code === stored)) {
+    offered.push({ code: stored, name_ar: "", name_en: null, kind: "university", enabled: false });
+  }
+  return offered;
+}
+
+export function useUniversityOptions(user: User | null): UniversityOptions {
+  const stored = user?.university_code?.trim() || null;
+  const query = usePublicInstitutions(stored, Boolean(user));
+  if (query.data) {
+    const offered = offeredInstitutions(query.data, stored);
+    if (offered.length > 0) return { status: "ready", offered };
+    return { status: "fallback", offered: [] };
+  }
+  if (query.isError) return { status: "fallback", offered: [] };
+  return { status: "loading", offered: [] };
+}
+
+function UniversityField({
+  options,
+  value,
+  error,
+  onChange,
+}: {
+  options: UniversityOptions;
+  value: string;
+  error?: string;
+  onChange: (code: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const label = (inst: Institution) =>
+    inst.name_ar
+      ? institutionLabel(inst, i18n.language)
+      : t(`profile.universities.${inst.code}`, { defaultValue: inst.code });
+  const allUniversities = options.offered.every((i) => i.kind === "university");
+  const fieldLabel = allUniversities ? t("profile.oman.university") : t("institutions.form.label");
+  const readOnlyClass =
+    "w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-[var(--color-text)]";
+
+  let control: ReactNode;
+  if (options.status === "ready" && options.offered.length > 1) {
+    control = (
+      <select
+        id="profile-university"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-[var(--color-text)]"
+      >
+        {value === "" ? (
+          <option value="" disabled>
+            {t("institutions.form.placeholder")}
+          </option>
+        ) : null}
+        {groupByKind(options.offered).map((group) => (
+          <optgroup key={group.kind} label={t(kindGroupKey(group.kind))}>
+            {group.items.map((inst) => (
+              <option key={inst.code} value={inst.code}>
+                {label(inst)}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    );
+  } else {
+    let shown: string;
+    if (options.status === "loading") {
+      shown = t("institutions.form.loading");
+    } else if (options.status === "ready") {
+      shown = label(options.offered[0]!);
+    } else {
+      const code = value || DEFAULT_UNIVERSITY;
+      shown = t(`profile.universities.${code}`, { defaultValue: code });
+    }
+    control = (
+      <input
+        id="profile-university"
+        type="text"
+        readOnly
+        aria-readonly="true"
+        aria-busy={options.status === "loading" ? true : undefined}
+        value={shown}
+        className={readOnlyClass}
+      />
+    );
+  }
+
+  return (
+    <div data-testid="profile-university" data-university-status={options.status}>
+      <label htmlFor="profile-university" className="mb-1 block text-sm font-medium text-[var(--color-text)]">
+        {fieldLabel}
+      </label>
+      {control}
+      {error ? <p className="mt-1 text-sm text-red-600">{error}</p> : null}
+      <p className="mt-1 text-sm text-[var(--color-text-muted)]" data-testid="profile-university-notice">
+        {t("profile.oman.universityNotice")}
+      </p>
+    </div>
+  );
+}
+
 /** Hook: profile details state synced from the auth user. */
 export function useProfileDetailsState(user: User | null) {
   const [values, setValues] = useState<ProfileDetailsValues>(() => profileDetailsFromUser(user));
@@ -303,16 +419,22 @@ export function useProfileDetailsValidation(user: User | null, values: ProfileDe
   const { t } = useTranslation();
   const isTeacher = isTeachingRole(user?.role);
   const genderMode = useGenderMode(user);
+  const university = useUniversityOptions(user);
+  // AF-023: null when the list could not be loaded (AF-020's default is sent).
+  const offeredCodes = university.status === "ready" ? university.offered.map((i) => i.code) : null;
+  /** False while the institutions list loads: saving waits (no silent default). */
+  const ready = university.status !== "loading";
 
   function validate(): Record<string, string> {
     if (!user) return { form: t("profile.errRequired") };
-    return validateProfileDetails(values, isTeacher ?? false, t, genderMode);
+    if (!ready) return { form: t("institutions.form.loading") };
+    return validateProfileDetails(values, isTeacher ?? false, t, genderMode, offeredCodes);
   }
 
   /** The `PUT /api/profile` body (gender as the mode fixes it, Oman, offered languages only). */
   function payload() {
-    return profileDetailsPayload(values, isTeacher ?? false, genderMode);
+    return profileDetailsPayload(values, isTeacher ?? false, genderMode, offeredCodes);
   }
 
-  return { validate, payload, isTeacher: Boolean(isTeacher), genderMode };
+  return { validate, payload, isTeacher: Boolean(isTeacher), genderMode, ready };
 }

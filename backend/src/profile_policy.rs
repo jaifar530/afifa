@@ -2,11 +2,12 @@
 
 //! AF-020: the profile rules of this deployment, in one place.
 //!
-//! Fixed values: the allowed country, the phone rule, the spoken languages
-//! offered, the university list and its default. The website mirrors them in
-//! `frontend/src/data/profilePolicy.ts`; this file is the authority. To widen
-//! later, edit both files. The only rule an admin can switch at run time is
-//! whether male accounts may register (`app_settings`, see [`crate::app_settings`]).
+//! Fixed values: the allowed country, the phone rule and the spoken languages
+//! offered. The website mirrors them in `frontend/src/data/profilePolicy.ts`;
+//! this file is the authority. To widen later, edit both files. Admins switch
+//! at run time whether male accounts may register (`app_settings`, see
+//! [`crate::app_settings`]) and, since AF-023, which institutions are offered
+//! ([`crate::institutions`]; the rule is [`resolve_university`]).
 
 /// The only country a non-admin may store.
 pub const ALLOWED_COUNTRY: &str = "OM";
@@ -18,12 +19,6 @@ pub const PHONE_DIAL_CODE: &str = "+968";
 /// Swahili, Balochi. Older stored codes (`fr`, `id`, `ru`) stay until the user saves.
 pub const SPOKEN_LANGUAGE_CODES: &[&str] = &["ar", "en", "sw", "bal"];
 
-/// University codes. Codes, not names: the website holds the labels.
-pub const UNIVERSITY_CODES: &[&str] = &["a_sharqiyah"];
-
-/// Stored when a profile save does not name a university.
-pub const DEFAULT_UNIVERSITY: &str = "a_sharqiyah";
-
 /// `app_settings` key of the male switch (default off when the row is absent).
 pub const MALE_REGISTRATION_OPEN_KEY: &str = "male_registration_open";
 
@@ -33,6 +28,7 @@ pub const ERR_COUNTRY: &str = "invalid_country";
 pub const ERR_PHONE: &str = "invalid_phone";
 pub const ERR_LANGUAGE: &str = "invalid_language";
 pub const ERR_UNIVERSITY: &str = "invalid_university";
+pub const ERR_UNIVERSITY_REQUIRED: &str = "university_required";
 
 /// An Omani mobile number as `+968XXXXXXXX`, or `None`.
 ///
@@ -74,16 +70,30 @@ pub fn validate_spoken_languages(codes: &[String]) -> Result<Vec<String>, &'stat
     Ok(out)
 }
 
-/// The university code to store: absent or empty → [`DEFAULT_UNIVERSITY`];
-/// a code from the list → that code; anything else → `invalid_university`.
-pub fn resolve_university(raw: Option<&str>) -> Result<&'static str, &'static str> {
+/// AF-023: the institution code to store on a profile save.
+///
+/// - the code of an `enabled` institution → that code;
+/// - the user's own `stored` code, even if since disabled → kept;
+/// - absent or empty → the user's own `stored` code when there is one (a save
+///   without the field never replaces it), else the only enabled institution
+///   when exactly one is enabled, otherwise `university_required`;
+/// - anything else (unknown or disabled) → `invalid_university`.
+pub fn resolve_university(
+    raw: Option<&str>,
+    stored: Option<&str>,
+    enabled: &[String],
+) -> Result<String, &'static str> {
     match raw.map(str::trim).filter(|s| !s.is_empty()) {
-        None => Ok(DEFAULT_UNIVERSITY),
-        Some(code) => UNIVERSITY_CODES
-            .iter()
-            .copied()
-            .find(|c| *c == code)
-            .ok_or(ERR_UNIVERSITY),
+        None if stored.map(str::trim).is_some_and(|c| !c.is_empty()) => {
+            Ok(stored.unwrap_or_default().trim().to_string())
+        }
+        None => match enabled {
+            [only] => Ok(only.clone()),
+            _ => Err(ERR_UNIVERSITY_REQUIRED),
+        },
+        Some(code) if enabled.iter().any(|c| c == code) => Ok(code.to_string()),
+        Some(code) if stored.map(str::trim) == Some(code) => Ok(code.to_string()),
+        Some(_) => Err(ERR_UNIVERSITY),
     }
 }
 
@@ -154,13 +164,49 @@ mod tests {
         }
     }
 
+    fn codes(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
     #[test]
-    fn university_defaults_and_refuses_unknown_codes() {
-        assert_eq!(resolve_university(None), Ok("a_sharqiyah"));
-        assert_eq!(resolve_university(Some("  ")), Ok("a_sharqiyah"));
-        assert_eq!(resolve_university(Some("a_sharqiyah")), Ok("a_sharqiyah"));
-        assert_eq!(resolve_university(Some("squ")), Err(ERR_UNIVERSITY));
-        assert!(UNIVERSITY_CODES.contains(&DEFAULT_UNIVERSITY));
+    fn university_an_enabled_code_is_stored() {
+        let enabled = codes(&["a_sharqiyah", "inst_0000beef"]);
+        assert_eq!(resolve_university(Some("inst_0000beef"), None, &enabled), Ok("inst_0000beef".into()));
+        assert_eq!(resolve_university(Some(" a_sharqiyah "), Some("x"), &enabled), Ok("a_sharqiyah".into()));
+    }
+
+    #[test]
+    fn university_the_stored_code_is_kept_even_when_disabled() {
+        let enabled = codes(&["a_sharqiyah"]);
+        assert_eq!(
+            resolve_university(Some("inst_disabled"), Some("inst_disabled"), &enabled),
+            Ok("inst_disabled".into())
+        );
+    }
+
+    #[test]
+    fn university_absent_takes_the_only_enabled_one() {
+        let enabled = codes(&["a_sharqiyah"]);
+        assert_eq!(resolve_university(None, None, &enabled), Ok("a_sharqiyah".into()));
+        // Absent keeps the user's stored code, even a disabled one, whatever is enabled.
+        assert_eq!(resolve_university(Some("  "), Some("old"), &enabled), Ok("old".into()));
+        assert_eq!(resolve_university(None, Some("inst_disabled"), &enabled), Ok("inst_disabled".into()));
+    }
+
+    #[test]
+    fn university_absent_with_several_or_none_enabled_is_required() {
+        let two = codes(&["a_sharqiyah", "inst_0000beef"]);
+        assert_eq!(resolve_university(None, None, &two), Err(ERR_UNIVERSITY_REQUIRED));
+        assert_eq!(resolve_university(Some(" "), Some("a_sharqiyah"), &two), Ok("a_sharqiyah".into()));
+        assert_eq!(resolve_university(None, None, &[]), Err(ERR_UNIVERSITY_REQUIRED));
+    }
+
+    #[test]
+    fn university_unknown_or_disabled_codes_are_refused() {
+        let enabled = codes(&["a_sharqiyah"]);
+        assert_eq!(resolve_university(Some("squ"), None, &enabled), Err(ERR_UNIVERSITY));
+        assert_eq!(resolve_university(Some("inst_disabled"), Some("a_sharqiyah"), &enabled), Err(ERR_UNIVERSITY));
+        assert_eq!(resolve_university(Some("inst_disabled"), None, &enabled), Err(ERR_UNIVERSITY));
     }
 
     #[test]

@@ -123,6 +123,16 @@ pub fn build_router(state: AppState) -> Router {
             "/api/supervision/teachers/{teacher_id}/students",
             get(handlers::supervision::teacher_students),
         )
+        // AF-023: institutions (admin) and the public list (no sign-in).
+        .route(
+            "/api/admin/institutions",
+            get(handlers::institutions::list_admin).post(handlers::institutions::create),
+        )
+        .route(
+            "/api/admin/institutions/{code}",
+            put(handlers::institutions::update).delete(handlers::institutions::delete),
+        )
+        .route("/api/institutions", get(handlers::institutions::list_public))
         .route(
             "/api/product-events",
             post(handlers::product_events::track_client_event),

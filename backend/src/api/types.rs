@@ -39,7 +39,7 @@ pub struct UserResponse {
     /// True for a non-admin with a missing part: the website asks for the
     /// four parts before anything else. Separate from `profile_completion_pending`.
     pub name_parts_pending: bool,
-    /// AF-020: university code (`profile_policy::UNIVERSITY_CODES`); null until saved.
+    /// AF-020: institution code (AF-023 `institutions` table); null until saved.
     pub university_code: Option<String>,
     /// AF-019: the permissions this user has now (`authz::Permission` names,
     /// snake_case). The website shows and hides actions from this list only;

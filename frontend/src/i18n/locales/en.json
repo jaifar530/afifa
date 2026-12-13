@@ -933,7 +933,8 @@
     "same_room": "The student is already in this halaqah.",
     "room_inactive": "This halaqah is archived.",
     "enrollment_not_approved": "Only an approved student can be moved.",
-    "join_session_first": "Join the session first"
+    "join_session_first": "Join the session first",
+    "university_required": "Choose your place of study"
   },
   "placeholder": {
     "calendar": "Calendar"
@@ -2664,6 +2665,64 @@
       "rate_limited": "Too many requests. Wait a moment and try again.",
       "network": "Could not reach the server.",
       "too_large": "The file is larger than allowed."
+    }
+  },
+  "institutions": {
+    "title": "Universities, colleges and schools",
+    "subtitle": "Enabled ones are offered to students on the profile step. A disabled one is hidden; users who chose it keep it.",
+    "kind": {
+      "university": "University",
+      "college": "College",
+      "school": "School"
+    },
+    "group": {
+      "university": "Universities",
+      "college": "Colleges",
+      "school": "Schools"
+    },
+    "state": {
+      "enabled": "Enabled",
+      "disabled": "Disabled"
+    },
+    "usersCount": "Users: {{count}}",
+    "toggleLabel": "Enable “{{name}}”",
+    "empty": "No institutions yet.",
+    "loadError": "Could not load the institutions",
+    "fields": {
+      "nameAr": "Arabic name",
+      "nameEn": "English name (optional)",
+      "kind": "Type",
+      "enabled": "Enabled"
+    },
+    "actions": {
+      "add": "Add",
+      "addTitle": "Add an institution",
+      "edit": "Edit",
+      "save": "Save",
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "confirmDelete": "Confirm delete",
+      "deleteHint": "An institution with users cannot be deleted; disable it instead."
+    },
+    "messages": {
+      "added": "Institution added",
+      "saved": "Changes saved",
+      "deleted": "Institution deleted"
+    },
+    "errors": {
+      "invalid_name": "The Arabic name needs 2 to 120 characters, the English name at most 120",
+      "invalid_kind": "Choose a type: university, college or school",
+      "duplicate_institution": "An institution with the same Arabic name exists",
+      "institution_in_use": "This institution has users and cannot be deleted; disable it instead",
+      "last_enabled_institution": "At least one institution must stay enabled",
+      "not_found": "This institution no longer exists",
+      "generic": "Could not save the change, please try again"
+    },
+    "form": {
+      "label": "Place of study",
+      "placeholder": "Choose your place of study",
+      "errRequired": "Choose your place of study",
+      "loading": "Loading the list…"
     }
   }
 }

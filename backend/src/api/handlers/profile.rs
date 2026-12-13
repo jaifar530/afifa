@@ -30,7 +30,7 @@ pub struct CompleteProfileRequest {
     /// AF-020: optional (an empty or absent list is accepted).
     #[serde(default)]
     pub spoken_languages: Vec<String>,
-    /// AF-020: a code from `profile_policy::UNIVERSITY_CODES`; absent → the default.
+    /// AF-023: an institution code (see `profile_policy::resolve_university`).
     #[serde(default)]
     pub university_code: Option<String>,
     #[serde(default)]
@@ -95,8 +95,8 @@ pub async fn update_name_parts(
 /// `PUT /api/profile`: the profile step and the details section of the profile page.
 ///
 /// AF-020 rules (see `profile_policy`): country Oman and an Omani mobile number
-/// for non-admins, spoken languages optional and from the offered list, a known
-/// university (the default is stored when absent), and no `male` while the
+/// for non-admins, spoken languages optional and from the offered list, an
+/// offered institution (AF-023: the only enabled one when absent), and no `male` while the
 /// switch is off unless the writer is an admin or the account already has `male`.
 pub async fn complete_profile(
     State(state): State<AppState>,
@@ -156,8 +156,28 @@ pub async fn complete_profile(
     let spoken_languages = profile_policy::validate_spoken_languages(&req.spoken_languages)
         .map_err(|_| profile_err(profile_policy::ERR_LANGUAGE, "Invalid language"))?;
 
-    let university_code = profile_policy::resolve_university(req.university_code.as_deref())
-        .map_err(|_| profile_err(profile_policy::ERR_UNIVERSITY, "Invalid university"))?;
+    // AF-023: an enabled institution, the user's own stored one, or (absent)
+    // the only enabled one.
+    let stored_university: Option<String> =
+        sqlx::query_scalar("SELECT university_code FROM users WHERE id = $1")
+            .bind(auth.id)
+            .fetch_one(&state.db)
+            .await
+            .map_err(|_| server_error())?;
+    let enabled_institutions = crate::institutions::enabled_codes(&state.db)
+        .await
+        .map_err(|_| server_error())?;
+    let university_code = profile_policy::resolve_university(
+        req.university_code.as_deref(),
+        stored_university.as_deref(),
+        &enabled_institutions,
+    )
+    .map_err(|e| match e {
+        profile_policy::ERR_UNIVERSITY_REQUIRED => {
+            profile_err(profile_policy::ERR_UNIVERSITY_REQUIRED, "Choose a place of study")
+        }
+        _ => profile_err(profile_policy::ERR_UNIVERSITY, "Invalid university"),
+    })?;
 
     let qiraat_taught = if crate::authz::is_teaching_role(auth.role) {
         if req.qiraat_taught.is_empty() {

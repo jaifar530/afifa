@@ -33,6 +33,7 @@ pub mod name_parts;
 pub mod entitlements;
 pub mod google;
 pub mod invite_quota;
+pub mod institutions;
 pub mod login_limiter;
 pub mod models;
 pub mod media;

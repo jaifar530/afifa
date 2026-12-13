@@ -69,12 +69,11 @@ describe("AF-020 Oman profile strings", () => {
     expect(lookup(ar, "adminSettings.nav")).toBe("الإعدادات");
   });
 
-  it("has a label for every university code and offered language", async () => {
-    const { UNIVERSITY_CODES, OFFERED_LANGUAGE_CODES } = await import("../data/profilePolicy");
+  it("has a label for the fallback university and every offered language", async () => {
+    const { DEFAULT_UNIVERSITY, OFFERED_LANGUAGE_CODES } = await import("../data/profilePolicy");
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
-      for (const code of UNIVERSITY_CODES) {
-        expect(typeof lookup(dict, `profile.universities.${code}`), `${lang}: ${code}`).toBe("string");
-      }
+      // AF-023: institutions come from the API; this label is the fallback when the list fails.
+      expect(typeof lookup(dict, `profile.universities.${DEFAULT_UNIVERSITY}`), `${lang}`).toBe("string");
       for (const code of OFFERED_LANGUAGE_CODES) {
         expect(typeof lookup(dict, `profile.lang.${code}`), `${lang}: ${code}`).toBe("string");
       }
@@ -165,5 +164,31 @@ describe("AF-019 phase 5 strings", () => {
     expect(lookup(ar, "liveSession.observerBadge")).toBe("الإدارة · استماع");
     expect(lookup(ar, "rolePermissions.groups.supervisors")).toBe("المشرفات");
     expect(lookup(ar, "enrollment.move.action")).toBe("نقل إلى حلقة أخرى");
+  });
+});
+
+describe("AF-023 institutions strings", () => {
+  function leafKeys(node: unknown, prefix: string): string[] {
+    if (node && typeof node === "object") {
+      return Object.entries(node as Record<string, unknown>).flatMap(([k, v]) => leafKeys(v, `${prefix}.${k}`));
+    }
+    return [prefix];
+  }
+
+  it("has the same institutions keys in Arabic, English and French", () => {
+    const keys = leafKeys((ar as unknown as { institutions: unknown }).institutions, "institutions");
+    expect(keys.length).toBeGreaterThan(30);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      expect(leafKeys((dict as unknown as { institutions: unknown }).institutions, "institutions").sort(), lang).toEqual(
+        [...keys].sort(),
+      );
+      for (const key of [...keys, "errors.university_required"]) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+    expect(lookup(ar, "institutions.title")).toBe("الجامعات والكليات والمدارس");
+    expect(lookup(ar, "institutions.form.placeholder")).toBe("اختاري جهة الدراسة");
+    expect(lookup(ar, "institutions.form.label")).toBe("جهة الدراسة");
   });
 });
