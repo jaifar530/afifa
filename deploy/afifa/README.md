@@ -78,8 +78,8 @@ to run exactly what is in this repository.
 
 ## Recording (AF-007/008)
 
-Teachers (and admins) can record a live session: one MP4 per recording with the shared screen
-and every voice, made by LiveKit Egress and stored in Garage, an S3 server in this stack
+Teachers (and admins) can record a live session: one MP4 per recording (720p, 30 fps) with the
+shared screen and every voice in the room (black picture while nobody shares), made by LiveKit Egress and stored in Garage, an S3 server in this stack
 (`data/garage`). Plays and downloads go through short-lived signed links under
 `https://<domain>/afifa-recordings/` (GET and HEAD only). Files are deleted after
 `RECORDING_RETENTION_DAYS` (90) unless kept. The backend speaks plain S3 only: moving the bucket to
@@ -88,14 +88,20 @@ AWS S3, DigitalOcean Spaces, R2 or a storage VPS is `rclone sync` plus new `S3_*
 It is off by default and the three extra containers do not run. To turn it on, outside teaching
 hours and with no session in progress (it recreates `afifa-livekit` once):
 
-1. `ssh afifa /opt/afifa/scripts/recording-init.sh` adds the missing keys to `.env` (backup first;
-   values never printed).
-2. In `/opt/afifa/.env` set `COMPOSE_PROFILES=recording` and `LIVEKIT_REDIS_HOST=127.0.0.1:6379`.
-   Check that 6379, 3900, 9091 and 7979 are free: `ss -ltn`.
+1. `ssh afifa 'bash -s' < deploy/afifa/scripts/recording-init.sh` adds the missing keys to `.env`
+   (backup first; values never printed). Run from the clone: the first time, the script is not on
+   the server yet.
+2. `ssh afifa 'bash -s' -- --enable-stack < deploy/afifa/scripts/recording-init.sh` sets
+   `COMPOSE_PROFILES=recording` and `LIVEKIT_REDIS_HOST=127.0.0.1:6379`. Check first that 6379,
+   3900, 3901, 3903, 9091 and 7979 are free: `ss -ltn`.
 3. `AFIFA_ALLOW_LIVEKIT_RESTART=yes deploy/afifa/deploy.sh afifa config` (pulls about 3.9 GB of
-   images the first time, starts the three containers, recreates `afifa-livekit`).
-4. `ssh afifa /opt/afifa/scripts/recording-init.sh --after-start` sets the 40 GiB bucket quota and
-   checks the bucket, the key, Redis, LiveKit's Redis link and Egress.
+   images the first time, starts the three containers, recreates `afifa-livekit` **once**: steps 1
+   and 2 come first so the new compose file and the new `.env` land in the same restart). Any
+   `deploy.sh config` after merging AF-007 recreates `afifa-livekit` once even with recording off,
+   because its service definition gains `REDIS_HOST`; the guard refuses until you allow it.
+4. `ssh afifa /opt/afifa/scripts/recording-init.sh --after-start` sets the 45 GiB bucket quota (above
+   the backend's 40 GB limit, so a recording started near the limit can still be saved) and checks
+   the bucket, the key, Redis, LiveKit's Redis link and Egress.
 5. Deploy a backend with AF-007, then set `RECORDING_ENABLED=true` and restart only the backend
    (`docker compose up -d afifa-backend`). `/api/config` then reports `recording_enabled: true`.
 

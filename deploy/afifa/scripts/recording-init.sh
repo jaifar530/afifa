@@ -2,7 +2,12 @@
 # AF-007/008: prepares the server for recording live sessions.
 #
 #   scripts/recording-init.sh                 add the missing keys to /opt/afifa/.env
+#   scripts/recording-init.sh --enable-stack  set COMPOSE_PROFILES=recording and
+#                                             LIVEKIT_REDIS_HOST=127.0.0.1:6379 in .env
 #   scripts/recording-init.sh --after-start   once afifa-garage runs: bucket quota and checks
+#
+# The script needs nothing but .env, so before the first `deploy.sh config` has copied it to
+# the server it can run from a clone: ssh <host> 'bash -s' < deploy/afifa/scripts/recording-init.sh
 #
 # Without an option it adds only what is missing (it is safe to run again):
 #   GARAGE_RPC_SECRET, GARAGE_ADMIN_TOKEN, REDIS_PASSWORD,
@@ -11,12 +16,15 @@
 # Secret values are random and never printed. .env is backed up first and kept mode 600.
 # Garage keeps the key it was first started with: never change those values afterwards.
 #
-# It switches nothing on. That stays a decision (README, "Recording"):
-#   COMPOSE_PROFILES=recording, LIVEKIT_REDIS_HOST=127.0.0.1:6379, RECORDING_ENABLED=true.
+# Without an option it switches nothing on. --enable-stack sets the two stack switches (the next
+# `docker compose up -d` then starts redis, garage and egress and recreates afifa-livekit once);
+# RECORDING_ENABLED=true stays a separate, manual decision (README, "Recording").
 set -euo pipefail
 APP_DIR="${APP_DIR:-/opt/afifa}"
 env_file="$APP_DIR/.env"
-QUOTA="${RECORDING_BUCKET_QUOTA:-40GiB}"
+# Hard stop in Garage, above the backend's RECORDING_MAX_TOTAL_GB (40) by room for two
+# maximum-length recordings, so a recording started just under the soft cap is not lost on upload.
+QUOTA="${RECORDING_BUCKET_QUOTA:-45GiB}"
 
 hex() { od -An -tx1 -N"$1" /dev/urandom | tr -d ' \n'; }
 value_of() { { grep -E "^$1=" "$env_file" || true; } | tail -1 | cut -d= -f2- | tr -d '\r"'; }
@@ -127,8 +135,27 @@ after_start() {
   return "$status"
 }
 
+enable_stack() {
+  [ -f "$env_file" ] || { echo "$env_file not found" >&2; exit 1; }
+  local profiles; profiles="$(value_of COMPOSE_PROFILES)"
+  if [ -n "$profiles" ] && ! printf '%s' "$profiles" | tr ',' '\n' | grep -qx recording; then
+    echo "COMPOSE_PROFILES is already set to '$profiles'; add 'recording' to it by hand" >&2; exit 1
+  fi
+  local backup="$APP_DIR/backups/env-before-recording-enable-$(date -u +%Y%m%d-%H%M%S)"
+  mkdir -p "$APP_DIR/backups"; cp -p "$env_file" "$backup"; chmod 600 "$backup"
+  if [ -z "$profiles" ]; then sed -i '/^COMPOSE_PROFILES=/d' "$env_file"; printf 'COMPOSE_PROFILES=recording\n' >> "$env_file"; fi
+  if [ -z "$(value_of LIVEKIT_REDIS_HOST)" ]; then
+    sed -i '/^LIVEKIT_REDIS_HOST=/d' "$env_file"; printf 'LIVEKIT_REDIS_HOST=127.0.0.1:6379\n' >> "$env_file"
+  fi
+  chmod 600 "$env_file"
+  echo "COMPOSE_PROFILES=$(value_of COMPOSE_PROFILES)  LIVEKIT_REDIS_HOST=$(value_of LIVEKIT_REDIS_HOST)"
+  echo "backup of the previous .env: $backup"
+  echo "next: AFIFA_ALLOW_LIVEKIT_RESTART=yes deploy/afifa/deploy.sh <host> config (recreates afifa-livekit once)"
+}
+
 case "${1:-}" in
   "") add_keys ;;
+  --enable-stack) enable_stack ;;
   --after-start) after_start ;;
-  *) echo "usage: recording-init.sh [--after-start]" >&2; exit 1 ;;
+  *) echo "usage: recording-init.sh [--enable-stack|--after-start]" >&2; exit 1 ;;
 esac
