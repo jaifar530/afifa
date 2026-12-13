@@ -63,14 +63,18 @@ figment = { version = "0.10", features = ["toml", "env"] }
 clap = { version = "4", features = ["derive"] }
 chrono-tz = "0.10"
 resvg = "0.45"
+# AF-018: certificate PDF. Pinned with resvg: both must resolve to the same usvg (0.45.1).
+svg2pdf = "=0.13.0"
 qrcode = { version = "0.14", default-features = false }
 fontdb = "0.23"
+# AF-018: font metrics (ascender, descender) for the certificate line boxes. Same version fontdb uses.
+ttf-parser = "0.25"
 # AF-009: refresh tokens encrypted at rest (AES-256-GCM)
 aes-gcm = "0.10"
 
 [dev-dependencies]
 rqrr = "0.10"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 # AF-009: mock Google endpoints in the calendar sync tests
 wiremock = "0.6"

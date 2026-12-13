@@ -22,3 +22,8 @@ DigitalKhatt Old Madina Font
 Copyright (C) 2020-2025 Amine Anane
 Copyright (C) 2024-2025 Tarteel Inc.
 License: SIL Open Font License 1.1 (see LICENSES/OFL-1.1.txt)
+
+Server-side rendering fonts (share card, certificates), in backend/assets/fonts/:
+Amiri, Amiri Quran, IBM Plex Sans Arabic, Noto Naskh Arabic, Cairo, Aref Ruqaa
+License: SIL Open Font License 1.1 (each font's licence file is in
+backend/assets/fonts/licenses/; SOURCES.md there lists upstreams and checksums)

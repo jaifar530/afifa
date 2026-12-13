@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use resvg::tiny_skia;
 use resvg::usvg::{Options, Tree};
@@ -12,12 +12,6 @@ use super::data::{
 };
 use super::qr::qr_svg_path;
 use crate::timezone::{default_timezone, tz_city_label};
-
-const FONT_AMIRI_BOLD: &[u8] = include_bytes!("../../../../assets/fonts/Amiri-Bold.ttf");
-const FONT_IBM_REGULAR: &[u8] =
-    include_bytes!("../../../../assets/fonts/IBMPlexSansArabic-Regular.ttf");
-const FONT_IBM_SEMIBOLD: &[u8] =
-    include_bytes!("../../../../assets/fonts/IBMPlexSansArabic-SemiBold.ttf");
 
 const SVG_SQUARE: &str = include_str!("../../../../assets/card/card-square.svg");
 const SVG_STORY: &str = include_str!("../../../../assets/card/card-story.svg");
@@ -105,18 +99,6 @@ impl CardFormat {
             Self::Og => (1068.0, 28.0, 76.0, 76.0),
         }
     }
-}
-
-fn font_db() -> Arc<fontdb::Database> {
-    static DB: OnceLock<Arc<fontdb::Database>> = OnceLock::new();
-    DB.get_or_init(|| {
-        let mut db = fontdb::Database::new();
-        db.load_font_data(FONT_AMIRI_BOLD.to_vec());
-        db.load_font_data(FONT_IBM_REGULAR.to_vec());
-        db.load_font_data(FONT_IBM_SEMIBOLD.to_vec());
-        Arc::new(db)
-    })
-    .clone()
 }
 
 pub fn xml_escape(s: &str) -> String {
@@ -300,8 +282,10 @@ pub fn render_card_png(
     let svg = build_svg(halaqah, format, public_base, tz)?;
     let (w, h) = format.pixel_size();
 
-    let mut opt = Options::default();
-    opt.fontdb = font_db();
+    let opt = Options {
+        fontdb: crate::fonts::font_db(),
+        ..Options::default()
+    };
 
     let tree = Tree::from_str(&svg, &opt).map_err(|e| format!("usvg parse: {e}"))?;
     let mut pixmap = tiny_skia::Pixmap::new(w, h).ok_or_else(|| "pixmap alloc".to_string())?;
@@ -326,6 +310,65 @@ mod tests {
     #[test]
     fn xml_escape_basic() {
         assert_eq!(xml_escape("a<b>c&d"), "a&lt;b&gt;c&amp;d");
+    }
+
+    fn sample_halaqah() -> PublicHalaqah {
+        PublicHalaqah {
+            token: "abcd1234efgh5678ijkl9012".into(),
+            room_id: uuid::Uuid::nil(),
+            name: "حلقة النور".into(),
+            teacher_name: "مريم".into(),
+            riwaya: "hafs".into(),
+            halaqah_type: "hifz".into(),
+            max_students: 20,
+            enrolled_count: 3,
+            description: None,
+            created_at: chrono::Utc::now(),
+            first_session_at: None,
+            schedule_days: vec![],
+            timezone: "Asia/Muscat".into(),
+        }
+    }
+
+    /// AF-018 moved the font database to `crate::fonts` and added certificate fonts. The card
+    /// must render pixel for pixel as it did with its own three fonts.
+    #[test]
+    fn shared_font_database_renders_the_card_unchanged() {
+        let mut old_db = fontdb::Database::new();
+        for file in [
+            "Amiri-Bold.ttf",
+            "IBMPlexSansArabic-Regular.ttf",
+            "IBMPlexSansArabic-SemiBold.ttf",
+        ] {
+            let face = crate::fonts::BUNDLED_FACES
+                .iter()
+                .find(|f| f.file == file)
+                .expect("bundled");
+            old_db.load_font_data(face.data.to_vec());
+        }
+        let old_db = std::sync::Arc::new(old_db);
+        let h = sample_halaqah();
+        for format in [CardFormat::Square, CardFormat::Story, CardFormat::Og] {
+            let svg = build_svg(&h, format, "https://afifa.example", "Asia/Muscat").unwrap();
+            let (w, ht) = format.pixel_size();
+            let render = |db: std::sync::Arc<fontdb::Database>| {
+                let opt = Options {
+                    fontdb: db,
+                    ..Options::default()
+                };
+                let tree = Tree::from_str(&svg, &opt).unwrap();
+                let mut pm = tiny_skia::Pixmap::new(w, ht).unwrap();
+                resvg::render(&tree, tiny_skia::Transform::default(), &mut pm.as_mut());
+                pm
+            };
+            let old = render(old_db.clone());
+            let new = render(crate::fonts::font_db());
+            assert!(
+                old.data() == new.data(),
+                "{} card differs with the shared font database",
+                format.as_str()
+            );
+        }
     }
 
     /// AF-019 phase 3: the card names the teacher «أميرة الحلقة: …».

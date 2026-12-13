@@ -27,6 +27,7 @@ pub mod bootstrap;
 pub mod config;
 pub mod db;
 pub mod display_name;
+pub mod fonts;
 pub mod name_parts;
 pub mod entitlements;
 pub mod google;
