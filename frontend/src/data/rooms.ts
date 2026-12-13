@@ -390,7 +390,11 @@ export function useWithdrawRoom(roomId: string, onSuccess?: () => void, onError?
   });
 }
 
-export function useEnrollStudent(roomId: string, onSuccess?: () => void, onError?: (message: string) => void) {
+export function useEnrollStudent(
+  roomId: string,
+  onSuccess?: () => void,
+  onError?: (message: string, err: unknown) => void,
+) {
   return useApiMutation({
     mutationFn: (student: StudentOption) =>
       api.request({ method: "post", url: `rooms/${roomId}/enrollments`, data: { student_id: student.id } }),
@@ -402,8 +406,17 @@ export function useEnrollStudent(roomId: string, onSuccess?: () => void, onError
       roomKeys.pending(roomId),
     ],
     onSuccess: () => onSuccess?.(),
-    onError: (message) => onError?.(message),
+    onError: (message, err) => onError?.(message, err),
   });
+}
+
+/**
+ * AF-024 phase C: the series a student already holds when a direct add is
+ * refused `already_in_series` (the staff's pointer to «نقل»), else null.
+ */
+export function seriesOfRefusal(err: unknown): string | null {
+  const data = (err as { response?: { data?: { code?: unknown; series_id?: unknown } } } | null)?.response?.data;
+  return data?.code === "already_in_series" && typeof data.series_id === "string" ? data.series_id : null;
 }
 
 export function useRemoveEnrolledStudent(

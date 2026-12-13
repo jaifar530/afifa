@@ -22,6 +22,7 @@ import {
   Users,
   CalendarPlus,
   GraduationCap,
+  ListChecks,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { can, type Permission } from "../../lib/permissions";
@@ -136,6 +137,7 @@ export function AppSidebar({
       certificates: p === "/certificates" || p.startsWith("/certificates/"),
       courses: p.startsWith("/admin/courses"),
       mySeries: p.startsWith("/my-series") || p.startsWith("/series/"),
+      chooseSeries: p.startsWith("/choose-series"),
       places: p.startsWith("/supervision/places"),
     };
   }, [location.pathname]);
@@ -157,6 +159,10 @@ export function AppSidebar({
   // AF-024: «أضيفي حلقاتك» for those who teach (not the admin, who adds
   // from «المقررات»); a supervisor's «الأماكن» for her أميرات' institutions.
   const courseItems: NavItem[] = [
+    // AF-024 phase C: «اختاري حلقتك» for students.
+    ...(user && can(user, "room_join")
+      ? [{ to: "/choose-series", label: t("courses.nav.choose"), icon: ListChecks, active: navActive.chooseSeries }]
+      : []),
     ...(user && can(user, "series_manage") && !can(user, "courses_manage")
       ? [{ to: "/my-series", label: t("courses.nav.mySeries"), icon: CalendarPlus, active: navActive.mySeries }]
       : []),

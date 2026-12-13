@@ -30,6 +30,7 @@ import { GettingStartedChecklist } from "../components/home/GettingStartedCheckl
 import { TodayAgenda } from "../components/home/TodayAgenda";
 import { DemoEntry } from "../components/home/DemoEntry";
 import { StudentEmptyHero } from "../components/home/StudentEmptyHero";
+import { ChooseSeriesHomeCard } from "../components/home/ChooseSeriesHomeCard";
 import { TeacherActionCard } from "../components/home/TeacherActionCard";
 import { StudentNextSessionCard } from "../components/home/StudentNextSessionCard";
 import { StudentReviewCard } from "../components/home/StudentReviewCard";
@@ -515,6 +516,7 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
 
   const actionZone = (
     <>
+      <ChooseSeriesHomeCard />
       <StudentNextSessionCard liveSession={liveSession} nextSession={nextSession} />
       <StudentReviewCard
         count={openAnnotations.length}
@@ -561,6 +563,7 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
         contentClassName="space-y-8"
       >
         <WhatsNewStrip role="student" />
+        <ChooseSeriesHomeCard />
         <StudentEmptyHero />
       </PageShell>
     );

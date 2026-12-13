@@ -79,3 +79,18 @@ describe("certificate menu entries", () => {
     expect(screen.queryByRole("link", { name: "nav.certificates" })).toBeNull();
   });
 });
+
+// AF-024 phase C: «اختاري حلقتك» for students (room_join) only.
+describe("choose-your-series entry", () => {
+  it("gives a student «اختاري حلقتك» to /choose-series", () => {
+    renderSidebar(user("student", ["room_join"]));
+    expect(screen.getByRole("link", { name: "courses.nav.choose" })).toHaveAttribute("href", "/choose-series");
+  });
+
+  it("gives staff no such entry", () => {
+    renderSidebar(user("teacher", ["certificates_issue", "room_create", "series_manage"]));
+    expect(screen.queryByRole("link", { name: "courses.nav.choose" })).toBeNull();
+    renderSidebar(user("admin", ["users_manage", "courses_manage", "certificate_templates"]));
+    expect(screen.queryByRole("link", { name: "courses.nav.choose" })).toBeNull();
+  });
+});
