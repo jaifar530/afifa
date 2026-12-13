@@ -72,6 +72,11 @@ pub fn classify_template(template_key: &str) -> Option<EmailClass> {
         | "enrollment_rejected"
         | "enrollment_removed" => Switchable(InvitationEmails),
         "session_reminder" | "teacher_session_nudge" => Switchable(SessionReminders),
+        // AF-024 phase D: title reminders join the reminders category (study
+        // 4.4); the attendance reminder and the notice to the مشرفة are the
+        // owner's rule (C4), so they cannot be switched off.
+        "title_reminder" => Switchable(SessionReminders),
+        "attendance_reminder" | "attendance_notice" => Always,
         "session_cancelled" | "session_rescheduled" => Switchable(SessionUpdates),
         // AF-024 phase B: the launch e-mail is work for the أميرة (always
         // sent); a changed place is a change of her students' حلقة.

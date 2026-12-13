@@ -84,15 +84,20 @@ pub fn classify(template_key: &str) -> Option<EmailClass> {
         // AF-024 phase B: the launch e-mail to أميرات and a place change.
         | "course_launch"
         | "place_changed" => Change,
-        // Timely: useless a day late.
-        "session_reminder" | "session_summary" => Reminder,
+        // Timely: useless a day late. AF-024 phase D: the notice to the
+        // مشرفة (D33) is a reminder.
+        "session_reminder" | "session_summary" | "attendance_notice" => Reminder,
         // Encouragement and digests.
         "teacher_session_nudge"
         | "profile_completion_reminder"
         | "first_session_guide"
         | "setup_incomplete"
         | "share_nudge"
-        | "new_signup_digest" => Nudge,
+        | "new_signup_digest"
+        // AF-024 phase D: the title digest (D8) and the attendance reminder
+        // to the أميرة (D32).
+        | "title_reminder"
+        | "attendance_reminder" => Nudge,
         _ => return None,
     })
 }

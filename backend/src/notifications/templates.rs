@@ -635,22 +635,46 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             }
         }
         "session_reminder" => {
-            let (subject, heading, p1, p2, cta_label) = match locale {
-                "ar" => (
+            // AF-024 phase D (B8): a حضوري حلقة of a course series is
+            // reminded the evening before, with its place and no join link.
+            let place = vars.values.get("place_name").map(|p| p.trim()).filter(|p| !p.is_empty());
+            let (subject, heading, p1, p2, cta_label) = match (locale, place.is_some()) {
+                ("ar", true) => (
+                    "تذكير: حلقة «{{room_name}}» الحضورية",
+                    "تذكير بالحلقة",
+                    "لديك حلقة حضورية في سلسلة حلقات «{{room_name}}» — {{session_time}}.",
+                    "المكان: {{place_name}}.",
+                    "تفاصيل الحلقة",
+                ),
+                ("fr", true) => (
+                    "Rappel : séance en présentiel « {{room_name}} »",
+                    "Rappel de séance",
+                    "Vous avez une séance en présentiel dans « {{room_name}} » — {{session_time}}.",
+                    "Lieu : {{place_name}}.",
+                    "Détails de la séance",
+                ),
+                (_, true) => (
+                    "Reminder: in-person session \"{{room_name}}\"",
+                    "Session reminder",
+                    "You have an in-person session in \"{{room_name}}\" — {{session_time}}.",
+                    "Place: {{place_name}}.",
+                    "Session details",
+                ),
+                ("ar", false) => (
                     "تذكير: حلقة «{{room_name}}» قريبًا",
                     "تذكير بالحلقة",
                     "لديك حلقة في سلسلة حلقات «{{room_name}}» — {{session_time}}.",
                     "اضغط للدخول إلى الحلقة في الموعد.",
                     "الدخول إلى الحلقة",
                 ),
-                "fr" => (
+                ("fr", false) => (
                     "Rappel : séance « {{room_name}} » bientôt",
                     "Rappel de séance",
                     "Vous avez une séance dans « {{room_name}} » — {{session_time}}.",
                     "Ouvrez le lien pour rejoindre à l'heure.",
                     "Rejoindre la séance",
                 ),
-                _ => (
+                (_, false) => (
                     "Reminder: \"{{room_name}}\" session coming up",
                     "Session reminder",
                     "You have a session in \"{{room_name}}\" — {{session_time}}.",
@@ -660,13 +684,128 @@ pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             };
             let session_url = vars.values.get("session_url").cloned().unwrap_or_default();
             let mut paragraphs = vec![sub(p1), sub(p2)];
-            paragraphs.extend(meet_paragraph(locale, vars, true));
+            if place.is_none() {
+                paragraphs.extend(meet_paragraph(locale, vars, true));
+            }
             let (html, text) = email_layout(
                 locale,
                 &sub(heading),
                 &paragraphs,
                 Some((cta_label, &session_url)),
             );
+            RenderedEmail {
+                subject: sub(subject),
+                html,
+                text,
+            }
+        }
+        // AF-024 phase D: the أميرة's title digest (R7, D8), her attendance
+        // reminder (D32) and the notice to her مشرفة (D33). Lists go in
+        // `list_lines` (escaped, one paragraph each).
+        "title_reminder" => {
+            let (subject, heading, intro, outro, cta_label) = match locale {
+                "ar" => (
+                    "عناوين حلقاتك: {{count}} بلا عنوان",
+                    "السلام عليكم {{name}}",
+                    "هذه حلقاتك القادمة التي لم يُضف لها عنوان بعد:",
+                    "العنوان ليس شرطًا لعقد الحلقة: تظهر باسم «الحلقة N» حتى تسمّيها. يمكنك تعبئة عناوين كل الأسابيع من صفحة «عناوين الحلقات».",
+                    "عناوين الحلقات",
+                ),
+                "fr" => (
+                    "Titres de vos séances : {{count}} sans titre",
+                    "Assalamou alaykoum {{name}}",
+                    "Ces prochaines séances n'ont pas encore de titre :",
+                    "Un titre n'est pas obligatoire : la séance s'affiche « Séance N » tant qu'elle n'est pas nommée. Vous pouvez remplir tous les titres depuis la page des titres.",
+                    "Titres des séances",
+                ),
+                _ => (
+                    "Session titles: {{count}} without a title",
+                    "Assalamu alaykum {{name}}",
+                    "These coming sessions have no title yet:",
+                    "A title is never required: the session shows as \"Session N\" until you name it. You can fill in every week's title on the titles page.",
+                    "Session titles",
+                ),
+            };
+            let app_url = vars.values.get("app_url").cloned().unwrap_or_default();
+            let mut paragraphs = vec![sub(intro)];
+            paragraphs.extend(vars.list_lines.iter().map(|l| html_escape_body(l)));
+            paragraphs.push(sub(outro));
+            let (html, text) = email_layout(locale, &sub(heading), &paragraphs, Some((cta_label, &app_url)));
+            RenderedEmail {
+                subject: sub(subject),
+                html,
+                text,
+            }
+        }
+        "attendance_reminder" => {
+            let (subject, heading, p1, p2, p3, cta_label) = match locale {
+                "ar" => (
+                    "أخذ الحضور: {{session_label}} في «{{room_name}}»",
+                    "السلام عليكم {{name}}",
+                    "انتهت {{session_label}} في سلسلة حلقات «{{room_name}}» ({{session_time}}) ولم يُعتمد حضورها بعد.",
+                    "افتحي ورقة الحضور، راجعي حالة كل طالبة ثم اضغطي «اعتماد الحضور». إن لم تُعقد الحلقة فاختاري «لم تُعقد» واذكري السبب.",
+                    "إن بقي الحضور دون اعتماد تُبلَّغ مشرفتك صباح اليوم التالي.",
+                    "ورقة الحضور",
+                ),
+                "fr" => (
+                    "Présences : {{session_label}} de « {{room_name}} »",
+                    "Assalamou alaykoum {{name}}",
+                    "{{session_label}} de « {{room_name}} » ({{session_time}}) est terminée et ses présences ne sont pas encore validées.",
+                    "Ouvrez la feuille de présence, vérifiez chaque étudiante puis validez. Si la séance n'a pas eu lieu, choisissez « Non tenue » et indiquez la raison.",
+                    "Sans validation, votre superviseure en sera informée le lendemain matin.",
+                    "Feuille de présence",
+                ),
+                _ => (
+                    "Attendance: {{session_label}} of \"{{room_name}}\"",
+                    "Assalamu alaykum {{name}}",
+                    "{{session_label}} of \"{{room_name}}\" ({{session_time}}) has ended and its attendance is not confirmed yet.",
+                    "Open the attendance sheet, check each student and confirm it. If the session did not take place, choose \"Not held\" and give the reason.",
+                    "If it stays unconfirmed, your supervisor is told the next morning.",
+                    "Attendance sheet",
+                ),
+            };
+            let sheet_url = vars.values.get("sheet_url").cloned().unwrap_or_default();
+            let (html, text) = email_layout(
+                locale,
+                &sub(heading),
+                &[sub(p1), sub(p2), sub(p3)],
+                Some((cta_label, &sheet_url)),
+            );
+            RenderedEmail {
+                subject: sub(subject),
+                html,
+                text,
+            }
+        }
+        "attendance_notice" => {
+            let (subject, heading, intro, outro, cta_label) = match locale {
+                "ar" => (
+                    "حضور لم يؤخذ: {{count}}",
+                    "السلام عليكم {{name}}",
+                    "هذه الحلقات انتهت ولم يُعتمد حضورها حتى صباح اليوم التالي لموعدها:",
+                    "تبقى هذه الحلقات في قائمة «حضور لم يؤخذ» حتى يُعتمد حضورها أو تُغلق بـ«لم تُعقد». يمكنك أخذ الحضور بدل الأميرة من الورقة نفسها.",
+                    "حضور لم يؤخذ",
+                ),
+                "fr" => (
+                    "Présences non prises : {{count}}",
+                    "Assalamou alaykoum {{name}}",
+                    "Ces séances sont terminées et leurs présences n'étaient pas validées le lendemain matin :",
+                    "Elles restent dans la liste « Présences non prises » jusqu'à leur validation ou leur clôture « Non tenue ».",
+                    "Présences non prises",
+                ),
+                _ => (
+                    "Attendance not taken: {{count}}",
+                    "Assalamu alaykum {{name}}",
+                    "These sessions have ended and their attendance was still not confirmed the morning after:",
+                    "They stay on the \"Attendance not taken\" list until confirmed or closed as \"Not held\".",
+                    "Attendance not taken",
+                ),
+            };
+            let app_url = vars.values.get("app_url").cloned().unwrap_or_default();
+            let mut paragraphs = vec![sub(intro)];
+            paragraphs.extend(vars.list_lines.iter().map(|l| html_escape_body(l)));
+            paragraphs.push(sub(outro));
+            let (html, text) = email_layout(locale, &sub(heading), &paragraphs, Some((cta_label, &app_url)));
             RenderedEmail {
                 subject: sub(subject),
                 html,
@@ -1429,6 +1568,7 @@ mod tests {
         "session_rescheduled", "session_summary", "recitation_feedback", "setup_incomplete",
         "share_nudge", "new_signup_digest", "student_custom_message", "teacher_custom_message",
         "staff_invite", "certificate_issued", "university_email_code",
+        "title_reminder", "attendance_reminder", "attendance_notice",
     ];
 
     fn vars() -> TemplateVars {
@@ -1437,12 +1577,13 @@ mod tests {
             "name", "teacher_name", "student_name", "room_name", "halaqah_name", "session_title",
             "session_time", "session_date", "weekday", "recitation_ref", "grade_label", "recited_line",
             "corrections_summary", "next_target_line", "count", "subject", "message", "kind_label",
+            "session_label",
         ] {
             v = v.with(k, "س");
         }
         for k in [
             "verify_url", "reset_url", "app_url", "session_url", "room_url", "share_url",
-            "setup_url", "card_url", "whatsapp_url",
+            "setup_url", "card_url", "whatsapp_url", "sheet_url",
         ] {
             v = v.with(k, "https://afifa.om/x");
         }
@@ -1501,6 +1642,44 @@ mod tests {
         assert!(ar.html.contains("dir=\"rtl\" lang=\"ar\""));
         assert!(ar.html.contains("dir=\"ltr\""), "the code reads left to right");
         assert!(ar.subject.contains("رمز التحقق"));
+    }
+
+    /// AF-024 phase D (B8): the حضوري reminder names the place and never
+    /// carries a Meet link; the online one is unchanged.
+    #[test]
+    fn in_person_reminder_has_the_place() {
+        for locale in ["ar", "en", "fr"] {
+            let v = vars().with("place_name", "قاعة النور").with("meet_url", "https://meet.google.com/x");
+            let r = render("session_reminder", locale, &v);
+            assert!(r.html.contains("قاعة النور") && r.text.contains("قاعة النور"), "{locale}");
+            assert!(!r.html.contains("meet.google.com"), "{locale}: no Meet in person");
+        }
+        let ar = render("session_reminder", "ar", &vars().with("place_name", "قاعة النور"));
+        assert!(ar.subject.contains("الحضورية"));
+        let online = render("session_reminder", "ar", &vars());
+        assert!(!online.html.contains("المكان"));
+    }
+
+    /// AF-024 phase D: the digests list their lines (escaped) and link; the
+    /// attendance mails use «أخذ الحضور» / «اعتماد الحضور», never «تسجيل الحضور».
+    #[test]
+    fn attendance_and_title_mails() {
+        let lines = vec!["«سلسلة <أ>» — الحلقة 3".to_string(), "«ب» — الحلقة 4".to_string()];
+        for key in ["title_reminder", "attendance_notice"] {
+            for locale in ["ar", "en", "fr"] {
+                let r = render(key, locale, &vars().with_list_lines(lines.clone()));
+                assert!(r.html.contains("«سلسلة &lt;أ&gt;» — الحلقة 3"), "{key} {locale}: escaped line");
+                assert!(r.text.contains("«ب» — الحلقة 4"), "{key} {locale}");
+                assert!(r.html.contains("https://afifa.om/x"), "{key} {locale}: link");
+            }
+        }
+        let r = render("attendance_reminder", "ar", &vars().with("session_label", "الحلقة 7"));
+        assert!(r.subject.contains("أخذ الحضور") && r.html.contains("اعتماد الحضور"));
+        assert!(r.html.contains("الحلقة 7") && r.html.contains("https://afifa.om/x"));
+        for key in ["title_reminder", "attendance_reminder", "attendance_notice"] {
+            let r = render(key, "ar", &vars());
+            assert!(!r.html.contains("تسجيل الحضور"), "{key}");
+        }
     }
 
     #[test]
