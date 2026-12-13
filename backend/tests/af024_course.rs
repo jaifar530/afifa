@@ -560,8 +560,10 @@ async fn t_capacity_rules() {
     let r = f.put(&format!("/api/series/{room}/capacity"), json!({ "max_students": 20 }), T1).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
     assert_eq!(code(&r), "capacity_locked");
+    // Fix pass 1 (finding 14): the room route refuses a course series'
+    // capacity for everyone; it goes through `PUT /api/series/{id}/capacity`.
     let r = f.put(&format!("/api/rooms/{room}"), json!({ "max_students": 20 }), T1).await;
-    assert_eq!(code(&r), "capacity_locked", "{}", r.text);
+    assert_eq!(code(&r), "use_series_capacity", "{}", r.text);
     let r = f.put(&format!("/api/rooms/{room}"), json!({ "timezone": "Asia/Riyadh" }), A).await;
     assert_eq!(code(&r), "course_room_locked", "{}", r.text);
     let r = f.put(&format!("/api/rooms/{room}"), json!({ "requires_approval": true }), T1).await;
@@ -732,13 +734,15 @@ async fn t_place_rules_and_change() {
     let r = f.put(&format!("/api/series/{room}/place"), json!({ "place_id": f.px2 }), T1).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["changed"], json!(true));
-    assert_eq!(f.mails("place_changed", s_b).await, 2);
+    // Fix pass 1 (finding 2): one place mail per student and series an hour;
+    // the in-app entry carries the latest place.
+    assert_eq!(f.mails("place_changed", s_b).await, 1);
     let r = f.get(&format!("/api/series/{room}/sessions"), T1).await;
     assert!(r.json["sessions"].as_array().unwrap().iter().all(|s| s["place_name"] == json!("القاعة ٢")), "{}", r.text);
     // The same place again: nothing changes, nobody is e-mailed.
     let r = f.put(&format!("/api/series/{room}/place"), json!({ "place_id": f.px2 }), T1).await;
     assert_eq!(r.json["changed"], json!(false));
-    assert_eq!(f.mails("place_changed", s_b).await, 2);
+    assert_eq!(f.mails("place_changed", s_b).await, 1);
     // Another institution's place, an online series.
     let r = f.put(&format!("/api/series/{room}/place"), json!({ "place_id": f.py1 }), T1).await;
     assert_eq!(code(&r), "place_not_allowed", "{}", r.text);

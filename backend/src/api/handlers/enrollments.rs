@@ -573,55 +573,55 @@ fn read_only_message() -> (StatusCode, Json<ApiMessage>) {
     )
 }
 
-/// `DELETE /api/rooms/{room_id}/enrollments/{enrollment_id}`: staff remove a
-/// student (a course series of a read-only مقرر refuses it).
+/// `DELETE /api/rooms/{room_id}/enrollments/{enrollment_id}`: a student
+/// leaves a halaqah by staff hand. Fix pass 1 (findings 6, 9): on a course
+/// series, refused in a read-only مقرر (`course_read_only`) and, from
+/// `registration_opens_at` on, to the أميرة herself (`use_supervisor`: the
+/// admin or her مشرفة removes); the student and the room are locked as on
+/// every seat path, and an `enrollment_removed` audit row is written. Her
+/// attendance rows go only from حلقات that have not ended (one transaction).
 pub async fn delete_enrollment(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
     Path((room_id, enrollment_id)): Path<(Uuid, Uuid)>,
-) -> axum::response::Response {
-    use axum::response::IntoResponse;
-    let teacher: Result<Option<Uuid>, sqlx::Error> = sqlx::query_scalar("SELECT teacher_id FROM rooms WHERE id = $1")
-        .bind(room_id)
-        .fetch_optional(&state.db)
-        .await;
-    let teacher_id = match teacher {
-        Ok(Some(t)) => t,
-        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
-        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    };
-    if let Err(r) = authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsManage, teacher_id).await {
-        return r.into_response();
-    }
-    match course_read_only(&state.db, room_id).await {
-        Ok(true) => return read_only_message().into_response(),
-        Ok(false) => {}
-        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    }
-    match remove_enrollment(state, auth, room_id, enrollment_id).await {
-        Ok(s) => s.into_response(),
-        Err(r) => r.into_response(),
-    }
-}
-
-async fn remove_enrollment(
-    state: AppState,
-    auth: AuthenticatedUser,
-    room_id: Uuid,
-    enrollment_id: Uuid,
-) -> Result<StatusCode, Refused> {
-    let room: Option<(Uuid,)> = sqlx::query_as("SELECT teacher_id FROM rooms WHERE id = $1")
+) -> Result<StatusCode, EnrollError> {
+    let not_found = || move_error(StatusCode::NOT_FOUND, "not_found", "غير موجود");
+    let room: Option<(Uuid, Option<Uuid>)> = sqlx::query_as("SELECT teacher_id, course_id FROM rooms WHERE id = $1")
         .bind(room_id)
         .fetch_optional(&state.db)
         .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    let Some((teacher_id,)) = room else {
-        return Err(StatusCode::NOT_FOUND.into());
+        .map_err(|_| server_error_msg())?;
+    let Some((teacher_id, course_id)) = room else {
+        return Err(not_found());
     };
 
     // AF-019 phase 2: `403 permission_disabled` when her switch is off.
-    authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsManage, teacher_id).await?;
+    authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsManage, teacher_id)
+        .await
+        .map_err(refused_msg)?;
+
+    let now = Utc::now();
+    if let Some(course_id) = course_id {
+        let course = crate::courses::load(&state.db, course_id)
+            .await
+            .map_err(|_| server_error_msg())?
+            .ok_or_else(not_found)?;
+        if crate::courses::read_only(&course, now) {
+            return Err(move_error(
+                StatusCode::CONFLICT,
+                crate::courses::CODE_COURSE_READ_ONLY,
+                "المقرر منتهٍ أو مؤرشف",
+            ));
+        }
+        if crate::courses::locked_actor(auth.actor(), teacher_id) && crate::courses::series_locked_for_teacher(&course, now) {
+            return Err(move_error(
+                StatusCode::FORBIDDEN,
+                "use_supervisor",
+                "بعد بدء التسجيل تُخرج المشرفةُ أو الإدارةُ الطالبةَ من السلسلة؛ تواصلي مع مشرفتكِ",
+            ));
+        }
+    }
 
     let enrolled: Option<(Uuid, String, String, String, String)> = sqlx::query_as(
         "SELECT e.student_id, u.name, u.email, u.preferred_language, r.name \
@@ -634,47 +634,46 @@ async fn remove_enrollment(
     .bind(room_id)
     .fetch_optional(&state.db)
     .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .map_err(|_| server_error_msg())?;
 
-    let Some((student_id, student_name, student_email, preferred_language, room_name)) = enrolled
-    else {
-        return Err(StatusCode::NOT_FOUND.into());
+    let Some((student_id, student_name, student_email, preferred_language, room_name)) = enrolled else {
+        return Err(not_found());
     };
 
-    let mut tx = state
-        .db
-        .begin()
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let mut tx = state.db.begin().await.map_err(|_| server_error_msg())?;
+    if course_id.is_some() {
+        // The order of every seat path: the student, then the room.
+        registration::lock_student(&mut tx, student_id).await?;
+        registration::lock_rooms(&mut tx, &[room_id]).await.map_err(|_| server_error_msg())?;
+    }
     let result = sqlx::query("DELETE FROM enrollments WHERE id = $1 AND room_id = $2")
         .bind(enrollment_id)
         .bind(room_id)
         .execute(&mut *tx)
         .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
+        .map_err(|_| server_error_msg())?;
     if result.rows_affected() == 0 {
-        return Err(StatusCode::NOT_FOUND.into());
+        return Err(not_found());
     }
+    registration::drop_seat_rows(&mut tx, student_id, room_id, now)
+        .await
+        .map_err(|_| server_error_msg())?;
     crate::google::sync::enqueue_room_attendees_sync(&mut *tx, room_id, crate::google::SendUpdates::All)
         .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    tx.commit()
+        .map_err(|_| server_error_msg())?;
+    if course_id.is_some() {
+        crate::audit::record(
+            &mut tx,
+            crate::audit::Who::from(&auth),
+            crate::audit::Action::EnrollmentRemoved,
+            crate::audit::Target::user(student_id, &student_email),
+            serde_json::json!({ "student_id": student_id, "room_id": room_id }),
+            crate::audit::known_ip(ip),
+        )
         .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    let _ = sqlx::query(
-        "DELETE FROM session_attendance sa \
-         USING sessions s \
-         WHERE sa.session_id = s.id \
-         AND sa.student_id = $1 \
-         AND s.room_id = $2 \
-         AND s.status = 'scheduled'::session_status",
-    )
-    .bind(student_id)
-    .bind(room_id)
-    .execute(&state.db)
-    .await;
+        .map_err(|_| server_error_msg())?;
+    }
+    tx.commit().await.map_err(|_| server_error_msg())?;
 
     if auth.id != student_id {
         let base = state.config.app_base_url.trim_end_matches('/');
@@ -865,16 +864,10 @@ pub async fn move_enrollment(
         .execute(&mut *tx)
         .await
         .map_err(|_| server_error_msg())?;
-    sqlx::query(
-        "DELETE FROM session_attendance sa USING sessions s \
-         WHERE sa.session_id = s.id AND sa.student_id = $1 AND s.room_id = $2 \
-         AND s.status = 'scheduled'::session_status",
-    )
-    .bind(student_id)
-    .bind(room_id)
-    .execute(&mut *tx)
-    .await
-    .map_err(|_| server_error_msg())?;
+    // Fix pass 1 (finding 9): her rows on ended or resolved حلقات stay.
+    registration::drop_seat_rows(&mut tx, student_id, room_id, Utc::now())
+        .await
+        .map_err(|_| server_error_msg())?;
     // The new one, approved (`enrolled_via` keeps its CHECK values: staff
     // added her).
     let (new_id, enrolled_at): (Uuid, DateTime<Utc>) = sqlx::query_as(
@@ -1281,19 +1274,11 @@ async fn cancel_free_enrollment(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
+    // Fix pass 1 (finding 9): only the rows of حلقات still to come go.
     if status == "approved" {
-        let _ = sqlx::query(
-            "DELETE FROM session_attendance sa \
-             USING sessions s \
-             WHERE sa.session_id = s.id \
-             AND sa.student_id = $1 \
-             AND s.room_id = $2 \
-             AND s.status::text = 'scheduled'",
-        )
-        .bind(auth.id)
-        .bind(room_id)
-        .execute(&state.db)
-        .await;
+        if let Ok(mut conn) = state.db.acquire().await {
+            let _ = registration::drop_seat_rows(&mut conn, auth.id, room_id, Utc::now()).await;
+        }
     }
 
     Ok(StatusCode::NO_CONTENT)

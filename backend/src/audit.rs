@@ -71,10 +71,16 @@ pub enum Action {
     CourseArchived,
     /// The admin's exception: an archived مقرر unarchived: `{}`.
     CourseUnarchived,
+    /// AF-024 fix pass 1 (finding 6): a student removed from a course series
+    /// (admin or مشرفة): `{student_id, room_id}`.
+    EnrollmentRemoved,
+    /// AF-024 fix pass 1 (finding 4): the admin changed a user's institution:
+    /// `{from, to}` (codes).
+    InstitutionChanged,
 }
 
 impl Action {
-    pub const ALL: [Action; 19] = [
+    pub const ALL: [Action; 21] = [
         Action::RoleChanged,
         Action::StaffInvited,
         Action::SettingChanged,
@@ -94,6 +100,8 @@ impl Action {
         Action::CourseCloned,
         Action::CourseArchived,
         Action::CourseUnarchived,
+        Action::EnrollmentRemoved,
+        Action::InstitutionChanged,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -117,6 +125,8 @@ impl Action {
             Action::CourseCloned => "course_cloned",
             Action::CourseArchived => "course_archived",
             Action::CourseUnarchived => "course_unarchived",
+            Action::EnrollmentRemoved => "enrollment_removed",
+            Action::InstitutionChanged => "institution_changed",
         }
     }
 

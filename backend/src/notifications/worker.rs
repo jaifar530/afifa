@@ -112,13 +112,22 @@ async fn drop_row(pool: &PgPool, row: &NotificationRow, class: EmailClass) -> Re
         class = class.as_str(),
         "e-mail dropped: held by the daily e-mail budget until its moment passed"
     );
+    let mut tx = pool.begin().await?;
     sqlx::query(
         "UPDATE notifications SET status = 'dropped', \
          last_error = 'daily e-mail budget: held until its moment passed' WHERE id = $1",
     )
     .bind(row.id)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
+    // Fix pass 1 (finding 1): the stage this mail was for is released, so a
+    // later run of the job can claim it again (and the sheet does not say it
+    // was sent).
+    sqlx::query("DELETE FROM reminder_claims WHERE notification_id = $1")
+        .bind(row.id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -379,7 +388,7 @@ mod tests {
         process_rows(&pool, &provider, rows, 100, now).await.unwrap();
 
         let sent = recorder.0.lock().unwrap().clone();
-        assert_eq!(sent, vec![otp_to.clone()], "only the security mail goes out at 80%");
+        assert_eq!(sent, vec![otp_to.clone()], "only the security mail goes out at 80% (reminders stop at 70%)");
         assert!(!sent.contains(&reminder_to));
         assert_eq!(state(&pool, otp).await.0, "sent");
         // The reminder waits until the session start…
@@ -401,7 +410,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn nudges_stop_at_60_change_mail_at_95_and_waits_for_the_next_day() {
+    async fn nudges_stop_at_50_change_mail_at_85_and_waits_for_the_next_day() {
         let Some(pool) = pool().await else {
             eprintln!("TEST_DATABASE_URL not set: skipping");
             return;
@@ -409,7 +418,7 @@ mod tests {
         // 2099-04-01 12:00 Muscat; the next Muscat midnight is 20:00 UTC.
         let now = Utc.with_ymd_and_hms(2099, 4, 1, 8, 0, 0).unwrap();
         let midnight = Utc.with_ymd_and_hms(2099, 4, 1, 20, 0, 0).unwrap();
-        set_count(&pool, now, 60).await;
+        set_count(&pool, now, 50).await;
         set_count(&pool, midnight, 0).await;
         let (nudge, _) = insert(&pool, "share_nudge", "nudge", None, now).await;
         let (change, change_to) = insert(&pool, "session_cancelled", "change", None, now).await;
@@ -425,8 +434,8 @@ mod tests {
         process_rows(&pool, &provider, rows, 100, midnight).await.unwrap();
         assert_eq!(state(&pool, nudge).await.0, "dropped");
 
-        // At 95% a change mail is held until the next day, not dropped.
-        set_count(&pool, now, 95).await;
+        // At 85% a change mail is held until the next day, not dropped.
+        set_count(&pool, now, 85).await;
         let (late_change, _) = insert(&pool, "session_rescheduled", "change", None, now).await;
         let rows = claim(&pool, &[late_change]).await;
         process_rows(&pool, &provider, rows, 100, now).await.unwrap();
@@ -442,6 +451,76 @@ mod tests {
         let rows = claim(&pool, &[free_nudge]).await;
         process_rows(&pool, &provider, rows, 0, now).await.unwrap();
         assert_eq!(state(&pool, free_nudge).await.0, "sent");
+    }
+
+    /// Fix pass 1 (finding 1): a claimed mail the budget drops gives its
+    /// stage back (the claim is deleted), so the next run claims it again.
+    #[tokio::test]
+    async fn f01_dropped_mail_releases_its_claim() {
+        let Some(pool) = pool().await else {
+            eprintln!("TEST_DATABASE_URL not set: skipping");
+            return;
+        };
+        // 2099-06-01 12:00 Muscat; the next Muscat midnight is 20:00 UTC.
+        let now = Utc.with_ymd_and_hms(2099, 6, 1, 8, 0, 0).unwrap();
+        let midnight = Utc.with_ymd_and_hms(2099, 6, 1, 20, 0, 0).unwrap();
+        set_count(&pool, now, 60).await;
+        let (nudge, _) = insert(&pool, "title_reminder", "nudge", None, now).await;
+        let key = format!("title:{}:7", Uuid::new_v4());
+        sqlx::query("INSERT INTO reminder_claims (claim_key, kind, notification_id) VALUES ($1, 'title', $2)")
+            .bind(&key)
+            .bind(nudge)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let provider: Arc<dyn EmailProvider> = recorder.clone();
+        let rows = claim(&pool, &[nudge]).await;
+        process_rows(&pool, &provider, rows, 100, now).await.unwrap();
+        assert_eq!(state(&pool, nudge).await.0, "queued", "held at 60%");
+        let rows = claim(&pool, &[nudge]).await;
+        process_rows(&pool, &provider, rows, 100, midnight).await.unwrap();
+        assert_eq!(state(&pool, nudge).await.0, "dropped");
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM reminder_claims WHERE claim_key = $1")
+            .bind(&key)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(left, 0, "the claim is released");
+    }
+
+    /// Fix pass 1 (finding 1): the attendance reminder (and the notice) are
+    /// change mail: over 60% of the day they still go; over 85% they wait
+    /// for the next day and are never dropped.
+    #[tokio::test]
+    async fn f01_attendance_mails_wait_and_are_never_dropped() {
+        let Some(pool) = pool().await else {
+            eprintln!("TEST_DATABASE_URL not set: skipping");
+            return;
+        };
+        let now = Utc.with_ymd_and_hms(2099, 7, 1, 8, 0, 0).unwrap();
+        let midnight = Utc.with_ymd_and_hms(2099, 7, 1, 20, 0, 0).unwrap();
+        set_count(&pool, midnight, 0).await;
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let provider: Arc<dyn EmailProvider> = recorder.clone();
+        for key in ["attendance_reminder", "attendance_notice"] {
+            let class = budget::class_for_template(key).as_str();
+            assert_eq!(class, "change", "{key}");
+            set_count(&pool, now, 61).await;
+            let (id, _) = insert(&pool, key, class, None, now).await;
+            let rows = claim(&pool, &[id]).await;
+            process_rows(&pool, &provider, rows, 100, now).await.unwrap();
+            assert_eq!(state(&pool, id).await.0, "sent", "{key} at 61%");
+
+            set_count(&pool, now, 90).await;
+            let (late, _) = insert(&pool, key, class, None, now).await;
+            let rows = claim(&pool, &[late]).await;
+            process_rows(&pool, &provider, rows, 100, now).await.unwrap();
+            assert_eq!(state(&pool, late).await, ("queued".to_string(), midnight), "{key} waits at 90%");
+            let rows = claim(&pool, &[late]).await;
+            process_rows(&pool, &provider, rows, 100, midnight).await.unwrap();
+            assert_eq!(state(&pool, late).await.0, "sent", "{key} goes the next day");
+        }
     }
 
     #[tokio::test]

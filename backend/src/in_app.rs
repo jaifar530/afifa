@@ -19,6 +19,16 @@ pub const KIND_TITLE_REMINDER: &str = "title_reminder";
 pub const KIND_ATTENDANCE_DUE: &str = "attendance_due";
 /// A حلقة of one of her أميرات entered its second day open (D33).
 pub const KIND_ATTENDANCE_NOTICE: &str = "attendance_notice";
+/// Fix pass 1 (finding 2): the student took a seat or switched series:
+/// `{room_id, room_name, teacher_name, change: subscribed|switched,
+/// left_room_name}`. Written every time (the e-mail goes at most once an
+/// hour).
+pub const KIND_SERIES_SEAT: &str = "series_seat";
+/// Fix pass 1 (finding 2): the place of her series, or of one of its حلقات,
+/// changed: `{room_id, room_name, place_name, scope: all|one, session_id,
+/// sequence_no, title, scheduled_at, timezone}`. One entry per series that
+/// carries the latest place (the e-mail goes at most once an hour).
+pub const KIND_PLACE_CHANGED: &str = "place_changed";
 
 /// AF-024 phase E: a new change request for the decider (her مشرفة, or the
 /// admins): the request's payload (`courses::requests::payload`).
@@ -27,12 +37,14 @@ pub const KIND_CHANGE_REQUEST: &str = "change_request";
 pub const KIND_CHANGE_REQUEST_DECIDED: &str = "change_request_decided";
 
 /// Every kind the website knows how to draw.
-pub const KINDS: [&str; 5] = [
+pub const KINDS: [&str; 7] = [
     KIND_TITLE_REMINDER,
     KIND_ATTENDANCE_DUE,
     KIND_ATTENDANCE_NOTICE,
     KIND_CHANGE_REQUEST,
     KIND_CHANGE_REQUEST_DECIDED,
+    KIND_SERIES_SEAT,
+    KIND_PLACE_CHANGED,
 ];
 
 /// Adds an entry for `user_id`. With a `dedupe_key` a second call for the
@@ -59,6 +71,32 @@ pub async fn notify(
     .await?
     .rows_affected();
     Ok(written > 0)
+}
+
+/// Like [`notify`], but a second call with the same key replaces the entry
+/// (payload, time) and makes it unread again: the entry carries the latest.
+pub async fn notify_latest(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    kind: &str,
+    payload: Value,
+    dedupe_key: &str,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO in_app_notifications (user_id, kind, payload, dedupe_key, created_at) \
+         VALUES ($1, $2, $3, $4, $5) \
+         ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL \
+         DO UPDATE SET kind = EXCLUDED.kind, payload = EXCLUDED.payload, created_at = EXCLUDED.created_at, read_at = NULL",
+    )
+    .bind(user_id)
+    .bind(kind)
+    .bind(&payload)
+    .bind(dedupe_key)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]

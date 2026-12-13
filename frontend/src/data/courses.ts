@@ -329,6 +329,8 @@ const ERROR_CODES = new Set([
   "too_many_titles",
   // AF-024 phase E.
   "course_not_finished",
+  // Fix pass 1 (finding 5): control or bidi characters in a name, title or reason.
+  "invalid_text",
 ]);
 
 /** `courses.errors.<code>` for a known API refusal, else null. */

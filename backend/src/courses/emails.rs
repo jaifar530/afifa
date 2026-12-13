@@ -4,6 +4,7 @@
 //! حضوري series (`place_changed`, R5, D5). Templates: `notifications/templates.rs`.
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use serde_json::json;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -104,14 +105,34 @@ pub enum PlaceScope {
     AllFuture,
 }
 
-/// Tells every approved student of the series the new place (one e-mail
-/// each), in the caller's transaction.
+/// Fix pass 1 (finding 2): takes the throttled e-mail slot `key` when no
+/// e-mail with that key went in the hour before `now` (and records `now`);
+/// `false` otherwise. One statement, so two requests at once take it once.
+pub async fn take_mail_slot(conn: &mut PgConnection, key: &str, now: DateTime<Utc>) -> Result<bool, sqlx::Error> {
+    let got: Option<String> = sqlx::query_scalar(
+        "INSERT INTO mail_throttle (throttle_key, last_at) VALUES ($1, $2) \
+         ON CONFLICT (throttle_key) DO UPDATE SET last_at = EXCLUDED.last_at \
+         WHERE mail_throttle.last_at <= EXCLUDED.last_at - interval '1 hour' \
+         RETURNING throttle_key",
+    )
+    .bind(key)
+    .bind(now)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(got.is_some())
+}
+
+/// Tells every approved student of the series the new place, in the
+/// caller's transaction: an in-app entry per student and series that carries
+/// the latest place, and an e-mail at most once an hour per student and
+/// series (fix pass 1, finding 2). Answers the e-mails queued.
 pub async fn enqueue_place_changed(
     conn: &mut PgConnection,
     config: &AppConfig,
     room_id: Uuid,
     place_name: &str,
     scope: &PlaceScope,
+    now: DateTime<Utc>,
 ) -> Result<usize, sqlx::Error> {
     let (room_name, room_tz): (String, String) = sqlx::query_as("SELECT name, timezone FROM rooms WHERE id = $1")
         .bind(room_id)
@@ -125,8 +146,29 @@ pub async fn enqueue_place_changed(
     .fetch_all(&mut *conn)
     .await?;
     let app_url = format!("{}/rooms/{room_id}", config.app_base_url.trim_end_matches('/'));
-    let n = students.len();
+    let mut payload = json!({
+        "room_id": room_id, "room_name": room_name, "place_name": place_name, "timezone": room_tz,
+        "scope": match scope { PlaceScope::One { .. } => "one", PlaceScope::AllFuture => "all" },
+    });
+    if let PlaceScope::One { title, sequence_no, scheduled_at } = scope {
+        payload["title"] = json!(title);
+        payload["sequence_no"] = json!(sequence_no);
+        payload["scheduled_at"] = json!(scheduled_at);
+    }
+    let mut n = 0;
     for (id, email, locale, user_tz) in students {
+        crate::in_app::notify_latest(
+            conn,
+            id,
+            crate::in_app::KIND_PLACE_CHANGED,
+            payload.clone(),
+            &format!("place:{room_id}"),
+            now,
+        )
+        .await?;
+        if !take_mail_slot(conn, &format!("place_mail:{room_id}:{id}"), now).await? {
+            continue;
+        }
         let mut vars = TemplateVars::new()
             .with("room_name", room_name.clone())
             .with("place_name", place_name.to_string())
@@ -144,6 +186,70 @@ pub async fn enqueue_place_changed(
             PlaceScope::AllFuture => vars = vars.with("scope", "all"),
         }
         enqueue_in_tx(conn, config, "place_changed", &locale, &email, Some(id), vars).await?;
+        n += 1;
+    }
+    Ok(n)
+}
+
+/// What changed in a series' timetable (fix pass 1, finding 10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Retimed {
+    /// Staff moved its weekly slot (0 = Monday).
+    Slot { weekday: i16, start_minute: i16 },
+    /// The admin changed the course dates or breaks: weeks added, cancelled.
+    Weeks { added: usize, cancelled: usize },
+}
+
+/// Fix pass 1 (finding 10): one summary e-mail (`series_retimed`, class
+/// change) to every approved student of the series, in the caller's
+/// transaction, never one per حلقة. Answers the e-mails queued.
+pub async fn enqueue_series_retimed(
+    conn: &mut PgConnection,
+    config: &AppConfig,
+    room_id: Uuid,
+    what: Retimed,
+    now: DateTime<Utc>,
+) -> Result<usize, sqlx::Error> {
+    let (room_name, room_tz, next_at): (String, String, Option<DateTime<Utc>>) = sqlx::query_as(
+        "SELECT r.name, r.timezone, (SELECT MIN(s.scheduled_at) FROM sessions s WHERE s.room_id = r.id \
+            AND s.status = 'scheduled'::session_status AND s.scheduled_at > $2) \
+         FROM rooms r WHERE r.id = $1",
+    )
+    .bind(room_id)
+    .bind(now)
+    .fetch_one(&mut *conn)
+    .await?;
+    let students: Vec<(Uuid, String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT u.id, u.email, u.name, u.preferred_language, u.timezone FROM enrollments e \
+         JOIN users u ON u.id = e.student_id WHERE e.room_id = $1 AND e.status = 'approved' ORDER BY u.id",
+    )
+    .bind(room_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let app_url = format!("{}/rooms/{room_id}", config.app_base_url.trim_end_matches('/'));
+    let n = students.len();
+    for (id, email, name, locale, user_tz) in students {
+        let mut vars = TemplateVars::new()
+            .with("name", name)
+            .with("room_name", room_name.clone())
+            .with("app_url", app_url.clone());
+        match what {
+            Retimed::Slot { weekday, start_minute } => {
+                let time = super::clock(start_minute);
+                vars = vars
+                    .with("change", "slot")
+                    .with("weekday", weekday_name(weekday, &locale))
+                    .with("time", if locale == "ar" { arabic_digits(&time) } else { time });
+            }
+            Retimed::Weeks { added, cancelled } => {
+                let count = |n: usize| if locale == "ar" { arabic_digits(&n.to_string()) } else { n.to_string() };
+                vars = vars.with("change", "weeks").with("added", count(added)).with("cancelled", count(cancelled));
+            }
+        }
+        if let Some(at) = next_at {
+            vars = vars.with("session_time", format_session_time_dual(at, &locale, &room_tz, user_tz.as_deref()));
+        }
+        enqueue_in_tx(conn, config, "series_retimed", &locale, &email, Some(id), vars).await?;
     }
     Ok(n)
 }
@@ -224,7 +330,9 @@ pub fn where_text(delivery_mode: &str, place: Option<&str>, institution: Option<
 
 /// The confirmation of a seat to the student (`series_subscribed` or
 /// `series_switched`), in the caller's transaction so that a refused seat
-/// sends nothing. `left_room_id`: the series she left (a switch).
+/// sends nothing. `left_room_id`: the series she left (a switch). Fix pass 1
+/// (finding 2): an in-app entry every time; the e-mail at most once an hour
+/// per student (a later one in that hour is not queued).
 pub async fn enqueue_seat_mail(
     conn: &mut PgConnection,
     config: &AppConfig,
@@ -274,8 +382,24 @@ pub async fn enqueue_seat_mail(
     if let Some(at) = row.next_at {
         vars = vars.with("session_time", format_session_time_dual(at, locale, &row.room_tz, row.user_tz.as_deref()));
     }
+    crate::in_app::notify(
+        conn,
+        student_id,
+        crate::in_app::KIND_SERIES_SEAT,
+        json!({
+            "room_id": room_id, "room_name": row.room_name, "teacher_name": row.teacher_name,
+            "change": match kind { SeatMail::Subscribed => "subscribed", SeatMail::Switched => "switched" },
+            "left_room_name": left_name,
+        }),
+        None,
+        now,
+    )
+    .await?;
     if let Some(n) = left_name {
         vars = vars.with("left_room_name", n);
+    }
+    if !take_mail_slot(conn, &format!("seat_mail:{student_id}"), now).await? {
+        return Ok(());
     }
     enqueue_in_tx(conn, config, kind.template(), locale, &row.email, Some(student_id), vars).await
 }

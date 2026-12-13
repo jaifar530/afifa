@@ -179,6 +179,36 @@ pub async fn complete_profile(
         _ => profile_err(profile_policy::ERR_UNIVERSITY, "Invalid university"),
     })?;
 
+    // AF-024 fix pass 1 (finding 4): while her university e-mail check is
+    // pending (switch on, her institution has domains, not verified), a
+    // student may not leave the step by choosing an institution without
+    // domains herself; moving between institutions with domains stays open
+    // (the step asks again). The admin can change it (audited).
+    if stored_university.as_deref() != Some(university_code.as_str()) {
+        let pending = crate::university_email::facts(&state.db, auth.id)
+            .await
+            .map_err(|_| server_error())?
+            .is_some_and(|f| f.required());
+        if pending {
+            let has_domains: bool = sqlx::query_scalar(
+                "SELECT COALESCE((SELECT cardinality(email_domains) > 0 FROM institutions WHERE code = $1), false)",
+            )
+            .bind(&university_code)
+            .fetch_one(&state.db)
+            .await
+            .map_err(|_| server_error())?;
+            if !has_domains {
+                return Err((
+                    StatusCode::CONFLICT,
+                    Json(ApiMessage {
+                        message: "لا يمكن تغيير جهة الدراسة إلى جهة لا تتحقق من البريد الجامعي قبل إكمال التحقق؛ تواصلي مع الإدارة لتغييرها",
+                        code: "institution_change_needs_admin",
+                    }),
+                ));
+            }
+        }
+    }
+
     let qiraat_taught = if crate::authz::is_teaching_role(auth.role) {
         if req.qiraat_taught.is_empty() {
             return Err(profile_err("qiraat_required", "Select at least one qira'a"));

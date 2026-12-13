@@ -163,6 +163,8 @@ fn text(value: &str, min: usize, max: usize) -> Result<String, CodedError> {
     if n < min || n > max {
         return Err(bad("invalid_name"));
     }
+    // Fix pass 1 (finding 5): no control or bidi characters.
+    crate::text_policy::check(t).map_err(bad)?;
     Ok(t.to_string())
 }
 
@@ -193,6 +195,10 @@ fn break_ranges(breaks: &[BreakBody]) -> Result<Vec<BreakRange>, CodedError> {
     for b in breaks {
         if b.label.as_deref().is_some_and(|l| l.chars().count() > 120) {
             return Err(bad("invalid_name"));
+        }
+        // Fix pass 1 (finding 5): no control or bidi characters.
+        if let Some(l) = b.label.as_deref() {
+            crate::text_policy::check(l).map_err(bad)?;
         }
     }
     Ok(ranges)
@@ -1097,7 +1103,21 @@ async fn schedule_change(
         let Some(facts) = courses::series_of_room_locked(&mut tx, room_id).await? else { continue };
         let Some(slot) = facts.slot else { continue };
         let counts = if apply {
-            courses::series::sync_sessions(&mut tx, room_id, &new_course, &breaks_input, slot, now, false).await?
+            let counts =
+                courses::series::sync_sessions(&mut tx, room_id, &new_course, &breaks_input, slot, now, false).await?;
+            // Fix pass 1 (finding 10): weeks added or cancelled: one summary
+            // to each of its students.
+            if counts.added + counts.cancelled > 0 {
+                courses::emails::enqueue_series_retimed(
+                    &mut tx,
+                    &state.config,
+                    room_id,
+                    courses::emails::Retimed::Weeks { added: counts.added, cancelled: counts.cancelled },
+                    now,
+                )
+                .await?;
+            }
+            counts
         } else {
             courses::series::plan(&mut tx, room_id, &new_course, &breaks_input, slot, now, false).await?.1
         };

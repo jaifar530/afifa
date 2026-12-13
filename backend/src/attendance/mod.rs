@@ -186,17 +186,30 @@ pub async fn load_rows(db: &PgPool, session_id: Uuid) -> Result<Vec<SheetRow>, s
     .await
 }
 
-/// When the أميرة's reminder e-mail went, and when her مشرفة (or the admin)
-/// was told (claim, or an in-app notice when e-mail is off).
+/// SQL (on `sessions s`): when the أميرة's reminder e-mail was **sent**
+/// (fix pass 1, finding 1: a claim whose e-mail is still queued, held or was
+/// dropped does not count).
+pub const REMINDER_SENT_SQL: &str = "(SELECT n.sent_at FROM reminder_claims rc \
+     JOIN notifications n ON n.id = rc.notification_id \
+     WHERE rc.claim_key = 'attendance_teacher:' || s.id::text AND n.status = 'sent')";
+
+/// SQL (on `sessions s`): when her مشرفة (or the admins) was told: the notice
+/// e-mail was sent; or, where no e-mail stands for it (e-mail off, nobody
+/// with a verified address), the in-app notice was written.
+pub const SUPERVISOR_TOLD_SQL: &str = "COALESCE( \
+     (SELECT n.sent_at FROM reminder_claims rc JOIN notifications n ON n.id = rc.notification_id \
+        WHERE rc.claim_key = 'attendance_notice:' || s.id::text AND n.status = 'sent'), \
+     CASE WHEN NOT EXISTS (SELECT 1 FROM reminder_claims rc2 \
+            WHERE rc2.claim_key = 'attendance_notice:' || s.id::text AND rc2.notification_id IS NOT NULL) \
+          THEN (SELECT MIN(ia.created_at) FROM in_app_notifications ia WHERE ia.kind = 'attendance_notice' \
+                AND ia.dedupe_key = 'attendance_notice:' || s.id::text) END)";
+
+/// When the أميرة's reminder e-mail was sent, and when her مشرفة (or the
+/// admin) was told ([`REMINDER_SENT_SQL`], [`SUPERVISOR_TOLD_SQL`]).
 pub async fn chase_times(db: &PgPool, session_id: Uuid) -> Result<(Option<DateTime<Utc>>, Option<DateTime<Utc>>), sqlx::Error> {
-    sqlx::query_as(
-        "SELECT \
-           (SELECT created_at FROM reminder_claims WHERE claim_key = 'attendance_teacher:' || $1::text), \
-           COALESCE( \
-             (SELECT created_at FROM reminder_claims WHERE claim_key = 'attendance_notice:' || $1::text), \
-             (SELECT MIN(created_at) FROM in_app_notifications WHERE kind = 'attendance_notice' \
-                AND dedupe_key = 'attendance_notice:' || $1::text))",
-    )
+    sqlx::query_as(&format!(
+        "SELECT {REMINDER_SENT_SQL}, {SUPERVISOR_TOLD_SQL} FROM sessions s WHERE s.id = $1"
+    ))
     .bind(session_id)
     .fetch_one(db)
     .await
@@ -262,6 +275,16 @@ pub async fn write(
     let rules = course.as_ref().map(CourseRules::from_course);
     if facts.cancelled() {
         return Err(refuse(StatusCode::CONFLICT, "session_cancelled"));
+    }
+    // Fix pass 1 (finding 11): outside a مقرر the مشرفة only views, and
+    // there is no confirmation or «لم تُعقد» (D28 is a course rule).
+    if facts.course_id.is_none() {
+        if editor == Editor::Supervisor {
+            return Err(refuse(StatusCode::FORBIDDEN, "forbidden"));
+        }
+        if matches!(op, Write::NotHeld { .. } | Write::Statuses { confirm: true, .. }) {
+            return Err(refuse(StatusCode::BAD_REQUEST, crate::courses::registration::CODE_NOT_A_SERIES));
+        }
     }
     if let Some(code) = rules::edit_refusal(editor, rules.as_ref(), facts.attendance_confirmed_at, now) {
         let status = if code == rules::CODE_READ_ONLY { StatusCode::CONFLICT } else { StatusCode::FORBIDDEN };
@@ -392,6 +415,10 @@ pub async fn write(
             }
             if reason.chars().count() > MAX_REASON_CHARS {
                 return Err(refuse(StatusCode::BAD_REQUEST, "reason_too_long").with("max", MAX_REASON_CHARS));
+            }
+            // Fix pass 1 (finding 5): no control or bidi characters.
+            if crate::text_policy::check(&reason).is_err() {
+                return Err(refuse(StatusCode::BAD_REQUEST, crate::text_policy::ERR_INVALID_TEXT));
             }
             if now < facts.scheduled_at {
                 return Err(refuse(StatusCode::CONFLICT, "attendance_too_early"));

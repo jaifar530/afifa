@@ -11,6 +11,13 @@
 //! her institution's domains (case-insensitive, exact, no sub-domains); one
 //! verified address belongs to one account.
 //!
+//! Fix pass 1: addresses are compared in their canonical form, the local part
+//! without a `+tag`, lowercased (finding 13; stored as typed); at most 3
+//! codes a day go to one address across all accounts (finding 2); the 60 s
+//! rule and the daily limit are checked before "this address is taken", and
+//! a refused `email_taken` counts toward the daily limit as a row that is
+//! never a valid code (finding 7).
+//!
 //! Who must pass it (D18) is a state, not an event: [`required`] is true for a
 //! student while the switch `university_email_check` is on, her institution has
 //! at least one domain and she is not verified. Staff never are. So a student
@@ -43,6 +50,12 @@ pub const CODE_TTL_MINUTES: i64 = 10;
 pub const MAX_ATTEMPTS: i32 = 5;
 pub const RESEND_AFTER_SECONDS: i64 = 60;
 pub const MAX_CODES_PER_DAY: i64 = 5;
+/// Fix pass 1 (finding 2): codes sent to one (canonical) address per
+/// Asia/Muscat day, whoever asks.
+pub const MAX_CODES_PER_ADDRESS_PER_DAY: i64 = 3;
+/// `code_hash` of a row that records a refused `email_taken` request: never
+/// a valid code (a real hash is 64 hex digits).
+const REFUSED_TAKEN: &str = "refused:email_taken";
 /// Domains an institution may list.
 pub const MAX_DOMAINS: usize = 10;
 pub const EMAIL_MAX_CHARS: usize = 254;
@@ -218,7 +231,23 @@ pub fn normalize_email(raw: &str) -> Result<String, Refusal> {
     if local.is_empty() || domain.contains('@') || validate_domain(domain).is_err() {
         return Err(Refusal::InvalidEmail);
     }
+    // Fix pass 1 (finding 13): something must stay before a `+tag`.
+    if local.split('+').next().unwrap_or("").is_empty() {
+        return Err(Refusal::InvalidEmail);
+    }
     Ok(email)
+}
+
+/// Fix pass 1 (finding 13): the address used for uniqueness and the
+/// per-address limit: the local part without a `+tag`, lowercased (one
+/// mailbox, many `+` aliases). Same rule as the SQL `afifa_canonical_email`
+/// of migration 070.
+pub fn canonical_email(email: &str) -> String {
+    let email = email.trim().to_lowercase();
+    match email.split_once('@') {
+        Some((local, domain)) => format!("{}@{domain}", local.split('+').next().unwrap_or("")),
+        None => email,
+    }
 }
 
 /// The part after `@` (empty when there is none).
@@ -377,14 +406,36 @@ struct CodeRow {
     created_at: DateTime<Utc>,
 }
 
-async fn latest_code(conn: &mut PgConnection, user_id: Uuid) -> Result<Option<CodeRow>, sqlx::Error> {
+/// Her latest code row. `with_refused`: also the rows of refused
+/// `email_taken` requests (for the 60 s rule); without it, only real codes
+/// (what she types a code against, what the step shows as pending).
+async fn latest_code(conn: &mut PgConnection, user_id: Uuid, with_refused: bool) -> Result<Option<CodeRow>, sqlx::Error> {
     sqlx::query_as::<_, CodeRow>(
         "SELECT id, email, code_hash, expires_at, attempts, consumed_at, created_at \
-         FROM university_email_codes WHERE user_id = $1 \
+         FROM university_email_codes WHERE user_id = $1 AND ($2 OR code_hash <> $3) \
          ORDER BY created_at DESC, id DESC LIMIT 1",
     )
     .bind(user_id)
+    .bind(with_refused)
+    .bind(REFUSED_TAKEN)
     .fetch_optional(&mut *conn)
+    .await
+}
+
+/// Codes sent to this (canonical) address on the Asia/Muscat day of `now`,
+/// by any account (refused rows send nothing and do not count).
+async fn codes_to_address_on_day(conn: &mut PgConnection, email: &str, now: DateTime<Utc>) -> Result<i64, sqlx::Error> {
+    let (start, end) = crate::timezone::muscat_day_bounds(now);
+    sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM university_email_codes \
+         WHERE afifa_canonical_email(email) = afifa_canonical_email($1) AND code_hash <> $2 \
+         AND created_at >= $3 AND created_at < $4",
+    )
+    .bind(email)
+    .bind(REFUSED_TAKEN)
+    .bind(start)
+    .bind(end)
+    .fetch_one(&mut *conn)
     .await
 }
 
@@ -402,11 +453,12 @@ async fn codes_on_day(conn: &mut PgConnection, user_id: Uuid, now: DateTime<Utc>
     .await
 }
 
-/// Has another account verified this address?
+/// Has another account verified this address (canonical form)?
 async fn taken_by_other(conn: &mut PgConnection, user_id: Uuid, email: &str) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM users WHERE id <> $1 AND university_email IS NOT NULL \
-         AND university_email_verified_at IS NOT NULL AND lower(university_email) = lower($2))",
+         AND university_email_verified_at IS NOT NULL \
+         AND afifa_canonical_email(university_email) = afifa_canonical_email($2))",
     )
     .bind(user_id)
     .bind(email)
@@ -461,7 +513,8 @@ pub struct Status {
 pub async fn status(db: &PgPool, user_id: Uuid, now: DateTime<Utc>) -> Result<Status, Error> {
     let mut conn = db.acquire().await?;
     let facts = load_facts(&mut conn, user_id, false).await?.ok_or(Refusal::UserNotFound)?;
-    let latest = latest_code(&mut conn, user_id).await?;
+    let latest = latest_code(&mut conn, user_id, false).await?;
+    let last_any = latest_code(&mut conn, user_id, true).await?;
     let today = codes_on_day(&mut conn, user_id, now).await?;
     let pending = latest.as_ref().and_then(|c| {
         (c.consumed_at.is_none() && c.expires_at > now && c.attempts < MAX_ATTEMPTS).then(|| PendingCode {
@@ -470,10 +523,17 @@ pub async fn status(db: &PgPool, user_id: Uuid, now: DateTime<Utc>) -> Result<St
             attempts_left: MAX_ATTEMPTS - c.attempts,
         })
     });
-    let resend_at = latest
+    let resend_at = last_any
         .as_ref()
         .map(|c| c.created_at + Duration::seconds(RESEND_AFTER_SECONDS))
         .filter(|t| *t > now);
+    // Fix pass 1 (finding 2): her own limit, and no more than her latest
+    // address still takes today (three codes per address across accounts).
+    let mut codes_left_today = (MAX_CODES_PER_DAY - today).max(0);
+    if let Some(c) = latest.as_ref() {
+        let to_address = codes_to_address_on_day(&mut conn, &c.email, now).await?;
+        codes_left_today = codes_left_today.min((MAX_CODES_PER_ADDRESS_PER_DAY - to_address).max(0));
+    }
     Ok(Status {
         required: facts.required(),
         check_enabled: facts.check_on,
@@ -490,7 +550,7 @@ pub async fn status(db: &PgPool, user_id: Uuid, now: DateTime<Utc>) -> Result<St
         verified_by_admin: facts.verified_by.is_some(),
         pending,
         resend_at,
-        codes_left_today: (MAX_CODES_PER_DAY - today).max(0),
+        codes_left_today,
         code_ttl_minutes: CODE_TTL_MINUTES,
         resend_after_seconds: RESEND_AFTER_SECONDS,
     })
@@ -515,19 +575,45 @@ pub async fn request_code(
     if !domain_allowed(&email, &facts.domains) {
         return Err(Refusal::WrongDomain.into());
     }
-    if taken_by_other(&mut tx, user_id, &email).await? {
-        return Err(Refusal::EmailTaken.into());
-    }
+    // Fix pass 1 (finding 7): the limits first, so "taken" costs a try.
     if codes_on_day(&mut tx, user_id, now).await? >= MAX_CODES_PER_DAY {
         return Err(Refusal::DailyCodeLimit.into());
     }
-    if let Some(last) = latest_code(&mut tx, user_id).await? {
+    if let Some(last) = latest_code(&mut tx, user_id, true).await? {
         let ready = last.created_at + Duration::seconds(RESEND_AFTER_SECONDS);
         if now < ready {
             let wait = (ready - now).num_milliseconds();
             let retry_after = (wait + 999) / 1000;
             return Err(Refusal::ResendTooSoon { retry_after: retry_after.max(1) }.into());
         }
+    }
+    if taken_by_other(&mut tx, user_id, &email).await? {
+        // A row that is never a valid code: it counts for the day and the
+        // 60 s rule; her pending code (if any) keeps working.
+        sqlx::query(
+            "INSERT INTO university_email_codes (id, user_id, email, code_hash, expires_at, attempts, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $5)",
+        )
+        .bind(Uuid::new_v4())
+        .bind(user_id)
+        .bind(&email)
+        .bind(REFUSED_TAKEN)
+        .bind(now)
+        .bind(MAX_ATTEMPTS)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        return Err(Refusal::EmailTaken.into());
+    }
+    // Fix pass 1 (finding 2): at most 3 codes a day to one address, across
+    // all accounts. The advisory lock serialises requests for one address
+    // (the user-row lock above serialises one account only).
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("university_email_address:{}", canonical_email(&email)))
+        .execute(&mut *tx)
+        .await?;
+    if codes_to_address_on_day(&mut tx, &email, now).await? >= MAX_CODES_PER_ADDRESS_PER_DAY {
+        return Err(Refusal::DailyCodeLimit.into());
     }
 
     // A new code replaces the earlier ones.
@@ -599,7 +685,7 @@ pub async fn verify_code(
         return Err(Refusal::NotRequired.into());
     }
     let code = normalize_code(raw_code).ok_or(Refusal::InvalidCode)?;
-    let row = latest_code(&mut tx, user_id).await?.ok_or(Refusal::NoCode)?;
+    let row = latest_code(&mut tx, user_id, false).await?.ok_or(Refusal::NoCode)?;
     if row.consumed_at.is_some() {
         return Err(Refusal::CodeUsed.into());
     }
@@ -761,6 +847,15 @@ mod tests {
         assert!(!domain_allowed("s1@xutas.edu.om", &domains));
         assert!(!domain_allowed("s1@utas.edu.om", &[]));
         assert!(!domain_allowed("utas.edu.om", &domains));
+    }
+
+    #[test]
+    fn f13_canonical_address_drops_the_plus_tag() {
+        assert_eq!(canonical_email("Sara+1@UTAS.edu.om"), "sara@utas.edu.om");
+        assert_eq!(canonical_email("sara+a+b@utas.edu.om"), "sara@utas.edu.om");
+        assert_eq!(canonical_email("sara@utas.edu.om"), "sara@utas.edu.om");
+        assert_eq!(normalize_email("s+tag@utas.edu.om"), Ok("s+tag@utas.edu.om".to_string()), "stored as typed");
+        assert_eq!(normalize_email("+tag@utas.edu.om"), Err(Refusal::InvalidEmail));
     }
 
     #[test]

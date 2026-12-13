@@ -32,6 +32,47 @@ pub async fn run_migrations(pool: &sqlx::PgPool) -> Result<()> {
     Ok(())
 }
 
+/// AF-024 fix pass 1 (finding 15): the versions of the migrations built into
+/// this binary that the database has not applied (successfully). `run-jobs`
+/// refuses to run while any is pending; it never migrates.
+pub async fn pending_migrations<'e, E>(db: E) -> Result<Vec<i64>, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let applied: Vec<i64> = sqlx::query_scalar("SELECT version FROM _sqlx_migrations WHERE success")
+        .fetch_all(db)
+        .await?;
+    Ok(sqlx::migrate!("./migrations")
+        .iter()
+        .map(|m| m.version)
+        .filter(|v| !applied.contains(v))
+        .collect())
+}
+
+/// AF-024 fix pass 1 (finding 15): the variable that lets `run-jobs --now`
+/// move the clock (local stack only).
+pub const ALLOW_CLOCK_VAR: &str = "AFIFA_ALLOW_CLOCK";
+
+/// The clock of `run-jobs`: the real time without `--now`; `--now` (RFC 3339)
+/// only when `allow` (the value of [`ALLOW_CLOCK_VAR`]) is `yes`, because jobs
+/// on a moved clock queue real e-mail and stamp claims in the future.
+pub fn run_jobs_clock(
+    raw: Option<&str>,
+    allow: Option<&str>,
+    real_now: chrono::DateTime<chrono::Utc>,
+) -> std::result::Result<chrono::DateTime<chrono::Utc>, String> {
+    let Some(raw) = raw else { return Ok(real_now) };
+    if allow.map(str::trim) != Some("yes") {
+        return Err(format!(
+            "--now is refused: jobs on a moved clock send real e-mail and stamp their claims in the future. \
+             Set {ALLOW_CLOCK_VAR}=yes only on a local stack."
+        ));
+    }
+    chrono::DateTime::parse_from_rfc3339(raw.trim())
+        .map(|t| t.with_timezone(&chrono::Utc))
+        .map_err(|e| format!("--now must be RFC 3339 (e.g. 2030-01-06T20:00:00+04:00): {e}"))
+}
+
 /// Build a fully-wired AppState: recordings dir, pool, migrations, storage,
 /// RoomManager, LiveKit client. Returns the state with the default
 /// (community) entitlements provider — callers may override via
@@ -145,4 +186,38 @@ pub async fn serve(app: Router, host: &str, port: u16) -> Result<()> {
     )
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod run_jobs_tests {
+    use super::*;
+
+    #[test]
+    fn f15_moved_clock_needs_the_variable() {
+        let real = chrono::Utc::now();
+        assert_eq!(run_jobs_clock(None, None, real), Ok(real));
+        assert_eq!(run_jobs_clock(None, Some("no"), real), Ok(real));
+        for allow in [None, Some(""), Some("no"), Some("true"), Some("YES ")] {
+            let r = run_jobs_clock(Some("2030-01-06T20:00:00+04:00"), allow, real);
+            assert!(r.is_err(), "{allow:?}");
+            assert!(r.unwrap_err().contains(ALLOW_CLOCK_VAR));
+        }
+        let moved = run_jobs_clock(Some(" 2030-01-06T20:00:00+04:00 "), Some("yes"), real).unwrap();
+        assert_eq!(moved.to_rfc3339(), "2030-01-06T16:00:00+00:00");
+        assert!(run_jobs_clock(Some("tomorrow"), Some("yes"), real).is_err());
+    }
+
+    /// Needs `TEST_DATABASE_URL`: nothing pending on a migrated database; a
+    /// missing row is reported (in a transaction that is rolled back).
+    #[tokio::test]
+    async fn f15_pending_migrations_are_reported() {
+        let Ok(url) = std::env::var("TEST_DATABASE_URL") else { return };
+        let pool = sqlx::PgPool::connect(&url).await.unwrap();
+        run_migrations(&pool).await.unwrap();
+        assert_eq!(pending_migrations(&pool).await.unwrap(), Vec::<i64>::new());
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("DELETE FROM _sqlx_migrations WHERE version = 79").execute(&mut *tx).await.unwrap();
+        assert_eq!(pending_migrations(&mut *tx).await.unwrap(), vec![79]);
+        tx.rollback().await.unwrap();
+    }
 }

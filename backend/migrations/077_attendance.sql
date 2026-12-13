@@ -18,6 +18,9 @@
 --   attended AND attendance_note = 'late' -> late
 --   attended                              -> present
 --   anything else                         -> NULL (undecided)
+-- legacy_attended keeps `attended` as it was on the rows whose `attended` the
+-- mapping changes (excused rows that were present), so the mapping can be
+-- undone; NULL elsewhere. Written once, with the mapping.
 --
 -- Two more triggers protect course حلقات (rooms.course_id set):
 -- * an empty placeholder row (no status, not attended, never joined or
@@ -37,16 +40,22 @@ BEGIN
     ) THEN
         ALTER TABLE session_attendance ADD COLUMN status TEXT NULL
             CHECK (status IN ('present', 'late', 'excused', 'absent'));
+        -- Fix pass 1 (finding 16): the value before the mapping is kept on
+        -- the rows the mapping changes, so it can be undone (taken in the
+        -- same statement, from the row as it was).
+        ALTER TABLE session_attendance ADD COLUMN IF NOT EXISTS legacy_attended BOOLEAN NULL;
         UPDATE session_attendance SET status = CASE
                 WHEN attendance_note = 'excused' THEN 'excused'
                 WHEN attended AND attendance_note = 'late' THEN 'late'
                 ELSE 'present'
-            END
+            END,
+            legacy_attended = CASE WHEN attendance_note = 'excused' AND attended THEN true END
         WHERE attended OR attendance_note = 'excused';
         UPDATE session_attendance SET attended = false WHERE status = 'excused';
     END IF;
 END $$;
 
+ALTER TABLE session_attendance ADD COLUMN IF NOT EXISTS legacy_attended BOOLEAN NULL;
 ALTER TABLE session_attendance ADD COLUMN IF NOT EXISTS marked_by UUID NULL REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE session_attendance ADD COLUMN IF NOT EXISTS marked_at TIMESTAMPTZ NULL;
 

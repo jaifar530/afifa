@@ -145,6 +145,8 @@ const SCOPE_ALLOWED: &[(&str, &str, &str)] = &[
     ("api/handlers/series.rs", "delete_series", "locked_series checks the relation (authz::teacher_relation), then series_right"),
     // AF-024 phase E.
     ("api/handlers/change_requests.rs", "decide", "locked_series checks the relation (authz::teacher_relation), then decide_right (Permission::ChangeRequestDecide)"),
+    // AF-024 fix pass 1 (finding 18).
+    ("api/handlers/places.rs", "update_place", "check_institution checks the caller first; reads only whether a series or a future حلقة uses the place"),
 ];
 
 /// Files whose functions answer requests.

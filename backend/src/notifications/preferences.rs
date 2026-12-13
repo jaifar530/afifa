@@ -85,6 +85,8 @@ pub fn classify_template(template_key: &str) -> Option<EmailClass> {
         // for the أميرة, like the launch e-mail.
         "change_request_decided" => Always,
         "place_changed" => Switchable(SessionUpdates),
+        // Fix pass 1 (finding 10): her series was re-timed (a session update).
+        "series_retimed" => Switchable(SessionUpdates),
         // AF-024 phase C: the confirmation of her seat (or switch) follows the
         // enrolment e-mails, as `enrollment_approved` does.
         "series_subscribed" | "series_switched" => Switchable(InvitationEmails),

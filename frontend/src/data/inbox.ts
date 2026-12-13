@@ -14,7 +14,10 @@ export type InboxKind =
   | "attendance_notice"
   // AF-024 phase E: a new request for its deciders; the decision for her.
   | "change_request"
-  | "change_request_decided";
+  | "change_request_decided"
+  // Fix pass 1 (finding 2): a seat change, and the latest place of a series.
+  | "series_seat"
+  | "place_changed";
 
 export interface InboxSession {
   session_id: string;
@@ -101,6 +104,9 @@ export function entryLink(entry: InboxEntry): string {
       return "/change-requests";
     case "change_request_decided":
       return "/my-change-requests";
+    case "series_seat":
+    case "place_changed":
+      return typeof entry.payload.room_id === "string" ? `/rooms/${entry.payload.room_id}` : "/";
     default:
       return "/";
   }

@@ -89,6 +89,11 @@ pub fn build_router(state: AppState) -> Router {
             "/api/admin/users/{id}/university-email/verify",
             post(handlers::university_email::admin_verify),
         )
+        // AF-024 fix pass 1 (finding 4): the admin changes a user's institution.
+        .route(
+            "/api/admin/users/{id}/institution",
+            put(handlers::university_email::admin_set_institution),
+        )
         .route(
             "/api/notification-preferences",
             get(handlers::notification_prefs::get_preferences)

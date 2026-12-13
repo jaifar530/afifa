@@ -121,6 +121,8 @@ fn place_name(raw: &str) -> Result<String, CodedError> {
     if !(2..=120).contains(&n) {
         return Err(CodedError::new(StatusCode::BAD_REQUEST, "invalid_name"));
     }
+    // Fix pass 1 (finding 5): no control or bidi characters.
+    crate::text_policy::check(t).map_err(|c| CodedError::new(StatusCode::BAD_REQUEST, c))?;
     Ok(t.to_string())
 }
 
@@ -231,6 +233,22 @@ pub async fn update_place(
     let code = place_institution(&state.db, id).await?;
     check_institution(&state.db, &auth, &code).await?;
     let name = b.name_ar.as_deref().map(place_name).transpose()?;
+    // Fix pass 1 (finding 18): a place used by a series or a future حلقة
+    // keeps its name (its students were told that name); disabling it stays
+    // allowed and changes no series. A form that sends the same name passes.
+    if let Some(new_name) = name.as_deref() {
+        let (current, in_use): (String, bool) = sqlx::query_as(
+            "SELECT p.name_ar, (EXISTS (SELECT 1 FROM rooms r WHERE r.place_id = p.id) \
+               OR EXISTS (SELECT 1 FROM sessions s WHERE s.place_id = p.id AND s.scheduled_at > NOW())) \
+             FROM places p WHERE p.id = $1",
+        )
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?;
+        if in_use && current != new_name {
+            return Err(CodedError::new(StatusCode::CONFLICT, "place_in_use"));
+        }
+    }
     sqlx::query(
         "UPDATE places SET name_ar = COALESCE($2, name_ar), enabled = COALESCE($3, enabled), updated_at = NOW() \
          WHERE id = $1",

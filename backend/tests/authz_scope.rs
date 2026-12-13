@@ -874,6 +874,12 @@ async fn t_scope_owner_and_admin_writes() {
 #[rustfmt::skip]
 async fn t_scope_me_lists_permissions() {
     let Some(f) = Fx::new().await else { return };
+    // The lists below are the switches' defaults: other suites that share the
+    // test database may leave a role switch changed.
+    sqlx::query("DELETE FROM app_settings WHERE starts_with(key, 'role.')")
+        .execute(&f.pool)
+        .await
+        .unwrap();
     let names = |v: &Value| -> Vec<String> {
         let mut out: Vec<String> = v
             .as_array()

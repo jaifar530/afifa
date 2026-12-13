@@ -640,7 +640,16 @@
       "manualConfirm": "Confirm this student's university e-mail by hand? Use it when the code cannot reach her. It is written to the audit log.",
       "manualDone": "University e-mail confirmed",
       "manualEmailLabel": "University e-mail (optional)",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "institution": {
+        "title": "Institution",
+        "current": "Current institution: {{name}}",
+        "none": "No institution",
+        "change": "Change institution",
+        "save": "Save institution",
+        "hint": "Changing the institution clears the university e-mail check and is written to the audit log.",
+        "saved": "The institution was changed."
+      }
     }
   },
   "rooms": {
@@ -964,7 +973,14 @@
     "series_not_confirmed": "The series is a draft that is not confirmed yet.",
     "series_inactive": "The series is archived.",
     "not_in_series": "You are not in a series of this course.",
-    "not_a_series": "Not a series of a course."
+    "not_a_series": "Not a series of a course.",
+    "institution_change_needs_admin": "You cannot move to an institution that does not check university e-mail before you finish the check; ask the administration to change it.",
+    "too_many_seat_changes": "You changed your series 6 times today; you can change it again tomorrow.",
+    "invalid_text": "The text contains characters that are not allowed (control or direction marks). Remove them and try again.",
+    "use_supervisor": "Once registration opens, only the administration or the supervisor can remove students from the series.",
+    "use_series_capacity": "The capacity of a course series is changed on the series page.",
+    "course_read_only": "The course is finished or archived, so it is read-only.",
+    "series_has_history": "A series cannot be deleted once one of its sessions has started or its attendance was confirmed."
   },
   "placeholder": {
     "calendar": "Calendar"
@@ -2132,7 +2148,9 @@
       "change_request_rejected": "Change request rejected",
       "course_cloned": "Course copied",
       "course_archived": "Course archived",
-      "course_unarchived": "Course unarchived"
+      "course_unarchived": "Course unarchived",
+      "enrollment_removed": "Student removed from a series",
+      "institution_changed": "Institution changed"
     },
     "details": {
       "roleChanged": "From {{from}} to {{to}}",
@@ -3069,13 +3087,13 @@
       "teacher_without_institution": "The teacher has no institution, so an in-person series cannot be added.",
       "not_in_person": "This series is online.",
       "series_has_students": "A series with students cannot be deleted.",
-      "series_has_history": "A series with held sessions cannot be deleted.",
+      "series_has_history": "A series cannot be deleted once one of its sessions has started or its attendance was confirmed.",
       "series_already_confirmed": "The series is already confirmed.",
       "use_place_change": "The place of a confirmed series changes on the session titles page.",
       "invalid_slot": "The day, time or length is not valid.",
       "invalid_teacher": "The teacher is not valid.",
       "duplicate_place": "A place with this name exists at the institution.",
-      "place_in_use": "The place is in use. Disable it instead.",
+      "place_in_use": "The place is used by sessions; it cannot be deleted or renamed. You can turn it off instead.",
       "institution_out_of_scope": "This institution is outside your scope.",
       "unknown_institution": "Unknown institution.",
       "session_past": "The place of a past session cannot change.",
@@ -3090,7 +3108,8 @@
       "invalid_delivery_mode": "Invalid attendance mode.",
       "not_a_series": "This is not a course series.",
       "too_many_titles": "Too many titles in one request.",
-      "course_not_finished": "A course is archived only once it has finished."
+      "course_not_finished": "A course is archived only once it has finished.",
+      "invalid_text": "The text contains characters that are not allowed (control or direction marks). Remove them and try again."
     },
     "inPerson": {
       "at": "In-person session at: {{place}}",
@@ -3177,7 +3196,8 @@
         "not_in_series": "You are not in a series of this course.",
         "university_email_required": "Verify your university e-mail first.",
         "not_found": "This series is no longer available.",
-        "students_only": "Subscribing is for students only."
+        "students_only": "Subscribing is for students only.",
+        "too_many_seat_changes": "You changed your series 6 times today; you can change it again tomorrow."
       },
       "home": {
         "title": "Choose your series",
@@ -3325,7 +3345,7 @@
     "bell": "Notifications",
     "bellUnread": "Notifications, unread: {{count}}",
     "title": "Notifications",
-    "subtitle": "Title and attendance reminders.",
+    "subtitle": "Title and attendance reminders, and series and place changes.",
     "markAllRead": "Mark all as read",
     "loadError": "Could not load the notifications.",
     "empty": "No notifications.",
@@ -3339,7 +3359,11 @@
       "change_request_cancel": "{{teacher}} asks to cancel a session",
       "change_request_series": "{{teacher}} asks to move her series",
       "change_request_approved": "Your change request was approved",
-      "change_request_rejected": "Your change request was rejected"
+      "change_request_rejected": "Your change request was rejected",
+      "series_seat_subscribed": "You joined the series «{{room}}»",
+      "series_seat_switched": "You moved to the series «{{room}}»",
+      "place_changed_all": "The coming sessions of «{{room}}» moved to {{place}}",
+      "place_changed_one": "A session of «{{room}}» moved to {{place}}"
     }
   },
   "changeRequests": {

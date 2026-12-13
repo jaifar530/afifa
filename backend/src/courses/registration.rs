@@ -69,6 +69,12 @@ pub const CODE_SERIES_NOT_CONFIRMED: &str = "series_not_confirmed";
 pub const CODE_SERIES_INACTIVE: &str = "series_inactive";
 pub const CODE_NOT_A_SERIES: &str = "not_a_series";
 pub const CODE_NOT_PENDING: &str = "not_pending";
+/// Fix pass 1 (finding 2): six seat changes a day.
+pub const CODE_TOO_MANY_SEAT_CHANGES: &str = "too_many_seat_changes";
+
+/// Fix pass 1 (finding 2): seat changes a student makes herself (subscribe,
+/// switch, leave) per Asia/Muscat day.
+pub const MAX_SEAT_CHANGES_PER_DAY: i64 = 6;
 
 /// The unique index of migration 075.
 pub const ONE_SERIES_INDEX: &str = "enrollments_one_series_per_course";
@@ -207,6 +213,75 @@ fn not_in_series() -> SeatRefusal {
 
 fn not_pending() -> SeatRefusal {
     SeatRefusal::new(StatusCode::BAD_REQUEST, CODE_NOT_PENDING, "الطلب ليس قيد الانتظار")
+}
+
+fn too_many_changes() -> SeatRefusal {
+    SeatRefusal::new(
+        StatusCode::TOO_MANY_REQUESTS,
+        CODE_TOO_MANY_SEAT_CHANGES,
+        "غيّرتِ سلسلتكِ ٦ مرات اليوم؛ يمكنكِ التغيير مرة أخرى غدًا",
+    )
+}
+
+/// Fix pass 1 (finding 2): refused once she made [`MAX_SEAT_CHANGES_PER_DAY`]
+/// seat changes on the Asia/Muscat day of `now`. Call with her row locked.
+async fn check_seat_changes(conn: &mut PgConnection, student_id: Uuid, now: DateTime<Utc>) -> Result<(), SeatError> {
+    let (start, end) = crate::timezone::muscat_day_bounds(now);
+    let n: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM seat_changes WHERE student_id = $1 AND created_at >= $2 AND created_at < $3",
+    )
+    .bind(student_id)
+    .bind(start)
+    .bind(end)
+    .fetch_one(&mut *conn)
+    .await?;
+    if n >= MAX_SEAT_CHANGES_PER_DAY {
+        return Err(too_many_changes().into());
+    }
+    Ok(())
+}
+
+async fn log_seat_change(
+    conn: &mut PgConnection,
+    student_id: Uuid,
+    kind: &str,
+    room_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO seat_changes (student_id, kind, room_id, created_at) VALUES ($1, $2, $3, $4)")
+        .bind(student_id)
+        .bind(kind)
+        .bind(room_id)
+        .bind(now)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Fix pass 1 (finding 9): when a student leaves a room (switch, leave,
+/// staff move or removal, and leaving a free room), her attendance rows go
+/// only from حلقات that have not ended and are not resolved (confirmed or
+/// «لم تُعقد»); a past sheet keeps her row (a saved, unconfirmed حضوري sheet
+/// too).
+pub async fn drop_seat_rows(
+    conn: &mut PgConnection,
+    student_id: Uuid,
+    room_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM session_attendance sa USING sessions s \
+         WHERE sa.session_id = s.id AND sa.student_id = $1 AND s.room_id = $2 \
+         AND s.status = 'scheduled'::session_status \
+         AND s.attendance_confirmed_at IS NULL AND s.not_held_reason IS NULL \
+         AND s.scheduled_at + make_interval(mins => s.duration_minutes) > $3",
+    )
+    .bind(student_id)
+    .bind(room_id)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 /// A unique violation becomes `already_in_series` (the index of migration
@@ -392,18 +467,16 @@ async fn add_attendance_rows(conn: &mut PgConnection, room_id: Uuid, student_id:
 }
 
 /// Ends an enrolment as a removal does: the row, her attendance rows of the
-/// room's upcoming حلقات, the Calendar guests resync.
-async fn end_seat(conn: &mut PgConnection, enrollment_id: Uuid, room_id: Uuid, student_id: Uuid) -> Result<(), sqlx::Error> {
+/// room's حلقات still to come ([`drop_seat_rows`]), the Calendar guests resync.
+async fn end_seat(
+    conn: &mut PgConnection,
+    enrollment_id: Uuid,
+    room_id: Uuid,
+    student_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM enrollments WHERE id = $1").bind(enrollment_id).execute(&mut *conn).await?;
-    sqlx::query(
-        "DELETE FROM session_attendance sa USING sessions s \
-         WHERE sa.session_id = s.id AND sa.student_id = $1 AND s.room_id = $2 \
-         AND s.status = 'scheduled'::session_status",
-    )
-    .bind(student_id)
-    .bind(room_id)
-    .execute(&mut *conn)
-    .await?;
+    drop_seat_rows(conn, student_id, room_id, now).await?;
     crate::google::sync::enqueue_room_attendees_sync(&mut *conn, room_id, crate::google::SendUpdates::All).await
 }
 
@@ -432,10 +505,12 @@ pub async fn subscribe(
         }
         .into());
     }
+    check_seat_changes(conn, student_id, now).await?;
     if approved_count(conn, room_id).await? >= i64::from(room.max_students) {
         return Err(full().into());
     }
     let (enrollment_id, enrolled_at) = insert_seat(conn, room_id, student_id, via, Asker::Student).await?;
+    log_seat_change(conn, student_id, "subscribe", room_id, now).await?;
     Ok(Seat { enrollment_id, room_id, course_id: course.id, student_id, enrolled_at, left_room_id: None })
 }
 
@@ -459,11 +534,13 @@ pub async fn switch(
     let course = course(conn, &target).await?;
     student_visible(&target, &course)?;
     window_open(&course, now)?;
+    check_seat_changes(conn, student_id, now).await?;
     if approved_count(conn, to_room_id).await? >= i64::from(target.max_students) {
         return Err(full().into());
     }
-    end_seat(conn, from_enrollment, from_room_id, student_id).await?;
+    end_seat(conn, from_enrollment, from_room_id, student_id, now).await?;
     let (enrollment_id, enrolled_at) = insert_seat(conn, to_room_id, student_id, VIA_SWITCH, Asker::Student).await?;
+    log_seat_change(conn, student_id, "switch", to_room_id, now).await?;
     Ok(Seat {
         enrollment_id,
         room_id: to_room_id,
@@ -489,7 +566,9 @@ pub async fn leave(conn: &mut PgConnection, student_id: Uuid, room_id: Uuid, now
     .await?;
     let Some(enrollment_id) = mine else { return Err(not_found().into()) };
     window_open(&course, now)?;
-    end_seat(conn, enrollment_id, room_id, student_id).await?;
+    check_seat_changes(conn, student_id, now).await?;
+    end_seat(conn, enrollment_id, room_id, student_id, now).await?;
+    log_seat_change(conn, student_id, "leave", room_id, now).await?;
     Ok(())
 }
 
