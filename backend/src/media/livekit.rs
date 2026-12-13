@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use livekit_api::access_token::{AccessToken, AccessTokenError};
+use livekit_api::services::egress::EgressClient;
 use livekit_api::services::room::RoomClient;
 use uuid::Uuid;
 
@@ -15,6 +16,8 @@ use super::grants::SessionRole;
 pub struct LivekitClient {
     config: LivekitConfig,
     room_client: Arc<RoomClient>,
+    /// AF-007: recordings (room-composite egress).
+    egress_client: Arc<EgressClient>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -32,10 +35,21 @@ impl LivekitClient {
             &config.api_key,
             &config.api_secret,
         );
+        let egress_client = EgressClient::with_api_key(
+            &config.http_url,
+            &config.api_key,
+            &config.api_secret,
+        );
         Ok(Self {
             config,
             room_client: Arc::new(room_client),
+            egress_client: Arc::new(egress_client),
         })
+    }
+
+    /// LiveKit's Egress API (start, stop and list recordings).
+    pub fn egress(&self) -> &EgressClient {
+        &self.egress_client
     }
 
     /// Stable room name for a Maqraa session.

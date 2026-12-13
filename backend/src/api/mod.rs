@@ -43,6 +43,9 @@ pub struct AppState {
     pub http: reqwest::Client,
     /// Cloudflare siteverify endpoint; a field so tests can point it elsewhere.
     pub turnstile_verify_url: String,
+    /// AF-007/008: the recorder (LiveKit Egress) and the recordings bucket.
+    /// Fields so tests can put fakes in.
+    pub recording: crate::recording::RecordingDeps,
 }
 
 impl AppState {
@@ -63,6 +66,7 @@ impl AppState {
             .google_client_id
             .as_ref()
             .map(|id| Arc::new(GoogleVerifier::new(id.clone())) as Arc<dyn GoogleTokenVerifier>);
+        let recording = crate::recording::RecordingDeps::from_config(&config.recording, livekit.clone());
         Self {
             db,
             storage,
@@ -76,6 +80,7 @@ impl AppState {
             login_limiter: Arc::new(LoginLimiter::default()),
             http,
             turnstile_verify_url: TURNSTILE_VERIFY_URL.to_string(),
+            recording,
         }
     }
 

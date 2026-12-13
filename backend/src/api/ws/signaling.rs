@@ -176,6 +176,8 @@ async fn record_attendance_leave(pool: &PgPool, session_id: Uuid, student_id: Uu
 
 /// Called when a session ends via REST — closes sockets and attendance.
 pub async fn on_session_ended(state: &AppState, session_id: Uuid) {
+    // AF-007: stop the session's running recording (best effort, logged).
+    crate::recording::stop_for_session(state, session_id).await;
     state.rooms.close_session(session_id).await;
     let _ = sqlx::query(
         "UPDATE session_attendance SET left_at = NOW() \

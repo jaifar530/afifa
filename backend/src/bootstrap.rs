@@ -92,6 +92,17 @@ pub fn spawn_background_tasks(state: AppState) -> Result<()> {
 
     crate::google::spawn_background(state.clone());
 
+    // AF-007: recording status (from LiveKit) and retention, only when on.
+    if crate::recording::available(&state) {
+        crate::recording::jobs::spawn(state.clone());
+        tracing::info!(
+            mode = state.config.recording.mode.as_str(),
+            "session recording available"
+        );
+    } else if state.config.recording.enabled {
+        tracing::warn!("RECORDING_ENABLED=true but the S3 settings are incomplete or invalid: recording is off");
+    }
+
     crate::login_limiter::spawn_pruning(
         state.login_limiter.clone(),
         state.registration_limiter.clone(),
