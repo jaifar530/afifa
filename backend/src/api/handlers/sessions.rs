@@ -964,6 +964,17 @@ pub async fn delete_recurrence_group(
         .begin()
         .await
         .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+    // AF-024 fix pass 2 (finding 6): their queued course reminders go nowhere.
+    let doomed: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM sessions WHERE recurrence_group_id = $1 AND status::text = 'scheduled' AND scheduled_at > NOW()",
+    )
+    .bind(group_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+    crate::courses::series::release_reminders(&mut tx, &doomed)
+        .await
+        .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
     let result = sqlx::query(
         "DELETE FROM sessions WHERE recurrence_group_id = $1 \
          AND status::text = 'scheduled' AND scheduled_at > NOW()",
@@ -1207,6 +1218,15 @@ pub async fn update_session(
     .execute(&mut *tx)
     .await
     .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
+    // AF-024 fix pass 2 (finding 6): a حلقة moved or cancelled here drops the
+    // course reminder queued for its old time (a moved one gets a new one).
+    let moved = req.scheduled_at.is_some_and(|t| t != session.scheduled_at)
+        || (status_bind == Some("cancelled") && session.status != "cancelled");
+    if moved {
+        crate::courses::series::release_reminders(&mut tx, &[id])
+            .await
+            .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
+    }
     crate::google::sync::enqueue_room_sync(&mut *tx, session.room_id)
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
@@ -1279,6 +1299,10 @@ pub async fn delete_session(
     let mut tx = state
         .db
         .begin()
+        .await
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
+    // AF-024 fix pass 2 (finding 6): the reminder queued for it goes nowhere.
+    crate::courses::series::release_reminders(&mut tx, &[id])
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
     sqlx::query("DELETE FROM sessions WHERE id = $1")

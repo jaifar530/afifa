@@ -671,9 +671,11 @@ pub struct CloneNote {
     pub room_name: String,
     pub teacher_id: Uuid,
     pub teacher_name: String,
-    /// `teacher_not_teaching` (her role changed: skipped) or
+    /// `teacher_not_teaching` (her role changed: skipped),
     /// `place_unavailable` (copied; its place is disabled or no longer of
-    /// her institution, so she picks another before confirming).
+    /// her institution, so she picks another before confirming) or (fix pass
+    /// 2, finding 8) `institution_changed` (copied with her institution of
+    /// now, which is not last year's).
     pub reason: &'static str,
 }
 
@@ -685,6 +687,9 @@ pub struct CloneResult {
     pub drafts: usize,
     pub skipped: Vec<CloneNote>,
     pub needs_place: Vec<CloneNote>,
+    /// Fix pass 2 (finding 8): drafts whose أميرة changed institution since
+    /// last year; the draft carries the new one.
+    pub institution_changed: Vec<CloneNote>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -710,9 +715,10 @@ struct SourceSeries {
 /// the body; numbers not given are taken from the source, breaks are not
 /// copied (they belong to a year). Every confirmed, active series of the
 /// source becomes a **draft** for the same أميرة: weekday, time, duration,
-/// mode, place, institution; capacity from the new course's default; no
-/// students, حلقات, titles, requests or attendance. An أميرة who no longer
-/// teaches (role changed) is skipped and listed.
+/// mode, place; her institution of now (fix pass 2, finding 8: listed in
+/// `institution_changed` when it is not last year's); capacity from the new
+/// course's default; no students, حلقات, titles, requests or attendance. An
+/// أميرة who no longer teaches (role changed) is skipped and listed.
 pub async fn clone_course(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
@@ -807,6 +813,7 @@ pub async fn clone_course(
     let mut drafts = 0;
     let mut skipped = Vec::new();
     let mut needs_place = Vec::new();
+    let mut institution_changed = Vec::new();
     for s in &series {
         if !s.teaching {
             skipped.push(note(s, "teacher_not_teaching"));
@@ -822,6 +829,9 @@ pub async fn clone_course(
         } else {
             s.name.clone()
         };
+        if s.institution_code != s.teacher_institution {
+            institution_changed.push(note(s, "institution_changed"));
+        }
         if s.delivery_mode == courses::DELIVERY_IN_PERSON {
             let usable = s.place_enabled == Some(true)
                 && s.place_institution.is_some()
@@ -844,7 +854,7 @@ pub async fn clone_course(
         .bind(&timezone)
         .bind(id)
         .bind(&s.delivery_mode)
-        .bind(&s.institution_code)
+        .bind(&s.teacher_institution)
         .bind(s.place_id)
         .bind(slot.weekday)
         .bind(slot.start_minute)
@@ -868,7 +878,7 @@ pub async fn clone_course(
     tracing::info!(admin = %auth.id, source = %source_id, course = %id, drafts, "course cloned");
     let c = load_or_404(&state.db, id).await?;
     let course = view(&state.db, c, true, Utc::now()).await?;
-    Ok((StatusCode::CREATED, Json(CloneResult { course, drafts, skipped, needs_place })))
+    Ok((StatusCode::CREATED, Json(CloneResult { course, drafts, skipped, needs_place, institution_changed })))
 }
 
 /// The current course for any signed-in user, with the أميرة's lock.
@@ -1089,6 +1099,9 @@ async fn schedule_change(
     let mut new_course = c.clone();
     new_course.teaching_starts_on = b.teaching_starts_on;
     new_course.teaching_ends_on = b.teaching_ends_on;
+    // Fix pass 2 (finding 1): the stored حلقات are read in the calendar they
+    // were placed under (the dates and breaks before this change).
+    let old_breaks = courses::breaks(&mut *tx, id).await?;
 
     let series: Vec<(Uuid, String, String)> = sqlx::query_as(
         "SELECT r.id, r.name, u.name FROM rooms r JOIN users u ON u.id = r.teacher_id \
@@ -1102,9 +1115,19 @@ async fn schedule_change(
     for (room_id, name, teacher_name) in series {
         let Some(facts) = courses::series_of_room_locked(&mut tx, room_id).await? else { continue };
         let Some(slot) = facts.slot else { continue };
+        let before = courses::series::Before { course: &c, breaks: &old_breaks, slot };
         let counts = if apply {
-            let counts =
-                courses::series::sync_sessions(&mut tx, room_id, &new_course, &breaks_input, slot, now, false).await?;
+            let counts = courses::series::sync_sessions(
+                &mut tx,
+                room_id,
+                &new_course,
+                &breaks_input,
+                slot,
+                before,
+                now,
+                false,
+            )
+            .await?;
             // Fix pass 1 (finding 10): weeks added or cancelled: one summary
             // to each of its students.
             if counts.added + counts.cancelled > 0 {
@@ -1119,7 +1142,7 @@ async fn schedule_change(
             }
             counts
         } else {
-            courses::series::plan(&mut tx, room_id, &new_course, &breaks_input, slot, now, false).await?.1
+            courses::series::plan(&mut tx, room_id, &new_course, &breaks_input, slot, before, now, false).await?.1
         };
         totals.add(counts);
         if counts != SyncCounts::default() {
