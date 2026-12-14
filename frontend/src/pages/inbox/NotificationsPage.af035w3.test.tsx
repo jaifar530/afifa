@@ -144,7 +144,7 @@ describe("W3: Meet attendance notices (B3)", () => {
     items = [entry("meet_attendance_auto_confirmed", { session_id: "s9", room_id: "r1", present: 12, absent: 3 })];
     renderList();
     const row = await screen.findByTestId("inbox-entry-meet_attendance_auto_confirmed");
-    expect(row).toHaveTextContent("اعتُمد حضور حلقة اليوم تلقائيًا: 12 حاضرة، 3 غائبة.");
+    expect(row).toHaveTextContent("اعتُمد حضور حلقة اليوم تلقائيًا. الحاضرات: 12، الغائبات: 3.");
     const review = screen.getByTestId("inbox-action-review-meet_attendance_auto_confirmed");
     expect(review).toHaveTextContent("مراجعة");
     // «مراجعة» is a sibling of the entry's button, never inside it.
@@ -158,7 +158,7 @@ describe("W3: Meet attendance notices (B3)", () => {
     items = [entry("meet_attendance_left", { session_id: "s9", room_id: "r1", left: 3 })];
     renderList();
     const row = await screen.findByTestId("inbox-entry-meet_attendance_left");
-    expect(row).toHaveTextContent("بقيت 3 طالبات تحتاج قراركِ في حضور حلقة اليوم.");
+    expect(row).toHaveTextContent("بقيت 3 طالبات يحتجن قراركِ في حضور حلقة اليوم.");
     expect(screen.getByTestId("inbox-action-review-meet_attendance_left")).toBeInTheDocument();
     fireEvent.click(row);
     expect(await screen.findByText("sheet page")).toBeInTheDocument();
@@ -191,6 +191,6 @@ describe("W3: Meet attendance notices (B3)", () => {
   it("older entries without these fields still read (zeros, no crash)", async () => {
     items = [entry("meet_attendance_auto_confirmed", { session_id: "s9" })];
     renderList();
-    expect(await screen.findByTestId("inbox-entry-meet_attendance_auto_confirmed")).toHaveTextContent("0 حاضرة، 0 غائبة");
+    expect(await screen.findByTestId("inbox-entry-meet_attendance_auto_confirmed")).toHaveTextContent("الحاضرات: 0، الغائبات: 0");
   });
 });

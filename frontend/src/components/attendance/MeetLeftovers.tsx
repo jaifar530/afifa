@@ -74,7 +74,7 @@ export function timesLine(
 /** The hint under a remaining student (what AF-030's log, or Google, knows of her). */
 export function studentHint(t: T, s: MeetStudent, meet: MeetSheet, tz: string, lang: string): string {
   if (s.reason === "short_stay") {
-    return t("att.meet.shortStay", { m: minutesOf(s.present_seconds), of: minutesOf(meet.held_seconds) });
+    return t("att.meet.shortStay", { count: minutesOf(s.present_seconds), of: minutesOf(meet.held_seconds) });
   }
   return s.opened_link_at
     ? t("att.meet.openedNotSeen", { time: formatTime(s.opened_link_at, tz, lang) })

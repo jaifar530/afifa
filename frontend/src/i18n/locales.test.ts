@@ -12,6 +12,9 @@ function lookup(dict: unknown, key: string): unknown {
   );
 }
 
+/** Plural forms only Arabic has (English and French have `_one` and `_other`). */
+const ARABIC_ONLY_PLURAL = /_(zero|two|few|many)$/;
+
 describe("locale keys used by the home agenda", () => {
   it("has the month navigation labels under sessions in Arabic, English and French", () => {
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
@@ -61,6 +64,7 @@ describe("AF-020 Oman profile strings", () => {
     expect(keys.length).toBeGreaterThan(20);
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
       for (const key of keys) {
+        if (lang !== "ar" && ARABIC_ONLY_PLURAL.test(key)) continue;
         const value = lookup(dict, key);
         expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
       }
@@ -155,6 +159,7 @@ describe("AF-019 phase 5 strings", () => {
     expect(keys.length).toBeGreaterThan(25);
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
       for (const key of keys) {
+        if (lang !== "ar" && ARABIC_ONLY_PLURAL.test(key)) continue;
         const value = lookup(dict, key);
         expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
       }
@@ -220,6 +225,7 @@ describe("AF-024 course strings", () => {
     expect(keys.length).toBeGreaterThan(150);
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
       for (const key of keys) {
+        if (lang !== "ar" && ARABIC_ONLY_PLURAL.test(key)) continue;
         const value = lookup(dict, key);
         expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
       }
@@ -304,6 +310,7 @@ describe("AF-024 university e-mail strings", () => {
     expect(keys.length).toBeGreaterThan(40);
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
       for (const key of keys) {
+        if (lang !== "ar" && ARABIC_ONLY_PLURAL.test(key)) continue;
         const value = lookup(dict, key);
         expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
       }
@@ -382,6 +389,7 @@ describe("AF-024 phase D strings", () => {
     expect(keys.length).toBeGreaterThan(100);
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
       for (const key of keys) {
+        if (lang !== "ar" && ARABIC_ONLY_PLURAL.test(key)) continue;
         const value = lookup(dict, key);
         expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
       }
@@ -389,7 +397,11 @@ describe("AF-024 phase D strings", () => {
     for (const dict of [en, fr]) {
       const d = dict as unknown as { attendance: unknown; inbox: unknown };
       expect(leafKeys(d.attendance, "attendance").sort()).toEqual(leafKeys(arDict.attendance, "attendance").sort());
-      expect(leafKeys(d.inbox, "inbox").sort()).toEqual(leafKeys(arDict.inbox, "inbox").sort());
+      expect(leafKeys(d.inbox, "inbox").sort()).toEqual(
+        leafKeys(arDict.inbox, "inbox")
+          .filter((k) => !ARABIC_ONLY_PLURAL.test(k))
+          .sort(),
+      );
     }
   });
 
@@ -462,6 +474,7 @@ describe("AF-024 phase E strings", () => {
     expect(keys.length).toBeGreaterThan(90);
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
       for (const key of keys) {
+        if (lang !== "ar" && ARABIC_ONLY_PLURAL.test(key)) continue;
         const value = lookup(dict, key);
         expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
       }
@@ -523,6 +536,7 @@ describe("AF-024 fix pass 1 strings", () => {
     expect(AUDIT_ACTIONS).toContain("institution_changed");
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
       for (const key of keys) {
+        if (lang !== "ar" && ARABIC_ONLY_PLURAL.test(key)) continue;
         const value = lookup(dict, key);
         expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
       }
@@ -554,6 +568,7 @@ describe("AF-019 phase 5 fix-ups (browser pass)", () => {
   it("has every key in Arabic, English and French", () => {
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
       for (const key of keys) {
+        if (lang !== "ar" && ARABIC_ONLY_PLURAL.test(key)) continue;
         const value = lookup(dict, key);
         expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
       }
@@ -609,6 +624,7 @@ describe("AF-030 join link, delivery and switch strings", () => {
     expect(keys.length).toBeGreaterThan(80);
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
       for (const key of keys) {
+        if (lang !== "ar" && ARABIC_ONLY_PLURAL.test(key)) continue;
         const value = lookup(dict, key);
         expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
       }
@@ -678,7 +694,7 @@ describe("AF-035 / AF-036 / AF-039 strings", () => {
         "session_reminder_a",
         "session_reminder_a_time",
         "session_reminder_b",
-        "session_reminder_b_minutes",
+        "session_reminder_b_minutes_other",
         "reminder_forecast",
         "reminder_forecast_detail",
         "email_month_80",
@@ -690,6 +706,7 @@ describe("AF-035 / AF-036 / AF-039 strings", () => {
     expect(keys.length).toBeGreaterThan(120);
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
       for (const key of keys) {
+        if (lang !== "ar" && ARABIC_ONLY_PLURAL.test(key)) continue;
         const value = lookup(dict, key);
         expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
       }
@@ -723,6 +740,7 @@ describe("AF-035 W2 strings (attendance from Meet, join page, course field)", ()
     expect(keys.length).toBeGreaterThan(55);
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
       for (const key of keys) {
+        if (lang !== "ar" && ARABIC_ONLY_PLURAL.test(key)) continue;
         const value = lookup(dict, key);
         expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
       }
@@ -733,7 +751,6 @@ describe("AF-035 W2 strings (attendance from Meet, join page, course field)", ()
     const table: [string, string, string][] = [
       ["join.sameAccount", "ادخلي Google Meet بحساب Google نفسه الذي تدخلين به عفيفة ({{email}}) حتى يُسجَّل حضوركِ تلقائيًا.", "Enter Google Meet with the same Google account you use for Afifa ({{email}}) so that your attendance is recorded automatically."],
       ["join.waitingTeacherPhone", "لم تبدأ الأميرة الحلقة بعد. سيظهر زر الدخول هنا عند بدئها.", "The session has not started yet. The button to enter will appear here when it does."],
-      ["att.meet.summary", "{{n}} من {{total}} حاضرات · من Google Meet", "{{n}} of {{total}} present · from Google Meet"],
       ["att.meet.left", "يحتاج قراركِ: بقيت {{n}} من {{total}}", "Needs your decision: {{n}} of {{total}} left"],
       ["att.meet.unknownHeading", "في الاجتماع ولم نتعرّف عليهن ({{n}})", "In the meeting and not recognised ({{n}})"],
       ["att.meet.guest", "ضيفة بلا حساب Google", "Guest without a Google account"],
@@ -748,14 +765,11 @@ describe("AF-035 W2 strings (attendance from Meet, join page, course field)", ()
       ["att.meet.missingHeading", "طالبات لم يظهرن في الاجتماع ({{n}})", "Students not seen in the meeting ({{n}})"],
       ["att.meet.openedNotSeen", "فتحت رابط عفيفة {{time}} ولم تظهر في Meet", "Opened the Afifa link at {{time}} and was not seen in Meet"],
       ["att.meet.neverOpened", "لم تفتح الرابط", "Did not open the link"],
-      ["att.meet.shortStay", "حضرت {{m}} دقيقة من {{of}}", "Stayed {{m}} of {{of}} minutes"],
       ["att.meet.inMeet", "في Google Meet من {{from}} إلى {{to}} ({{m}} د)", "In Google Meet from {{from}} to {{to}} ({{m}} min)"],
       ["att.meet.viaRemembered", "بحساب آخر أكّدتِه", "Through another account you confirmed"],
       ["att.meet.notHer", "ليست هي", "That is not her"],
       ["att.meet.autoConfirmed", "اعتُمد تلقائيًا من Google Meet", "Confirmed automatically from Google Meet"],
-      ["att.meet.autoConfirmedNote", "اعتُمد حضور حلقة اليوم تلقائيًا: {{present}} حاضرة، {{absent}} غائبة.", "Today's attendance was confirmed automatically: {{present}} present, {{absent}} absent."],
       ["att.meet.autoClosed", "أُغلق تلقائيًا دون مراجعة", "Closed automatically without review"],
-      ["att.meet.reminderLeft", "بقيت {{n}} طالبات تحتاج قراركِ في حضور حلقة اليوم.", "{{n}} students in today's attendance still need your decision."],
       ["att.meet.notRegisteredNote", "دخلت حلقتكِ مشاركة غير مسجّلة. إن لم تعرفيها فأنشئي رابطًا جديدًا.", "Someone who is not registered was in your session. If you do not know her, make a new link."],
       ["att.meet.waiting", "ننتظر قائمة الحضور من Google…", "Waiting for the attendance list from Google…"],
       ["att.meet.none", "لم تصل قائمة من Google؛ هذا ما سجّله رابط عفيفة.", "No list came from Google; this is what the Afifa link recorded."],
@@ -763,7 +777,10 @@ describe("AF-035 W2 strings (attendance from Meet, join page, course field)", ()
       ["att.meet.editedByTeacher", "عدّلتها الأميرة", "Changed by the circle leader"],
       ["course.minPresence", "أقل مدة حضور في Google Meet لتُحسب الطالبة حاضرة (% من مدة الحلقة)", "Minimum stay in Google Meet to count as attended (% of the session's length)"],
     ];
-    expect(table.length).toBe(31);
+    // W4: four rows of the plan's table were reworded for Arabic number
+    // agreement (summary, shortStay, autoConfirmedNote, reminderLeft); they are
+    // pinned in `plurals.af035w4.test.tsx`.
+    expect(table.length).toBe(27);
     for (const [key, arabic, english] of table) {
       expect(lookup(ar, key), key).toBe(arabic);
       expect(lookup(en, key), key).toBe(english);

@@ -225,7 +225,7 @@ function EntryText({ entry, lang }: { entry: InboxEntry; lang: string }) {
             ? t("inbox.kinds.session_reminder_a_time", { time })
             : t("inbox.kinds.session_reminder_a")
           : minutes > 0
-            ? t("inbox.kinds.session_reminder_b_minutes", { minutes })
+            ? t("inbox.kinds.session_reminder_b_minutes", { count: minutes })
             : t("inbox.kinds.session_reminder_b");
       return (
         <>
@@ -280,7 +280,7 @@ function EntryText({ entry, lang }: { entry: InboxEntry; lang: string }) {
         </p>
       );
     case "meet_attendance_left":
-      return <p className="font-medium">{t("att.meet.reminderLeft", { n: num(entry.payload.left) })}</p>;
+      return <p className="font-medium">{t("att.meet.reminderLeft", { count: num(entry.payload.left) })}</p>;
     case "meet_attendance_unregistered":
       return <p className="font-medium">{t("att.meet.notRegisteredNote")}</p>;
     default:
