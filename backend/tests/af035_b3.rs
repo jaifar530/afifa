@@ -2757,7 +2757,7 @@ async fn t_the_reminders_line() {
     .await
     .unwrap();
     assert!(
-        text.contains("بقيت 2 طالبات تحتاج قراركِ في حضور حلقة اليوم."),
+        text.contains("بقيت طالبتان تحتاجان قراركِ في حضور حلقة اليوم."),
         "{text}"
     );
     // The line stays unread until the sheet is resolved.
