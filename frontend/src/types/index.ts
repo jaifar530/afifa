@@ -623,6 +623,12 @@ export interface RoomVenueSettings {
   meet_space?: MeetSpaceInfo | null;
   /** AF-035 (B2, staff only): Afifa may make a room in the أميرة's account now. Older servers omit it. */
   meet_create_offered?: boolean;
+  /**
+   * AF-035 (fix pass, PUT only): the change landed a running حلقة of the
+   * series on a Google-made room, which was opened as a start opens it.
+   * Null when nothing was opened; older servers omit it.
+   */
+  meet_open?: MeetOpenResult | null;
 }
 
 /** `GET/PUT /api/sessions/{id}/venue` (contract 2.3). */
@@ -652,6 +658,12 @@ export interface SessionVenueSettings {
   meet_space?: MeetSpaceInfo | null;
   /** AF-035 (B2, staff only): Afifa may make a room in the أميرة's account now. Older servers omit it. */
   meet_create_offered?: boolean;
+  /**
+   * AF-035 (fix pass, PUT only): the switch of this running حلقة landed on a
+   * Google-made room, which was opened as a start opens it. Null when nothing
+   * was opened (a pasted link, back to the Afifa room); older servers omit it.
+   */
+  meet_open?: MeetOpenResult | null;
 }
 
 /** `GET /api/sessions/{id}/join-hits`. */

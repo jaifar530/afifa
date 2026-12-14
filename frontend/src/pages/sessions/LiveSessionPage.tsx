@@ -19,6 +19,7 @@ import { can, roomCan } from "../../lib/permissions";
 import { joinPath } from "../../lib/joinLink";
 import { useMeetDeliveryEnabled } from "../../data/google";
 import { SwitchToMeetDialog, VenueChangedNotice } from "../../components/delivery/SwitchToMeetDialog";
+import { recordVenueSwitch, type StartNotice } from "../../lib/startNotices";
 import { useMushafInteraction, type MushafWordClickData } from "../../hooks/useMushafInteraction";
 import { useSessionState, type SessionParticipant } from "../../hooks/useSessionState";
 import { useObserveAccessCheck } from "../../hooks/useObserveAccessCheck";
@@ -203,7 +204,8 @@ function LiveSessionPageInner() {
   const [anotherTab, setAnotherTab] = useState(false);
   const [authExpired, setAuthExpired] = useState(false);
   /** AF-030: the حلقة moved to Google Meet; holds the join code for «انتقلي الآن». */
-  const [movedToMeet, setMovedToMeet] = useState<{ code: string | null } | null>(null);
+  // W4: `notice` is the switch answer's `meet_open` lines, for the one who switched.
+  const [movedToMeet, setMovedToMeet] = useState<{ code: string | null; notice?: StartNotice | null } | null>(null);
   /** AF-030: the server refused the room because the حلقة is on Meet. */
   const [venueIsMeet, setVenueIsMeet] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
@@ -512,7 +514,8 @@ function LiveSessionPageInner() {
     },
     onPlanStatusChanged: handlePlanStatusChanged,
     onVenueChanged: (venue, joinCode) => {
-      if (venue === "google_meet") setMovedToMeet({ code: joinCode });
+      // Her own switch may have answered first: keep its lines.
+      if (venue === "google_meet") setMovedToMeet((prev) => ({ code: joinCode, notice: prev?.notice ?? null }));
     },
     onVenueIsMeet: () => setVenueIsMeet(true),
   });
@@ -1736,7 +1739,9 @@ function LiveSessionPageInner() {
       {studentPlanNoticeKind ? <StudentPlanPauseSkipNotice kind={studentPlanNoticeKind} /> : null}
 
       {/* AF-030: the حلقة moved to Google Meet (everyone, the أميرة too). */}
-      {movedToMeet ? <VenueChangedNotice onGo={() => goToJoinLink(movedToMeet.code)} /> : null}
+      {movedToMeet ? (
+        <VenueChangedNotice onGo={() => goToJoinLink(movedToMeet.code)} notice={movedToMeet.notice ?? null} />
+      ) : null}
       {canSwitchToMeet && id ? (
         <SwitchToMeetDialog
           open={switchOpen}
@@ -1744,7 +1749,9 @@ function LiveSessionPageInner() {
           sessionId={id}
           roomId={sessionDetail.room_id}
           teacherId={sessionDetail.teacher_id}
-          onSwitched={(result) => setMovedToMeet({ code: result.join_code })}
+          onSwitched={(result) =>
+            setMovedToMeet((prev) => ({ code: result.join_code ?? prev?.code ?? null, notice: recordVenueSwitch(id, result) }))
+          }
         />
       ) : null}
 
