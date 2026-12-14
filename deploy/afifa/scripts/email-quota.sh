@@ -115,9 +115,13 @@ own_sent_since() {  # $1: epoch. sent.log: epoch iso kind key http daily_hdr mon
 }
 
 # The last quota headers Resend sent back: "epoch daily monthly" (- when absent).
+# Resend reports the usage before the e-mail it just took (seen 2026-12-14:
+# day 0 on the day's first e-mail), so that e-mail is added: +1.
 last_headers() {
   if [ -f "$state/sent.log" ]; then
-    awk '$5 == 200 && ($6 != "-" || $7 != "-") { l = $1 " " $6 " " $7 } END { print l }' "$state/sent.log"
+    awk '$5 == 200 && ($6 != "-" || $7 != "-") {
+           l = $1 " " ($6 == "-" ? "-" : $6 + 1) " " ($7 == "-" ? "-" : $7 + 1) }
+         END { print l }' "$state/sent.log"
   fi
 }
 
@@ -136,7 +140,7 @@ if [ "$fake_counts" = yes ]; then
   daily_ex=0; monthly_ex=0
   case ",$EMAIL_QUOTA_FAKE_EXHAUSTED," in *,daily,*) daily_ex=1 ;; esac
   case ",$EMAIL_QUOTA_FAKE_EXHAUSTED," in *,monthly,*) monthly_ex=1 ;; esac
-  hdr=""
+  hdr=$(last_headers)
 else
   if ! daily_db=$(db_sent_since "$day_start") || ! monthly_db=$(db_sent_since "$month_start"); then
     echo "$(stamp) email-quota: cannot read the notifications table (is afifa-db running?)" >&2
@@ -329,12 +333,12 @@ if [ "$mode" = status ]; then
     for f in "$state"/pending/*; do [ -e "$f" ] && notes+=("NOT DELIVERED: $(basename "$f")"); done
   fi
   [ -z "$EMAIL_QUOTA_ALERT_TO" ] && notes+=("no EMAIL_QUOTA_ALERT_TO: warnings go to the log only")
-  [ -n "$hdr_note" ] && notes+=("$hdr_note")
   if [ ${#notes[@]} -gt 0 ]; then
     printf 'email warnings  : %s\n' "$(IFS=';'; echo "${notes[*]}" | sed 's/;/; /g')"
   else
     echo "email warnings  : none (warn at ${EMAIL_QUOTA_DAILY_WARN_PERCENT}%/day, ${EMAIL_QUOTA_MONTHLY_WARN_PERCENT}%/month; cron every 15 min)"
   fi
+  if [ -n "$hdr_note" ]; then echo "resend's count  : ${hdr_note#Resend said }"; fi
   exit 0
 fi
 

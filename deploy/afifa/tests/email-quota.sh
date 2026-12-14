@@ -107,6 +107,23 @@ out=$(NOW=2026-12-14T21:00:00Z q old EMAIL_QUOTA_FAKE_DAILY=100 EMAIL_QUOTA_FAKE
 out=$(NOW=2026-12-22T21:00:00Z q old EMAIL_QUOTA_FAKE_DAILY=1 EMAIL_QUOTA_FAKE_SEND=429 --)
 has "undelivered for more than 7 days: dropped" "$out" "dropping daily-full-2026-12-14"
 
+echo "# Resend's own count (quota headers of this script's last send)"
+mkdir -p "$tmp/state-hdr"
+# Resend reports the count before the e-mail it took: 78 + that e-mail = 79.
+echo "$(date -u -d 2026-12-14T09:00:00Z +%s) 2026-12-14T09:00:00Z test 2026-12-14 200 78 2398" > "$tmp/state-hdr/sent.log"
+out=$(q hdr EMAIL_QUOTA_FAKE_DAILY=5 EMAIL_QUOTA_FAKE_MONTHLY=5 -- --dry-run)
+has "header day 78 (+1): 79, below the warning" "$out" "would send: nothing"
+has "header shown" "$out" "Resend said at 2026-12-14 09:00 UTC: day 79, month 2399"
+echo "$(date -u -d 2026-12-14T09:30:00Z +%s) 2026-12-14T09:30:00Z test 2026-12-14 200 79 2399" >> "$tmp/state-hdr/sent.log"
+out=$(q hdr EMAIL_QUOTA_FAKE_DAILY=5 EMAIL_QUOTA_FAKE_MONTHLY=5 -- --dry-run)
+has "header day 79 (+1) beats a lower table count: day warning" "$out" "would send: daily-warn 2026-12-14 80 100"
+has "header month 2399 (+1): month warning" "$out" "would send: monthly-warn 2026-12-01 2400 3000"
+out=$(NOW=2026-12-15T09:00:00Z q hdr EMAIL_QUOTA_FAKE_DAILY=5 EMAIL_QUOTA_FAKE_MONTHLY=5 -- --dry-run)
+hasnt "yesterday's header does not count for today" "$out" "would send: daily-warn"
+has "but still counts for the month" "$out" "would send: monthly-warn 2026-12-01 2400 3000"
+out=$(q hdr EMAIL_QUOTA_FAKE_DAILY=5 -- --status)
+has "status shows Resend's count on its own line" "$out" "resend's count  : at 2026-12-14 09:30 UTC: day 80, month 2400"
+
 echo "# settings"
 out=$(q set EMAIL_QUOTA_FAKE_DAILY=500 EMAIL_QUOTA_DAILY_LIMIT=0 EMAIL_QUOTA_MONTHLY_LIMIT=50000 -- --dry-run)
 has "paid plan (daily limit 0): no daily warning at 500" "$out" "would send: nothing"
