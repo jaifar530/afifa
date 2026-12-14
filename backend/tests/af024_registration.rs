@@ -1108,6 +1108,13 @@ async fn t_no_institution_refused_while_check_on() {
     let c = f.open_course().await;
     let a = f.series(c, f.t1, 6, 20 * 60, false).await;
     let p = f.bare_student().await;
+    // Review 3 (finding 4): a rejected row in that series is no exemption.
+    sqlx::query("INSERT INTO enrollments (room_id, student_id, status) VALUES ($1, $2, 'rejected')")
+        .bind(a)
+        .bind(p.id)
+        .execute(&f.pool)
+        .await
+        .unwrap();
     let r = f.subscribe(a, p).await;
     assert_eq!((r.status, code(&r)), (StatusCode::FORBIDDEN, "institution_required"), "{}", r.text);
     let r = f.post(&format!("/api/rooms/{a}/join"), json!({}), p).await;
