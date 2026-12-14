@@ -138,7 +138,11 @@ fn supervisor_right(p: Permission) -> SupervisorRight {
         | Permission::ChangeRequestSeries
         // AF-007: recording is running a session, which she never does on
         // her teachers' halaqat; she watches their recordings as a member.
-        | Permission::RecordingsManage => SupervisorRight::No,
+        | Permission::RecordingsManage
+        // AF-031: accounts and operations settings, not tied to a halaqah.
+        | Permission::StaffManage
+        | Permission::UsersDeleteAny
+        | Permission::OperationsSettings => SupervisorRight::No,
     }
 }
 
@@ -147,7 +151,7 @@ fn supervisor_right(p: Permission) -> SupervisorRight {
 pub fn hidden_or_forbidden(role: Role) -> Denial {
     match role {
         Role::Supervisor => Denial::Hidden,
-        Role::Admin | Role::Teacher | Role::Student => Denial::Forbidden,
+        Role::Admin | Role::PlatformStaff | Role::Teacher | Role::Student => Denial::Forbidden,
     }
 }
 
@@ -206,7 +210,10 @@ fn relation_of(
     own_enrollment: Option<EnrollmentStatus>,
 ) -> RoomRelation {
     match actor.role {
-        Role::Admin => RoomRelation::Admin,
+        // AF-031: platform staff are to every halaqah what the admin is;
+        // what they may do there is still asked of their own role
+        // (`check_role`), so `room_purge` stays refused to them.
+        Role::Admin | Role::PlatformStaff => RoomRelation::Admin,
         Role::Teacher => {
             if actor.id == teacher_id {
                 RoomRelation::Owner
@@ -364,7 +371,7 @@ impl RoomAccess {
             }
             RoomRelation::None => match self.role {
                 Role::Student => Err(StatusCode::FORBIDDEN),
-                Role::Teacher | Role::Supervisor | Role::Admin => Err(StatusCode::NOT_FOUND),
+                Role::Teacher | Role::Supervisor | Role::Admin | Role::PlatformStaff => Err(StatusCode::NOT_FOUND),
             },
         }
     }
@@ -473,7 +480,7 @@ pub async fn supervises(db: &PgPool, actor: Actor, teacher_id: Uuid) -> Result<b
             .fetch_one(db)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR),
-        Role::Admin | Role::Teacher | Role::Student => Ok(false),
+        Role::Admin | Role::PlatformStaff | Role::Teacher | Role::Student => Ok(false),
     }
 }
 
@@ -526,7 +533,7 @@ pub async fn room_create_teacher(
             }
             Ok(teacher)
         }
-        (Role::Supervisor, None) | (Role::Admin | Role::Teacher | Role::Student, _) => {
+        (Role::Supervisor, None) | (Role::Admin | Role::PlatformStaff | Role::Teacher | Role::Student, _) => {
             check(actor, Permission::RoomCreate)?;
             if is_public {
                 check(actor, Permission::RoomMakePublic)?;
@@ -542,7 +549,7 @@ pub async fn room_create_teacher(
 /// cannot learn that the student exists); nobody else.
 pub async fn check_enroll_student(db: &PgPool, actor: Actor, student_id: Uuid) -> Result<(), StatusCode> {
     match actor.role {
-        Role::Admin => Ok(()),
+        Role::Admin | Role::PlatformStaff => Ok(()),
         Role::Supervisor => {
             if student_relation(db, actor, student_id).await?.sees_records() {
                 Ok(())
@@ -570,7 +577,7 @@ pub async fn require_member(db: &PgPool, actor: Actor, room_id: Uuid) -> Result<
     match room_relation(db, actor, room_id).await? {
         Some(access) => access.require_member(),
         None => match actor.role {
-            Role::Admin => Ok(()),
+            Role::Admin | Role::PlatformStaff => Ok(()),
             Role::Supervisor => Err(StatusCode::NOT_FOUND),
             Role::Teacher | Role::Student => Err(StatusCode::FORBIDDEN),
         },
@@ -606,7 +613,7 @@ pub fn supervisor_scope_sql(t_col: &str, param: &str) -> String {
 /// student `FALSE` (no teacher is in a student's scope).
 pub fn push_teacher_in_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, t_col: &str) {
     match actor.role {
-        Role::Admin => {
+        Role::Admin | Role::PlatformStaff => {
             qb.push("TRUE");
         }
         Role::Teacher => {
@@ -635,7 +642,7 @@ pub fn push_teacher_in_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, 
 /// Sessions and their figures use it.
 pub fn push_room_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, room_alias: &str) {
     match actor.role {
-        Role::Admin => {}
+        Role::Admin | Role::PlatformStaff => {}
         Role::Teacher => {
             qb.push(format!(" AND {room_alias}.teacher_id = "));
             qb.push_bind(actor.id);
@@ -658,7 +665,7 @@ pub fn push_room_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, room_a
 /// public halaqat and those she asked to join, active ones only.
 pub fn push_room_list_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, room_alias: &str) {
     match actor.role {
-        Role::Admin => {}
+        Role::Admin | Role::PlatformStaff => {}
         Role::Teacher | Role::Supervisor => push_room_scope(qb, actor, room_alias),
         Role::Student => {
             qb.push(format!(
@@ -678,7 +685,7 @@ pub fn push_room_list_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, r
 /// Narrower than [`push_record_scope`] for a teacher, as before phase 1.
 pub fn push_graded_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, rec_alias: &str) {
     match actor.role {
-        Role::Admin => {}
+        Role::Admin | Role::PlatformStaff => {}
         Role::Teacher => {
             qb.push(format!(" AND {rec_alias}.teacher_id = "));
             qb.push_bind(actor.id);
@@ -698,7 +705,7 @@ pub fn push_graded_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, rec_
 /// over her own and her teachers' halaqat.
 pub fn push_record_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, rec_alias: &str) {
     match actor.role {
-        Role::Admin | Role::Student => {}
+        Role::Admin | Role::PlatformStaff | Role::Student => {}
         Role::Teacher => {
             qb.push(format!(
                 " AND ({rec_alias}.room_id IN (SELECT id FROM rooms WHERE teacher_id = "
@@ -728,7 +735,7 @@ pub fn push_record_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, rec_
 pub fn may_write_record(actor: Actor, grader_id: Option<Uuid>) -> bool {
     allows(actor.role, Permission::RecordsWrite, &actor.settings)
         && match actor.role {
-            Role::Admin => true,
+            Role::Admin | Role::PlatformStaff => true,
             Role::Teacher | Role::Supervisor => grader_id == Some(actor.id),
             Role::Student => false,
         }
@@ -768,7 +775,7 @@ pub async fn check_record_view(
     grader_id: Option<Uuid>,
 ) -> Result<(), StatusCode> {
     let ok = match actor.role {
-        Role::Admin => true,
+        Role::Admin | Role::PlatformStaff => true,
         Role::Teacher => grader_id == Some(actor.id),
         Role::Student => student_id == Some(actor.id),
         Role::Supervisor => {
@@ -809,7 +816,7 @@ async fn record_refusal(
 ) -> Result<StatusCode, StatusCode> {
     let hidden = match actor.role {
         Role::Supervisor => !record_in_supervisor_scope(db, actor, room_id, grader_id).await?,
-        Role::Admin | Role::Teacher | Role::Student => false,
+        Role::Admin | Role::PlatformStaff | Role::Teacher | Role::Student => false,
     };
     Ok(if hidden {
         StatusCode::NOT_FOUND
@@ -832,7 +839,7 @@ pub async fn check_annotate(
         return check_record_write(db, actor, room_id, grader_id).await;
     }
     let ok = match actor.role {
-        Role::Admin | Role::Teacher => true,
+        Role::Admin | Role::PlatformStaff | Role::Teacher => true,
         Role::Student => false,
         Role::Supervisor => match room_id {
             Some(room) => room_relation(db, actor, room)
@@ -854,7 +861,7 @@ pub async fn check_annotate(
 pub fn record_scope_param(actor: Actor) -> Option<Uuid> {
     match actor.role {
         Role::Teacher | Role::Supervisor => Some(actor.id),
-        Role::Admin | Role::Student => None,
+        Role::Admin | Role::PlatformStaff | Role::Student => None,
     }
 }
 
@@ -864,7 +871,7 @@ pub fn record_scope_param(actor: Actor) -> Option<Uuid> {
 /// the admin's form; the supervisor's needs it (see [`assert_qualified`]).
 pub fn record_scope_sql(actor: Actor, prefix: &str, param: &str) -> String {
     match actor.role {
-        Role::Admin | Role::Teacher | Role::Student => format!(
+        Role::Admin | Role::PlatformStaff | Role::Teacher | Role::Student => format!(
             "({param}::uuid IS NULL OR {prefix}room_id IN (SELECT id FROM rooms WHERE teacher_id = {param}) \
              OR ({prefix}room_id IS NULL AND {prefix}teacher_id = {param}))"
         ),
@@ -951,7 +958,7 @@ pub async fn student_relation(
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
     };
     match actor.role {
-        Role::Admin => Ok(StudentRelation::Admin),
+        Role::Admin | Role::PlatformStaff => Ok(StudentRelation::Admin),
         Role::Student => Ok(if actor.id == student_id {
             StudentRelation::Myself
         } else {
@@ -984,7 +991,7 @@ pub async fn may_record_for(
         return Ok(false);
     }
     match actor.role {
-        Role::Admin => Ok(true),
+        Role::Admin | Role::PlatformStaff => Ok(true),
         Role::Student => Ok(false),
         Role::Teacher | Role::Supervisor => {
             let her_students = format!("SELECT {}", students_of_teachers_sql("$1", "$2"));
@@ -1023,7 +1030,7 @@ pub async fn check_record_for(
                 .is_none_or(|a| a.relation == RoomRelation::None),
             None => !student_relation(db, actor, student_id).await?.sees_records(),
         },
-        Role::Admin | Role::Teacher | Role::Student => false,
+        Role::Admin | Role::PlatformStaff | Role::Teacher | Role::Student => false,
     };
     Err(if hidden {
         StatusCode::NOT_FOUND
@@ -1078,6 +1085,43 @@ mod tests {
         assert_eq!(sup.relation, RoomRelation::Supervisor);
         let sup = access(Role::Supervisor, OTHER, true, Some(EnrollmentStatus::Approved));
         assert_eq!(sup.relation, RoomRelation::None);
+    }
+
+    /// AF-031 (plan 3.2): platform staff are to every halaqah what the admin
+    /// is (relation `Admin`, member, listener, every student and record in
+    /// scope), but the relation asks their own role: `room_purge` is refused
+    /// on every halaqah, and the room answer's `capabilities` never carry it.
+    #[test]
+    fn platform_staff_on_any_halaqah() {
+        let staff = actor(Role::PlatformStaff);
+        let any = RoomAccess::new(staff, OTHER, false, false, None, false);
+        assert_eq!(any.relation, RoomRelation::Admin);
+        for p in Permission::ALL {
+            assert_eq!(any.may(p), allows(Role::PlatformStaff, p, &RoleSettings::ALL_ON), "{p:?}");
+        }
+        assert_eq!(any.check(Permission::RoomPurge), Err(Denial::Forbidden));
+        assert_eq!(any.check(Permission::AppSettings), Err(Denial::Forbidden));
+        let admin = RoomAccess::new(actor(Role::Admin), OTHER, false, false, None, false);
+        assert_eq!(admin.check(Permission::RoomPurge), Ok(()));
+        assert!(!Permission::ROOM_CAPABILITIES.contains(&Permission::RoomPurge));
+        assert_eq!(any.capabilities(), admin.capabilities());
+        assert!(any.is_member());
+        assert_eq!(any.check_view(), Ok(()));
+        assert!(any.sees_share_token());
+        assert_eq!(any.live_ws_role(staff), Some(LiveRole::Observer));
+        assert_eq!(any.live_media_role(staff), Some(LiveRole::Observer));
+        assert!(may_write_record(staff, None));
+        assert_eq!(record_scope_param(staff), None);
+        assert_eq!(hidden_or_forbidden(Role::PlatformStaff), Denial::Forbidden);
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("");
+        push_room_scope(&mut qb, staff, "r");
+        push_room_list_scope(&mut qb, staff, "r");
+        push_graded_scope(&mut qb, staff, "rec");
+        push_record_scope(&mut qb, staff, "rec");
+        assert_eq!(qb.sql(), "", "no narrowing, as for the admin");
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("");
+        push_teacher_in_scope(&mut qb, staff, "r.teacher_id");
+        assert_eq!(qb.sql(), "TRUE");
     }
 
     /// `ScopeAll` (what the website sees) is exactly the `Admin` relation.

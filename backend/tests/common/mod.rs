@@ -65,9 +65,11 @@ pub fn default_config() -> AppConfig {
 pub fn config() -> AppConfig {
     let mut cfg = default_config();
     cfg.password_registration_enabled = true;
-    // AF-019 phase 4: "every role" includes the supervisor.
+    // AF-019 phase 4: "every role" includes the supervisor; AF-031 platform
+    // staff.
     cfg.password_login_roles = vec![
         "admin".into(),
+        "platform_staff".into(),
         "supervisor".into(),
         "teacher".into(),
         "student".into(),

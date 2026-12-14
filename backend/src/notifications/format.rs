@@ -160,20 +160,27 @@ pub fn format_count(n: usize, locale: &str) -> String {
     }
 }
 
+/// The name of a role (`users.role`) in an e-mail. AF-031 (plan 3.6): the
+/// admin is «مدير النظام» (no longer «الإدارة», which stays the collective
+/// word in sentences), platform staff «مشرفة المنصة», the supervisor
+/// «مشرفة الأميرات»: the bare «المشرفة» names no role.
 pub fn role_label(role: &str, locale: &str) -> String {
     match (locale, role) {
         ("ar", "student") => "الطالبة".to_string(),
         ("ar", "teacher") => "الأميرة".to_string(),
-        ("ar", "admin") => "الإدارة".to_string(),
-        ("ar", "supervisor") => "المشرفة".to_string(),
+        ("ar", "admin") => "مدير النظام".to_string(),
+        ("ar", "platform_staff") => "مشرفة المنصة".to_string(),
+        ("ar", "supervisor") => "مشرفة الأميرات".to_string(),
         ("fr", "student") => "Étudiant".to_string(),
         ("fr", "teacher") => "Enseignant".to_string(),
-        ("fr", "admin") => "Admin".to_string(),
-        ("fr", "supervisor") => "Superviseure".to_string(),
+        ("fr", "admin") => "Super administrateur".to_string(),
+        ("fr", "platform_staff") => "Équipe de la plateforme".to_string(),
+        ("fr", "supervisor") => "Superviseure des enseignantes".to_string(),
         (_, "student") => "Student".to_string(),
         (_, "teacher") => "Teacher".to_string(),
-        (_, "admin") => "Admin".to_string(),
-        (_, "supervisor") => "Supervisor".to_string(),
+        (_, "admin") => "Super admin".to_string(),
+        (_, "platform_staff") => "Platform staff".to_string(),
+        (_, "supervisor") => "Teachers' supervisor".to_string(),
         _ => role.to_string(),
     }
 }
@@ -290,22 +297,42 @@ pub fn recitation_ref(surah: i32, ayah_start: i32, ayah_end: i32, locale: &str) 
 mod role_label_tests {
     use super::role_label;
 
-    /// AF-019 phase 3: Arabic role names; the keys and English stay.
+    /// AF-019 phase 3: Arabic role names; the keys stay. AF-031: the
+    /// admin is «مدير النظام» / "Super admin" (plan 3.6).
     #[test]
     fn arabic_role_names() {
-        assert_eq!(role_label("admin", "ar"), "الإدارة");
+        assert_eq!(role_label("admin", "ar"), "مدير النظام");
         assert_eq!(role_label("teacher", "ar"), "الأميرة");
         assert_eq!(role_label("student", "ar"), "الطالبة");
-        assert_eq!(role_label("admin", "en"), "Admin");
+        assert_eq!(role_label("admin", "en"), "Super admin");
+        assert_eq!(role_label("admin", "fr"), "Super administrateur");
         assert_eq!(role_label("teacher", "en"), "Teacher");
         assert_eq!(role_label("student", "en"), "Student");
     }
 
-    /// AF-019 phase 4: the supervisor (study 8).
+    /// AF-019 phase 4: the supervisor (study 8), named in full since AF-031.
     #[test]
     fn supervisor_label() {
-        assert_eq!(role_label("supervisor", "ar"), "المشرفة");
-        assert_eq!(role_label("supervisor", "en"), "Supervisor");
-        assert_eq!(role_label("supervisor", "fr"), "Superviseure");
+        assert_eq!(role_label("supervisor", "ar"), "مشرفة الأميرات");
+        assert_eq!(role_label("supervisor", "en"), "Teachers' supervisor");
+        assert_eq!(role_label("supervisor", "fr"), "Superviseure des enseignantes");
+    }
+
+    /// AF-031 (plan 3.6): platform staff, and every role has its own label.
+    #[test]
+    fn platform_staff_label() {
+        assert_eq!(role_label("platform_staff", "ar"), "مشرفة المنصة");
+        assert_eq!(role_label("platform_staff", "en"), "Platform staff");
+        assert_eq!(role_label("platform_staff", "fr"), "Équipe de la plateforme");
+        for locale in ["ar", "en", "fr"] {
+            let mut labels: Vec<String> =
+                crate::authz::Role::ALL.iter().map(|r| role_label(r.key(), locale)).collect();
+            for (r, l) in crate::authz::Role::ALL.iter().zip(&labels) {
+                assert_ne!(l, r.key(), "{locale}: {r:?} has no label");
+            }
+            labels.sort();
+            labels.dedup();
+            assert_eq!(labels.len(), crate::authz::Role::ALL.len(), "{locale}");
+        }
     }
 }

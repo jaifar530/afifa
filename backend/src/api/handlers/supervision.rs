@@ -233,14 +233,14 @@ pub async fn assign(
     let (role, email) = teacher.ok_or(CodedError::new(StatusCode::NOT_FOUND, "not_found"))?;
     match Role::parse(&role) {
         Some(Role::Teacher) => {}
-        Some(Role::Admin | Role::Supervisor | Role::Student) | None => {
+        Some(Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Student) | None => {
             return Err(CodedError::new(StatusCode::BAD_REQUEST, "not_a_teacher"));
         }
     }
     if let Some(sup) = req.supervisor_id {
         match lock_role(&mut tx, sup).await? {
             Some(Role::Supervisor) => {}
-            Some(Role::Admin | Role::Teacher | Role::Student) | None => {
+            Some(Role::Admin | Role::PlatformStaff | Role::Teacher | Role::Student) | None => {
                 return Err(CodedError::new(StatusCode::BAD_REQUEST, "not_a_supervisor"));
             }
         }
@@ -445,7 +445,7 @@ fn push_teachers_scope(
     supervisor_id: Option<Uuid>,
 ) -> Result<(), StatusCode> {
     match actor.role {
-        Role::Admin => {
+        Role::Admin | Role::PlatformStaff => {
             if let Some(sup) = supervisor_id {
                 qb.push(" AND ts.supervisor_id = ");
                 qb.push_bind(sup);

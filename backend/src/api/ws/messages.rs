@@ -173,9 +173,10 @@ pub struct ParticipantInfo {
     pub name: String,
     /// Session role: `teacher`, `student` or `observer`.
     pub role: String,
-    /// AF-019 phase 5: the account role (`admin`, `supervisor`, `teacher`,
-    /// `student`), so everyone sees who an observer is («مشرفة» or
-    /// «الإدارة · استماع»).
+    /// AF-019 phase 5: the account role (`admin`, `platform_staff`,
+    /// `supervisor`, `teacher`, `student`), so everyone sees who an observer
+    /// is («مشرفة الأميرات», or «الإدارة · استماع» for a super admin and,
+    /// AF-031, for platform staff alike).
     pub account_role: String,
     pub is_muted: bool,
     pub joined_at: DateTime<Utc>,

@@ -633,11 +633,13 @@ async fn recipients(pool: &PgPool, target: NoticeTarget) -> Result<Vec<Recipient
             .fetch_all(pool)
             .await
         }
+        // AF-031 (P11): "the admins" are the super admins and platform staff.
         NoticeTarget::Admins => {
-            sqlx::query_as(
+            sqlx::query_as(&format!(
                 "SELECT id, email, preferred_language, name, (email_verified_at IS NOT NULL) AS verified \
-                 FROM users WHERE role = 'admin' ORDER BY created_at",
-            )
+                 FROM users WHERE role IN {} ORDER BY created_at",
+                crate::authz::ADMIN_ROLES_SQL
+            ))
             .fetch_all(pool)
             .await
         }

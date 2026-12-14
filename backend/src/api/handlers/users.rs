@@ -220,12 +220,21 @@ pub async fn stats(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
+    // AF-031 (B2): platform staff too, next to `admins`.
+    let platform_staff: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM users WHERE role = 'platform_staff'::user_role",
+    )
+    .fetch_one(&state.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
     Ok(Json(UserStatsResponse {
         total,
         students,
         teachers,
         supervisors,
         admins,
+        platform_staff,
     }))
 }
 
@@ -297,7 +306,7 @@ pub async fn create_user(
     // Admins are created only with the `create-admin` command (AF-012): they
     // sign in with a password, never through Google.
     match role {
-        Role::Admin => return Err(StatusCode::FORBIDDEN),
+        Role::Admin | Role::PlatformStaff => return Err(StatusCode::FORBIDDEN),
         Role::Supervisor | Role::Teacher | Role::Student => {}
     }
     let email = req.email.trim().to_lowercase();
@@ -355,7 +364,7 @@ pub async fn create_user(
         )
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
-        Role::Admin | Role::Student => {}
+        Role::Admin | Role::PlatformStaff | Role::Student => {}
     }
     tx.commit().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
@@ -426,6 +435,9 @@ async fn check_role_change(
     }
     if from == Role::Admin || to == Role::Admin {
         return Err(CodedError::new(StatusCode::FORBIDDEN, "admin_role_locked"));
+    }
+    if from == Role::PlatformStaff || to == Role::PlatformStaff {
+        return Err(CodedError::new(StatusCode::FORBIDDEN, authz::STAFF_MANAGE_REQUIRED));
     }
     if from == to {
         return Ok(RoleChangePlan::Unchanged);
@@ -937,7 +949,7 @@ pub async fn send_profile_reminder(
 
     match Role::parse(&role) {
         Some(Role::Supervisor | Role::Teacher | Role::Student) => {}
-        Some(Role::Admin) | None => return Err(StatusCode::BAD_REQUEST),
+        Some(Role::Admin | Role::PlatformStaff) | None => return Err(StatusCode::BAD_REQUEST),
     }
 
     if !profile_completion_pending {
@@ -1020,7 +1032,7 @@ async fn load_custom_email_target(
 
     let role = match Role::parse(&role) {
         Some(r @ (Role::Supervisor | Role::Teacher | Role::Student)) => r,
-        Some(Role::Admin) | None => return Err(StatusCode::BAD_REQUEST),
+        Some(Role::Admin | Role::PlatformStaff) | None => return Err(StatusCode::BAD_REQUEST),
     };
 
     Ok(CustomEmailTarget {
@@ -1084,7 +1096,7 @@ fn custom_message_template(role: Role) -> &'static str {
     match role {
         Role::Student => "student_custom_message",
         // A supervisor gets the teacher wording (study 6.4).
-        Role::Supervisor | Role::Teacher | Role::Admin => "teacher_custom_message",
+        Role::Supervisor | Role::Teacher | Role::Admin | Role::PlatformStaff => "teacher_custom_message",
     }
 }
 

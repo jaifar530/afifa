@@ -91,6 +91,7 @@ fn email_locale(requested: Option<&str>) -> &'static str {
 fn staff_role(requested: &str) -> Result<Role, CodedError> {
     match Role::parse(requested.trim()) {
         Some(Role::Admin) => Err(CodedError::new(StatusCode::FORBIDDEN, "admin_role_locked")),
+        Some(Role::PlatformStaff) => Err(CodedError::new(StatusCode::FORBIDDEN, authz::STAFF_MANAGE_REQUIRED)),
         Some(r @ (Role::Teacher | Role::Supervisor)) => Ok(r),
         Some(Role::Student) | None => Err(CodedError::new(StatusCode::BAD_REQUEST, "invalid_role")),
     }
@@ -152,7 +153,7 @@ pub async fn invite_staff(
             Role::Teacher => {
                 crate::api::handlers::supervision::lock_role(&mut tx, sup).await? == Some(Role::Supervisor)
             }
-            Role::Admin | Role::Supervisor | Role::Student => false,
+            Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Student => false,
         };
         if !is_supervisor {
             return Err(CodedError::new(StatusCode::BAD_REQUEST, "invalid_supervisor"));

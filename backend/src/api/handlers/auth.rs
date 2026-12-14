@@ -969,7 +969,7 @@ pub async fn whats_new(
             .unwrap_or(0);
             (r, 0, s, 0)
         }
-        Role::Admin => (0, 0, 0, 0),
+        Role::Admin | Role::PlatformStaff => (0, 0, 0, 0),
     };
 
     Ok(Json(WhatsNewResponse {

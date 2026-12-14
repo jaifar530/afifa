@@ -134,7 +134,8 @@ services:
       # Local only: there is no Google client ID here, so the demo staff and
       # student accounts sign in with a password at /staff-login. Production
       # keeps the code default (admin only) and does not set this.
-      PASSWORD_LOGIN_ROLES: admin,supervisor,teacher,student
+      # AF-031: every role, platform staff too ("all" needs each role listed).
+      PASSWORD_LOGIN_ROLES: admin,platform_staff,supervisor,teacher,student
       # AF-007/008: recording. Available only when .env.recording supplies
       # S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY (deploy/dev/recording-init.sh).
       RECORDING_ENABLED: "true"

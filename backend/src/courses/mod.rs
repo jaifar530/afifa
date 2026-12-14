@@ -419,7 +419,7 @@ pub fn locked_actor(actor: crate::authz::Actor, teacher_id: Uuid) -> bool {
     use crate::authz::Role;
     match actor.role {
         Role::Teacher => actor.id == teacher_id,
-        Role::Admin | Role::Supervisor | Role::Student => false,
+        Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Student => false,
     }
 }
 
