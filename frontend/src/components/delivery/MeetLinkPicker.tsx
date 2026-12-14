@@ -522,18 +522,25 @@ function SourceRow({
   note?: React.ReactNode;
   children?: React.ReactNode;
 }) {
+  // W4: the selected look (blue border, tint) is the radio's state and nothing
+  // else, and it changes in the same frame as the radio: no colour fade, which
+  // on the stack left row A tinted beside row B's checked radio. A "ready" or
+  // "paused" row never borrows this look.
+  const state = selected ? "checked" : "unchecked";
   return (
     <div
       className={cn(
-        "min-w-0 rounded-xl border transition-colors",
-        selected ? "border-[var(--color-primary)] bg-[var(--color-primary-tint)]" : "border-gray-200",
+        "min-w-0 rounded-xl border",
+        selected ? "border-[var(--color-primary)] bg-[var(--color-primary-tint)]" : "border-gray-200 bg-transparent",
       )}
+      data-state={state}
       data-testid={`meet-row-${value}`}
     >
       <button
         type="button"
         role="radio"
         aria-checked={selected}
+        data-state={state}
         disabled={disabled}
         onClick={onSelect}
         data-testid={`meet-row-${value}-radio`}
