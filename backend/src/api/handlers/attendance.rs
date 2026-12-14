@@ -134,7 +134,14 @@ pub(crate) async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: U
         .map(|c| c.timezone.clone())
         .unwrap_or_else(|| facts.room_timezone.clone());
     // AF-035 (build notes 1.4): Google's list for a حلقة in a Google-made room.
-    let meet = attendance::meet::sheet_block(&state.db, id, refusal.is_none(), now).await?;
+    let meet = attendance::meet::sheet_block(
+        &state.db,
+        id,
+        refusal.is_none(),
+        kind == attendance::SheetKind::Meet,
+        now,
+    )
+    .await?;
     Ok(json!({
         "session_id": facts.id,
         "room_id": facts.room_id,

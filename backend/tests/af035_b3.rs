@@ -1535,6 +1535,10 @@ async fn t_assign_with_and_without_remember_for_a_guest_and_another_user() {
     assert_eq!(list.json[0]["google_user_id"], x.as_str());
     assert_eq!(list.json[0]["student_id"], json!(s.st(0).id));
     assert_eq!(list.json[0]["known_as"], "student");
+    assert_eq!(
+        list.json[0]["display_name"], "Asma phone",
+        "the name Google showed"
+    );
     // Without remember: nothing stored.
     let w = f.series(1).await;
     let y = sub21();
@@ -1798,6 +1802,18 @@ async fn t_not_her_and_removing_a_remembered_account() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     let a = f.row(next, s.st(0).id).await;
     assert_eq!((a.0.as_deref(), a.2), (Some("absent"), Some(f.id(T1))));
+    let audit: Value = sqlx::query_scalar(
+        "SELECT details FROM audit_log WHERE action = 'attendance_changed' AND target_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(next)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (audit["from"].as_str(), audit["to"].as_str()),
+        (Some("present"), Some("absent")),
+        "a person's correction is audited"
+    );
     assert_eq!(Fx::card(&r.json["meet"], "x")["category"], "unregistered");
 
     // «إزالة» on the list.
@@ -2645,6 +2661,17 @@ async fn t_the_switch_off() {
         m::run_reader(&f.state, p.r1()).await.unwrap(),
         m::ReaderCounts::default()
     );
+    // AF-030's admin switch off: the حلقة runs in the Afifa room, no block,
+    // nothing found by the clock.
+    let l = f.series(1).await;
+    f.set("meet_delivery_enabled", json!(false)).await;
+    assert_eq!(f.sheet(l.session, T1).await["meet"], Value::Null);
+    assert_eq!(
+        m::run_reader(&f.state, l.r1()).await.unwrap(),
+        m::ReaderCounts::default()
+    );
+    f.set("meet_delivery_enabled", json!(true)).await;
+    assert_eq!(f.sheet(l.session, T1).await["meet"]["state"], "waiting");
 }
 
 /// A free halaqa (no مقرر): rows are written at 50%, the sheet never

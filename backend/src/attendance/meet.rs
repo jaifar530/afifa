@@ -725,19 +725,24 @@ fn place(
             by: BY_REMEMBERED,
         };
     }
+    let platform = |u: &UserBySub| {
+        crate::authz::Role::parse(&u.role).filter(|r| {
+            matches!(
+                r,
+                crate::authz::Role::Admin | crate::authz::Role::PlatformStaff
+            )
+        })
+    };
     match user_by_sub.get(gid) {
         Some(u) if u.id == teacher_id => Class::Teacher { by: BY_GOOGLE_ID },
-        Some(u) if u.supervises || u.role == "admin" || u.role == "platform_staff" => {
-            Class::Staff {
-                user: u.id,
-                name: u.full_name.clone(),
-                kind: if u.supervises {
-                    "supervisor".into()
-                } else {
-                    u.role.clone()
-                },
-            }
-        }
+        Some(u) if u.supervises || platform(u).is_some() => Class::Staff {
+            user: u.id,
+            name: u.full_name.clone(),
+            kind: match platform(u) {
+                Some(r) if !u.supervises => r.key().into(),
+                _ => "supervisor".into(),
+            },
+        },
         Some(u) => Class::OtherUser {
             user: u.id,
             name: u.full_name.clone(),
@@ -1142,6 +1147,9 @@ pub async fn run_reader(state: &AppState, now: DateTime<Utc>) -> Result<ReaderCo
     if !gsettings::load(&state.db).await?.meet_attendance_enabled {
         return Ok(counts);
     }
+    // AF-030's admin switch off: every حلقة runs in the Afifa room, so none
+    // is found by the clock (one already being read goes on).
+    let delivery = crate::join_link::meet_delivery_enabled_or_default(&state.db).await;
     let first = format!(
         "s.scheduled_at + make_interval(mins => s.duration_minutes + {})",
         mr::FIRST_READING_MINUTES
@@ -1149,7 +1157,7 @@ pub async fn run_reader(state: &AppState, now: DateTime<Utc>) -> Result<ReaderCo
     let ids: Vec<Uuid> = sqlx::query_scalar(&format!(
         "SELECT s.id FROM sessions s JOIN rooms r ON r.id = s.room_id \
          WHERE s.status::text <> 'cancelled' AND {HAS_SPACE_SQL} AND ( \
-           (s.meet_attendance_state IS NULL AND {GOOGLE_MADE_SQL} \
+           ($2 AND s.meet_attendance_state IS NULL AND {GOOGLE_MADE_SQL} \
               AND COALESCE(s.venue, r.venue, 'livekit') = 'google_meet' \
               AND LEAST(COALESCE(s.meet_attendance_next_at, {first}), {first}) <= $1 \
               AND s.scheduled_at + make_interval(mins => s.duration_minutes) > $1 - make_interval(days => {back})) \
@@ -1160,6 +1168,7 @@ pub async fn run_reader(state: &AppState, now: DateTime<Utc>) -> Result<ReaderCo
         back = READER_LOOKBACK_DAYS,
     ))
     .bind(now)
+    .bind(delivery)
     .fetch_all(&state.db)
     .await?;
     for id in ids {
@@ -1452,13 +1461,15 @@ pub fn group_of(ev: &Eval, participant: Uuid) -> Option<(Vec<Uuid>, PartRow, Cla
     Some((ids, p.clone(), class.clone()))
 }
 
-/// The sheet's `meet` block for a حلقة in a Google-made room; `None`
+/// The sheet's `meet` block for a حلقة held in a Google-made room (Meet in
+/// effect: `meet_in_effect`, the sheet's kind), or one read before; `None`
 /// otherwise (and when `meet_attendance_enabled` is off: the sheet is
 /// AF-030's).
 pub async fn sheet_block(
     db: &PgPool,
     session_id: Uuid,
     can_edit: bool,
+    meet_in_effect: bool,
     now: DateTime<Utc>,
 ) -> Result<Option<Value>, sqlx::Error> {
     if !gsettings::load(db).await?.meet_attendance_enabled {
@@ -1468,7 +1479,8 @@ pub async fn sheet_block(
     let Some(f) = load_facts(&mut conn, session_id, false).await? else {
         return Ok(None);
     };
-    if !f.has_meet_block() || f.cancelled() {
+    let held_in_google = f.google_made && meet_in_effect;
+    if !(held_in_google || f.state.is_some()) || f.cancelled() {
         return Ok(None);
     }
     let ev = evaluate(&mut conn, f).await?;
@@ -1768,6 +1780,7 @@ pub async fn this_is_me(
 /// undone: the next writing places her again by it.
 pub async fn not_her(
     db: &PgPool,
+    who: crate::audit::Who<'_>,
     actor: Uuid,
     session_id: Uuid,
     student: Uuid,
@@ -1825,6 +1838,29 @@ pub async fn not_her(
     let by_reading = seat.marked_by.is_none() && seat.attendance_source.as_deref() == Some(SOURCE);
     if by_reading {
         if ev.facts.confirmed_at.is_some() {
+            // A correction of a resolved sheet by a person: AF-024's audit row.
+            if seat.status.as_deref() != Some("absent") {
+                let (room_name, title, seq): (String, Option<String>, Option<i32>) = sqlx::query_as(
+                    "SELECT r.name, s.title, s.sequence_no FROM sessions s JOIN rooms r ON r.id = s.room_id \
+                     WHERE s.id = $1",
+                )
+                .bind(session_id)
+                .fetch_one(&mut *tx)
+                .await?;
+                let label = format!(
+                    "{room_name} — {}",
+                    super::session_label("ar", title.as_deref(), seq)
+                );
+                crate::audit::record(
+                    &mut tx,
+                    who,
+                    crate::audit::Action::AttendanceChanged,
+                    crate::audit::Target::session(session_id, &label),
+                    json!({ "session_id": session_id, "student_id": student, "from": seat.status, "to": "absent" }),
+                    None,
+                )
+                .await?;
+            }
             sqlx::query(
                 "UPDATE session_attendance SET status = 'absent', marked_by = $3, marked_at = $4, \
                  present_seconds = NULL, matched_by = NULL, meet_first_joined_at = NULL, meet_last_left_at = NULL, \
@@ -1895,13 +1931,25 @@ pub async fn on_confirmed_by_person(
     Ok(())
 }
 
+/// One remembered account of a series.
+#[derive(sqlx::FromRow)]
+struct IdentityRow {
+    google_user_id: String,
+    user_id: Uuid,
+    name: String,
+    known_as: String,
+    confirmed_at: DateTime<Utc>,
+    display_name: Option<String>,
+}
+
 /// `GET /api/rooms/{id}/meet-identities`: the accounts remembered for the
-/// series' students (and hers), newest first.
+/// series' students (and hers, `known_as: "teacher"`), newest first:
+/// `{google_user_id, student_id, name, known_as, confirmed_at, display_name}`,
+/// `display_name` being the name Google last showed for the account in the
+/// series (null after the 30-day clean-up of a non-user's rows).
 pub async fn identities(db: &PgPool, room_id: Uuid) -> Result<Vec<Value>, sqlx::Error> {
-    let rows: Vec<(String, Uuid, String, String, DateTime<Utc>)> = sqlx::query_as(&format!(
-        "SELECT mi.google_user_id, mi.user_id, {full} AS name, mi.known_as, mi.confirmed_at \
-         FROM meet_identities mi JOIN users u ON u.id = mi.user_id WHERE mi.room_id = $1 \
-         ORDER BY mi.confirmed_at DESC, mi.google_user_id",
+    let rows: Vec<IdentityRow> = sqlx::query_as(&format!(
+        "SELECT mi.google_user_id, mi.user_id, {full} AS name, mi.known_as, mi.confirmed_at,          (SELECT mp.display_name FROM meet_participants mp JOIN sessions s ON s.id = mp.session_id             WHERE s.room_id = mi.room_id AND mp.google_user_id = mi.google_user_id AND mp.display_name IS NOT NULL             ORDER BY mp.first_joined_at DESC NULLS LAST LIMIT 1) AS display_name          FROM meet_identities mi JOIN users u ON u.id = mi.user_id WHERE mi.room_id = $1          ORDER BY mi.confirmed_at DESC, mi.google_user_id",
         full = crate::name_parts::sql_full_name("u.")
     ))
     .bind(room_id)
@@ -1909,8 +1957,15 @@ pub async fn identities(db: &PgPool, room_id: Uuid) -> Result<Vec<Value>, sqlx::
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(gid, user, name, known_as, at)| {
-            json!({ "google_user_id": gid, "student_id": user, "name": name, "known_as": known_as, "confirmed_at": at })
+        .map(|r| {
+            json!({
+                "google_user_id": r.google_user_id,
+                "student_id": r.user_id,
+                "name": r.name,
+                "known_as": r.known_as,
+                "confirmed_at": r.confirmed_at,
+                "display_name": r.display_name,
+            })
         })
         .collect())
 }

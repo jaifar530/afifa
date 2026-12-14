@@ -187,9 +187,16 @@ pub async fn not_her(
 ) -> ApiResult<Json<Value>> {
     let now = Utc::now();
     gate(&state, &auth, id, now).await?;
-    meet::not_her(&state.db, auth.id, id, b.student_id, now)
-        .await?
-        .map_err(refused)?;
+    meet::not_her(
+        &state.db,
+        crate::audit::Who::from(&auth),
+        auth.id,
+        id,
+        b.student_id,
+        now,
+    )
+    .await?
+    .map_err(refused)?;
     answer(&state, &auth, id).await
 }
 
