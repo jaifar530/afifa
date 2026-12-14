@@ -625,3 +625,56 @@ async fn t_two_starts_at_once_leave_one_running() {
         );
     }
 }
+
+/// Fix pass 1 (review 10): the instant start (`POST /api/sessions/instant`)
+/// completes a forgotten حلقة of hers past its scheduled end (audit
+/// `session_auto_completed` naming the new حلقة, the ordinary end, and
+/// `ended_previous` in the answer) and makes a new one, instead of reusing
+/// it; one still inside its time is reused as before.
+#[tokio::test]
+async fn t_instant_start_completes_a_forgotten_one_and_reuses_a_running_one() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    let now = Utc::now();
+    let old_room = f.room(T1, false).await;
+    let forgotten = f
+        .session(old_room, now - Duration::hours(3), "in_progress", "منسية")
+        .await;
+    let room = f.room(T1, false).await;
+    let r = f
+        .req(
+            Method::POST,
+            "/api/sessions/instant",
+            Some(json!({ "room_id": room })),
+            T1,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let new: Uuid = serde_json::from_value(r.json["session_id"].clone()).unwrap();
+    assert_ne!(new, forgotten, "not the forgotten one");
+    assert_eq!(r.json["room_id"], json!(room));
+    assert_eq!(r.json["ended_previous"]["id"], json!(forgotten), "{}", r.text);
+    assert_eq!(f.status(forgotten).await, "completed");
+    assert_eq!(f.status(new).await, "in_progress");
+    let audit = f.audit(forgotten).await;
+    assert_eq!(audit.len(), 1);
+    assert_eq!(audit[0].0["reason"], "next_started");
+    assert_eq!(audit[0].0["new_session_id"], json!(new));
+    assert_eq!(audit[0].1, Some(f.id(T1)));
+    assert!(f.wait_delete(forgotten).await, "its ordinary end");
+
+    // Inside its time: the running one is reused, nothing completed.
+    let r = f
+        .req(
+            Method::POST,
+            "/api/sessions/instant",
+            Some(json!({ "room_id": old_room })),
+            T1,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["session_id"], json!(new), "reused");
+    assert!(r.json["ended_previous"].is_null(), "{}", r.text);
+    assert_eq!(f.status(new).await, "in_progress");
+    assert!(f.audit(new).await.is_empty());
+}

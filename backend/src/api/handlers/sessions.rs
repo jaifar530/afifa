@@ -1566,6 +1566,10 @@ pub struct InstantSessionResponse {
     /// The halaqah's invitation token; `null` for a teacher whose
     /// `teacher_invite_students` switch is off (AF-019 phase 2).
     pub share_token: Option<String>,
+    /// AF-039 (fix pass 1, review 10): the forgotten حلقة of hers this start
+    /// completed (`{id, title, scheduled_at}`), as the other start answers
+    /// say; null otherwise (also when her running حلقة was reused).
+    pub ended_previous: Option<crate::session_life::EndedPrevious>,
 }
 
 /// The halaqah's invitation token for the instant-session answer, creating
@@ -1635,28 +1639,37 @@ pub async fn create_instant_session(
         .await
         .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
 
-    // Serialize per-teacher so concurrent instant starts cannot create two live sessions.
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-        .bind(teacher_id.to_string())
-        .execute(&mut *tx)
+    // Serialize per-teacher so concurrent instant starts cannot create two
+    // live sessions (the lock every start takes, AF-039).
+    crate::session_life::lock_teacher(&mut tx, teacher_id)
         .await
         .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
 
-    // If the teacher already has a live session, reuse it.
-    let existing_live: Option<(Uuid, Uuid)> = sqlx::query_as(
-        "SELECT s.id, s.room_id \
-         FROM sessions s \
-         INNER JOIN rooms r ON r.id = s.room_id \
-         WHERE r.teacher_id = $1 AND r.is_active = true AND s.status::text = 'in_progress' \
-         ORDER BY s.scheduled_at DESC \
-         LIMIT 1",
+    // AF-039 (fix pass 1, review 10): her forgotten حلقات (past their
+    // scheduled end) are completed, as every other start does (audit
+    // `session_auto_completed`, `ended_previous` in the answer); one still
+    // inside its time is reused as before. The new حلقة's id is chosen
+    // first so the audit rows name it.
+    let new_session_id = Uuid::new_v4();
+    let check = crate::session_life::clear_for_start(
+        &mut tx,
+        &state.rooms,
+        teacher_id,
+        new_session_id,
+        crate::audit::Who::from(&auth),
+        now,
     )
-    .bind(teacher_id)
-    .fetch_optional(&mut *tx)
     .await
     .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
-
-    if let Some((session_id, room_id)) = existing_live {
+    if let crate::session_life::StartCheck::Busy {
+        active_session_id: session_id,
+    } = check
+    {
+        let room_id: Uuid = sqlx::query_scalar("SELECT room_id FROM sessions WHERE id = $1")
+            .bind(session_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
         tx.commit()
             .await
             .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
@@ -1669,6 +1682,7 @@ pub async fn create_instant_session(
                 session_id,
                 room_id,
                 share_token,
+                ended_previous: None,
             }),
         ));
     }
@@ -1728,13 +1742,14 @@ pub async fn create_instant_session(
     };
 
     let session_id: Uuid = sqlx::query_scalar(
-        "INSERT INTO sessions (room_id, title, scheduled_at, duration_minutes, status, started_at) \
-         VALUES ($1, NULL, $2, $3, 'in_progress'::session_status, $2) \
+        "INSERT INTO sessions (id, room_id, title, scheduled_at, duration_minutes, status, started_at) \
+         VALUES ($4, $1, NULL, $2, $3, 'in_progress'::session_status, $2) \
          RETURNING id",
     )
     .bind(room_id)
     .bind(now)
     .bind(duration)
+    .bind(new_session_id)
     .fetch_one(&mut *tx)
     .await
     .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
@@ -1757,6 +1772,8 @@ pub async fn create_instant_session(
     tx.commit()
         .await
         .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+    // AF-039: the ordinary end of each forgotten حلقة.
+    crate::session_life::after_auto_completed(&state, check.ended()).await;
 
     if halaqah_created {
         crate::services::product_events::track(
@@ -1795,6 +1812,7 @@ pub async fn create_instant_session(
             session_id,
             room_id,
             share_token,
+            ended_previous: crate::session_life::ended_previous(check.ended()),
         }),
     ))
 }
