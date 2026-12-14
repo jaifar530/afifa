@@ -366,3 +366,76 @@ describe("JoinLinkPage in English", () => {
     }
   });
 });
+
+describe("AF-039 / AF-035: what her start answered", () => {
+  function teacher() {
+    useAuthStore.setState({ user: { id: "t1", name: "t", role: "teacher", permissions: [] } as never });
+  }
+
+  it("an earlier حلقة ended: the notice, and no automatic move to Meet", async () => {
+    teacher();
+    setPointer(true);
+    const go = vi.spyOn(meetNavigation, "go").mockImplementation(() => undefined);
+    openJoinLink
+      .mockResolvedValueOnce(answer({ mode: "google_meet", relation: "teacher", needs_start: true }))
+      .mockResolvedValueOnce(
+        answer({
+          mode: "google_meet",
+          relation: "teacher",
+          url: MEET,
+          ended_previous: { id: "s0", title: "حلقة الفجر", scheduled_at: "2026-12-16T09:00:00Z" },
+          meet_open: "ok",
+        }),
+      );
+    renderAt();
+    await flush();
+    fireEvent.click(screen.getByTestId("join-start-meet"));
+    await flush();
+    expect(screen.getByTestId("start-notice-previous-ended")).toHaveTextContent(
+      "أُنهيت حلقتكِ السابقة «حلقة الفجر» تلقائيًا لأن وقتها انتهى.",
+    );
+    await flush(MEET_AUTO_MOVE_MS + 500);
+    expect(go).not.toHaveBeenCalled();
+    expect(screen.getByTestId("join-meet-link")).toHaveAttribute("href", MEET);
+    // Kept for the حلقة page.
+    expect(window.sessionStorage.getItem("afifa.startNotice.s1")).toContain("s0");
+  });
+
+  it("the room could not be opened: the open-failed line", async () => {
+    teacher();
+    openJoinLink
+      .mockResolvedValueOnce(answer({ mode: "google_meet", relation: "teacher", needs_start: true }))
+      .mockResolvedValueOnce(answer({ mode: "google_meet", relation: "teacher", url: MEET, meet_open: "failed" }));
+    renderAt();
+    await flush();
+    fireEvent.click(screen.getByTestId("join-start-meet"));
+    await flush();
+    expect(screen.getByTestId("start-notice-open-failed")).toHaveTextContent("تعذّر فتح الغرفة تلقائيًا");
+  });
+
+  it("a plain start: no notice, the usual automatic move", async () => {
+    teacher();
+    setPointer(true);
+    window.sessionStorage.clear();
+    const go = vi.spyOn(meetNavigation, "go").mockImplementation(() => undefined);
+    openJoinLink
+      .mockResolvedValueOnce(answer({ mode: "google_meet", relation: "teacher", needs_start: true }))
+      .mockResolvedValueOnce(answer({ mode: "google_meet", relation: "teacher", url: MEET, meet_open: "ok", ended_previous: null }));
+    renderAt();
+    await flush();
+    fireEvent.click(screen.getByTestId("join-start-meet"));
+    await flush();
+    expect(screen.queryByTestId("start-notices")).toBeNull();
+    await flush(MEET_AUTO_MOVE_MS + 500);
+    expect(go).toHaveBeenCalledWith(MEET);
+  });
+
+  it("a student waiting for a Google-made room sees no meet.google.com address", async () => {
+    openJoinLink.mockResolvedValue(answer({ state: "wait_start", mode: "google_meet", url: null }));
+    fetchJoinStatus.mockResolvedValue(answer({ state: "wait_start", mode: "google_meet", url: null }));
+    const { container } = renderAt();
+    await flush();
+    expect(screen.getByTestId("join-wait-start")).toBeInTheDocument();
+    expect(container.innerHTML).not.toContain("meet.google.com");
+  });
+});

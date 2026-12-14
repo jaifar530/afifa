@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { LanguageSwitcher } from "../../components/ui/LanguageSwitcher";
 import { Button } from "../../components/ui/Button";
 import { apiErrorCode, fetchJoinStatus, openJoinLink } from "../../data/join";
+import { StartNotices } from "../../components/session/StartNotices";
+import { saveStartNotice, startNoticeFrom, type StartNotice } from "../../lib/startNotices";
 import { useNowTick } from "../../data/google";
 import { isDesktopPointer } from "../../lib/joinLink";
 import { isMeetUrl } from "../../lib/meetUrl";
@@ -73,6 +75,8 @@ export function JoinLinkPage() {
   const user = useAuthStore((s) => s.user);
   const [view, setView] = useState<View>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
+  /** AF-039 / AF-035: what her start answered (an earlier حلقة ended, the room not opened). */
+  const [startNotice, setStartNotice] = useState<StartNotice | null>(null);
 
   /** The code whose first opening went out (StrictMode runs effects twice). */
   const openedFor = useRef<string | null>(null);
@@ -115,6 +119,11 @@ export function JoinLinkPage() {
       setBusy(true);
       try {
         const answer = await openJoinLink(code, { start });
+        if (start && mounted.current) {
+          const notice = startNoticeFrom(answer);
+          if (notice && answer.session) saveStartNotice(answer.session.id, notice);
+          setStartNotice(notice);
+        }
         show(answer);
         return answer;
       } catch (err) {
@@ -188,11 +197,13 @@ export function JoinLinkPage() {
   // A computer moves on to Meet by itself after a moment; a phone never does.
   // Not when her start was refused: she reads why first (review L3).
   const startRefused = answer?.start_refused ?? null;
+  // AF-039 / AF-035: nor when her start brought a notice to read first.
+  const holdMove = !!startRefused || !!startNotice;
   useEffect(() => {
-    if (!meetUrl || startRefused || !isDesktopPointer()) return;
+    if (!meetUrl || holdMove || !isDesktopPointer()) return;
     const id = window.setTimeout(() => meetNavigation.go(meetUrl), MEET_AUTO_MOVE_MS);
     return () => window.clearTimeout(id);
-  }, [meetUrl, startRefused]);
+  }, [meetUrl, holdMove]);
 
   // `?start=1&s=<id>` from the حلقة page: she already pressed «ابدئي الحلقة».
   useEffect(() => {
@@ -216,7 +227,15 @@ export function JoinLinkPage() {
       ) : view.kind === "refused" ? (
         <RefusalView reason={view.reason} busy={busy} onRetry={() => void post(false)} studentHome={can(user, "room_join")} />
       ) : (
-        <AnswerView answer={view.answer} lang={lang} busy={busy} meetUrl={meetUrl} onStart={() => void post(true)} onRetry={() => void post(false)} />
+        <AnswerView
+          answer={view.answer}
+          lang={lang}
+          busy={busy}
+          meetUrl={meetUrl}
+          startNotice={startNotice}
+          onStart={() => void post(true)}
+          onRetry={() => void post(false)}
+        />
       )}
     </JoinShell>
   );
@@ -328,6 +347,7 @@ function AnswerView({
   lang,
   busy,
   meetUrl,
+  startNotice,
   onStart,
   onRetry,
 }: {
@@ -335,6 +355,7 @@ function AnswerView({
   lang: string;
   busy: boolean;
   meetUrl: string | null;
+  startNotice: StartNotice | null;
   onStart: () => void;
   onRetry: () => void;
 }) {
@@ -356,7 +377,12 @@ function AnswerView({
                 {t(`join.startRefused.${answer.start_refused}`)}
               </p>
             ) : null}
-            <MeetEnter url={meetUrl} recorded={answer.relation === "student"} noAutoMove={!!answer.start_refused} />
+            {answer.relation === "teacher" ? <StartNotices notice={startNotice} /> : null}
+            <MeetEnter
+              url={meetUrl}
+              recorded={answer.relation === "student"}
+              noAutoMove={!!answer.start_refused || !!startNotice}
+            />
           </>
         ) : answer.needs_start ? (
           <div className="flex flex-col items-center gap-3" data-testid="join-needs-start">
