@@ -209,7 +209,7 @@ a.c-card .c-value { color: var(--blue); font-weight: 600; }
 .rights, .note { grid-column: 1 / -1; color: #CDBFA6; font-size: .92rem; }
 .rights { border-top: 1px solid rgba(255, 253, 248, .18); padding-top: 1.2rem; }
 
-/* where the circles meet. By default a calm row of the six places. With "jr-on" on <html> (wide enough
+/* where the circles meet. By default a calm row of the six places. With "jr-on" on <html> (tall enough
    screen, motion allowed, script running) it is a pinned stage: the same circle of four stays in the
    middle of the frame and the places travel past behind it as the page scrolls. */
 .jr { margin-top: clamp(3rem, 6vw, 5rem); }
@@ -223,32 +223,54 @@ a.c-card .c-value { color: var(--blue); font-weight: 600; }
 .jr-plate { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; }
 .jr-grp { position: absolute; left: 0; right: 0; bottom: 2%; width: 94%; height: auto; margin-inline: auto; }
 .jr-name { margin-top: 1rem; text-align: center; font-weight: 800; font-size: 1.05rem; line-height: 1.4; color: var(--walnut); }
-.jr-call { position: absolute; inset: 0; display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: 6%; padding: 9% 13%; background: radial-gradient(120% 90% at 50% 0%, #FBF4E4 0%, #EADDC5 100%); }
-.jr-tile { display: block; min-height: 0; overflow: hidden; border-radius: 12px; border: 3px solid var(--paper); background: #E6D7BC; }
-.jr-tile-2 { background: #D5E0CB; } .jr-tile-3 { background: #EFDDB8; } .jr-tile-4 { background: #CFDBD3; }
-.jr-tile img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+/* the first place: a desk scene (square picture, laptop screen empty). The box below is the whole picture, laid over
+   its frame like "cover" with a zoom (--z) and a focus (--fx, --fy); the call on the screen is placed in
+   percentages of that box, so it sits on the screen in the plain row, on the stage and on a phone alike. */
+.jr-online .jr-pic { container-type: size; }
+.jr-desk { position: absolute; left: -41.6%; top: -64%; width: 160%; aspect-ratio: 1; }
+@supports (width: 1cqw) {
+  .jr-desk { --z: 1.6; --fx: .693; --fy: .565; --w: calc(max(100cqw, 100cqh) * var(--z)); left: calc((100cqw - var(--w)) * var(--fx)); top: calc((100cqh - var(--w)) * var(--fy)); width: var(--w); }
+}
+.jr-desk-img { display: block; width: 100%; height: 100%; max-width: none; }
+/* the lit part of the screen in the picture, and a little of the dark frame around it */
+.jr-screen { position: absolute; left: 32.47%; top: 39.4%; width: 37.26%; height: 23.64%; }
+.jr-ui { position: absolute; inset: 0; border-radius: .6% / 1%; background: #2B201A; }
+.jr-bar { position: absolute; inset: auto 0 4.5% 0; display: flex; justify-content: center; gap: 2.6%; height: 11.5%; direction: ltr; }
+.jr-bar i { display: grid; place-items: center; height: 100%; aspect-ratio: 1; border-radius: 999px; background: rgba(255, 253, 248, .17); color: var(--paper); }
+.jr-bar .jr-end { aspect-ratio: 1.75; background: #B8483A; }
+.jr-bar svg, .jr-mic svg { display: block; width: 58%; height: 58%; }
+.jr-grid { position: absolute; inset: 5.5% 4% 20.5% 4%; display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: 5% 2.6%; direction: ltr; }
+.jr-tile { position: relative; display: block; min-width: 0; min-height: 0; overflow: hidden; border-radius: 7% / 12.5%; background: #E6D7BC; }
+/* the two who sit in the middle of the circle are in the top row, the two at its ends below them */
+.jr-tile-1 { grid-area: 2 / 1; } .jr-tile-2 { grid-area: 1 / 1; background: #D5E0CB; outline: 1.5px solid var(--brass-light); outline-offset: 1px; }
+.jr-tile-3 { grid-area: 1 / 2; background: #EFDDB8; } .jr-tile-4 { grid-area: 2 / 2; background: #CFDBD3; }
+.jr-tile img { position: absolute; top: 5%; left: 50%; width: auto; max-width: none; height: 150%; transform: translateX(-50%); }
+.jr-mic { position: absolute; left: 4%; bottom: 7%; display: grid; place-items: center; width: 13%; aspect-ratio: 1; border-radius: 50%; background: rgba(43, 32, 26, .74); color: var(--paper); }
 [dir="ltr"] .jr-name { min-height: 2.8em; }
 .jr-circle, .jr-path { display: none; }
 
-.jr-on .jr { --seg: 64vh; --tail: 26vh; height: calc(100vh - var(--hdr) + 5 * var(--seg) + var(--tail)); height: calc(100svh - var(--hdr) + 5 * var(--seg) + var(--tail)); }
+.jr-on .jr { --seg: 64vh; --tail: 26vh; height: calc(100vh - var(--hdr) + 5.3 * var(--seg) + var(--tail)); height: calc(100svh - var(--hdr) + 5.3 * var(--seg) + var(--tail)); }
 .jr-on .jr-pin { position: sticky; top: calc(var(--hdr) + 1px); height: calc(100vh - var(--hdr) - 1px); height: calc(100svh - var(--hdr) - 1px); overflow: hidden; }
 .jr-on .jr-in { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: .9rem; height: 100%; padding-block: 1.1rem 1.2rem; }
 .jr-on .jr-frame { position: relative; min-height: 0; margin-bottom: 12px; overflow: hidden; border-radius: 32px; border: 6px solid var(--cream); box-shadow: 0 12px 0 var(--sage-soft); background: #EADDC5; container-type: size; }
 .jr-on .jr-list, .jr-on .jr-sub { display: block; margin: 0; }
 .jr-on .jr-place { position: absolute; inset: 0; }
 .jr-on .jr-pic { position: absolute; inset: 0 -9%; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; background: none; }
-/* every place after the first comes in over the one before it with a soft edge, so two places blend where they meet */
-[dir="ltr"].jr-on .jr-place + .jr-place .jr-pic, [dir="ltr"].jr-on .jr-campus .jr-pic { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 15%); mask-image: linear-gradient(to right, transparent 0, #000 15%); }
-[dir="rtl"].jr-on .jr-place + .jr-place .jr-pic, [dir="rtl"].jr-on .jr-campus .jr-pic { -webkit-mask-image: linear-gradient(to left, transparent 0, #000 15%); mask-image: linear-gradient(to left, transparent 0, #000 15%); }
+/* the call stays above the residence while its tiles travel to their seats; the residence appears under it */
+.jr-on .jr-online { z-index: 1; }
+.jr-on .jr-online .jr-pic { inset: 0; }
+.jr-on .jr-desk { --z: 1; --fx: .74; --fy: .53; transform-origin: 0 0; }
+.jr-on .jr-tile-2 { outline-width: 3px; outline-offset: 2px; }
+/* every campus place comes in over the one before it with a soft edge, so two places blend where they meet */
+[dir="ltr"].jr-on .jr-campus .jr-pic { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 15%); mask-image: linear-gradient(to right, transparent 0, #000 15%); }
+[dir="rtl"].jr-on .jr-campus .jr-pic { -webkit-mask-image: linear-gradient(to left, transparent 0, #000 15%); mask-image: linear-gradient(to left, transparent 0, #000 15%); }
 .jr-on .jr-plate { position: absolute; inset-block: 0; left: -7%; width: 114%; max-width: none; }
 .jr-on .jr-grp { display: none; }
-.jr-on .jr-call { grid-template: auto / repeat(4, minmax(0, 1fr)); align-content: center; gap: 3.2%; padding: 0 16%; }
-.jr-on .jr-tile { aspect-ratio: 4 / 5; border-width: 5px; border-radius: 22px; box-shadow: 0 8px 0 rgba(58, 42, 32, .1); }
 .jr-on .jr-name { min-height: 0; position: absolute; z-index: 2; inset-block-start: 14px; inset-inline-start: 14px; margin: 0; padding: .1rem 1.2rem; border-radius: 999px; background: var(--paper); box-shadow: 0 5px 0 rgba(58, 42, 32, .14); font-size: clamp(1.2rem, 2.1vw, 1.65rem); line-height: 1.7; white-space: nowrap; }
 .jr-on .jr-sub .jr-name { inset-block-start: calc(14px + 2.35rem); }
 .jr-on .jr-campus-title { position: absolute; z-index: 4; inset-block-start: 14px; inset-inline-start: 14px; margin: 0; padding: 0 .95rem; border: 0; border-radius: 999px; background: var(--sage-deep); color: var(--paper); font-size: .95rem; line-height: 1.9; opacity: 0; }
 .jr-on .jr-circle { display: block; position: absolute; z-index: 3; left: 0; right: 0; bottom: 1%; width: 56%; width: min(96cqw, 124cqh); max-width: none; height: auto; margin-inline: auto; opacity: 0; transform-origin: 50% 100%; pointer-events: none; }
-.jr-on .jr-place, .jr-on .jr-plate, .jr-on .jr-circle, .jr-on .jr-tile { will-change: transform; }
+.jr-on .jr-place, .jr-on .jr-plate, .jr-on .jr-circle, .jr-on .jr-tile, .jr-on .jr-desk { will-change: transform; }
 
 .jr-on .jr-path { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: auto 20px auto; column-gap: 0; font-size: .92rem; line-height: 1.4; }
 .jr-span { grid-column: 3 / 7; grid-row: 1; display: flex; align-items: center; gap: .6rem; margin-inline: 5%; color: var(--sage-deep); font-weight: 700; white-space: nowrap; }
@@ -338,8 +360,8 @@ a.c-card .c-value { color: var(--blue); font-weight: 600; }
   .jr-on .jr-head h3 { font-size: 1.35rem; }
   .jr-on .jr-head p { font-size: .98rem; line-height: 1.65; }
   .jr-on .jr-frame { border-radius: 24px; border-width: 5px; box-shadow: 0 9px 0 var(--sage-soft); margin-bottom: 9px; }
-  .jr-on .jr-call { grid-template: auto auto / repeat(2, minmax(0, 1fr)); gap: 4%; padding: 0 12%; }
-  .jr-on .jr-tile { border-width: 4px; border-radius: 18px; }
+  .jr-on .jr-desk { --z: 1.06; }
+  .jr-on .jr-tile-2 { outline-width: 2px; outline-offset: 1px; }
   .jr-on .jr-name { inset-block-start: 10px; inset-inline-start: 10px; padding-inline: .95rem; font-size: 1.12rem; }
   .jr-on .jr-sub .jr-name { inset-block-start: calc(10px + 2.1rem); }
   .jr-on .jr-campus-title { inset-block-start: 10px; inset-inline-start: 10px; font-size: .85rem; }
