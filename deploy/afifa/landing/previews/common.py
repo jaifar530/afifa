@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 LANDING = HERE.parent
 SITE = LANDING / "site"
 P = "/landing/p"  # served by the existing /landing/* route (cached for a day)
-V = "1"  # bump after changing any css/js under site/landing/p
+V = "2"  # bump after changing any css/js under site/landing/p
 AR_DIGITS = "٠١٢٣٤٥٦٧٨٩"
 SECTIONS = ("home", "about", "services", "harvest", "contact", "faq")
 
