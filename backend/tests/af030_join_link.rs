@@ -814,6 +814,21 @@ async fn t_teacher_afifa_room_and_meet_start() {
     assert_eq!(r.json["needs_start"], false);
     assert_eq!(r.json["session"]["status"], "in_progress");
     assert_eq!(f.session_status(m).await, "in_progress");
+    assert!(r.json.get("start_refused").is_none(), "{}", r.text);
+    // Review L3: a second Meet حلقة of hers while this one runs: the start is
+    // refused and says so; the address is still given.
+    let meet2 = f.room(T1, "meet").await;
+    let m2 = f
+        .session(meet2, Utc::now() + Duration::minutes(5), "scheduled")
+        .await;
+    let link2 = f.link(meet2).await;
+    let r = f
+        .post(&format!("/api/join/{link2}"), json!({ "start": true }), T1)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["start_refused"], "session_already_in_progress", "{}", r.text);
+    assert_eq!(r.json["url"], LINK);
+    assert_eq!(f.session_status(m2).await, "scheduled");
     // Started: the next opening goes straight to Meet.
     let r = f.join(meet, T1).await;
     assert_eq!(

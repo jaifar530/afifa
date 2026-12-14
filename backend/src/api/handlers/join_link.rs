@@ -130,6 +130,12 @@ pub struct JoinAnswer {
     /// The أميرة, a scheduled Meet حلقة in its window: the page offers
     /// «ابدئي الحلقة وانتقلي إلى Google Meet».
     pub needs_start: bool,
+    /// She asked to start (`{"start": true}`) and the حلقة did not start
+    /// (review L3): `session_already_in_progress` (another of her حلقات is
+    /// still running; the Meet address is still given so the class can go
+    /// on) or `permission_disabled` (her switch to run حلقات is off).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_refused: Option<&'static str>,
     /// Staff only (`teacher`, `observer`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub room_id: Option<Uuid>,
@@ -335,6 +341,7 @@ pub async fn open_link(
     let teacher_meet_scheduled = role == LiveRole::Teacher && is_meet_enter && scheduled;
     let start_now = write && start && teacher_meet_scheduled && access.may(Permission::SessionRun);
     let needs_start = teacher_meet_scheduled && !start_now;
+    let mut start_refused = (write && start && teacher_meet_scheduled && !start_now).then_some("permission_disabled");
     let url = if write && is_meet_enter && !needs_start {
         picked
             .and_then(|s| s.meet_link.as_deref().or(room.meet_link.as_deref()))
@@ -354,6 +361,8 @@ pub async fn open_link(
                         .map_err(server)?;
                 if started {
                     status = Some("in_progress".to_string());
+                } else {
+                    start_refused = Some("session_already_in_progress");
                 }
             }
         }
@@ -436,6 +445,7 @@ pub async fn open_link(
         },
         url,
         needs_start,
+        start_refused,
         room_id: staff.then_some(room.id),
         can_manage: staff
             .then(|| access.may(Permission::RoomEdit) || access.may(Permission::SessionsManage)),

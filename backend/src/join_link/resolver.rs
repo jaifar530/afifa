@@ -7,7 +7,9 @@
 //!
 //! 1. an `in_progress` one that is still current: its room is in memory, or
 //!    its scheduled end plus 30 minutes has not passed (the same test as the
-//!    stuck-حلقة job, D7); several: the latest start;
+//!    stuck-حلقة job, D7); several: the latest start. Exception (review M1):
+//!    once past its scheduled end with its room not in memory, it gives way
+//!    to a later `scheduled` حلقة whose window is open (rule 2);
 //! 2. else a `scheduled` one inside its join window (15 minutes before the
 //!    start until 30 minutes after the scheduled end, both ends included); the
 //!    nearest start wins;
@@ -62,6 +64,11 @@ pub struct Slot {
 impl Slot {
     pub fn opens_at(&self) -> DateTime<Utc> {
         self.scheduled_at - Duration::minutes(OPENS_BEFORE_MIN)
+    }
+
+    /// The scheduled end (start plus duration).
+    pub fn scheduled_end(&self) -> DateTime<Utc> {
+        self.scheduled_at + Duration::minutes(self.duration_minutes.max(0) as i64)
     }
 
     /// Scheduled end plus 30 minutes.
@@ -119,20 +126,8 @@ fn next_scheduled(slots: &[Slot], now: DateTime<Utc>) -> Option<Slot> {
 
 /// Applies the rules of plan 3.2 (see the module).
 pub fn resolve(slots: &[Slot], now: DateTime<Utc>, tz: Tz, live: &HashSet<Uuid>) -> Resolution {
-    // 1. A حلقة in progress that is still current; the latest start.
-    if let Some(s) = slots
-        .iter()
-        .filter(|s| in_progress_is_current(s, now, live))
-        .max_by_key(|s| (s.scheduled_at, s.id))
-    {
-        return Resolution {
-            pick: Pick::InProgress,
-            session: Some(*s),
-            next: None,
-        };
-    }
-    // 2. A scheduled حلقة inside its window; the nearest start.
-    if let Some(s) = slots
+    // 2. (read first) A scheduled حلقة inside its window; the nearest start.
+    let in_window = slots
         .iter()
         .filter(|s| s.status == Status::Scheduled && s.in_window(now))
         .min_by_key(|s| {
@@ -141,8 +136,28 @@ pub fn resolve(slots: &[Slot], now: DateTime<Utc>, tz: Tz, live: &HashSet<Uuid>)
                 s.scheduled_at,
                 s.id,
             )
-        })
+        });
+    // 1. A حلقة in progress that is still current; the latest start.
+    if let Some(s) = slots
+        .iter()
+        .filter(|s| in_progress_is_current(s, now, live))
+        .max_by_key(|s| (s.scheduled_at, s.id))
     {
+        // Review M1: past its scheduled end with nobody in its room, it
+        // yields to a later حلقة of the series whose window is open (two
+        // حلقات less than 45 minutes apart). While its room is live, the
+        // running one wins (plan 3.2).
+        let stale = !live.contains(&s.id) && now > s.scheduled_end();
+        let later_open = in_window.is_some_and(|w| w.scheduled_at > s.scheduled_at);
+        if !(stale && later_open) {
+            return Resolution {
+                pick: Pick::InProgress,
+                session: Some(*s),
+                next: None,
+            };
+        }
+    }
+    if let Some(s) = in_window {
         return Resolution {
             pick: Pick::InWindow,
             session: Some(*s),
@@ -292,18 +307,49 @@ mod tests {
 
     #[test]
     fn in_progress_and_in_window_together_the_running_one_wins() {
-        // A 10:00 حلقة running late and an 11:15 one whose window opened.
+        // A 10:00 حلقة running late (its room live) and an 11:15 one whose
+        // window opened.
         let s = [
             slot(1, at(10, 0), Status::InProgress),
             slot(2, at(11, 15), Status::Scheduled),
         ];
-        assert_eq!(pick(&s, at(11, 5)), (Pick::InProgress, Some(1), None));
+        let live: HashSet<Uuid> = [Uuid::from_u128(1)].into();
+        assert_eq!(pick_live(&s, at(11, 5), &live), (Pick::InProgress, Some(1), None));
+        // Before its scheduled end it wins even with nobody in memory (a Meet
+        // حلقة is never in memory).
+        assert_eq!(pick(&s, at(10, 59)), (Pick::InProgress, Some(1), None));
         // Several running (not possible today): the latest start.
         let s = [
             slot(1, at(10, 0), Status::InProgress),
             slot(2, at(11, 15), Status::InProgress),
         ];
         assert_eq!(pick(&s, at(11, 20)), (Pick::InProgress, Some(2), None));
+    }
+
+    #[test]
+    fn a_finished_but_not_ended_halaqa_yields_to_the_next_one() {
+        // Review M1: 16:00-17:00 left in progress (a Meet حلقة, or a room
+        // nobody ended), the next at 17:20 (its window opens 17:05).
+        let s = [
+            slot(1, at(16, 0), Status::InProgress),
+            slot(2, at(17, 20), Status::Scheduled),
+        ];
+        // 17:04: B's window is not open yet; A is still current.
+        assert_eq!(pick(&s, at(17, 4)), (Pick::InProgress, Some(1), None));
+        // 17:05 onwards: B, although A is current until 17:30.
+        assert_eq!(pick(&s, at(17, 5)), (Pick::InWindow, Some(2), None));
+        assert_eq!(pick(&s, at(17, 25)), (Pick::InWindow, Some(2), None));
+        // Someone still in A's room: A keeps the link (the running one wins).
+        let live: HashSet<Uuid> = [Uuid::from_u128(1)].into();
+        assert_eq!(pick_live(&s, at(17, 10), &live), (Pick::InProgress, Some(1), None));
+        // An earlier scheduled حلقة whose window is still open never takes
+        // over a running later one.
+        let s = [
+            slot(1, at(16, 0), Status::Scheduled),
+            slot(2, at(16, 10), Status::InProgress),
+        ];
+        // 17:20: 16:10 is past its end, 16:00's window is open until 17:30.
+        assert_eq!(pick(&s, at(17, 20)), (Pick::InProgress, Some(2), None));
     }
 
     #[test]
