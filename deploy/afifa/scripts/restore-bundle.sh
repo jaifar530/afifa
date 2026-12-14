@@ -18,6 +18,7 @@ mv "$work/db.sql.gz" "$work/backend-image.tar.gz" "$work/backend-image.name" "$A
 cp -a "$work/." "$APP_DIR/"
 [ -f "$APP_DIR/monitoring/alloy.env" ] && chmod 600 "$APP_DIR/monitoring/alloy.env"
 chmod 600 "$APP_DIR/.env"; chmod +x "$APP_DIR"/scripts/*.sh
+[ -f "$APP_DIR/email-quota.env" ] && chmod 600 "$APP_DIR/email-quota.env"
 cd "$APP_DIR"
 
 echo "==> backend image"

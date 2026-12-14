@@ -25,6 +25,7 @@ if [ -f /etc/default/alloy ] && grep -q '^GCLOUD_RW_API_KEY=' /etc/default/alloy
   cp /etc/default/alloy "$work/alloy.env"
 fi
 [ -f garage.toml ] && extra="$extra garage.toml"
+[ -f email-quota.env ] && extra="$extra email-quota.env"   # AF-037 settings (owner address)
 # AF-008: recordings live in data/garage (Garage's files and its metadata
 # database). Garage is paused while data/ is packed so the copy is consistent;
 # a running recording would lose its upload, so refuse then.

@@ -40,6 +40,7 @@ fi
 tar -C .deploy-new -cf - . | tar -C $APP_DIR --overwrite --no-same-owner -xf -
 rm -rf .deploy-new
 chmod +x scripts/*.sh monitoring/*.sh
+scripts/install-cron.sh >/dev/null   # AF-037: schedules live in install-cron.sh
 if [ -d /etc/alloy ]; then
   install -m 644 monitoring/config.alloy /etc/alloy/config.alloy
   if systemctl is-active -q alloy; then systemctl reload alloy; fi

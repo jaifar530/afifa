@@ -19,6 +19,7 @@ if [ "$(docker inspect -f '{{.State.Running}}' afifa-garage 2>/dev/null)" = true
     "SELECT count(*) FILTER (WHERE status IN ('starting','active','ending')) || ' running, ' || count(*) || ' in total' FROM session_recordings" \
     2>/dev/null || echo "no table yet"
 fi
+"$APP_DIR/scripts/email-quota.sh" --status 2>/dev/null || echo "emails sent     : check failed (scripts/email-quota.sh --status)"   # AF-037
 printf 'last backup     : '; ls -1t backups/db-*.sql.gz 2>/dev/null | head -1 || echo none
 free -h | awk 'NR==2{print "memory          : "$3" used of "$2}'
 df -h / | awk 'NR==2{print "disk            : "$3" used of "$2" ("$5")"}'
