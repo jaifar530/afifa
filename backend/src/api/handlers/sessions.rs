@@ -1180,6 +1180,11 @@ pub async fn update_session(
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
 
+        // AF-035: every start writes its moment.
+        crate::session_life::mark_started(&mut tx, id, Utc::now())
+            .await
+            .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
+
         crate::google::sync::enqueue_room_sync(&mut *tx, session.room_id)
             .await
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
@@ -1197,6 +1202,8 @@ pub async fn update_session(
 
         // AF-039: the ordinary end of each forgotten حلقة.
         crate::session_life::after_auto_completed(&state, check.ended()).await;
+        // AF-035: a Google-made Meet room is opened.
+        let meet_open = crate::session_life::after_start(&state, id, Utc::now()).await;
 
         if updated.status == "in_progress" && session.status != "in_progress" {
             crate::services::product_events::track(
@@ -1214,6 +1221,7 @@ pub async fn update_session(
 
         return Ok(Json(UpdatedSession {
             ended_previous: crate::session_life::ended_previous(check.ended()),
+            meet_open,
             session: updated,
         }));
     }
@@ -1284,6 +1292,7 @@ pub async fn update_session(
     Ok(Json(UpdatedSession {
         session: updated,
         ended_previous: None,
+        meet_open: None,
     }))
 }
 
@@ -1294,6 +1303,11 @@ pub struct UpdatedSession {
     #[serde(flatten)]
     pub session: SessionPublic,
     pub ended_previous: Option<crate::session_life::EndedPrevious>,
+    /// AF-035: a start opened the حلقة's Meet room made by Afifa: `ok`,
+    /// `failed` (retried for 5 minutes; she admits students in Meet
+    /// meanwhile), `unmanaged` (her Google permission is dead: the room was
+    /// not opened); null otherwise.
+    pub meet_open: Option<&'static str>,
 }
 
 pub async fn delete_session(
@@ -1708,8 +1722,8 @@ pub async fn create_instant_session(
     };
 
     let session_id: Uuid = sqlx::query_scalar(
-        "INSERT INTO sessions (room_id, title, scheduled_at, duration_minutes, status) \
-         VALUES ($1, NULL, $2, $3, 'in_progress'::session_status) \
+        "INSERT INTO sessions (room_id, title, scheduled_at, duration_minutes, status, started_at) \
+         VALUES ($1, NULL, $2, $3, 'in_progress'::session_status, $2) \
          RETURNING id",
     )
     .bind(room_id)

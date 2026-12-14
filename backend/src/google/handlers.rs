@@ -248,18 +248,24 @@ pub struct VenueResponse {
     /// AF-035 (staff only, as this whole answer): the series' Meet room made
     /// by Afifa, if one is not retired.
     pub meet_space: Option<super::meet_space::SpaceView>,
+    /// AF-035 (after W1): «تنشئه عفيفة» would be accepted for the series'
+    /// أميرة now ([`super::meet_space::create_offered`]).
+    pub meet_create_offered: bool,
 }
 
 async fn room_venue_answer(state: &AppState, room_id: Uuid) -> ApiResult<VenueResponse> {
-    let row: Option<(String, String, Option<String>, String)> = sqlx::query_as(
-        "SELECT venue, delivery_mode, NULLIF(btrim(meet_link), ''), meet_link_source FROM rooms WHERE id = $1",
+    let row: Option<(String, String, Option<String>, String, Uuid)> = sqlx::query_as(
+        "SELECT venue, delivery_mode, NULLIF(btrim(meet_link), ''), meet_link_source, teacher_id FROM rooms WHERE id = $1",
     )
     .bind(room_id)
     .fetch_optional(&state.db)
     .await
     .map_err(server_error)?;
-    let (venue, delivery_mode, meet_link, source) =
+    let (venue, delivery_mode, meet_link, source, teacher_id) =
         row.ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
+    let meet_create_offered = super::meet_space::create_offered(state, teacher_id)
+        .await
+        .map_err(server_error)?;
     let enabled = crate::join_link::meet_delivery_enabled(&state.db)
         .await
         .map_err(server_error)?;
@@ -274,6 +280,7 @@ async fn room_venue_answer(state: &AppState, room_id: Uuid) -> ApiResult<VenueRe
         meet_link,
         meet_delivery_enabled: enabled,
         meet_space,
+        meet_create_offered,
     })
 }
 
@@ -511,6 +518,9 @@ pub struct SessionVenueResponse {
     /// AF-035 (staff only, as this whole answer): the Meet room made by Afifa
     /// behind the link in effect, if one is not retired.
     pub meet_space: Option<super::meet_space::SpaceView>,
+    /// AF-035 (after W1): «تنشئه عفيفة» would be accepted for the series'
+    /// أميرة now ([`super::meet_space::create_offered`]).
+    pub meet_create_offered: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -572,11 +582,13 @@ impl SessionVenueRow {
         enabled: bool,
         switched: Option<bool>,
         meet_space: Option<super::meet_space::SpaceView>,
+        meet_create_offered: bool,
     ) -> SessionVenueResponse {
         let meet_link_source = self.link_source();
         SessionVenueResponse {
             meet_link_source,
             meet_space,
+            meet_create_offered,
             session_id,
             venue: self.effective(enabled).to_string(),
             status: self.status,
@@ -618,7 +630,8 @@ pub async fn get_session_venue(
     require_venue_reader(&state, &auth, row.room_id, Permission::SessionsManage).await?;
     let enabled = crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)?;
     let space = session_space_view(&state, &row, session_id).await?;
-    Ok(Json(row.answer(session_id, enabled, None, space)))
+    let offered = super::meet_space::create_offered(&state, row.teacher_id).await.map_err(server_error)?;
+    Ok(Json(row.answer(session_id, enabled, None, space, offered)))
 }
 
 /// `PUT /api/sessions/{id}/venue`: the حلقة's own mode (D11) and link.
@@ -865,7 +878,8 @@ pub async fn set_session_venue(
         crate::join_link::switch::after_switch(&state, session_id, to, &row.join_code, row.venue_changed_at).await;
     }
     let space = session_space_view(&state, &row, session_id).await?;
-    Ok(Json(row.answer(session_id, enabled, Some(switched), space)))
+    let offered = super::meet_space::create_offered(&state, row.teacher_id).await.map_err(server_error)?;
+    Ok(Json(row.answer(session_id, enabled, Some(switched), space, offered)))
 }
 
 // ───────────────────────── join window, Meet start, attendance ─────────────────────────

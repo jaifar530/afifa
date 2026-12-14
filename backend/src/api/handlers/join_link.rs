@@ -139,6 +139,14 @@ pub struct JoinAnswer {
     /// AF-039: her start completed a forgotten حلقة of hers (past its
     /// scheduled end): `{id, title, scheduled_at}`; null otherwise.
     pub ended_previous: Option<crate::session_life::EndedPrevious>,
+    /// AF-035: her start opened the حلقة's Meet room made by Afifa: `ok` |
+    /// `failed` | `unmanaged`; null otherwise (no start, or not such a room).
+    pub meet_open: Option<&'static str>,
+    /// AF-035 (plan 5.8 point 6): a student on a Meet حلقة: the e-mail of her
+    /// Afifa account, the one to use in Google (`join.sameAccount`); the Meet
+    /// address she is given carries it as Google's `authuser` hint.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub same_account_email: Option<String>,
     /// Staff only (`teacher`, `observer`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub room_id: Option<Uuid>,
@@ -336,8 +344,39 @@ pub async fn open_link(
             delivery_enabled,
         )
     });
-    let answer_state = state_of(resolution.pick, mode);
+    // AF-035 (plan 5.8 point 2): in a Meet room Afifa still manages, a
+    // student waits on Afifa's page until the أميرة starts (the room is
+    // closed until then). A pasted link and a room Afifa no longer manages
+    // keep AF-030's answer; the أميرة and observers keep theirs (D1 of W1).
+    let managed_wait = match picked {
+        Some(s)
+            if role == LiveRole::Student
+                && resolution.pick == Pick::InWindow
+                && mode == Some(Mode::GoogleMeet) =>
+        {
+            crate::google::meet_life::is_managed(&state.db, s.id)
+                .await
+                .map_err(server)?
+        }
+        _ => false,
+    };
+    let answer_state = if managed_wait {
+        "wait_start"
+    } else {
+        state_of(resolution.pick, mode)
+    };
     let mut status = picked.map(|s| s.status.clone());
+    // AF-035 (plan 5.8 point 6): the student's own account, on Meet answers.
+    let same_account_email: Option<String> =
+        if role == LiveRole::Student && mode == Some(Mode::GoogleMeet) {
+            sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+                .bind(actor.id)
+                .fetch_optional(&state.db)
+                .await
+                .map_err(server)?
+        } else {
+            None
+        };
 
     let is_meet_enter = answer_state == "enter" && mode == Some(Mode::GoogleMeet);
     let scheduled = status.as_deref() == Some("scheduled");
@@ -350,6 +389,10 @@ pub async fn open_link(
         picked
             .and_then(|s| s.meet_link.as_deref().or(room.meet_link.as_deref()))
             .and_then(|l| join_link::meet_link::normalize(l).ok())
+            .map(|l| match same_account_email.as_deref() {
+                Some(email) => with_account_hint(&l, email),
+                None => l,
+            })
     } else {
         None
     };
@@ -396,6 +439,12 @@ pub async fn open_link(
                     }
                 };
                 if started {
+                    // AF-035: every start writes its moment.
+                    crate::session_life::mark_started(&mut tx, s.id, now)
+                        .await
+                        .map_err(server)?;
+                }
+                if started {
                     status = Some("in_progress".to_string());
                 } else {
                     start_refused = Some("session_already_in_progress");
@@ -436,6 +485,12 @@ pub async fn open_link(
         tx.commit().await.map_err(server)?;
     }
     crate::session_life::after_auto_completed(state, &auto_ended).await;
+    // AF-035: her start opens the Meet room Afifa made (students waiting on
+    // Afifa's page are let through by the start itself).
+    let meet_open = match picked {
+        Some(s) if started => crate::session_life::after_start(state, s.id, now).await,
+        _ => None,
+    };
     if started {
         crate::services::product_events::track(
             &state.db,
@@ -484,10 +539,24 @@ pub async fn open_link(
         needs_start,
         start_refused,
         ended_previous: crate::session_life::ended_previous(&auto_ended),
+        meet_open,
+        same_account_email,
         room_id: staff.then_some(room.id),
         can_manage: staff
             .then(|| access.may(Permission::RoomEdit) || access.may(Permission::SessionsManage)),
     })
+}
+
+/// AF-035 (plan 5.8 point 6): Google's account hint on a Meet address:
+/// `authuser=<e-mail>`, URL-encoded, after `?` or `&` as the address needs.
+pub fn with_account_hint(url: &str, email: &str) -> String {
+    match reqwest::Url::parse(url) {
+        Ok(mut u) => {
+            u.query_pairs_mut().append_pair("authuser", email);
+            u.to_string()
+        }
+        Err(_) => url.to_string(),
+    }
 }
 
 /// `POST /api/join/{code}`, body `{}` or `{"start": true}` (optional).
@@ -693,6 +762,19 @@ mod tests {
         assert_eq!(state_of(Pick::InProgress, Some(InPerson)), "in_person");
         assert_eq!(state_of(Pick::Ended, Some(InPerson)), "ended");
         assert_eq!(state_of(Pick::Cancelled, Some(InPerson)), "cancelled");
+    }
+
+    #[test]
+    fn the_account_hint_is_encoded_and_joined_as_the_address_needs() {
+        assert_eq!(
+            with_account_hint("https://meet.google.com/abc-defg-hij", "huda+1@example.com"),
+            "https://meet.google.com/abc-defg-hij?authuser=huda%2B1%40example.com"
+        );
+        assert_eq!(
+            with_account_hint("https://meet.google.com/abc-defg-hij?hs=1", "a@b.om"),
+            "https://meet.google.com/abc-defg-hij?hs=1&authuser=a%40b.om"
+        );
+        assert_eq!(with_account_hint("not a url", "a@b.om"), "not a url");
     }
 
     #[test]

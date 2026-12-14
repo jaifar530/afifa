@@ -86,7 +86,7 @@ pub struct SpaceRow {
     pub rest_closed: bool,
 }
 
-const SPACE_COLS: &str =
+pub(crate) const SPACE_COLS: &str =
     "id, owner_id, room_id, session_id, space_name, meeting_uri, access_type, state, \
      created_at, checked_at, retired_at, last_error, rest_closed";
 
@@ -146,27 +146,27 @@ pub enum Target {
 }
 
 impl Target {
-    fn room_id(self) -> Uuid {
+    pub(crate) fn room_id(self) -> Uuid {
         match self {
             Target::Room(r) | Target::Session(r, _) => r,
         }
     }
 
-    fn session_id(self) -> Option<Uuid> {
+    pub(crate) fn session_id(self) -> Option<Uuid> {
         match self {
             Target::Room(_) => None,
             Target::Session(_, s) => Some(s),
         }
     }
 
-    fn lock_key(self) -> String {
+    pub(crate) fn lock_key(self) -> String {
         match self {
             Target::Room(r) => format!("meet_space:room:{r}"),
             Target::Session(_, s) => format!("meet_space:session:{s}"),
         }
     }
 
-    fn scope(self) -> &'static str {
+    pub(crate) fn scope(self) -> &'static str {
         match self {
             Target::Room(_) => "room",
             Target::Session(..) => "session",
@@ -207,7 +207,7 @@ where
 
 /// Google said her permission is dead (`invalid_grant`): the credential is
 /// marked so her status and the admin card say «أعيدي الربط».
-async fn mark_dead(state: &AppState, user_id: Uuid) {
+pub(crate) async fn mark_dead(state: &AppState, user_id: Uuid) {
     let r = sqlx::query(
         "UPDATE google_credentials SET status = 'error', last_error = 'invalid_grant' WHERE user_id = $1 AND status = 'active'",
     )
@@ -274,7 +274,7 @@ pub async fn create_session_space(
 
 /// Is a حلقة running whose Meet link is this target's? The حلقة itself, or
 /// for the series' link a running حلقة without a link of its own.
-async fn running_on<'e, E>(db: E, target: Target) -> Result<bool, sqlx::Error>
+pub(crate) async fn running_on<'e, E>(db: E, target: Target) -> Result<bool, sqlx::Error>
 where
     E: sqlx::PgExecutor<'e>,
 {
@@ -297,7 +297,7 @@ where
     }
 }
 
-async fn active_space<'e, E>(db: E, target: Target) -> Result<Option<SpaceRow>, sqlx::Error>
+pub(crate) async fn active_space<'e, E>(db: E, target: Target) -> Result<Option<SpaceRow>, sqlx::Error>
 where
     E: sqlx::PgExecutor<'e>,
 {
@@ -431,8 +431,12 @@ pub async fn create_or_replace(
     //    the link and its source on the series or the حلقة.
     let old = write_new_space(
         state,
-        auth,
-        ip,
+        NewSpaceBy {
+            who: crate::audit::Who::from(auth),
+            set_by: Some(auth.id),
+            ip: crate::audit::known_ip(ip),
+            reason: None,
+        },
         target,
         &room.name,
         room.teacher_id,
@@ -539,11 +543,21 @@ pub struct Retired {
 /// the new one, puts its address on the series or the حلقة with the source
 /// `google`, and writes the audit row (never the address). Returns the room
 /// it retired.
+/// Who writes a new room ([`write_new_space`]): a press (the user, her IP)
+/// or the server (AF-035 B2: a lost room replaced, `reason: "lost"`).
+pub(crate) struct NewSpaceBy<'a> {
+    pub who: crate::audit::Who<'a>,
+    /// `rooms.meet_link_set_by` (None for the server).
+    pub set_by: Option<Uuid>,
+    pub ip: Option<std::net::IpAddr>,
+    /// Written in the audit details as `reason` when set.
+    pub reason: Option<&'static str>,
+}
+
 #[allow(clippy::too_many_arguments)]
-async fn write_new_space(
+pub(crate) async fn write_new_space(
     state: &AppState,
-    auth: &AuthenticatedUser,
-    ip: std::net::IpAddr,
+    by: NewSpaceBy<'_>,
     target: Target,
     room_name: &str,
     owner_id: Uuid,
@@ -587,7 +601,7 @@ async fn write_new_space(
             )
             .bind(r)
             .bind(link)
-            .bind(auth.id)
+            .bind(by.set_by)
             .execute(&mut *tx)
             .await?;
             crate::audit::Target::room(r, room_name)
@@ -604,14 +618,19 @@ async fn write_new_space(
             crate::audit::Target::session(s, &label)
         }
     };
+    let mut details = json!({ "scope": target.scope(), "link_changed": true, "link_source": SOURCE_GOOGLE,
+                              "replaced": old.is_some() });
+    if let Some(reason) = by.reason {
+        details["reason"] = json!(reason);
+        details["replaced"] = json!(true);
+    }
     crate::audit::record(
         &mut tx,
-        crate::audit::Who::from(auth),
+        by.who,
         crate::audit::Action::VenueChanged,
         audit_target,
-        json!({ "scope": target.scope(), "link_changed": true, "link_source": SOURCE_GOOGLE,
-                "replaced": old.is_some() }),
-        crate::audit::known_ip(ip),
+        details,
+        by.ip,
     )
     .await?;
     tx.commit().await?;
@@ -851,6 +870,26 @@ pub async fn on_teacher_changed(
         .collect();
     close_all(state, &retired).await;
     Ok(retired.len())
+}
+
+/// `meet_create_offered` of the venue answers (build notes 1.4, added after
+/// W1): would `POST …/meet-space` be accepted for this أميرة now? The Meet
+/// API configuration is present, `meet_auto_mode` lets her (`on`, or
+/// `testers` and she is listed), and her stored credential holds the Meet
+/// permission and is not dead. (The series' own refusals, archived or
+/// حضوري, are the picker's business.)
+pub async fn create_offered(state: &AppState, teacher_id: Uuid) -> Result<bool, sqlx::Error> {
+    if !state.config.google.meet_api_ready() {
+        return Ok(false);
+    }
+    let settings = settings::load(&state.db).await?;
+    if !super::connection::meet_switch_allows(state, teacher_id, &settings).await? {
+        return Ok(false);
+    }
+    Ok(matches!(
+        meet_credential(&state.db, teacher_id).await?,
+        Some((_, status)) if status == "active"
+    ))
 }
 
 /// The room shown with a venue answer: the newest one of the target that

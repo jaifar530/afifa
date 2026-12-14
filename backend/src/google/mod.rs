@@ -18,6 +18,7 @@ pub mod grants;
 pub mod handlers;
 pub mod limiter;
 pub mod meet;
+pub mod meet_life;
 pub mod meet_space;
 pub mod oauth;
 pub mod rrule;
@@ -143,6 +144,10 @@ pub fn spawn_background(state: AppState) {
             });
         }
     }
+
+    // AF-035 phase B2: the life of Afifa's Meet rooms (open retry, the check
+    // before each حلقة, the automatic start); nothing without the Meet API.
+    meet_life::spawn(state.clone());
 
     tokio::spawn(async move {
         // AF-030: the first run waits until clients had time to reconnect

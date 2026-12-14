@@ -272,9 +272,127 @@ pub async fn on_completed(state: &AppState, session_id: Uuid, kind: EndKind) {
             }
         }
     }
-    // AF-035 phase B2 hook: close the Google-made Meet room of the حلقة
-    // (`crate::google::meet_life::on_session_completed`) goes here, so every
-    // end (page, next started, stale job) closes it.
+    // AF-035 phase B2: the Google-made Meet room of the حلقة goes back to
+    // its rest access (every end: page, next started, stale job), and an
+    // early end on its page tells the attendance reader.
+    crate::google::meet_life::on_session_completed(state, session_id, kind, Utc::now()).await;
+}
+
+/// AF-035: every start writes the moment (`sessions.started_at`), any mode;
+/// called in the start's transaction once the status is `in_progress`.
+pub async fn mark_started(
+    conn: &mut PgConnection,
+    session_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE sessions SET started_at = $2 WHERE id = $1 AND status::text = 'in_progress'",
+    )
+    .bind(session_id)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// AF-035: after a start committed (every start path): the Google-made Meet
+/// room of the حلقة is opened. The start answers carry the result as
+/// `meet_open` (`ok` | `failed` | `unmanaged`; `None` when the حلقة is not
+/// held in a room Afifa made).
+pub async fn after_start(
+    state: &AppState,
+    session_id: Uuid,
+    now: DateTime<Utc>,
+) -> Option<&'static str> {
+    crate::google::meet_life::open_at_start(state, session_id, now).await
+}
+
+/// AF-035 (plan 5.4): the automatic start of a scheduled حلقة whose أميرة
+/// is in its Meet room without having pressed «ابدئي الحلقة». The same start
+/// as hers: her lock, [`clear_for_start`] (by the server), `in_progress`,
+/// `started_at`, calendar sync, then [`after_auto_completed`] and
+/// [`after_start`]. Audit `session_auto_started` (actor `system`, `details`
+/// from the caller). Nothing happens when her switch to run حلقات is off,
+/// when the حلقة is no longer `scheduled`, or when another of hers is still
+/// inside its time. `Ok(Some(meet_open))` when it started.
+pub async fn start_automatically(
+    state: &AppState,
+    session_id: Uuid,
+    teacher_id: Uuid,
+    details: serde_json::Value,
+    now: DateTime<Utc>,
+) -> Result<Option<Option<&'static str>>, sqlx::Error> {
+    let role: Option<String> = sqlx::query_scalar("SELECT role::text FROM users WHERE id = $1")
+        .bind(teacher_id)
+        .fetch_optional(&state.db)
+        .await?;
+    let Some(role) = role.as_deref().and_then(crate::authz::Role::parse) else {
+        return Ok(None);
+    };
+    let settings = crate::authz::RoleSettings::for_role(&state.db, role).await?;
+    if !crate::authz::allows(role, crate::authz::Permission::SessionRun, &settings) {
+        tracing::info!(%session_id, "automatic start skipped: her switch to run sessions is off");
+        return Ok(None);
+    }
+    let mut tx = state.db.begin().await?;
+    lock_teacher(&mut tx, teacher_id).await?;
+    let row: Option<(String, Uuid, String)> = sqlx::query_as(
+        "SELECT s.status::text, s.room_id, r.name FROM sessions s JOIN rooms r ON r.id = s.room_id \
+         WHERE s.id = $1 FOR UPDATE OF s",
+    )
+    .bind(session_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((status, room_id, room_name)) = row else {
+        return Ok(None);
+    };
+    if status != "scheduled" {
+        return Ok(None);
+    }
+    let check = clear_for_start(
+        &mut tx,
+        &state.rooms,
+        teacher_id,
+        session_id,
+        audit::Who::System,
+        now,
+    )
+    .await?;
+    let StartCheck::Clear { ended } = check else {
+        tracing::info!(%session_id, "automatic start skipped: another session of hers is still running");
+        return Ok(None);
+    };
+    sqlx::query(
+        "UPDATE sessions SET status = 'in_progress'::session_status \
+         WHERE id = $1 AND status::text = 'scheduled'",
+    )
+    .bind(session_id)
+    .execute(&mut *tx)
+    .await?;
+    mark_started(&mut tx, session_id, now).await?;
+    crate::google::sync::enqueue_room_sync(&mut *tx, room_id).await?;
+    let label = format!("{room_name} / {session_id}");
+    audit::record(
+        &mut tx,
+        audit::Who::System,
+        audit::Action::SessionAutoStarted,
+        audit::Target::session(session_id, &label),
+        details,
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    after_auto_completed(state, &ended).await;
+    crate::services::product_events::track(
+        &state.db,
+        "session_started",
+        Some(teacher_id),
+        Some(role.key()),
+        json!({ "session_id": session_id, "room_id": room_id,
+                "venue": crate::join_link::VENUE_MEET, "via": "auto_start" }),
+    )
+    .await;
+    Ok(Some(after_start(state, session_id, now).await))
 }
 
 #[cfg(test)]

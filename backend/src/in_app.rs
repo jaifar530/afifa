@@ -55,8 +55,15 @@ pub const KIND_EMAIL_MONTH_80: &str = "email_month_80";
 /// `{count, threshold: 50 | 80, cap: 100, guard: bool}` (once per threshold).
 pub const KIND_GOOGLE_GRANTS: &str = "google_grants";
 
+/// AF-035 (plan 5.4, the check before a حلقة): Google no longer has her
+/// Meet room (not found, or no permission), so Afifa made a new one in her
+/// account and the link now leads to it. To the series' أميرة only (no
+/// e-mail): `{room_id, room_name, session_id, scheduled_at, timezone, scope:
+/// room|session, reason: not_found|no_permission}`. Never the address.
+pub const KIND_MEET_SPACE_REPLACED: &str = "meet_space_replaced";
+
 /// Every kind the website knows how to draw.
-pub const KINDS: [&str; 12] = [
+pub const KINDS: [&str; 13] = [
     KIND_TITLE_REMINDER,
     KIND_ATTENDANCE_DUE,
     KIND_ATTENDANCE_NOTICE,
@@ -69,6 +76,7 @@ pub const KINDS: [&str; 12] = [
     KIND_REMINDER_FORECAST,
     KIND_EMAIL_MONTH_80,
     KIND_GOOGLE_GRANTS,
+    KIND_MEET_SPACE_REPLACED,
 ];
 
 /// Adds an entry for `user_id`. With a `dedupe_key` a second call for the
