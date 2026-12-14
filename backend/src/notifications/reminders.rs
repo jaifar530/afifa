@@ -202,7 +202,9 @@ pub fn a_skip_within(a_minutes: i64) -> Duration {
 /// Is stage A due at `now` for a حلقة starting at `start`, created at
 /// `created_at`? Its moment has come; the حلقة existed at that moment (one
 /// created after it gets B only); the start is not near; not in the night
-/// (a run that catches up late waits for the morning).
+/// (a run that catches up late waits for the morning). A moment just before
+/// 22:00 is still sent by a run up to [`A_NIGHT_GRACE_MINUTES`] after it, so
+/// the 10-minute loop cannot push it into the night.
 pub fn a_due(
     start: DateTime<Utc>,
     created_at: DateTime<Utc>,
@@ -210,8 +212,16 @@ pub fn a_due(
     now: DateTime<Utc>,
 ) -> bool {
     let at = a_moment(start, a_minutes);
-    now >= at && created_at <= at && now < start - a_skip_within(a_minutes) && !is_night(now)
+    let in_grace = now - at <= chrono::Duration::minutes(A_NIGHT_GRACE_MINUTES);
+    now >= at
+        && created_at <= at
+        && now < start - a_skip_within(a_minutes)
+        && (!is_night(now) || in_grace)
 }
+
+/// R2: how long after its moment a stage A e-mail may still leave in the
+/// night (a moment at 21:55 and the next run at 22:04).
+pub const A_NIGHT_GRACE_MINUTES: i64 = 15;
 
 /// Stage B's moment.
 pub fn b_moment(start: DateTime<Utc>, b_minutes: i64) -> DateTime<Utc> {
@@ -1119,6 +1129,17 @@ mod tests {
             .with_ymd_and_hms(y, m, d, h, min, 0)
             .unwrap()
             .with_timezone(&Utc)
+    }
+
+    #[test]
+    fn stage_a_moment_just_before_the_night_is_not_lost() {
+        // 00:55 حلقة with A at 180 min: moment 21:55 the evening before (not
+        // night); the next run at 22:04 still sends it; one at 22:20 waits.
+        let start = mct(2030, 5, 7, 0, 55);
+        let created = mct(2030, 5, 1, 9, 0);
+        assert_eq!(a_moment(start, 180), mct(2030, 5, 6, 21, 55));
+        assert!(a_due(start, created, 180, mct(2030, 5, 6, 22, 4)));
+        assert!(!a_due(start, created, 180, mct(2030, 5, 6, 22, 20)));
     }
 
     #[test]

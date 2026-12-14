@@ -266,7 +266,7 @@ impl Fx {
         sqlx::query_as(
             "SELECT n.subject, n.body_html, n.body_text, n.status FROM notifications n \
              JOIN reminder_claims rc ON rc.notification_id = n.id \
-             WHERE n.recipient_user_id = $1 AND rc.session_id = $2 ORDER BY n.created_at, n.id",
+             WHERE n.recipient_user_id = $1 AND rc.session_id = $2 ORDER BY n.created_at, rc.claim_key",
         )
         .bind(self.id(w))
         .bind(session)
