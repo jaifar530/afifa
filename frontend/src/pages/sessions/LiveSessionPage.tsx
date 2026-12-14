@@ -4,7 +4,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useBlocker, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 import { userFacingApiError } from "../../lib/api";
+import { sessionKeys } from "../../lib/queryKeys";
 import { syncdbg } from "../../lib/syncdbg";
 import type { PlanStatusChangedMessage } from "../../hooks/useSessionWebSocket";
 import type {
@@ -16,6 +18,7 @@ import { useAuthStore } from "../../stores/authStore";
 import { can } from "../../lib/permissions";
 import { useMushafInteraction, type MushafWordClickData } from "../../hooks/useMushafInteraction";
 import { useSessionState, type SessionParticipant } from "../../hooks/useSessionState";
+import { useObserveAccessCheck } from "../../hooks/useObserveAccessCheck";
 import { MushafCanvas } from "../../components/mushaf/MushafCanvas";
 import { MushafNavigatorSheet } from "../../components/mushaf/MushafNavigatorSheet";
 import { MushafReader } from "../../components/mushaf/MushafReader";
@@ -35,6 +38,7 @@ import {
   LiveSessionLoadError,
   LiveSessionLoading,
   LiveSessionNotStarted,
+  LiveSessionObserveLost,
 } from "./components/LiveSessionEarlyStates";
 import { LiveSessionDesktopActionBar } from "./components/LiveSessionDesktopActionBar";
 import { LiveSessionTopBar } from "./components/LiveSessionTopBar";
@@ -433,12 +437,25 @@ function LiveSessionPageInner() {
     sessionDetail.status === "in_progress"
   );
 
+  // AF-019 phase 5: the server drops an observer whose teacher is no longer
+  // hers (or whose role changed) and refuses her reconnects. After each
+  // refused attempt, ask whether she may still listen; if not, stop
+  // reconnecting and say why. A session that ended meanwhile goes into the
+  // cache, and the redirect above takes her to the session page.
+  const queryClient = useQueryClient();
+  const isObserverRef = useRef(false);
+  const observeAccess = useObserveAccessCheck({
+    sessionId: id ?? "",
+    isObserving: () => isObserverRef.current,
+    onEnded: (fresh) => queryClient.setQueryData(sessionKeys.detail(fresh.id), fresh),
+  });
+
   const sessionState = useSessionState({
     sessionId: id ?? "",
     token: token ?? "",
     myUserId: user?.id ?? "",
     teacherId: sessionDetail?.teacher_id ?? "",
-    enabled: sessionReady && !anotherTab && !authExpired,
+    enabled: sessionReady && !anotherTab && !authExpired && !observeAccess.lost,
     onSessionEnded: onSessionEndedNav,
     onGradeNotification,
     onAnnotationAdded: (annotation) => {
@@ -471,6 +488,7 @@ function LiveSessionPageInner() {
     },
     onAnotherTab: () => setAnotherTab(true),
     onAuthExpired: () => setAuthExpired(true),
+    onConnectFailed: observeAccess.check,
     onJoinRejected: (message) => {
       if (message === "Room is full" || message === "Halaqah is full") {
         navigate(`/sessions/${id}`, {
@@ -491,6 +509,10 @@ function LiveSessionPageInner() {
   });
 
   isTeacherRef.current = sessionState.isTeacher;
+  // Sticky for this page: when the server drops her it also broadcasts
+  // `user-left` for her, so she vanishes from her own participant list and
+  // `isObserver` falls back to false just when the access check is needed.
+  if (sessionState.isObserver) isObserverRef.current = true;
 
   const planOps = usePlanTransitions(id ?? "");
 
@@ -499,18 +521,19 @@ function LiveSessionPageInner() {
     ({ currentLocation, nextLocation }) =>
       sessionReady &&
       !anotherTab &&
+      !observeAccess.lost &&
       currentLocation.pathname !== nextLocation.pathname,
   );
 
   useEffect(() => {
-    if (!sessionReady || anotherTab) return;
+    if (!sessionReady || anotherTab || observeAccess.lost) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [sessionReady, anotherTab]);
+  }, [sessionReady, anotherTab, observeAccess.lost]);
 
   useEffect(() => {
     if (!announce) return;
@@ -1565,6 +1588,10 @@ function LiveSessionPageInner() {
   if (!id) {
     return null;
   }
+
+  // AF-019 phase 5: before the load error, which a refetch of the session
+  // (404 now) would otherwise show without saying why.
+  if (observeAccess.lost) return <LiveSessionObserveLost />;
 
   if (sessionDetail && inPersonSession) {
     return (

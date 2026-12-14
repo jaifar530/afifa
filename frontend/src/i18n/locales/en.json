@@ -82,6 +82,7 @@
     "sessionSubmit": "Set the date and continue",
     "sessionLocked": "This step can't be skipped — a halaqah without a date can't be shared",
     "shareTitle": "Your halaqah is ready — share it so students can find it",
+    "shareTitleForTeacher": "{{teacher}}'s halaqah is ready — share it so students can find it",
     "shareSkip": "Already shared — skip",
     "shareDone": "Done — go to the halaqah",
     "firstSessionTitle": "First session"
@@ -1145,6 +1146,9 @@
     "attendanceEmptyDescription": "Mark attendance from the session controls. Enroll students in the halaqah if the list is empty.",
     "primaryStartSubtitle": "Begin the session and start logging recitations live.",
     "primaryLiveHelper": "This session is in progress. Open the live halaqah to log recitations in real time, or end the session when you are done.",
+    "primaryLiveHelperObserver": "This session is in progress. You can listen without taking part; the teacher and the students see your name in the participant list.",
+    "primaryLiveHelperObserverCanEnd": "This session is in progress. You can listen without taking part (your name shows in the participant list), or end the session when it is over.",
+    "recitationsEmptyObserver": "The students' recitations will appear here once the teacher grades them.",
     "primaryRunningJustStarted": "In progress · less than a minute since the scheduled start",
     "primaryRunningFor": "~{{count}} min since the scheduled start",
     "sessionEndedAt": "Session ended at {{time}}",
@@ -1356,6 +1360,11 @@
       "title": "Session expired",
       "body": "Your login expired during the session. Sign in again, then rejoin the class.",
       "action": "Back to session page"
+    },
+    "observeLost": {
+      "title": "Your listening to this session has ended",
+      "body": "The supervision of this halaqah's teacher or your permissions changed, so you can no longer listen to this session.",
+      "action": "Go to your home page"
     },
     "turn": {
       "noReciter": "No reciter",
@@ -1591,6 +1600,7 @@
     "email": "Email",
     "nativeShare": "Share…",
     "inviteMessage": "Join my circle \"{{name}}\" on Afifa:",
+    "inviteMessageForTeacher": "Join the circle \"{{name}}\" with {{teacher}} on Afifa:",
     "advanced": "Advanced",
     "expiry": "Expiry date",
     "maxUses": "Max uses",

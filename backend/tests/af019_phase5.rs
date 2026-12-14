@@ -290,9 +290,10 @@ impl Fx {
             .unwrap_or_default()
             .iter()
             .filter(|r| {
-                // livekit-api sends `/twirp%2Flivekit.RoomService%2F…`
-                // (one encoded path segment); LiveKit decodes it.
-                r.url.path().ends_with("RemoveParticipant")
+                // The exact Twirp path. livekit-api 0.4's RoomClient sent
+                // `/%2Ftwirp%2Flivekit.RoomService%2F…`, which LiveKit v1.13.11
+                // answers with a plain-text 404; matching only the suffix hid it.
+                r.url.path() == "/twirp/livekit.RoomService/RemoveParticipant"
                     && contains(&r.body, room.as_bytes())
                     && contains(&r.body, identity.as_bytes())
             })

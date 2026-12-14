@@ -82,6 +82,7 @@
     "sessionSubmit": "Fixer la date et continuer",
     "sessionLocked": "Étape obligatoire — une halaqa sans date ne peut pas être partagée",
     "shareTitle": "Votre halaqa est prête — partagez-la pour que les élèves la trouvent",
+    "shareTitleForTeacher": "La halaqa de {{teacher}} est prête — partagez-la pour que les élèves la trouvent",
     "shareSkip": "Déjà partagé — passer",
     "shareDone": "Terminé — aller à la halaqa",
     "firstSessionTitle": "Première séance"
@@ -1145,6 +1146,9 @@
     "attendanceEmptyDescription": "Inscrivez des élèves à la halaqah, puis enregistrez la présence depuis cette séance.",
     "primaryStartSubtitle": "Démarrez la séance et enregistrez les récitations en direct.",
     "primaryLiveHelper": "La séance est en cours. Ouvrez la halaqah en direct pour saisir les récitations, ou terminez la séance lorsque c’est fini.",
+    "primaryLiveHelperObserver": "La séance est en cours. Vous pouvez l’écouter sans y participer ; l’enseignante et les élèves voient votre nom dans la liste des participants.",
+    "primaryLiveHelperObserverCanEnd": "La séance est en cours. Vous pouvez l’écouter sans y participer (votre nom apparaît dans la liste des participants), ou la terminer lorsqu’elle est finie.",
+    "recitationsEmptyObserver": "Les récitations des élèves apparaîtront ici une fois évaluées par l’enseignante.",
     "primaryRunningJustStarted": "En cours · moins d’une minute depuis l’heure prévue",
     "primaryRunningFor": "~{{count}} min depuis l’heure prévue",
     "sessionEndedAt": "Séance terminée à {{time}}",
@@ -1356,6 +1360,11 @@
       "title": "Session expirée",
       "body": "Votre connexion a expiré pendant la séance. Reconnectez-vous puis rejoignez la séance.",
       "action": "Retour à la page de la séance"
+    },
+    "observeLost": {
+      "title": "Votre écoute de cette séance a pris fin",
+      "body": "La supervision de l'enseignante de cette halaqa ou vos autorisations ont changé : vous ne pouvez plus écouter cette séance.",
+      "action": "Retour à votre accueil"
     },
     "turn": {
       "noReciter": "Aucun récitant",
@@ -1591,6 +1600,7 @@
     "email": "E-mail",
     "nativeShare": "Partager…",
     "inviteMessage": "Rejoignez mon cercle « {{name}} » sur Afifa :",
+    "inviteMessageForTeacher": "Rejoignez le cercle « {{name}} » avec {{teacher}} sur Afifa :",
     "advanced": "Options avancées",
     "expiry": "Date d'expiration",
     "maxUses": "Utilisations max",

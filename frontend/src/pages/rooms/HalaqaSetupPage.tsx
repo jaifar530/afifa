@@ -96,7 +96,17 @@ export function HalaqaSetupPage() {
     }
   }
 
-  function goToRoom() {
+  // Leaving the share step finishes a setup that is not finished yet: the
+  // halaqah page sends whoever manages it back here until it is. Before, only
+  // a new first session finished it, so a halaqah that already had one looped.
+  async function goToRoom() {
+    if (!room!.setup_completed_at) {
+      try {
+        await completeSetup.mutateAsync();
+      } catch {
+        // The halaqah page offers the setup again; nothing else to do here.
+      }
+    }
     navigate(`/rooms/${room!.id}`, { replace: true });
   }
 
@@ -177,10 +187,16 @@ export function HalaqaSetupPage() {
               </p>
             ) : null}
             <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-6">
-              <Button type="button" variant="ghost" onClick={goToRoom}>
+              <Button type="button" variant="ghost" disabled={completeSetup.isPending} onClick={() => void goToRoom()}>
                 {t("wizard.shareSkip")}
               </Button>
-              <Button type="button" variant="primary" size="xl" onClick={goToRoom}>
+              <Button
+                type="button"
+                variant="primary"
+                size="xl"
+                loading={completeSetup.isPending}
+                onClick={() => void goToRoom()}
+              >
                 {t("wizard.shareDone")}
               </Button>
             </div>

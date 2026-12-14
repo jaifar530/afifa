@@ -52,6 +52,7 @@ sha2 = "0.10"
 reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
 livekit-api = "0.4"
 livekit-protocol = "0.6"
+prost = "0.12"
 
 # Email
 resend-rs = "0.25.1"

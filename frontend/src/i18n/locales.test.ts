@@ -528,3 +528,44 @@ describe("AF-024 fix pass 1 strings", () => {
     expect(lookup(ar, "courses.errors.place_in_use")).toContain("تغيير اسمه");
   });
 });
+
+describe("AF-019 phase 5 fix-ups (browser pass)", () => {
+  const keys = [
+    "liveSession.observeLost.title",
+    "liveSession.observeLost.body",
+    "liveSession.observeLost.action",
+    "sessions.primaryLiveHelperObserver",
+    "sessions.primaryLiveHelperObserverCanEnd",
+    "sessions.recitationsEmptyObserver",
+    "wizard.shareTitleForTeacher",
+    "share.inviteMessageForTeacher",
+  ];
+
+  it("has every key in Arabic, English and French", () => {
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it("speaks to the observer in the feminine", () => {
+    expect(lookup(ar, "liveSession.observeLost.title")).toBe("انتهى استماعكِ لهذه الحصة");
+    expect(lookup(ar, "liveSession.observeLost.body")).toContain("صلاحياتكِ");
+    expect(lookup(ar, "sessions.primaryLiveHelperObserver")).toContain("يمكنكِ الاستماع");
+    expect(lookup(ar, "sessions.primaryLiveHelperObserverCanEnd")).toContain("إنهاؤها");
+    expect(lookup(ar, "sessions.recitationsEmptyObserver")).toBe("ستظهر هنا تلاوات الطالبات فور تقييمها من الأميرة.");
+  });
+
+  it("the setup wizard names the teacher's halaqah, not «حلقتي»", () => {
+    expect(lookup(ar, "wizard.shareTitleForTeacher")).toBe("حلقة الأميرة {{teacher}} جاهزة — شاركيها الآن لتجدها طالباتها");
+    expect(lookup(ar, "share.inviteMessageForTeacher")).toContain("الأميرة {{teacher}}");
+    for (const dict of [ar, en, fr]) {
+      expect(lookup(dict, "wizard.shareTitleForTeacher")).toContain("{{teacher}}");
+      expect(lookup(dict, "share.inviteMessageForTeacher")).toContain("{{teacher}}");
+      expect(lookup(dict, "share.inviteMessageForTeacher")).toContain("{{name}}");
+    }
+    expect(lookup(ar, "share.inviteMessageForTeacher")).not.toContain("حلقتي");
+  });
+});

@@ -110,6 +110,11 @@ function ShareCardBody({
     ? t(`mushaf.${room.riwaya}`, { defaultValue: room.riwaya })
     : "";
 
+  // AF-019 phase 5: on a halaqah she does not teach (a supervisor on her
+  // teacher's, the admin), the texts name the teacher instead of «حلقتي».
+  const teacherName =
+    room && user && room.teacher_id !== user.id && room.teacher_name ? room.teacher_name : null;
+
   const inviteMessage = dateLabel
     ? t("share.inviteMessageDated", {
         name: roomName,
@@ -117,7 +122,9 @@ function ShareCardBody({
         riwaya: riwayaLabel,
         date: dateLabel,
       })
-    : t("share.inviteMessage", { name: roomName });
+    : teacherName
+      ? t("share.inviteMessageForTeacher", { name: roomName, teacher: teacherName })
+      : t("share.inviteMessage", { name: roomName });
 
   useEffect(() => {
     if (linksQuery.isPending) return;
@@ -318,7 +325,9 @@ function ShareCardBody({
           <div className="order-2 flex min-w-0 flex-1 flex-col gap-4 md:order-none">
             {!hideTitle ? (
               <div>
-                <h2 className="text-lg font-semibold text-foreground">{t("wizard.shareTitle")}</h2>
+                <h2 className="text-lg font-semibold text-foreground">
+                  {teacherName ? t("wizard.shareTitleForTeacher", { teacher: teacherName }) : t("wizard.shareTitle")}
+                </h2>
                 {sessionLine ? (
                   <p className="mt-1 text-sm text-muted-foreground">{sessionLine}</p>
                 ) : null}

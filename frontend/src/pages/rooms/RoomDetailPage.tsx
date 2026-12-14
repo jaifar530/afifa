@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { Enrollment, Room, SessionPublic, User } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
 import { can, roomCan } from "../../lib/permissions";
+import { shouldOpenSetupWizard } from "../../lib/setupRedirect";
 import { liveEntry } from "../../lib/joinableLive";
 import { Button } from "../../components/ui/Button";
 import { WhatsAppReminderButton } from "../../components/reminder/WhatsAppReminderButton";
@@ -287,7 +288,7 @@ export function RoomDetailPage() {
     );
   }
 
-  if (canManageRoom && room.setup_completed_at == null) {
+  if (shouldOpenSetupWizard(user, room, canManageRoom)) {
     return <Navigate to={`/rooms/${room.id}/setup`} replace />;
   }
 

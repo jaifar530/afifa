@@ -77,6 +77,8 @@ export interface UseSessionStateOptions {
   onJoinRejected?: (message: string) => void;
   onReconnected?: () => void;
   onAuthExpired?: () => void;
+  /** AF-019 phase 5: a (re)connect attempt closed before it opened; see `useSessionWebSocket`. */
+  onConnectFailed?: () => void;
   /** After state merge — for a11y announcements */
   onParticipantJoined?: (user: ParticipantInfo) => void;
   onParticipantLeft?: (userId: string, name: string | undefined) => void;
@@ -163,6 +165,7 @@ export function useSessionState(options: UseSessionStateOptions): UseSessionStat
     onJoinRejected,
     onReconnected,
     onAuthExpired,
+    onConnectFailed,
     onParticipantJoined,
     onParticipantLeft,
     onPlanStatusChanged,
@@ -321,6 +324,7 @@ export function useSessionState(options: UseSessionStateOptions): UseSessionStat
     onJoinRejected,
     onReconnected,
     onAuthExpired,
+    onConnectFailed,
     onPlanStatusChanged,
   });
 
