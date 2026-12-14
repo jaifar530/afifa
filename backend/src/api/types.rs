@@ -329,6 +329,15 @@ pub struct SessionPublic {
     pub course_id: Option<Uuid>,
     #[sqlx(default)]
     pub place_name: Option<String>,
+    /// AF-030: the حلقة or its series has a pasted Meet link (the link itself
+    /// is never in this payload; "Meet in effect" needs the fact).
+    #[sqlx(default)]
+    pub has_meet_link: bool,
+    /// AF-030 (contract 2.2): the series' join code `xxxx-xxxx`, only for the
+    /// room's staff and its approved students
+    /// ([`crate::join_link::fill_session_codes`]); null otherwise.
+    #[sqlx(skip)]
+    pub join_code: Option<String>,
 }
 
 /// In-progress sessions in active public rooms, with host / enrollment hints for the Live hub.
