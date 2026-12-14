@@ -36,6 +36,8 @@ import {
 import { formatSessionTime } from "../../lib/sessionTime";
 import { seriesSlotText } from "../../lib/seriesSlot";
 import { useAuthStore } from "../../stores/authStore";
+import { CopyJoinLinkButton } from "../../components/join/JoinLinkCard";
+import { joinUrl } from "../../lib/joinLink";
 
 type Pending = { kind: "subscribe" | "switch" | "leave"; row: ChoiceSeries };
 
@@ -155,6 +157,13 @@ export function ChooseSeriesPage() {
                     <Button asChild variant="secondary" size="sm">
                       <Link to={`/rooms/${data.mine.id}`}>{t("courses.choose.open")}</Link>
                     </Button>
+                    {/* AF-030 (D6): her series' join link, once her seat is approved. */}
+                    {data.mine.join_code && data.my_status === "approved" ? (
+                      <CopyJoinLinkButton
+                        url={joinUrl(data.mine.join_code)}
+                        label={t("joinLink.copyStudent")}
+                      />
+                    ) : null}
                     {data.can_leave ? (
                       <Button
                         type="button"

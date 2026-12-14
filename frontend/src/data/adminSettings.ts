@@ -5,7 +5,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import { adminKeys, supportKeys } from "../lib/queryKeys";
+import { adminKeys, googleKeys, supportKeys } from "../lib/queryKeys";
 import { clearPublicConfigCache } from "../lib/publicConfig";
 import { useApiMutation } from "../lib/useApiMutation";
 
@@ -46,7 +46,7 @@ export function useUpdateAdminSettings(
       const { data } = await api.put<AdminSettings>("admin/settings", input);
       return data;
     },
-    invalidates: [adminKeys.settings(), supportKeys.contact()],
+    invalidates: [adminKeys.settings(), supportKeys.contact(), googleKeys.publicConfig()],
     onSuccess: (settings) => {
       // `/api/config` reports the switch: read it again on the next form.
       clearPublicConfigCache();
