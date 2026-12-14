@@ -25,16 +25,11 @@ import {
   type GoogleMode,
   type MeetRestAccess,
 } from "../../data/adminSettings";
-import { useAdminGoogle, useSetGoogleTesters, testersErrorKey, type AdminGoogleGrants, type GoogleTester } from "../../data/google";
+import { grantsTone, useAdminGoogle, useSetGoogleTesters, testersErrorKey, type GoogleTester } from "../../data/google";
 import { useUsersList } from "../../data/users";
 
-/** Plan 5.7: amber from `warn_at`, red from `guard_at`, only while Google has not verified the app. */
-export function grantsTone(grants: AdminGoogleGrants, verified: boolean): "normal" | "amber" | "red" {
-  if (verified) return "normal";
-  if (grants.count >= grants.guard_at) return "red";
-  if (grants.count >= grants.warn_at) return "amber";
-  return "normal";
-}
+// W3: shared with the dashboard's Google card (one counter, one rule).
+export { grantsTone };
 
 function ModeChoice({
   id,

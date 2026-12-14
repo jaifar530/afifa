@@ -2048,7 +2048,10 @@
     "attempts": "Tentatives : {{count}}",
     "retry": "Réessayer",
     "loadFailed": "Impossible de charger l'état Google.",
-    "meetHint": "L'enseignante colle le lien Google Meet. Réglage dans Paramètres : « Autoriser les séances sur Google Meet »."
+    "meetHint": "L'enseignante colle le lien Google Meet. Réglage dans Paramètres : « Autoriser les séances sur Google Meet ».",
+    "grantsLabel": "Responsables ayant accordé une autorisation Google",
+    "grantsHint": "Toutes celles qui ont un jour donné une autorisation Google à Afifa (Agenda ou Meet) ; le nombre ne baisse jamais. La limite de Google est de 100 jusqu'à la fin de l'examen ; la protection et les détails sont dans les paramètres Google.",
+    "settingsLink": "Paramètres"
   },
   "adminSettings": {
     "nav": "Paramètres",

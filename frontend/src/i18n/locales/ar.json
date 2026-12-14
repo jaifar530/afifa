@@ -2080,7 +2080,10 @@
     "attempts": "المحاولات: {{count}}",
     "retry": "إعادة المحاولة",
     "loadFailed": "تعذّر تحميل حالة Google.",
-    "meetHint": "رابط Google Meet تلصقه الأميرة. يُضبط من الإعدادات: «السماح بعقد الحلقات على Google Meet»."
+    "meetHint": "رابط Google Meet تلصقه الأميرة. يُضبط من الإعدادات: «السماح بعقد الحلقات على Google Meet».",
+    "grantsLabel": "أميرات منحن إذن Google",
+    "grantsHint": "كل من منحت عفيفة إذنًا من Google (التقويم أو Meet)، ولا ينقص العدد أبدًا. حد Google 100 إلى أن تنتهي المراجعة؛ الحماية والتفاصيل في إعدادات Google.",
+    "settingsLink": "الإعدادات"
   },
   "adminSettings": {
     "nav": "الإعدادات",

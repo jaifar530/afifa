@@ -74,6 +74,14 @@ export interface AdminGoogleGrants {
   guard_lifted: boolean;
 }
 
+/** Plan 5.7: amber from `warn_at`, red from `guard_at`, only while Google has not verified the app. */
+export function grantsTone(grants: AdminGoogleGrants, verified: boolean): "normal" | "amber" | "red" {
+  if (verified) return "normal";
+  if (grants.count >= grants.guard_at) return "red";
+  if (grants.count >= grants.warn_at) return "amber";
+  return "normal";
+}
+
 export interface GoogleTester {
   id: string;
   name: string;

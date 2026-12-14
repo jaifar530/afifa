@@ -2048,7 +2048,10 @@
     "attempts": "Attempts: {{count}}",
     "retry": "Retry",
     "loadFailed": "Could not load the Google status.",
-    "meetHint": "The teacher pastes the Google Meet link. Set in Settings: “Allow sessions on Google Meet”."
+    "meetHint": "The teacher pastes the Google Meet link. Set in Settings: “Allow sessions on Google Meet”.",
+    "grantsLabel": "Circle leaders who granted a Google permission",
+    "grantsHint": "Everyone who ever gave Afifa a Google permission (Calendar or Meet); the number never goes down. Google's limit is 100 until the review ends; the guard and details are in the Google settings.",
+    "settingsLink": "Settings"
   },
   "adminSettings": {
     "nav": "Settings",

@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // AF-009: admin dashboard card "Google": switches, sync queue, failed jobs, grants.
+// W3 (AF-035): the grants tile reads the same count as «إعدادات Google»
+// (`grants.count` of `GET /api/admin/google`: everyone who ever granted any
+// Google permission, of Google's `cap`), with the same colour rule, and links
+// to «الإعدادات» for whoever may open them. AF-009's `lifetime_grants` (the
+// calendar-only table) is used only by an older server that has no `grants`.
 
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useAdminGoogle, useRetryGoogleJob } from "../../data/google";
+import { grantsTone, useAdminGoogle, useRetryGoogleJob } from "../../data/google";
 import { useAdminSettings } from "../../data/adminSettings";
+import { can } from "../../lib/permissions";
+import { useAuthStore } from "../../stores/authStore";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { PageCard } from "../layout/PageCard";
 import { Button } from "../ui/Button";
@@ -29,14 +37,14 @@ function OnOff({ on }: { on: boolean }) {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number | string; tone?: "warn" }) {
+function Stat({ label, value, tone, testId }: { label: string; value: number | string; tone?: "warn" | "danger"; testId?: string }) {
   return (
-    <div className="rounded-xl border border-gray-100 px-3 py-2">
+    <div className="rounded-xl border border-gray-100 px-3 py-2" data-testid={testId} data-tone={tone ?? "normal"}>
       <p className="text-xs text-[var(--color-text-muted)]">{label}</p>
       <p
         className={cn(
           "mt-0.5 text-xl font-bold tabular-nums",
-          tone === "warn" ? "text-[var(--color-warning)]" : "text-[var(--color-text)]",
+          tone === "danger" ? "text-red-700" : tone === "warn" ? "text-[var(--color-warning)]" : "text-[var(--color-text)]",
         )}
         dir="ltr"
       >
@@ -54,7 +62,10 @@ export function AdminGoogleCard() {
   const settings = useAdminSettings();
   const [error, setError] = useState<string | null>(null);
   const retry = useRetryGoogleJob((message) => setError(message));
+  const user = useAuthStore((s) => s.user);
   const data = query.data;
+  const grants = data?.grants;
+  const grantsLevel = grants ? grantsTone(grants, settings.data?.google_verified ?? false) : "normal";
 
   return (
     <section className="space-y-3">
@@ -100,13 +111,37 @@ export function AdminGoogleCard() {
                 tone={data.credentials_in_error > 0 ? "warn" : undefined}
               />
               <Stat label={t("adminGoogle.paused")} value={data.paused_teachers} />
-              <Stat
-                label={t("adminGoogle.lifetimeGrants")}
-                value={`${data.lifetime_grants} / ${UNVERIFIED_USER_CAP}`}
-                tone={data.lifetime_grants >= UNVERIFIED_USER_CAP * 0.8 ? "warn" : undefined}
-              />
+              {grants ? (
+                <Stat
+                  testId="admin-google-grants"
+                  label={t("adminGoogle.grantsLabel")}
+                  value={`${grants.count} / ${grants.cap}`}
+                  tone={grantsLevel === "red" ? "danger" : grantsLevel === "amber" ? "warn" : undefined}
+                />
+              ) : (
+                <Stat
+                  testId="admin-google-grants"
+                  label={t("adminGoogle.lifetimeGrants")}
+                  value={`${data.lifetime_grants} / ${UNVERIFIED_USER_CAP}`}
+                  tone={data.lifetime_grants >= UNVERIFIED_USER_CAP * 0.8 ? "warn" : undefined}
+                />
+              )}
             </div>
-            <p className="text-xs text-[var(--color-text-muted)]">{t("adminGoogle.lifetimeHint")}</p>
+            {grants ? (
+              <p className="text-xs text-[var(--color-text-muted)]" data-testid="admin-google-grants-hint">
+                {t("adminGoogle.grantsHint")}
+                {can(user, "app_settings") ? (
+                  <>
+                    {" "}
+                    <Link to="/admin/settings" className="font-medium text-[var(--color-primary)] underline" data-testid="admin-google-settings-link">
+                      {t("adminGoogle.settingsLink")}
+                    </Link>
+                  </>
+                ) : null}
+              </p>
+            ) : (
+              <p className="text-xs text-[var(--color-text-muted)]">{t("adminGoogle.lifetimeHint")}</p>
+            )}
             {data.last_quota_exceeded_at ? (
               <p className="text-xs text-[var(--color-warning)]">
                 {t("adminGoogle.lastQuota", { time: dates.mediumTime(data.last_quota_exceeded_at) })}

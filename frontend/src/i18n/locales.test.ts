@@ -796,6 +796,9 @@ describe("AF-035 W3 strings (follow-ups after B2 and B3)", () => {
     "auditLog.details.meetSpaceLost",
     "auditLog.details.meetSpaceTeacherChanged",
     "auditLog.system",
+    "adminGoogle.grantsLabel",
+    "adminGoogle.grantsHint",
+    "adminGoogle.settingsLink",
   ];
 
   it("has every W3 key in Arabic, English and French", () => {
