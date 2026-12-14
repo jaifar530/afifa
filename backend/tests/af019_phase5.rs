@@ -752,7 +752,9 @@ async fn t_sw_room_capabilities() {
     let manage = ["room_edit", "room_make_public", "room_archive", "enrollments_view", "enrollments_manage",
         "enroll_direct", "enrollment_move", "invite", "sessions_manage", "live_observe"];
     let teacher = ["room_edit", "room_make_public", "room_archive", "enrollments_view", "enrollments_manage",
-        "invite", "sessions_manage", "session_instant", "attendance_edit", "session_run", "records_write"];
+        "invite", "sessions_manage", "session_instant", "attendance_edit", "session_run", "records_write",
+        // AF-007 (AF-027): recording her own sessions.
+        "recordings_manage"];
     let mut own: Vec<&str> = teacher.to_vec();
     own.extend(["enroll_direct", "enrollment_move"]);
     let mut all: Vec<&str> = own.clone();

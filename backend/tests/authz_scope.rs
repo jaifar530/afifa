@@ -916,6 +916,8 @@ async fn t_scope_me_lists_permissions() {
         "attendance_supervise",
         // AF-024 phase E: deciding change requests.
         "change_request_decide",
+        // AF-007 (AF-027): recording any session.
+        "recordings_manage",
     ]);
     let teacher = owned(&[
         "calendar_connect", "room_create", "room_edit", "room_make_public", "room_archive",
@@ -927,6 +929,8 @@ async fn t_scope_me_lists_permissions() {
         "series_manage", "session_titles", "series_place_change",
         // AF-024 phase E: asking her مشرفة to move or cancel a حلقة.
         "change_request_create",
+        // AF-007 (AF-027): recording her own sessions.
+        "recordings_manage",
     ]);
     let student = owned(&["room_join"]);
     for (who, want) in [(A, &admin), (T1, &teacher), (St1, &student)] {

@@ -1309,6 +1309,8 @@ async fn t_scope4_me_permissions_and_supervisor() {
         // أميرات' requests (a series-wide request stays off by default).
         "change_request_create",
         "change_request_decide",
+        // AF-007 (AF-027): recording the halaqat she teaches herself.
+        "recordings_manage",
     ]
     .iter()
     .map(|x| x.to_string())
