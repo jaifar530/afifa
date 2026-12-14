@@ -79,12 +79,20 @@ fn assert_settings(json: &Value, male_open: bool) {
     let mut keys: Vec<&str> = json.as_object().expect("object").keys().map(String::as_str).collect();
     keys.sort();
     // AF-026 adds the support contact (switch, WhatsApp number, e-mail);
-    // AF-030 the Meet switch.
+    // AF-030 the Meet switch; AF-035 the Google settings (build notes 1.2).
     assert_eq!(
         keys,
         [
+            "calendar_sync_mode",
+            "google_cap_guard_lifted",
+            "google_verified",
             "male_registration_open",
+            "meet_attendance_auto_close_hours",
+            "meet_attendance_enabled",
+            "meet_auto_mode",
             "meet_delivery_enabled",
+            "meet_rest_access",
+            "meet_self_confirm_absent",
             "support_email",
             "support_enabled",
             "support_whatsapp",

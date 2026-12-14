@@ -1663,7 +1663,7 @@ fn t_python_fake_google_answers_every_endpoint() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/fake-google");
     for python in ["python3", "python"] {
         let out = match std::process::Command::new(python)
-            .arg("-I")
+            .args(["-I", "-B"])
             .arg("check_fake.py")
             .current_dir(&dir)
             .output()
