@@ -112,7 +112,10 @@ fn form(body: &str) -> BTreeMap<String, String> {
 }
 
 fn page(items: Vec<Value>, q: &BTreeMap<String, String>, key: &str, limit: Option<usize>) -> Value {
-    let mut size: usize = q.get("pageSize").and_then(|s| s.parse().ok()).unwrap_or(100);
+    let mut size: usize = q
+        .get("pageSize")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(100);
     if let Some(l) = limit {
         size = size.min(l);
     }
@@ -221,7 +224,10 @@ impl FakeGoogleApi {
     }
 
     pub fn calls_of(&self, call: &str) -> Vec<FakeCall> {
-        self.calls().into_iter().filter(|c| c.call == call).collect()
+        self.calls()
+            .into_iter()
+            .filter(|c| c.call == call)
+            .collect()
     }
 
     pub fn count(&self, call: &str) -> usize {
@@ -237,11 +243,18 @@ impl FakeGoogleApi {
     }
 
     /// A meeting in a room (running when `end` is None).
-    pub fn add_conference(&self, space: &str, start: &str, end: Option<&str>, people: &[FakePerson]) -> String {
+    pub fn add_conference(
+        &self,
+        space: &str,
+        start: &str,
+        end: Option<&str>,
+        people: &[FakePerson],
+    ) -> String {
         let mut st = self.st.lock().unwrap();
         st.next += 1;
         let record = format!("conferenceRecords/{}r{}", st.prefix, st.next);
-        let mut rec = json!({"name": record, "startTime": start, "expireTime": start, "space": space});
+        let mut rec =
+            json!({"name": record, "startTime": start, "expireTime": start, "space": space});
         match end {
             Some(e) => rec["endTime"] = json!(e),
             None => {
@@ -312,7 +325,13 @@ fn letters(n: u64, len: usize) -> String {
         .collect()
 }
 
-async fn handle(State(st): State<Arc<Mutex<St>>>, method: Method, uri: Uri, headers: HeaderMap, body: Bytes) -> Response {
+async fn handle(
+    State(st): State<Arc<Mutex<St>>>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     let path = uri.path().to_string();
     let query = uri.query().unwrap_or_default().to_string();
     let body = String::from_utf8_lossy(&body).into_owned();
@@ -339,14 +358,20 @@ async fn handle(State(st): State<Arc<Mutex<St>>>, method: Method, uri: Uri, head
         if let Some((status, error)) = fail_now {
             if matches!(call, "token" | "refresh" | "revoke") {
                 let code = StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_REQUEST);
-                return (code, axum::Json(json!({"error": error.unwrap_or_else(|| "server_error".into())})))
+                return (
+                    code,
+                    axum::Json(json!({"error": error.unwrap_or_else(|| "server_error".into())})),
+                )
                     .into_response();
             }
             return google_error(status);
         }
     }
     if path.starts_with("/v2/") {
-        let auth = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or_default();
+        let auth = headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default();
         if !auth.starts_with("Bearer ") || auth.len() <= 7 {
             return google_error(401);
         }
@@ -378,16 +403,30 @@ async fn handle(State(st): State<Arc<Mutex<St>>>, method: Method, uri: Uri, head
         }
         "refresh" => {
             s.next += 1;
-            ok(json!({"access_token": format!("ya29.fresh{}", s.next), "expires_in": 3599, "token_type": "Bearer"}))
+            ok(
+                json!({"access_token": format!("ya29.fresh{}", s.next), "expires_in": 3599, "token_type": "Bearer"}),
+            )
         }
         "revoke" => ok(json!({})),
         "create_space" => {
             let asked: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
-            let wanted = asked.pointer("/config/accessType").and_then(Value::as_str).unwrap_or("TRUSTED");
-            let access = if wanted == "OPEN" && !s.open_allowed { "TRUSTED" } else { wanted };
+            let wanted = asked
+                .pointer("/config/accessType")
+                .and_then(Value::as_str)
+                .unwrap_or("TRUSTED");
+            let access = if wanted == "OPEN" && !s.open_allowed {
+                "TRUSTED"
+            } else {
+                wanted
+            };
             s.next += 1;
             let n = s.next;
-            let code = format!("{}-{}-{}", letters(n, 3), letters(n + 1000, 4), letters(n + 2000, 3));
+            let code = format!(
+                "{}-{}-{}",
+                letters(n, 3),
+                letters(n + 1000, 4),
+                letters(n + 2000, 3)
+            );
             let name = format!("spaces/{}s{n}", s.prefix);
             let v = json!({
                 "name": name,
@@ -408,14 +447,24 @@ async fn handle(State(st): State<Arc<Mutex<St>>>, method: Method, uri: Uri, head
         "patch_access" => {
             let name = path.trim_start_matches("/v2/").to_string();
             let asked: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
-            let access = asked.pointer("/config/accessType").and_then(Value::as_str).unwrap_or("");
-            if q.get("updateMask").map(String::as_str) != Some("config.accessType") || access.is_empty() {
+            let access = asked
+                .pointer("/config/accessType")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if q.get("updateMask").map(String::as_str) != Some("config.accessType")
+                || access.is_empty()
+            {
                 return google_error(400);
             }
             if access != "OPEN" && !s.close_allowed {
                 return google_error(400);
             }
-            let access = if access == "OPEN" && !s.open_allowed { "TRUSTED" } else { access }.to_string();
+            let access = if access == "OPEN" && !s.open_allowed {
+                "TRUSTED"
+            } else {
+                access
+            }
+            .to_string();
             match s.spaces.get_mut(&name) {
                 Some(v) => {
                     v["config"]["accessType"] = json!(access);
@@ -425,7 +474,10 @@ async fn handle(State(st): State<Arc<Mutex<St>>>, method: Method, uri: Uri, head
             ok(space_out(&s, &name).unwrap())
         }
         "end_active_conference" => {
-            let name = path.trim_start_matches("/v2/").trim_end_matches(":endActiveConference").to_string();
+            let name = path
+                .trim_start_matches("/v2/")
+                .trim_end_matches(":endActiveConference")
+                .to_string();
             if !s.spaces.contains_key(&name) {
                 return google_error(404);
             }
@@ -453,7 +505,9 @@ async fn handle(State(st): State<Arc<Mutex<St>>>, method: Method, uri: Uri, head
                 .values()
                 .filter(|r| space.as_deref().map(|sp| r["space"] == sp).unwrap_or(true))
                 .filter(|r| {
-                    let start = r["startTime"].as_str().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
+                    let start = r["startTime"]
+                        .as_str()
+                        .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
                     match (before, start) {
                         (Some(b), Some(st)) => st <= b,
                         _ => true,
@@ -465,15 +519,24 @@ async fn handle(State(st): State<Arc<Mutex<St>>>, method: Method, uri: Uri, head
             ok(page(items, &q, "conferenceRecords", s.page_limit))
         }
         "list_participants" => {
-            let record = path.trim_start_matches("/v2/").trim_end_matches("/participants").to_string();
+            let record = path
+                .trim_start_matches("/v2/")
+                .trim_end_matches("/participants")
+                .to_string();
             let Some(names) = s.record_people.get(&record) else {
                 return google_error(404);
             };
-            let items: Vec<Value> = names.iter().filter_map(|n| s.participants.get(n).cloned()).collect();
+            let items: Vec<Value> = names
+                .iter()
+                .filter_map(|n| s.participants.get(n).cloned())
+                .collect();
             ok(page(items, &q, "participants", s.page_limit))
         }
         "list_participant_sessions" => {
-            let p = path.trim_start_matches("/v2/").trim_end_matches("/participantSessions").to_string();
+            let p = path
+                .trim_start_matches("/v2/")
+                .trim_end_matches("/participantSessions")
+                .to_string();
             let Some(items) = s.participant_sessions.get(&p).cloned() else {
                 return google_error(404);
             };
@@ -494,14 +557,20 @@ fn classify(method: &Method, path: &str, body: &str) -> &'static str {
         }
         ("POST", "/revoke") => "revoke",
         ("POST", "/v2/spaces") => "create_space",
-        ("POST", p) if p.starts_with("/v2/spaces/") && p.ends_with(":endActiveConference") => "end_active_conference",
+        ("POST", p) if p.starts_with("/v2/spaces/") && p.ends_with(":endActiveConference") => {
+            "end_active_conference"
+        }
         ("GET", p) if p.starts_with("/v2/spaces/") => "get_space",
         ("PATCH", p) if p.starts_with("/v2/spaces/") => "patch_access",
         ("GET", "/v2/conferenceRecords") => "list_conference_records",
-        ("GET", p) if p.starts_with("/v2/conferenceRecords/") && p.ends_with("/participantSessions") => {
+        ("GET", p)
+            if p.starts_with("/v2/conferenceRecords/") && p.ends_with("/participantSessions") =>
+        {
             "list_participant_sessions"
         }
-        ("GET", p) if p.starts_with("/v2/conferenceRecords/") && p.ends_with("/participants") => "list_participants",
+        ("GET", p) if p.starts_with("/v2/conferenceRecords/") && p.ends_with("/participants") => {
+            "list_participants"
+        }
         _ => "unknown",
     }
 }

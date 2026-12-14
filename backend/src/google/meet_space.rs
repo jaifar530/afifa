@@ -86,7 +86,8 @@ pub struct SpaceRow {
     pub rest_closed: bool,
 }
 
-const SPACE_COLS: &str = "id, owner_id, room_id, session_id, space_name, meeting_uri, access_type, state, \
+const SPACE_COLS: &str =
+    "id, owner_id, room_id, session_id, space_name, meeting_uri, access_type, state, \
      created_at, checked_at, retired_at, last_error, rest_closed";
 
 /// The room in the create answer (staff only).
@@ -176,17 +177,23 @@ impl Target {
 /// The أميرة's Google credential when it carries the Meet permission:
 /// `Ok(None)` when she has none (or only the calendar); the status tells a
 /// dead one (`error`) from a working one.
-pub async fn meet_credential<'e, E>(db: E, user_id: Uuid) -> Result<Option<(MeetCredential, String)>, sqlx::Error>
+pub async fn meet_credential<'e, E>(
+    db: E,
+    user_id: Uuid,
+) -> Result<Option<(MeetCredential, String)>, sqlx::Error>
 where
     E: sqlx::PgExecutor<'e>,
 {
-    let row: Option<(Vec<u8>, String, String)> =
-        sqlx::query_as("SELECT refresh_token_enc, status, scopes FROM google_credentials WHERE user_id = $1")
-            .bind(user_id)
-            .fetch_optional(db)
-            .await?;
+    let row: Option<(Vec<u8>, String, String)> = sqlx::query_as(
+        "SELECT refresh_token_enc, status, scopes FROM google_credentials WHERE user_id = $1",
+    )
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
     Ok(row
-        .filter(|(_, status, scopes)| status != "revoked" && oauth::scope_contains(Some(scopes), MEET_SCOPE))
+        .filter(|(_, status, scopes)| {
+            status != "revoked" && oauth::scope_contains(Some(scopes), MEET_SCOPE)
+        })
         .map(|(blob, status, _)| {
             (
                 MeetCredential {
@@ -235,7 +242,9 @@ pub async fn create_room_space(
     ClientIp(ip): ClientIp,
     Path(room_id): Path<Uuid>,
 ) -> ApiResult<Json<MeetSpaceAnswer>> {
-    Ok(Json(create_or_replace(&state, &auth, ip, Target::Room(room_id), Utc::now()).await?))
+    Ok(Json(
+        create_or_replace(&state, &auth, ip, Target::Room(room_id), Utc::now()).await?,
+    ))
 }
 
 /// `POST /api/sessions/{id}/meet-space`
@@ -252,7 +261,14 @@ pub async fn create_session_space(
         .map_err(server_error)?;
     let room_id = room.ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
     Ok(Json(
-        create_or_replace(&state, &auth, ip, Target::Session(room_id, session_id), Utc::now()).await?,
+        create_or_replace(
+            &state,
+            &auth,
+            ip,
+            Target::Session(room_id, session_id),
+            Utc::now(),
+        )
+        .await?,
     ))
 }
 
@@ -314,12 +330,13 @@ pub async fn create_or_replace(
     target: Target,
     now: DateTime<Utc>,
 ) -> ApiResult<MeetSpaceAnswer> {
-    let room: Option<RoomFacts> =
-        sqlx::query_as("SELECT teacher_id, name, delivery_mode, is_active FROM rooms WHERE id = $1")
-            .bind(target.room_id())
-            .fetch_optional(&state.db)
-            .await
-            .map_err(server_error)?;
+    let room: Option<RoomFacts> = sqlx::query_as(
+        "SELECT teacher_id, name, delivery_mode, is_active FROM rooms WHERE id = $1",
+    )
+    .bind(target.room_id())
+    .fetch_optional(&state.db)
+    .await
+    .map_err(server_error)?;
     let room = room.ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
     let permission = match target {
         Target::Room(_) => Permission::RoomEdit,
@@ -344,7 +361,10 @@ pub async fn create_or_replace(
     if room.delivery_mode == crate::courses::DELIVERY_IN_PERSON {
         return Err(err(StatusCode::CONFLICT, crate::courses::CODE_IN_PERSON));
     }
-    if !crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)? {
+    if !crate::join_link::meet_delivery_enabled(&state.db)
+        .await
+        .map_err(server_error)?
+    {
         return Err(err(StatusCode::CONFLICT, "meet_delivery_disabled"));
     }
     let settings = settings::load(&state.db).await.map_err(server_error)?;
@@ -372,7 +392,9 @@ pub async fn create_or_replace(
         .execute(&mut *lock)
         .await
         .map_err(server_error)?;
-    let current = active_space(&mut *lock, target).await.map_err(server_error)?;
+    let current = active_space(&mut *lock, target)
+        .await
+        .map_err(server_error)?;
     if let Some(cur) = current.as_ref().filter(|c| c.created_at >= now) {
         let answer = MeetSpaceAnswer {
             meet_link_source: SOURCE_GOOGLE,
@@ -397,16 +419,29 @@ pub async fn create_or_replace(
         .and_then(|u| crate::join_link::meet_link::normalize(u).ok());
     let Some(link) = link else {
         tracing::warn!(space = %made.name, "Google answered a room without a usable address; closed and dropped");
-        let _ = state.meet.patch_access(&cred, &made.name, ACCESS_TRUSTED).await;
+        let _ = state
+            .meet
+            .patch_access(&cred, &made.name, ACCESS_TRUSTED)
+            .await;
         return Err(err(StatusCode::BAD_GATEWAY, "google_error"));
     };
     let mut access = made.access_type().unwrap_or("UNKNOWN").to_string();
 
     // 2. Write it at once: the old room (if any) retired, the new one active,
     //    the link and its source on the series or the حلقة.
-    let old = write_new_space(state, auth, ip, target, &room.name, room.teacher_id, &made, &link, &access)
-        .await
-        .map_err(server_error)?;
+    let old = write_new_space(
+        state,
+        auth,
+        ip,
+        target,
+        &room.name,
+        room.teacher_id,
+        &made,
+        &link,
+        &access,
+    )
+    .await
+    .map_err(server_error)?;
 
     // 3. Read it back.
     if let Ok(read) = state.meet.get_space(&cred, &made.name).await {
@@ -472,7 +507,11 @@ pub async fn create_or_replace(
 
 /// A Google failure of the create call as the answer, before anything is
 /// stored.
-async fn google_refusal(state: &AppState, teacher_id: Uuid, e: MeetError) -> (StatusCode, Json<Value>) {
+async fn google_refusal(
+    state: &AppState,
+    teacher_id: Uuid,
+    e: MeetError,
+) -> (StatusCode, Json<Value>) {
     match e {
         MeetError::DeadCredential => {
             mark_dead(state, teacher_id).await;
@@ -554,11 +593,13 @@ async fn write_new_space(
             crate::audit::Target::room(r, room_name)
         }
         Target::Session(_, s) => {
-            sqlx::query("UPDATE sessions SET meet_link = $2, meet_link_source = 'google' WHERE id = $1")
-                .bind(s)
-                .bind(link)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(
+                "UPDATE sessions SET meet_link = $2, meet_link_source = 'google' WHERE id = $1",
+            )
+            .bind(s)
+            .bind(link)
+            .execute(&mut *tx)
+            .await?;
             label = format!("{room_name} / {s}");
             crate::audit::Target::session(s, &label)
         }
@@ -574,14 +615,22 @@ async fn write_new_space(
     )
     .await?;
     tx.commit().await?;
-    Ok(old.map(|(space_name, owner_id)| Retired { space_name, owner_id }))
+    Ok(old.map(|(space_name, owner_id)| Retired {
+        space_name,
+        owner_id,
+    }))
 }
 
 /// Closes a retired room at Google with its owner's permission (best
 /// effort: a failure is logged and noted on the row). With `end_meeting`,
 /// the meeting running in it is ended too (plan 5.4 «رابط جديد» during a
 /// حلقة; whether that removes the people in it is test T6).
-pub async fn close_retired(state: &AppState, old: &Retired, settings: &settings::GoogleSettings, end_meeting: bool) {
+pub async fn close_retired(
+    state: &AppState,
+    old: &Retired,
+    settings: &settings::GoogleSettings,
+    end_meeting: bool,
+) {
     let cred = match meet_credential(&state.db, old.owner_id).await {
         Ok(Some((cred, status))) if status == "active" => cred,
         Ok(_) => {
@@ -595,14 +644,20 @@ pub async fn close_retired(state: &AppState, old: &Retired, settings: &settings:
     };
     let access = closing_access(settings.rest_access());
     let mut error: Option<&'static str> = None;
-    match state.meet.patch_access(&cred, &old.space_name, &access).await {
+    match state
+        .meet
+        .patch_access(&cred, &old.space_name, &access)
+        .await
+    {
         Ok(s) => {
             let reported = s.access_type().unwrap_or(&access).to_string();
-            let _ = sqlx::query("UPDATE meet_spaces SET access_type = $2, checked_at = now() WHERE space_name = $1")
-                .bind(&old.space_name)
-                .bind(reported)
-                .execute(&state.db)
-                .await;
+            let _ = sqlx::query(
+                "UPDATE meet_spaces SET access_type = $2, checked_at = now() WHERE space_name = $1",
+            )
+            .bind(&old.space_name)
+            .bind(reported)
+            .execute(&state.db)
+            .await;
         }
         Err(MeetError::DeadCredential) => {
             mark_dead(state, old.owner_id).await;
@@ -614,7 +669,11 @@ pub async fn close_retired(state: &AppState, old: &Retired, settings: &settings:
         }
     }
     if end_meeting && error != Some("invalid_grant") {
-        if let Err(e) = state.meet.end_active_conference(&cred, &old.space_name).await {
+        if let Err(e) = state
+            .meet
+            .end_active_conference(&cred, &old.space_name)
+            .await
+        {
             tracing::info!(space = %old.space_name, error = %e, "ending the old room's meeting failed (best effort)");
         }
     }
@@ -661,13 +720,22 @@ pub async fn retire_target(
     .bind(session_id)
     .fetch_all(&mut *conn)
     .await?;
-    Ok(rows.into_iter().map(|(space_name, owner_id)| Retired { space_name, owner_id }).collect())
+    Ok(rows
+        .into_iter()
+        .map(|(space_name, owner_id)| Retired {
+            space_name,
+            owner_id,
+        })
+        .collect())
 }
 
 /// Retires every room of a series that is not retired yet (the series is
 /// archived, its مقرر archived). The active ones are returned for
 /// [`close_all`]; `lost` and `unmanaged` ones cannot be reached anyway.
-pub async fn retire_room(conn: &mut PgConnection, room_id: Uuid) -> Result<Vec<Retired>, sqlx::Error> {
+pub async fn retire_room(
+    conn: &mut PgConnection,
+    room_id: Uuid,
+) -> Result<Vec<Retired>, sqlx::Error> {
     let rows: Vec<(String, Uuid, String)> = sqlx::query_as(
         "WITH r AS (SELECT id, state AS before FROM meet_spaces WHERE room_id = $1 AND state <> 'retired' FOR UPDATE) \
          UPDATE meet_spaces m SET state = 'retired', retired_at = now() FROM r WHERE m.id = r.id \
@@ -679,23 +747,39 @@ pub async fn retire_room(conn: &mut PgConnection, room_id: Uuid) -> Result<Vec<R
     Ok(rows
         .into_iter()
         .filter(|(_, _, before)| before == "active")
-        .map(|(space_name, owner_id, _)| Retired { space_name, owner_id })
+        .map(|(space_name, owner_id, _)| Retired {
+            space_name,
+            owner_id,
+        })
         .collect())
 }
 
 /// The active rooms of a series about to be deleted (the rows go with it):
 /// read before the delete, closed after the commit.
-pub async fn active_of_room(conn: &mut PgConnection, room_id: Uuid) -> Result<Vec<Retired>, sqlx::Error> {
-    let rows: Vec<(String, Uuid)> =
-        sqlx::query_as("SELECT space_name, owner_id FROM meet_spaces WHERE room_id = $1 AND state = 'active'")
-            .bind(room_id)
-            .fetch_all(&mut *conn)
-            .await?;
-    Ok(rows.into_iter().map(|(space_name, owner_id)| Retired { space_name, owner_id }).collect())
+pub async fn active_of_room(
+    conn: &mut PgConnection,
+    room_id: Uuid,
+) -> Result<Vec<Retired>, sqlx::Error> {
+    let rows: Vec<(String, Uuid)> = sqlx::query_as(
+        "SELECT space_name, owner_id FROM meet_spaces WHERE room_id = $1 AND state = 'active'",
+    )
+    .bind(room_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(space_name, owner_id)| Retired {
+            space_name,
+            owner_id,
+        })
+        .collect())
 }
 
 /// [`retire_room`] for every series of a مقرر (the مقرر is archived).
-pub async fn retire_course(conn: &mut PgConnection, course_id: Uuid) -> Result<Vec<Retired>, sqlx::Error> {
+pub async fn retire_course(
+    conn: &mut PgConnection,
+    course_id: Uuid,
+) -> Result<Vec<Retired>, sqlx::Error> {
     let rooms: Vec<Uuid> = sqlx::query_scalar(
         "SELECT DISTINCT m.room_id FROM meet_spaces m JOIN rooms r ON r.id = m.room_id \
          WHERE r.course_id = $1 AND m.state <> 'retired'",
@@ -714,11 +798,13 @@ pub async fn retire_course(conn: &mut PgConnection, course_id: Uuid) -> Result<V
 /// no opening, no attendance; treated as a pasted link). No call to Google:
 /// they are closed at rest (plan 5.4).
 pub async fn unmanage_owner(conn: &mut PgConnection, owner_id: Uuid) -> Result<u64, sqlx::Error> {
-    Ok(sqlx::query("UPDATE meet_spaces SET state = 'unmanaged' WHERE owner_id = $1 AND state = 'active'")
-        .bind(owner_id)
-        .execute(&mut *conn)
-        .await?
-        .rows_affected())
+    Ok(sqlx::query(
+        "UPDATE meet_spaces SET state = 'unmanaged' WHERE owner_id = $1 AND state = 'active'",
+    )
+    .bind(owner_id)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected())
 }
 
 /// The series gets another أميرة (plan 5.4): the old أميرة's rooms of the
@@ -727,7 +813,11 @@ pub async fn unmanage_owner(conn: &mut PgConnection, owner_id: Uuid) -> Result<u
 /// which AF-030 holds in the Afifa room, until the new أميرة makes hers or
 /// pastes one. No route changes a series' أميرة today; this is the hook for
 /// the one that will.
-pub async fn on_teacher_changed(state: &AppState, room_id: Uuid, old_teacher: Uuid) -> Result<usize, sqlx::Error> {
+pub async fn on_teacher_changed(
+    state: &AppState,
+    room_id: Uuid,
+    old_teacher: Uuid,
+) -> Result<usize, sqlx::Error> {
     let mut tx = state.db.begin().await?;
     let rows: Vec<(String, Uuid)> = sqlx::query_as(
         "UPDATE meet_spaces SET state = 'retired', retired_at = now() \
@@ -752,15 +842,24 @@ pub async fn on_teacher_changed(state: &AppState, room_id: Uuid, old_teacher: Uu
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    let retired: Vec<Retired> =
-        rows.into_iter().map(|(space_name, owner_id)| Retired { space_name, owner_id }).collect();
+    let retired: Vec<Retired> = rows
+        .into_iter()
+        .map(|(space_name, owner_id)| Retired {
+            space_name,
+            owner_id,
+        })
+        .collect();
     close_all(state, &retired).await;
     Ok(retired.len())
 }
 
 /// The room shown with a venue answer: the newest one of the target that
 /// is not retired.
-pub async fn current_view<'e, E>(db: E, room_id: Uuid, session_id: Option<Uuid>) -> Result<Option<SpaceView>, sqlx::Error>
+pub async fn current_view<'e, E>(
+    db: E,
+    room_id: Uuid,
+    session_id: Option<Uuid>,
+) -> Result<Option<SpaceView>, sqlx::Error>
 where
     E: sqlx::PgExecutor<'e>,
 {
@@ -793,7 +892,11 @@ where
     )
     .fetch_one(db)
     .await?;
-    Ok(SpaceCounts { active, lost, unmanaged })
+    Ok(SpaceCounts {
+        active,
+        lost,
+        unmanaged,
+    })
 }
 
 #[cfg(test)]

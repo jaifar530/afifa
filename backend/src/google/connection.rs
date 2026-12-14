@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use super::config::{TOKEN_KEY_VERSION, CALENDAR_SCOPE, MEET_SCOPE};
+use super::config::{CALENDAR_SCOPE, MEET_SCOPE, TOKEN_KEY_VERSION};
 use super::grants::{self, Place};
 use super::oauth::{self, OAuthError};
 use super::settings::{self, GoogleSettings};
@@ -97,7 +97,11 @@ pub struct Offers {
 
 /// May this user be offered the Meet connection by the switch and the
 /// configuration (not by her role)?
-pub async fn meet_switch_allows(state: &AppState, user: Uuid, settings: &GoogleSettings) -> Result<bool, sqlx::Error> {
+pub async fn meet_switch_allows(
+    state: &AppState,
+    user: Uuid,
+    settings: &GoogleSettings,
+) -> Result<bool, sqlx::Error> {
     if !state.config.google.meet_api_ready() {
         return Ok(false);
     }
@@ -117,7 +121,11 @@ pub async fn offers(state: &AppState, auth: &AuthenticatedUser) -> Result<Offers
     let calendar = auth.can(Permission::CalendarConnect)
         && state.config.google.calendar_ready()
         && settings::mode_allows(&settings.calendar_sync_mode, auth.id, &testers);
-    Ok(Offers { settings, meet, calendar })
+    Ok(Offers {
+        settings,
+        meet,
+        calendar,
+    })
 }
 
 #[derive(sqlx::FromRow)]
@@ -129,19 +137,29 @@ struct CredBrief {
 
 pub async fn status(state: &AppState, auth: &AuthenticatedUser) -> ApiResult<GoogleStatus> {
     let offers = offers(state, auth).await.map_err(server_error)?;
-    let cred: Option<CredBrief> =
-        sqlx::query_as("SELECT status, google_email, scopes FROM google_credentials WHERE user_id = $1")
-            .bind(auth.id)
-            .fetch_optional(&state.db)
-            .await
-            .map_err(server_error)?;
+    let cred: Option<CredBrief> = sqlx::query_as(
+        "SELECT status, google_email, scopes FROM google_credentials WHERE user_id = $1",
+    )
+    .bind(auth.id)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(server_error)?;
     let cred = cred.filter(|c| c.status != "revoked");
-    let has = |scope: &str| cred.as_ref().map(|c| oauth::scope_contains(Some(&c.scopes), scope)).unwrap_or(false);
+    let has = |scope: &str| {
+        cred.as_ref()
+            .map(|c| oauth::scope_contains(Some(&c.scopes), scope))
+            .unwrap_or(false)
+    };
     let verified = offers.settings.google_verified;
     let meet_paused = offers.meet
-        && grants::blocked_for(&state.db, auth.id, offers.settings.google_cap_guard_lifted, verified)
-            .await
-            .map_err(server_error)?;
+        && grants::blocked_for(
+            &state.db,
+            auth.id,
+            offers.settings.google_cap_guard_lifted,
+            verified,
+        )
+        .await
+        .map_err(server_error)?;
     Ok(GoogleStatus {
         connected: cred.is_some(),
         google_email: cred.as_ref().and_then(|c| c.google_email.clone()),
@@ -155,7 +173,10 @@ pub async fn status(state: &AppState, auth: &AuthenticatedUser) -> ApiResult<Goo
 }
 
 /// `GET /api/google/status`
-pub async fn google_status(State(state): State<AppState>, auth: AuthenticatedUser) -> ApiResult<Json<GoogleStatus>> {
+pub async fn google_status(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+) -> ApiResult<Json<GoogleStatus>> {
     Ok(Json(status(&state, &auth).await?))
 }
 
@@ -180,7 +201,8 @@ pub enum Form {
 }
 
 fn same_origin(a: &str, b: &str) -> bool {
-    a.trim_end_matches('/').eq_ignore_ascii_case(b.trim_end_matches('/'))
+    a.trim_end_matches('/')
+        .eq_ignore_ascii_case(b.trim_end_matches('/'))
 }
 
 /// The redirect URI accepted for the code exchange.
@@ -189,7 +211,9 @@ fn redirect_for(state: &AppState, asked: Option<&str>) -> ApiResult<String> {
     match asked.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(cfg.google.redirect_uri.clone()),
         Some("postmessage") => Ok("postmessage".into()),
-        Some(uri) if same_origin(uri, &cfg.public_base_url) || same_origin(uri, &cfg.app_base_url) => {
+        Some(uri)
+            if same_origin(uri, &cfg.public_base_url) || same_origin(uri, &cfg.app_base_url) =>
+        {
             Ok(uri.trim_end_matches('/').to_string())
         }
         Some(_) => Err(err(StatusCode::BAD_REQUEST, "invalid_redirect_uri")),
@@ -284,18 +308,29 @@ pub async fn perform_connect(
         });
     }
     let key = cfg.token_key.expect("the readiness checks the key");
-    let identity = tokens.id_token.as_deref().and_then(oauth::id_token_identity);
+    let identity = tokens
+        .id_token
+        .as_deref()
+        .and_then(oauth::id_token_identity);
     let (google_sub, google_email) = match identity {
         Some((sub, email)) => (Some(sub), email),
         None => (None, None),
     };
     let scopes = tokens.scope.clone().unwrap_or_default();
-    let with_calendar = oauth::scope_contains(Some(&scopes), CALENDAR_SCOPE) && cfg.calendar_ready();
+    let with_calendar =
+        oauth::scope_contains(Some(&scopes), CALENDAR_SCOPE) && cfg.calendar_ready();
 
     let mut tx = state.db.begin().await.map_err(server_error)?;
-    match grants::take_place(&mut tx, auth.id, purpose.scope(), lifted, verified, Utc::now())
-        .await
-        .map_err(server_error)?
+    match grants::take_place(
+        &mut tx,
+        auth.id,
+        purpose.scope(),
+        lifted,
+        verified,
+        Utc::now(),
+    )
+    .await
+    .map_err(server_error)?
     {
         Place::Refused => {
             drop(tx);
@@ -349,11 +384,13 @@ pub async fn perform_connect(
         }
     }
     if with_calendar {
-        sqlx::query("INSERT INTO google_calendar_grants (user_id) VALUES ($1) ON CONFLICT DO NOTHING")
-            .bind(auth.id)
-            .execute(&mut *tx)
-            .await
-            .map_err(server_error)?;
+        sqlx::query(
+            "INSERT INTO google_calendar_grants (user_id) VALUES ($1) ON CONFLICT DO NOTHING",
+        )
+        .bind(auth.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(server_error)?;
     }
     // A revocation still waiting would cancel this new grant at Google.
     sqlx::query("DELETE FROM google_token_revocations WHERE user_id = $1")
@@ -362,7 +399,9 @@ pub async fn perform_connect(
         .await
         .map_err(server_error)?;
     if with_calendar {
-        sync::enqueue_backfill(&mut *tx, auth.id).await.map_err(server_error)?;
+        sync::enqueue_backfill(&mut *tx, auth.id)
+            .await
+            .map_err(server_error)?;
     }
     tx.commit().await.map_err(server_error)?;
     super::meet::forget_token(state, auth.id);
@@ -377,8 +416,18 @@ pub async fn connect(
     headers: HeaderMap,
     Json(req): Json<GoogleConnectRequest>,
 ) -> ApiResult<Json<GoogleStatus>> {
-    let purpose = Purpose::parse(req.purpose.trim()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "invalid_purpose"))?;
-    perform_connect(&state, &auth, &headers, &req.code, purpose, req.redirect_uri.as_deref(), Form::Current).await?;
+    let purpose = Purpose::parse(req.purpose.trim())
+        .ok_or_else(|| err(StatusCode::BAD_REQUEST, "invalid_purpose"))?;
+    perform_connect(
+        &state,
+        &auth,
+        &headers,
+        &req.code,
+        purpose,
+        req.redirect_uri.as_deref(),
+        Form::Current,
+    )
+    .await?;
     Ok(Json(status(&state, &auth).await?))
 }
 
@@ -406,7 +455,10 @@ pub async fn perform_disconnect(state: &AppState, user_id: Uuid) -> ApiResult<()
 }
 
 /// `DELETE /api/google`: for whoever may connect either permission.
-pub async fn disconnect(State(state): State<AppState>, auth: AuthenticatedUser) -> ApiResult<StatusCode> {
+pub async fn disconnect(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+) -> ApiResult<StatusCode> {
     if !auth.can(Permission::MeetConnect) && !auth.can(Permission::CalendarConnect) {
         return Err(err(StatusCode::FORBIDDEN, "forbidden"));
     }

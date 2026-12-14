@@ -126,7 +126,9 @@ impl GoogleSettingsUpdate {
 
     /// Every value in range, before anything is written: `Err(invalid_setting)`.
     pub fn validate(&self) -> Result<(), &'static str> {
-        let in_list = |v: &Option<String>, list: &[&str]| v.as_deref().map(|v| list.contains(&v)).unwrap_or(true);
+        let in_list = |v: &Option<String>, list: &[&str]| {
+            v.as_deref().map(|v| list.contains(&v)).unwrap_or(true)
+        };
         if !in_list(&self.meet_auto_mode, &MODES)
             || !in_list(&self.calendar_sync_mode, &MODES)
             || !in_list(&self.meet_rest_access, &REST_ACCESS)
@@ -183,7 +185,7 @@ const ALL_KEYS: [&str; 8] = [
     MEET_SELF_CONFIRM_ABSENT_KEY,
 ];
 
-fn pick<'a>(list: &[&'static str], v: Option<&'a Value>, default: &'static str) -> String {
+fn pick(list: &[&'static str], v: Option<&Value>, default: &'static str) -> String {
     v.and_then(Value::as_str)
         .and_then(|s| list.iter().find(|a| **a == s))
         .copied()
@@ -197,10 +199,11 @@ pub async fn load<'e, E>(db: E) -> Result<GoogleSettings, sqlx::Error>
 where
     E: sqlx::PgExecutor<'e>,
 {
-    let rows: Vec<(String, Value)> = sqlx::query_as("SELECT key, value FROM app_settings WHERE key = ANY($1)")
-        .bind(ALL_KEYS)
-        .fetch_all(db)
-        .await?;
+    let rows: Vec<(String, Value)> =
+        sqlx::query_as("SELECT key, value FROM app_settings WHERE key = ANY($1)")
+            .bind(ALL_KEYS)
+            .fetch_all(db)
+            .await?;
     let get = |k: &str| rows.iter().find(|(key, _)| key == k).map(|(_, v)| v);
     let d = GoogleSettings::default();
     let hours = get(MEET_ATTENDANCE_AUTO_CLOSE_HOURS_KEY)
@@ -209,12 +212,22 @@ where
         .unwrap_or(d.meet_attendance_auto_close_hours);
     Ok(GoogleSettings {
         meet_auto_mode: pick(&MODES, get(MEET_AUTO_MODE_KEY), MEET_AUTO_MODE_DEFAULT),
-        calendar_sync_mode: pick(&MODES, get(CALENDAR_SYNC_MODE_KEY), CALENDAR_SYNC_MODE_DEFAULT),
-        google_verified: get(GOOGLE_VERIFIED_KEY).and_then(Value::as_bool).unwrap_or(d.google_verified),
+        calendar_sync_mode: pick(
+            &MODES,
+            get(CALENDAR_SYNC_MODE_KEY),
+            CALENDAR_SYNC_MODE_DEFAULT,
+        ),
+        google_verified: get(GOOGLE_VERIFIED_KEY)
+            .and_then(Value::as_bool)
+            .unwrap_or(d.google_verified),
         google_cap_guard_lifted: get(GOOGLE_CAP_GUARD_LIFTED_KEY)
             .and_then(Value::as_bool)
             .unwrap_or(d.google_cap_guard_lifted),
-        meet_rest_access: pick(&REST_ACCESS, get(MEET_REST_ACCESS_KEY), MEET_REST_ACCESS_DEFAULT),
+        meet_rest_access: pick(
+            &REST_ACCESS,
+            get(MEET_REST_ACCESS_KEY),
+            MEET_REST_ACCESS_DEFAULT,
+        ),
         meet_attendance_enabled: get(MEET_ATTENDANCE_ENABLED_KEY)
             .and_then(Value::as_bool)
             .unwrap_or(d.meet_attendance_enabled),
@@ -349,7 +362,10 @@ mod tests {
         assert_eq!(d.meet_attendance_auto_close_hours, 48);
         assert!(d.meet_self_confirm_absent);
         assert_eq!(d.rest_access(), Some("TRUSTED"));
-        let none = GoogleSettings { meet_rest_access: "none".into(), ..d };
+        let none = GoogleSettings {
+            meet_rest_access: "none".into(),
+            ..d
+        };
         assert_eq!(none.rest_access(), None);
     }
 
@@ -365,16 +381,34 @@ mod tests {
         assert!(ok.touches());
         assert_eq!(ok.validate(), Ok(()));
         for bad in [
-            GoogleSettingsUpdate { meet_auto_mode: Some("everyone".into()), ..Default::default() },
-            GoogleSettingsUpdate { calendar_sync_mode: Some("ON".into()), ..Default::default() },
-            GoogleSettingsUpdate { meet_rest_access: Some("OPEN".into()), ..Default::default() },
-            GoogleSettingsUpdate { meet_attendance_auto_close_hours: Some(721), ..Default::default() },
-            GoogleSettingsUpdate { meet_attendance_auto_close_hours: Some(-1), ..Default::default() },
+            GoogleSettingsUpdate {
+                meet_auto_mode: Some("everyone".into()),
+                ..Default::default()
+            },
+            GoogleSettingsUpdate {
+                calendar_sync_mode: Some("ON".into()),
+                ..Default::default()
+            },
+            GoogleSettingsUpdate {
+                meet_rest_access: Some("OPEN".into()),
+                ..Default::default()
+            },
+            GoogleSettingsUpdate {
+                meet_attendance_auto_close_hours: Some(721),
+                ..Default::default()
+            },
+            GoogleSettingsUpdate {
+                meet_attendance_auto_close_hours: Some(-1),
+                ..Default::default()
+            },
         ] {
             assert_eq!(bad.validate(), Err(INVALID_SETTING), "{bad:?}");
         }
         assert!(!GoogleSettingsUpdate::default().touches());
-        let zero = GoogleSettingsUpdate { meet_attendance_auto_close_hours: Some(0), ..Default::default() };
+        let zero = GoogleSettingsUpdate {
+            meet_attendance_auto_close_hours: Some(0),
+            ..Default::default()
+        };
         assert_eq!(zero.validate(), Ok(()), "0 = never");
     }
 

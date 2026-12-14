@@ -258,8 +258,11 @@ async fn room_venue_answer(state: &AppState, room_id: Uuid) -> ApiResult<VenueRe
     .fetch_optional(&state.db)
     .await
     .map_err(server_error)?;
-    let (venue, delivery_mode, meet_link, source) = row.ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
-    let enabled = crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)?;
+    let (venue, delivery_mode, meet_link, source) =
+        row.ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
+    let enabled = crate::join_link::meet_delivery_enabled(&state.db)
+        .await
+        .map_err(server_error)?;
     let meet_space = super::meet_space::current_view(&state.db, room_id, None)
         .await
         .map_err(server_error)?;
@@ -339,7 +342,11 @@ async fn pin_running_sessions(
             continue;
         }
         let takes_series_link = before == VENUE_MEET && own.is_none();
-        let keep_link = if takes_series_link { old_link } else { own.as_deref() };
+        let keep_link = if takes_series_link {
+            old_link
+        } else {
+            own.as_deref()
+        };
         sqlx::query("UPDATE sessions SET venue = $2, meet_link = $3 WHERE id = $1")
             .bind(id)
             .bind(old_venue)
@@ -547,7 +554,11 @@ impl SessionVenueRow {
     /// pasted one: AF-030 stored no source).
     fn link_source(&self) -> Option<String> {
         if self.session_link.is_some() {
-            Some(self.session_source.clone().unwrap_or_else(|| super::meet_space::SOURCE_PASTED.to_string()))
+            Some(
+                self.session_source
+                    .clone()
+                    .unwrap_or_else(|| super::meet_space::SOURCE_PASTED.to_string()),
+            )
         } else if self.room_link.is_some() {
             Some(self.room_source.clone())
         } else {
@@ -712,7 +723,11 @@ pub async fn set_session_venue(
     if new_session_link != row.session_link {
         sqlx::query("UPDATE sessions SET meet_link_source = $2 WHERE id = $1")
             .bind(session_id)
-            .bind(new_session_link.as_ref().map(|_| super::meet_space::SOURCE_PASTED))
+            .bind(
+                new_session_link
+                    .as_ref()
+                    .map(|_| super::meet_space::SOURCE_PASTED),
+            )
             .execute(&mut *tx)
             .await
             .map_err(server_error)?;
@@ -1148,13 +1163,20 @@ pub async fn admin_google(
         .fetch_one(&state.db)
         .await
         .map_err(server_error)?;
-    let settings = super::settings::load(&state.db).await.map_err(server_error)?;
-    let grants_count = super::grants::count(&state.db).await.map_err(server_error)?;
-    let cleared = crate::app_settings::get_i64(&state.db, super::settings::CALENDAR_MEET_CLEARED_KEY, 0)
+    let settings = super::settings::load(&state.db)
         .await
         .map_err(server_error)?;
+    let grants_count = super::grants::count(&state.db)
+        .await
+        .map_err(server_error)?;
+    let cleared =
+        crate::app_settings::get_i64(&state.db, super::settings::CALENDAR_MEET_CLEARED_KEY, 0)
+            .await
+            .map_err(server_error)?;
     let testers = tester_rows(&state.db).await.map_err(server_error)?;
-    let meet_spaces = super::meet_space::counts(&state.db).await.map_err(server_error)?;
+    let meet_spaces = super::meet_space::counts(&state.db)
+        .await
+        .map_err(server_error)?;
     let lifetime: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM google_calendar_grants")
         .fetch_one(&state.db)
         .await
@@ -1211,12 +1233,17 @@ pub async fn admin_set_testers(
     if req.user_ids.len() > 200 {
         return Err(err(StatusCode::BAD_REQUEST, "too_many_testers"));
     }
-    let known: i64 = sqlx::query_scalar("SELECT COUNT(DISTINCT id)::bigint FROM users WHERE id = ANY($1)")
-        .bind(&req.user_ids)
-        .fetch_one(&state.db)
-        .await
-        .map_err(server_error)?;
-    let distinct = req.user_ids.iter().collect::<std::collections::BTreeSet<_>>().len() as i64;
+    let known: i64 =
+        sqlx::query_scalar("SELECT COUNT(DISTINCT id)::bigint FROM users WHERE id = ANY($1)")
+            .bind(&req.user_ids)
+            .fetch_one(&state.db)
+            .await
+            .map_err(server_error)?;
+    let distinct = req
+        .user_ids
+        .iter()
+        .collect::<std::collections::BTreeSet<_>>()
+        .len() as i64;
     if known != distinct {
         return Err(err(StatusCode::BAD_REQUEST, "unknown_user"));
     }

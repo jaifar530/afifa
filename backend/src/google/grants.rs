@@ -63,7 +63,9 @@ pub async fn count<'e, E>(db: E) -> Result<i64, sqlx::Error>
 where
     E: sqlx::PgExecutor<'e>,
 {
-    sqlx::query_scalar("SELECT COUNT(*)::bigint FROM google_grants").fetch_one(db).await
+    sqlx::query_scalar("SELECT COUNT(*)::bigint FROM google_grants")
+        .fetch_one(db)
+        .await
 }
 
 pub async fn has_grant<'e, E>(db: E, user_id: Uuid) -> Result<bool, sqlx::Error>
@@ -77,7 +79,12 @@ where
 }
 
 /// Would a connection of this user be refused by the guard now?
-pub async fn blocked_for<'e, E>(db: E, user_id: Uuid, lifted: bool, verified: bool) -> Result<bool, sqlx::Error>
+pub async fn blocked_for<'e, E>(
+    db: E,
+    user_id: Uuid,
+    lifted: bool,
+    verified: bool,
+) -> Result<bool, sqlx::Error>
 where
     E: sqlx::PgExecutor<'e> + Copy,
 {
@@ -120,12 +127,14 @@ pub async fn take_place(
     if guard_blocks(before, lifted, verified) {
         return Ok(Place::Refused);
     }
-    sqlx::query("INSERT INTO google_grants (user_id, first_granted_at, first_scope) VALUES ($1, $2, $3)")
-        .bind(user_id)
-        .bind(now)
-        .bind(scope)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "INSERT INTO google_grants (user_id, first_granted_at, first_scope) VALUES ($1, $2, $3)",
+    )
+    .bind(user_id)
+    .bind(now)
+    .bind(scope)
+    .execute(&mut *conn)
+    .await?;
     let after = before + 1;
     if !verified {
         notify_thresholds(conn, after, now).await?;
@@ -135,8 +144,15 @@ pub async fn take_place(
 
 /// The in-app notice to every super admin for each threshold reached, once
 /// per threshold and admin (dedupe key).
-async fn notify_thresholds(conn: &mut PgConnection, count: i64, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
-    let thresholds: Vec<i64> = [WARN_AT, GUARD_AT].into_iter().filter(|t| count >= *t).collect();
+async fn notify_thresholds(
+    conn: &mut PgConnection,
+    count: i64,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    let thresholds: Vec<i64> = [WARN_AT, GUARD_AT]
+        .into_iter()
+        .filter(|t| count >= *t)
+        .collect();
     if thresholds.is_empty() {
         return Ok(());
     }

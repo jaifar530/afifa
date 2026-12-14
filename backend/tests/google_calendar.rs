@@ -230,7 +230,8 @@ impl Respond for FakeCalendar {
                 self.with_conference(&mut ev, &body, req);
                 if self.state.lock().unwrap().auto_meet {
                     ev["hangoutLink"] = json!(format!("https://meet.google.com/{id}-auto"));
-                    ev["conferenceData"] = meet_success(&id, Some(&format!("https://meet.google.com/{id}-auto")));
+                    ev["conferenceData"] =
+                        meet_success(&id, Some(&format!("https://meet.google.com/{id}-auto")));
                 }
                 self.state.lock().unwrap().events.insert(id, ev.clone());
                 ResponseTemplate::new(200).set_body_json(ev)
@@ -1336,7 +1337,12 @@ async fn meet_venue_asks_google_for_no_conference_and_leaves_the_event_alone() {
         assert!(body.get("conferenceData").is_none(), "{} asked for a conference: {body}", r.method);
         // AF-035 (plan 6): every write at version 1, with no conference asked for.
         if matches!(r.method.as_str(), "POST" | "PATCH") {
-            assert_eq!(query(r, "conferenceDataVersion").as_deref(), Some("1"), "{}", r.url);
+            assert_eq!(
+                query(r, "conferenceDataVersion").as_deref(),
+                Some("1"),
+                "{}",
+                r.url
+            );
         }
         assert!(!String::from_utf8_lossy(&r.body).contains("meet.google.com"), "{}", r.url);
     }
@@ -2008,7 +2014,6 @@ async fn af013_series_edit_after_an_opt_out_removes_the_student_silently_first()
     h.finish().await;
 }
 
-
 #[tokio::test]
 async fn af035_a_meet_conference_google_adds_gets_one_clearing_patch_and_is_counted() {
     // AF-035 (plan 6): every insert and patch goes at version 1 without any
@@ -2028,26 +2033,46 @@ async fn af035_a_meet_conference_google_adds_gets_one_clearing_patch_and_is_coun
     h.drain().await;
 
     let reqs = h.calendar_requests().await;
-    let writes: Vec<&wiremock::Request> =
-        reqs.iter().filter(|r| matches!(r.method.as_str(), "POST" | "PATCH")).collect();
+    let writes: Vec<&wiremock::Request> = reqs
+        .iter()
+        .filter(|r| matches!(r.method.as_str(), "POST" | "PATCH"))
+        .collect();
     assert!(!writes.is_empty());
     let mut clearing = 0;
     for r in &writes {
-        assert_eq!(query(r, "conferenceDataVersion").as_deref(), Some("1"), "{} {}", r.method, r.url);
+        assert_eq!(
+            query(r, "conferenceDataVersion").as_deref(),
+            Some("1"),
+            "{} {}",
+            r.method,
+            r.url
+        );
         let body: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
-        assert!(body.pointer("/conferenceData/createRequest").is_none(), "asked for a conference: {body}");
+        assert!(
+            body.pointer("/conferenceData/createRequest").is_none(),
+            "asked for a conference: {body}"
+        );
         if body.get("conferenceData") == Some(&Value::Null) {
             clearing += 1;
             assert_eq!(r.method.as_str(), "PATCH");
-            assert_eq!(sends(r).as_deref(), Some("none"), "no e-mail for the clearing patch");
+            assert_eq!(
+                sends(r).as_deref(),
+                Some("none"),
+                "no e-mail for the clearing patch"
+            );
         } else {
             assert!(body.get("conferenceData").is_none(), "{body}");
         }
     }
     assert_eq!(clearing, 1, "exactly one clearing patch");
     let ev = h.fake.by_unit(&format!("session:{sid}")).expect("event");
-    assert!(ev.get("hangoutLink").is_none() && ev.get("conferenceData").is_none(), "{ev}");
-    let counted: i64 = maqraa::app_settings::get_i64(&h.pool, "calendar_meet_cleared", 0).await.unwrap();
+    assert!(
+        ev.get("hangoutLink").is_none() && ev.get("conferenceData").is_none(),
+        "{ev}"
+    );
+    let counted: i64 = maqraa::app_settings::get_i64(&h.pool, "calendar_meet_cleared", 0)
+        .await
+        .unwrap();
     assert_eq!(counted, 1);
     let atok = h.token(admin, "admin");
     let (st, card) = h.call("GET", "/api/admin/google", Some(&atok), None).await;
@@ -2057,15 +2082,21 @@ async fn af035_a_meet_conference_google_adds_gets_one_clearing_patch_and_is_coun
     // A later change of the event: no conference in the answer, no more clearing.
     h.fake.state.lock().unwrap().auto_meet = false;
     let (st, _) = h
-        .call("PUT", &format!("/api/sessions/{sid}"), Some(&ttok), Some(json!({"title": "عنوان جديد"})))
+        .call(
+            "PUT",
+            &format!("/api/sessions/{sid}"),
+            Some(&ttok),
+            Some(json!({"title": "عنوان جديد"})),
+        )
         .await;
     assert!(st.is_success(), "{st}");
     h.drain().await;
-    let counted: i64 = maqraa::app_settings::get_i64(&h.pool, "calendar_meet_cleared", 0).await.unwrap();
+    let counted: i64 = maqraa::app_settings::get_i64(&h.pool, "calendar_meet_cleared", 0)
+        .await
+        .unwrap();
     assert_eq!(counted, 1);
     h.finish().await;
 }
-
 
 #[tokio::test]
 async fn af035_a_google_made_link_never_reaches_a_calendar_event() {
@@ -2102,7 +2133,12 @@ async fn af035_a_google_made_link_never_reaches_a_calendar_event() {
     assert_eq!(ev["location"], join.as_str());
     for r in h.calendar_requests().await {
         let body = String::from_utf8_lossy(&r.body);
-        assert!(!body.contains("meet.google.com"), "{} {}: {body}", r.method, r.url);
+        assert!(
+            !body.contains("meet.google.com"),
+            "{} {}: {body}",
+            r.method,
+            r.url
+        );
     }
     assert!(!ev.to_string().contains("meet.google.com"), "{ev}");
     h.finish().await;

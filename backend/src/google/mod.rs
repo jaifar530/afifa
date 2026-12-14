@@ -93,9 +93,18 @@ pub fn routes() -> Router<AppState> {
         .route("/api/google/status", get(connection::google_status))
         .route("/api/google/connect", post(connection::connect))
         .route("/api/google", axum::routing::delete(connection::disconnect))
-        .route("/api/admin/google/testers", axum::routing::put(handlers::admin_set_testers))
-        .route("/api/rooms/{id}/meet-space", post(meet_space::create_room_space))
-        .route("/api/sessions/{id}/meet-space", post(meet_space::create_session_space))
+        .route(
+            "/api/admin/google/testers",
+            axum::routing::put(handlers::admin_set_testers),
+        )
+        .route(
+            "/api/rooms/{id}/meet-space",
+            post(meet_space::create_room_space),
+        )
+        .route(
+            "/api/sessions/{id}/meet-space",
+            post(meet_space::create_session_space),
+        )
 }
 
 /// Start the calendar worker (when the calendar is configured) and the
@@ -126,7 +135,8 @@ pub fn spawn_background(state: AppState) {
                 let mut interval = tokio::time::interval(Duration::from_secs(60));
                 loop {
                     interval.tick().await;
-                    if let Err(e) = sync::process_revocations(&db, &cfg, http_client(), None).await {
+                    if let Err(e) = sync::process_revocations(&db, &cfg, http_client(), None).await
+                    {
                         tracing::warn!(error = %e, "Google token revocation pass failed");
                     }
                 }

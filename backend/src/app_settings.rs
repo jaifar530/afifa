@@ -88,7 +88,12 @@ where
 }
 
 /// AF-035: stores an integer setting (insert or replace).
-pub async fn set_i64<'e, E>(db: E, key: &str, value: i64, updated_by: Uuid) -> Result<(), sqlx::Error>
+pub async fn set_i64<'e, E>(
+    db: E,
+    key: &str,
+    value: i64,
+    updated_by: Uuid,
+) -> Result<(), sqlx::Error>
 where
     E: sqlx::PgExecutor<'e>,
 {
@@ -97,7 +102,12 @@ where
 
 /// AF-035: a text setting that must be one of `allowed`; `default` when the
 /// row is absent, not a string, or not one of them.
-pub async fn get_enum<'e, E>(db: E, key: &str, allowed: &[&'static str], default: &'static str) -> Result<&'static str, sqlx::Error>
+pub async fn get_enum<'e, E>(
+    db: E,
+    key: &str,
+    allowed: &[&'static str],
+    default: &'static str,
+) -> Result<&'static str, sqlx::Error>
 where
     E: sqlx::PgExecutor<'e>,
 {
@@ -108,7 +118,12 @@ where
 }
 
 /// AF-035: stores any JSON value (insert or replace).
-pub async fn set_json<'e, E>(db: E, key: &str, value: Value, updated_by: Option<Uuid>) -> Result<(), sqlx::Error>
+pub async fn set_json<'e, E>(
+    db: E,
+    key: &str,
+    value: Value,
+    updated_by: Option<Uuid>,
+) -> Result<(), sqlx::Error>
 where
     E: sqlx::PgExecutor<'e>,
 {

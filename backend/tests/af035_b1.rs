@@ -84,7 +84,10 @@ fn random_key() -> [u8; 32] {
 
 #[track_caller]
 fn no_meet(label: &str, text: &str) {
-    assert!(!text.contains("meet.google.com"), "{label}: Meet address leaked: {text}");
+    assert!(
+        !text.contains("meet.google.com"),
+        "{label}: Meet address leaked: {text}"
+    );
 }
 
 struct Fx {
@@ -106,7 +109,10 @@ impl Fx {
     async fn with(tweak: impl FnOnce(&mut GoogleConfig), auto_on: bool) -> Option<Fx> {
         let _ = tracing_subscriber::fmt().with_test_writer().try_init();
         let pool = test_pool().await?;
-        sqlx::query("DELETE FROM google_grants").execute(&pool).await.unwrap();
+        sqlx::query("DELETE FROM google_grants")
+            .execute(&pool)
+            .await
+            .unwrap();
         sqlx::query("DELETE FROM app_settings WHERE key = ANY($1)")
             .bind(KEYS)
             .execute(&pool)
@@ -141,14 +147,23 @@ impl Fx {
             ids.insert(w, id);
         }
         for (t, s) in [(T1, S1), (T2, S2)] {
-            sqlx::query("INSERT INTO teacher_supervision (teacher_id, supervisor_id) VALUES ($1, $2)")
-                .bind(ids[&t])
-                .bind(ids[&s])
-                .execute(&pool)
-                .await
-                .unwrap();
+            sqlx::query(
+                "INSERT INTO teacher_supervision (teacher_id, supervisor_id) VALUES ($1, $2)",
+            )
+            .bind(ids[&t])
+            .bind(ids[&s])
+            .execute(&pool)
+            .await
+            .unwrap();
         }
-        let f = Fx { pool, cfg, state, app, fake, ids };
+        let f = Fx {
+            pool,
+            cfg,
+            state,
+            app,
+            fake,
+            ids,
+        };
         if auto_on {
             f.set("meet_auto_mode", json!("on")).await;
         }
@@ -163,9 +178,18 @@ impl Fx {
         maqraa::auth::jwt::create_token(id, role, &self.cfg.jwt_secret).unwrap()
     }
 
-    async fn req_as(&self, method: Method, uri: &str, body: Option<Value>, who: Option<(Uuid, &str)>) -> Reply {
+    async fn req_as(
+        &self,
+        method: Method,
+        uri: &str,
+        body: Option<Value>,
+        who: Option<(Uuid, &str)>,
+    ) -> Reply {
         let bearer = who.map(|(id, role)| format!("Bearer {}", self.token_for(id, role)));
-        let mut headers: Vec<(&str, &str)> = vec![("x-real-ip", "10.35.1.1"), ("x-requested-with", "XmlHttpRequest")];
+        let mut headers: Vec<(&str, &str)> = vec![
+            ("x-real-ip", "10.35.1.1"),
+            ("x-requested-with", "XmlHttpRequest"),
+        ];
         if let Some(b) = bearer.as_deref() {
             headers.push(("authorization", b));
         }
@@ -173,7 +197,8 @@ impl Fx {
     }
 
     async fn req(&self, method: Method, uri: &str, body: Option<Value>, w: Who) -> Reply {
-        self.req_as(method, uri, body, Some((self.id(w), role(w)))).await
+        self.req_as(method, uri, body, Some((self.id(w), role(w))))
+            .await
     }
 
     async fn get(&self, uri: &str, w: Who) -> Reply {
@@ -181,7 +206,9 @@ impl Fx {
     }
 
     async fn set(&self, key: &str, value: Value) {
-        maqraa::app_settings::set_json(&self.pool, key, value, None).await.unwrap();
+        maqraa::app_settings::set_json(&self.pool, key, value, None)
+            .await
+            .unwrap();
     }
 
     async fn connect_as(&self, id: Uuid, role: &str, purpose: &str) -> Reply {
@@ -205,13 +232,15 @@ impl Fx {
     /// An online series of `teacher`.
     async fn room(&self, teacher: Who) -> Uuid {
         let id = Uuid::new_v4();
-        sqlx::query("INSERT INTO rooms (id, name, teacher_id, timezone) VALUES ($1, $2, $3, 'Asia/Muscat')")
-            .bind(id)
-            .bind(format!("سلسلة {}", &id.simple().to_string()[..4]))
-            .bind(self.id(teacher))
-            .execute(&self.pool)
-            .await
-            .unwrap();
+        sqlx::query(
+            "INSERT INTO rooms (id, name, teacher_id, timezone) VALUES ($1, $2, $3, 'Asia/Muscat')",
+        )
+        .bind(id)
+        .bind(format!("سلسلة {}", &id.simple().to_string()[..4]))
+        .bind(self.id(teacher))
+        .execute(&self.pool)
+        .await
+        .unwrap();
         id
     }
 
@@ -229,12 +258,14 @@ impl Fx {
     }
 
     async fn enroll(&self, room: Uuid, w: Who) {
-        sqlx::query("INSERT INTO enrollments (room_id, student_id, status) VALUES ($1, $2, 'approved')")
-            .bind(room)
-            .bind(self.id(w))
-            .execute(&self.pool)
-            .await
-            .unwrap();
+        sqlx::query(
+            "INSERT INTO enrollments (room_id, student_id, status) VALUES ($1, $2, 'approved')",
+        )
+        .bind(room)
+        .bind(self.id(w))
+        .execute(&self.pool)
+        .await
+        .unwrap();
     }
 
     /// `(state, session_id, space_name, access_type, rest_closed, owner)` of a series' rooms, oldest first.
@@ -258,7 +289,10 @@ impl Fx {
     }
 
     async fn grants(&self) -> i64 {
-        sqlx::query_scalar("SELECT COUNT(*)::bigint FROM google_grants").fetch_one(&self.pool).await.unwrap()
+        sqlx::query_scalar("SELECT COUNT(*)::bigint FROM google_grants")
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
     }
 
     async fn seed_grants(&self, n: i64) {
@@ -282,15 +316,23 @@ impl Fx {
     }
 
     async fn scopes_of(&self, id: Uuid) -> Option<(String, Vec<u8>, String)> {
-        sqlx::query_as("SELECT scopes, refresh_token_enc, status FROM google_credentials WHERE user_id = $1")
-            .bind(id)
-            .fetch_optional(&self.pool)
-            .await
-            .unwrap()
+        sqlx::query_as(
+            "SELECT scopes, refresh_token_enc, status FROM google_credentials WHERE user_id = $1",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .unwrap()
     }
 
     async fn create(&self, room: Uuid, w: Who) -> Reply {
-        self.req(Method::POST, &format!("/api/rooms/{room}/meet-space"), Some(json!({})), w).await
+        self.req(
+            Method::POST,
+            &format!("/api/rooms/{room}/meet-space"),
+            Some(json!({})),
+            w,
+        )
+        .await
     }
 }
 
@@ -299,7 +341,9 @@ impl Fx {
 #[tokio::test]
 async fn t_migration_092_runs_twice() {
     let _g = lock().lock().await;
-    let Some(pool) = test_pool().await else { return };
+    let Some(pool) = test_pool().await else {
+        return;
+    };
     let sql = include_str!("../migrations/092_meet_api.sql");
     sqlx::raw_sql(sql).execute(&pool).await.expect("second run");
     sqlx::raw_sql(sql).execute(&pool).await.expect("third run");
@@ -317,7 +361,12 @@ async fn t_migration_092_runs_twice() {
     .await
     .unwrap();
     assert_eq!(cols, 14);
-    for t in ["meet_spaces", "google_grants", "meet_participants", "meet_identities"] {
+    for t in [
+        "meet_spaces",
+        "google_grants",
+        "meet_participants",
+        "meet_identities",
+    ] {
         let exists: bool = sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL")
             .bind(format!("public.{t}"))
             .fetch_one(&pool)
@@ -332,7 +381,9 @@ async fn t_migration_092_runs_twice() {
 #[tokio::test]
 async fn t_settings_defaults_validation_audit_and_rights() {
     let _g = lock().lock().await;
-    let Some(f) = Fx::with(|_| {}, false).await else { return };
+    let Some(f) = Fx::with(|_| {}, false).await else {
+        return;
+    };
     let r = f.get("/api/admin/settings", A).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     for (k, v) in [
@@ -348,16 +399,20 @@ async fn t_settings_defaults_validation_audit_and_rights() {
         assert_eq!(r.json[k], v, "{k}");
     }
 
-    let before: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM audit_log WHERE action = 'setting_changed'")
-        .fetch_one(&f.pool)
-        .await
-        .unwrap();
+    let before: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM audit_log WHERE action = 'setting_changed'",
+    )
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
     let all = json!({
         "meet_auto_mode": "testers", "calendar_sync_mode": "on", "google_verified": true,
         "google_cap_guard_lifted": true, "meet_rest_access": "RESTRICTED", "meet_attendance_enabled": false,
         "meet_attendance_auto_close_hours": 0, "meet_self_confirm_absent": false,
     });
-    let r = f.req(Method::PUT, "/api/admin/settings", Some(all.clone()), A).await;
+    let r = f
+        .req(Method::PUT, "/api/admin/settings", Some(all.clone()), A)
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     for (k, v) in all.as_object().unwrap() {
         assert_eq!(&r.json[k], v, "{k}");
@@ -368,19 +423,27 @@ async fn t_settings_defaults_validation_audit_and_rights() {
     .fetch_all(&f.pool)
     .await
     .unwrap();
-    let after: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM audit_log WHERE action = 'setting_changed'")
-        .fetch_one(&f.pool)
-        .await
-        .unwrap();
+    let after: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM audit_log WHERE action = 'setting_changed'",
+    )
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
     assert_eq!(after - before, 8, "one row per changed key");
-    assert!(rows.iter().any(|d| d["key"] == "meet_auto_mode" && d["from"] == "off" && d["to"] == "testers"));
+    assert!(rows
+        .iter()
+        .any(|d| d["key"] == "meet_auto_mode" && d["from"] == "off" && d["to"] == "testers"));
     // The same body again changes nothing and writes nothing.
-    let r = f.req(Method::PUT, "/api/admin/settings", Some(all), A).await;
+    let r = f
+        .req(Method::PUT, "/api/admin/settings", Some(all), A)
+        .await;
     assert_eq!(r.status, StatusCode::OK);
-    let again: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM audit_log WHERE action = 'setting_changed'")
-        .fetch_one(&f.pool)
-        .await
-        .unwrap();
+    let again: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM audit_log WHERE action = 'setting_changed'",
+    )
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
     assert_eq!(again, after);
 
     // Out of range: 400 invalid_setting, nothing written (also the valid part).
@@ -392,7 +455,9 @@ async fn t_settings_defaults_validation_audit_and_rights() {
         json!({"meet_attendance_auto_close_hours": -1}),
         json!({"male_registration_open": true, "meet_auto_mode": "x"}),
     ] {
-        let r = f.req(Method::PUT, "/api/admin/settings", Some(bad.clone()), A).await;
+        let r = f
+            .req(Method::PUT, "/api/admin/settings", Some(bad.clone()), A)
+            .await;
         assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}: {}", r.text);
         assert_eq!(r.error(), "invalid_setting", "{bad}");
     }
@@ -402,11 +467,25 @@ async fn t_settings_defaults_validation_audit_and_rights() {
     assert_eq!(r.json["male_registration_open"], false);
 
     // Platform staff read the page but change no Google switch; others neither.
-    let r = f.req(Method::PUT, "/api/admin/settings", Some(json!({"meet_auto_mode": "on"})), P).await;
+    let r = f
+        .req(
+            Method::PUT,
+            "/api/admin/settings",
+            Some(json!({"meet_auto_mode": "on"})),
+            P,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
     assert_eq!(r.error(), "app_settings_required");
     for w in [S1, T1, St] {
-        let r = f.req(Method::PUT, "/api/admin/settings", Some(json!({"meet_auto_mode": "on"})), w).await;
+        let r = f
+            .req(
+                Method::PUT,
+                "/api/admin/settings",
+                Some(json!({"meet_auto_mode": "on"})),
+                w,
+            )
+            .await;
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{w:?}");
     }
     let r = f.get("/api/admin/settings", A).await;
@@ -419,7 +498,12 @@ async fn t_testers_list_unknown_ids_order_and_audit() {
     let Some(f) = Fx::new().await else { return };
     let unknown = Uuid::new_v4();
     let r = f
-        .req(Method::PUT, "/api/admin/google/testers", Some(json!({"user_ids": [f.id(T1), unknown]})), A)
+        .req(
+            Method::PUT,
+            "/api/admin/google/testers",
+            Some(json!({"user_ids": [f.id(T1), unknown]})),
+            A,
+        )
         .await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.text);
     assert_eq!(r.error(), "unknown_user");
@@ -456,7 +540,9 @@ async fn t_testers_list_unknown_ids_order_and_audit() {
 #[tokio::test]
 async fn t_connect_per_purpose_meet_calendar_both_and_first_grant_once() {
     let _g = lock().lock().await;
-    let Some(f) = Fx::with(|g| g.calendar_enabled = true, true).await else { return };
+    let Some(f) = Fx::with(|g| g.calendar_enabled = true, true).await else {
+        return;
+    };
     f.set("calendar_sync_mode", json!("on")).await;
 
     // Before: offered, not connected.
@@ -477,18 +563,20 @@ async fn t_connect_per_purpose_meet_calendar_both_and_first_grant_once() {
     assert_eq!(r.json["calendar"], false);
     assert_eq!(r.json["google_email"], "teacher.google@example.com");
     assert_eq!(f.grants().await, 1);
-    let first: String = sqlx::query_scalar("SELECT first_scope FROM google_grants WHERE user_id = $1")
-        .bind(f.id(T1))
-        .fetch_one(&f.pool)
-        .await
-        .unwrap();
+    let first: String =
+        sqlx::query_scalar("SELECT first_scope FROM google_grants WHERE user_id = $1")
+            .bind(f.id(T1))
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
     assert_eq!(first, MEET_SCOPE);
     // A Meet-only connection is not a calendar one for AF-009's card.
     let r = f.get("/api/google/calendar/status", T1).await;
     assert_eq!(r.json["connected"], false, "{}", r.text);
 
     // Both: the second grant (Google answers both scopes).
-    f.fake.set_scope(&format!("openid email {MEET_SCOPE} {CAL_SCOPE}"));
+    f.fake
+        .set_scope(&format!("openid email {MEET_SCOPE} {CAL_SCOPE}"));
     let r = f.connect(T1, "calendar").await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["meet"], true);
@@ -533,7 +621,11 @@ async fn t_connect_without_the_wanted_scope_stores_nothing_and_keeps_the_connect
     let r = f.connect(T1, "meet").await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.text);
     assert_eq!(r.error(), "scope_missing");
-    assert_eq!(f.scopes_of(f.id(T1)).await.unwrap(), before, "existing connection unchanged");
+    assert_eq!(
+        f.scopes_of(f.id(T1)).await.unwrap(),
+        before,
+        "existing connection unchanged"
+    );
     // A new user: nothing stored, no place taken.
     let r = f.connect(T2, "meet").await;
     assert_eq!(r.error(), "scope_missing");
@@ -541,7 +633,12 @@ async fn t_connect_without_the_wanted_scope_stores_nothing_and_keeps_the_connect
     assert_eq!(f.grants().await, 1);
     // Bad purpose, missing header.
     let r = f
-        .req(Method::POST, "/api/google/connect", Some(json!({"code": "x", "purpose": "drive"})), T1)
+        .req(
+            Method::POST,
+            "/api/google/connect",
+            Some(json!({"code": "x", "purpose": "drive"})),
+            T1,
+        )
         .await;
     assert_eq!(r.error(), "invalid_purpose");
     let r = call(
@@ -549,7 +646,10 @@ async fn t_connect_without_the_wanted_scope_stores_nothing_and_keeps_the_connect
         Method::POST,
         "/api/google/connect",
         Some(json!({"code": "x", "purpose": "meet"})),
-        &[("authorization", &format!("Bearer {}", f.token_for(f.id(T1), "teacher")))],
+        &[(
+            "authorization",
+            &format!("Bearer {}", f.token_for(f.id(T1), "teacher")),
+        )],
     )
     .await;
     assert_eq!(r.error(), "requested_with_required");
@@ -558,7 +658,9 @@ async fn t_connect_without_the_wanted_scope_stores_nothing_and_keeps_the_connect
 #[tokio::test]
 async fn t_connect_refusals_student_switch_positions_and_test_accounts() {
     let _g = lock().lock().await;
-    let Some(f) = Fx::with(|_| {}, false).await else { return };
+    let Some(f) = Fx::with(|_| {}, false).await else {
+        return;
+    };
     // Off (the default).
     let r = f.connect(T1, "meet").await;
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
@@ -580,8 +682,14 @@ async fn t_connect_refusals_student_switch_positions_and_test_accounts() {
     let r = f.connect(T2, "meet").await;
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
     assert_eq!(r.error(), "not_offered");
-    assert_eq!(f.get("/api/google/status", T2).await.json["meet_offered"], false);
-    assert_eq!(f.get("/api/google/status", T1).await.json["meet_offered"], true);
+    assert_eq!(
+        f.get("/api/google/status", T2).await.json["meet_offered"],
+        false
+    );
+    assert_eq!(
+        f.get("/api/google/status", T1).await.json["meet_offered"],
+        true
+    );
     let r = f.connect(T1, "meet").await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     // On: everyone with the permission.
@@ -593,13 +701,18 @@ async fn t_connect_refusals_student_switch_positions_and_test_accounts() {
     let r = f.connect(T1, "calendar").await;
     assert_eq!(r.error(), "not_offered");
     // Calendar on, switch at test accounts (default) with T1 not listed for it... the list is shared.
-    assert_eq!(f.get("/api/google/status", T1).await.json["calendar_offered"], false);
+    assert_eq!(
+        f.get("/api/google/status", T1).await.json["calendar_offered"],
+        false
+    );
 }
 
 #[tokio::test]
 async fn t_connect_refused_without_the_meet_api_configuration() {
     let _g = lock().lock().await;
-    let Some(f) = Fx::with(|g| g.token_key = None, true).await else { return };
+    let Some(f) = Fx::with(|g| g.token_key = None, true).await else {
+        return;
+    };
     let r = f.connect(T1, "meet").await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
     assert_eq!(r.error(), "not_offered");
@@ -621,14 +734,20 @@ async fn t_grants_notices_at_50_and_80_guard_lift_and_verified() {
     assert_eq!(f.notices(A, 50).await, 1, "notice at 50");
     // Not again for the 51st; never to platform staff.
     let t = f.new_teacher().await;
-    assert_eq!(f.connect_as(t, "teacher", "meet").await.status, StatusCode::OK);
+    assert_eq!(
+        f.connect_as(t, "teacher", "meet").await.status,
+        StatusCode::OK
+    );
     assert_eq!(f.notices(A, 50).await, 1);
     assert_eq!(f.notices(P, 50).await, 0);
 
     // Up to 80: the second notice and the guard.
     f.seed_grants(28).await; // 79
     let t80 = f.new_teacher().await;
-    assert_eq!(f.connect_as(t80, "teacher", "meet").await.status, StatusCode::OK);
+    assert_eq!(
+        f.connect_as(t80, "teacher", "meet").await.status,
+        StatusCode::OK
+    );
     assert_eq!(f.grants().await, 80);
     assert_eq!(f.notices(A, 80).await, 1);
     let card = f.get("/api/admin/google", A).await;
@@ -638,20 +757,37 @@ async fn t_grants_notices_at_50_and_80_guard_lift_and_verified() {
     );
     let t81 = f.new_teacher().await;
     let tokens_before = f.fake.count("token");
-    let s = f.req_as(Method::GET, "/api/google/status", None, Some((t81, "teacher"))).await;
+    let s = f
+        .req_as(
+            Method::GET,
+            "/api/google/status",
+            None,
+            Some((t81, "teacher")),
+        )
+        .await;
     assert_eq!(s.json["meet_paused"], true);
     let r = f.connect_as(t81, "teacher", "meet").await;
     assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.text);
     assert_eq!(r.error(), "google_cap_reached");
-    assert_eq!(f.fake.count("token"), tokens_before, "Google is not asked when the guard is closed");
+    assert_eq!(
+        f.fake.count("token"),
+        tokens_before,
+        "Google is not asked when the guard is closed"
+    );
     assert_eq!(f.grants().await, 80);
     // Someone who already holds a place is never affected.
-    assert_eq!(f.get("/api/google/status", T1).await.json["meet_paused"], false);
+    assert_eq!(
+        f.get("/api/google/status", T1).await.json["meet_paused"],
+        false
+    );
     assert_eq!(f.connect(T1, "meet").await.status, StatusCode::OK);
 
     // The guard lifted: up to 99.
     f.set("google_cap_guard_lifted", json!(true)).await;
-    assert_eq!(f.connect_as(t81, "teacher", "meet").await.status, StatusCode::OK);
+    assert_eq!(
+        f.connect_as(t81, "teacher", "meet").await.status,
+        StatusCode::OK
+    );
     f.seed_grants(18).await; // 99
     let t100 = f.new_teacher().await;
     let r = f.connect_as(t100, "teacher", "meet").await;
@@ -659,7 +795,14 @@ async fn t_grants_notices_at_50_and_80_guard_lift_and_verified() {
 
     // Verified: no guard, no more notices.
     f.set("google_verified", json!(true)).await;
-    let s = f.req_as(Method::GET, "/api/google/status", None, Some((t100, "teacher"))).await;
+    let s = f
+        .req_as(
+            Method::GET,
+            "/api/google/status",
+            None,
+            Some((t100, "teacher")),
+        )
+        .await;
     assert_eq!(s.json["meet_paused"], false);
     assert_eq!(s.json["google_verified"], true);
     let r = f.connect_as(t100, "teacher", "meet").await;
@@ -678,7 +821,8 @@ async fn t_grants_notices_at_50_and_80_guard_lift_and_verified() {
 async fn t_disconnect_covers_both_and_leaves_her_rooms_unmanaged() {
     let _g = lock().lock().await;
     let Some(f) = Fx::new().await else { return };
-    f.fake.set_scope(&format!("openid email {MEET_SCOPE} {CAL_SCOPE}"));
+    f.fake
+        .set_scope(&format!("openid email {MEET_SCOPE} {CAL_SCOPE}"));
     assert_eq!(f.connect(T1, "meet").await.status, StatusCode::OK);
     let room = f.room(T1).await;
     let r = f.create(room, T1).await;
@@ -691,9 +835,20 @@ async fn t_disconnect_covers_both_and_leaves_her_rooms_unmanaged() {
     let spaces = f.spaces(room).await;
     assert_eq!(spaces.len(), 1);
     assert_eq!(spaces[0].0, "unmanaged");
-    assert_eq!(f.fake.calls().len(), google_calls, "no call to Google inside the request");
+    assert_eq!(
+        f.fake.calls().len(),
+        google_calls,
+        "no call to Google inside the request"
+    );
     let s = f.get("/api/google/status", T1).await;
-    assert_eq!((s.json["connected"].clone(), s.json["meet"].clone(), s.json["calendar"].clone()), (json!(false), json!(false), json!(false)));
+    assert_eq!(
+        (
+            s.json["connected"].clone(),
+            s.json["meet"].clone(),
+            s.json["calendar"].clone()
+        ),
+        (json!(false), json!(false), json!(false))
+    );
     // The link stays (a room in her account, treated as a pasted one).
     let (link, source) = f.room_link(room).await;
     assert!(link.is_some());
@@ -702,15 +857,22 @@ async fn t_disconnect_covers_both_and_leaves_her_rooms_unmanaged() {
     assert_eq!(v.json["meet_space"]["state"], "unmanaged");
 
     // The queued token is revoked by the worker pass (also with Calendar off).
-    let n = maqraa::google::sync::process_revocations(&f.pool, &f.cfg.google, maqraa::google::http_client(), Some(f.id(T1)))
-        .await
-        .unwrap();
+    let n = maqraa::google::sync::process_revocations(
+        &f.pool,
+        &f.cfg.google,
+        maqraa::google::http_client(),
+        Some(f.id(T1)),
+    )
+    .await
+    .unwrap();
     assert_eq!(n, 1);
     assert_eq!(f.fake.count("revoke"), 1);
 
     // AF-009's route does the same; a student may not.
     assert_eq!(f.connect(T2, "meet").await.status, StatusCode::OK);
-    let r = f.req(Method::DELETE, "/api/google/calendar", None, T2).await;
+    let r = f
+        .req(Method::DELETE, "/api/google/calendar", None, T2)
+        .await;
     assert_eq!(r.status, StatusCode::NO_CONTENT);
     assert!(f.scopes_of(f.id(T2)).await.is_none());
     let r = f.req(Method::DELETE, "/api/google", None, St).await;
@@ -729,9 +891,15 @@ async fn t_permission_matrix_of_every_new_route() {
 
     // GET /api/google/status: every signed-in user.
     for w in ALL {
-        assert_eq!(f.get("/api/google/status", w).await.status, StatusCode::OK, "{w:?}");
+        assert_eq!(
+            f.get("/api/google/status", w).await.status,
+            StatusCode::OK,
+            "{w:?}"
+        );
     }
-    let r = f.req_as(Method::GET, "/api/google/status", None, None).await;
+    let r = f
+        .req_as(Method::GET, "/api/google/status", None, None)
+        .await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 
     // POST /api/google/connect (purpose meet): every role with MeetConnect.
@@ -750,14 +918,32 @@ async fn t_permission_matrix_of_every_new_route() {
 
     // Admin: the card, the test accounts, the Google settings (super admin only).
     for w in ALL {
-        let want = if w == A { StatusCode::OK } else { StatusCode::FORBIDDEN };
-        assert_eq!(f.get("/api/admin/google", w).await.status, want, "{w:?} card");
+        let want = if w == A {
+            StatusCode::OK
+        } else {
+            StatusCode::FORBIDDEN
+        };
+        assert_eq!(
+            f.get("/api/admin/google", w).await.status,
+            want,
+            "{w:?} card"
+        );
         let r = f
-            .req(Method::PUT, "/api/admin/google/testers", Some(json!({"user_ids": [f.id(T1)]})), w)
+            .req(
+                Method::PUT,
+                "/api/admin/google/testers",
+                Some(json!({"user_ids": [f.id(T1)]})),
+                w,
+            )
             .await;
         assert_eq!(r.status, want, "{w:?} testers");
         let r = f
-            .req(Method::PUT, "/api/admin/settings", Some(json!({"meet_rest_access": "TRUSTED"})), w)
+            .req(
+                Method::PUT,
+                "/api/admin/settings",
+                Some(json!({"meet_rest_access": "TRUSTED"})),
+                w,
+            )
             .await;
         assert_eq!(r.status, want, "{w:?} settings");
     }
@@ -778,7 +964,12 @@ async fn t_permission_matrix_of_every_new_route() {
         let r = f.create(room, w).await;
         assert_eq!(r.status, want, "{w:?} room meet-space: {}", r.text);
         let r = f
-            .req(Method::POST, &format!("/api/sessions/{session}/meet-space"), Some(json!({})), w)
+            .req(
+                Method::POST,
+                &format!("/api/sessions/{session}/meet-space"),
+                Some(json!({})),
+                w,
+            )
             .await;
         assert_eq!(r.status, want, "{w:?} session meet-space: {}", r.text);
         if want != StatusCode::OK {
@@ -786,18 +977,26 @@ async fn t_permission_matrix_of_every_new_route() {
         }
     }
     // Every room made is T1's, whoever pressed.
-    let owners: Vec<Uuid> = sqlx::query_scalar("SELECT DISTINCT owner_id FROM meet_spaces WHERE room_id = $1")
-        .bind(room)
-        .fetch_all(&f.pool)
-        .await
-        .unwrap();
+    let owners: Vec<Uuid> =
+        sqlx::query_scalar("SELECT DISTINCT owner_id FROM meet_spaces WHERE room_id = $1")
+            .bind(room)
+            .fetch_all(&f.pool)
+            .await
+            .unwrap();
     assert_eq!(owners, vec![f.id(T1)]);
 
     // DELETE /api/google: every role with either permission; not a student.
     for w in [A, P, S1, S2, T2] {
-        assert_eq!(f.req(Method::DELETE, "/api/google", None, w).await.status, StatusCode::NO_CONTENT, "{w:?}");
+        assert_eq!(
+            f.req(Method::DELETE, "/api/google", None, w).await.status,
+            StatusCode::NO_CONTENT,
+            "{w:?}"
+        );
     }
-    assert_eq!(f.req(Method::DELETE, "/api/google", None, St).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        f.req(Method::DELETE, "/api/google", None, St).await.status,
+        StatusCode::FORBIDDEN
+    );
 }
 
 // ───────────────────────── meet-space: create, replace, errors ─────────────────────────
@@ -830,9 +1029,15 @@ async fn t_create_answered_open_then_closed_and_the_venue_shows_it() {
     assert_eq!(patches[0].query, "updateMask=config.accessType");
     let spaces = f.spaces(room).await;
     assert_eq!(spaces.len(), 1);
-    assert_eq!(f.fake.space(&spaces[0].2).unwrap()["config"]["accessType"], "TRUSTED");
+    assert_eq!(
+        f.fake.space(&spaces[0].2).unwrap()["config"]["accessType"],
+        "TRUSTED"
+    );
 
-    assert_eq!(f.room_link(room).await, (Some(link.clone()), "google".to_string()));
+    assert_eq!(
+        f.room_link(room).await,
+        (Some(link.clone()), "google".to_string())
+    );
     let v = f.get(&format!("/api/rooms/{room}/venue"), T1).await;
     assert_eq!(v.json["meet_link"], link.as_str());
     assert_eq!(v.json["meet_link_source"], "google");
@@ -851,7 +1056,7 @@ async fn t_create_answered_open_then_closed_and_the_venue_shows_it() {
     assert_eq!(v.json["meet_space"], Value::Null);
     // The admin card counts it.
     let card = f.get("/api/admin/google", A).await;
-    assert_eq!(card.json["meet_spaces"]["active"].as_i64().unwrap() >= 1, true);
+    assert!(card.json["meet_spaces"]["active"].as_i64().unwrap() >= 1);
     assert_eq!(card.json["meet_api_ready"], true);
 }
 
@@ -862,7 +1067,14 @@ async fn t_create_for_one_session_and_its_own_link() {
     assert_eq!(f.connect(T1, "meet").await.status, StatusCode::OK);
     let room = f.room(T1).await;
     let s = f.session(room, "scheduled").await;
-    let r = f.req(Method::POST, &format!("/api/sessions/{s}/meet-space"), Some(json!({})), T1).await;
+    let r = f
+        .req(
+            Method::POST,
+            &format!("/api/sessions/{s}/meet-space"),
+            Some(json!({})),
+            T1,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     let (link, source): (Option<String>, Option<String>) =
         sqlx::query_as("SELECT meet_link, meet_link_source FROM sessions WHERE id = $1")
@@ -880,7 +1092,14 @@ async fn t_create_for_one_session_and_its_own_link() {
     assert_eq!(spaces[0].1, Some(s));
     // A completed حلقة: refused.
     let done = f.session(room, "completed").await;
-    let r = f.req(Method::POST, &format!("/api/sessions/{done}/meet-space"), Some(json!({})), T1).await;
+    let r = f
+        .req(
+            Method::POST,
+            &format!("/api/sessions/{done}/meet-space"),
+            Some(json!({})),
+            T1,
+        )
+        .await;
     assert_eq!(r.error(), "session_completed");
 }
 
@@ -932,7 +1151,9 @@ async fn t_rest_access_none_sends_no_closing_patch_and_restricted_is_used() {
     let other = f.room(T1).await;
     let r = f.create(other, T1).await;
     assert_eq!(r.json["space"]["access_type"], "RESTRICTED");
-    assert!(f.fake.calls_of("patch_access")[0].body.contains("RESTRICTED"));
+    assert!(f.fake.calls_of("patch_access")[0]
+        .body
+        .contains("RESTRICTED"));
 }
 
 #[tokio::test]
@@ -954,12 +1175,16 @@ async fn t_replace_outside_and_during_a_running_session() {
     assert_eq!(spaces[0].0, "retired");
     assert_eq!(spaces[1].0, "active");
     assert_eq!(f.fake.count("end_active_conference"), 0);
-    assert_eq!(f.room_link(room).await.0.as_deref(), Some(second_link.as_str()));
+    assert_eq!(
+        f.room_link(room).await.0.as_deref(),
+        Some(second_link.as_str())
+    );
 
     // During a running حلقة that follows the series' link: the new room stays
     // open, the old one is closed and its meeting ended.
     let live = f.session(room, "in_progress").await;
-    f.fake.add_conference(&spaces[1].2, "2026-12-14T17:00:00Z", None, &[]);
+    f.fake
+        .add_conference(&spaces[1].2, "2026-12-14T17:00:00Z", None, &[]);
     let patches_before = f.fake.count("patch_access");
     let third = f.create(room, T1).await;
     assert_eq!(third.status, StatusCode::OK, "{}", third.text);
@@ -971,10 +1196,20 @@ async fn t_replace_outside_and_during_a_running_session() {
     assert_eq!(ends.len(), 1);
     assert!(ends[0].path.contains(&spaces[1].2), "{:?}", ends[0]);
     let patches = f.fake.calls_of("patch_access");
-    assert_eq!(patches.len(), patches_before + 1, "only the old room is patched");
+    assert_eq!(
+        patches.len(),
+        patches_before + 1,
+        "only the old room is patched"
+    );
     assert!(patches.last().unwrap().path.contains(&spaces[1].2));
-    assert_eq!(f.fake.space(&spaces[2].2).unwrap()["config"]["accessType"], "OPEN");
-    assert_eq!(f.fake.space(&spaces[1].2).unwrap()["config"]["accessType"], "TRUSTED");
+    assert_eq!(
+        f.fake.space(&spaces[2].2).unwrap()["config"]["accessType"],
+        "OPEN"
+    );
+    assert_eq!(
+        f.fake.space(&spaces[1].2).unwrap()["config"]["accessType"],
+        "TRUSTED"
+    );
     let _ = live;
 }
 
@@ -988,7 +1223,10 @@ async fn t_two_presses_at_once_leave_one_active_room() {
     let (a, b) = tokio::join!(f.create(room, T1), f.create(room, T1));
     assert_eq!(a.status, StatusCode::OK, "{}", a.text);
     assert_eq!(b.status, StatusCode::OK, "{}", b.text);
-    assert_eq!(a.json["meet_link"], b.json["meet_link"], "the second press answers with the first room");
+    assert_eq!(
+        a.json["meet_link"], b.json["meet_link"],
+        "the second press answers with the first room"
+    );
     let spaces = f.spaces(room).await;
     assert_eq!(spaces.iter().filter(|s| s.0 == "active").count(), 1);
     assert_eq!(f.fake.count("create_space"), 1);
@@ -1092,34 +1330,59 @@ async fn t_paste_over_a_google_made_link_retires_it() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["meet_link_source"], "pasted");
     assert_eq!(r.json["meet_space"], Value::Null);
-    assert_eq!(f.room_link(room).await, (Some(PASTED.to_string()), "pasted".to_string()));
+    assert_eq!(
+        f.room_link(room).await,
+        (Some(PASTED.to_string()), "pasted".to_string())
+    );
     let spaces = f.spaces(room).await;
     assert_eq!(spaces[0].0, "retired");
-    assert_eq!(f.fake.count("patch_access"), patches + 1, "closed at Google");
-    assert_eq!(f.fake.space(&spaces[0].2).unwrap()["config"]["accessType"], "TRUSTED");
+    assert_eq!(
+        f.fake.count("patch_access"),
+        patches + 1,
+        "closed at Google"
+    );
+    assert_eq!(
+        f.fake.space(&spaces[0].2).unwrap()["config"]["accessType"],
+        "TRUSTED"
+    );
 
     // The same for one حلقة's own Google-made link.
     let s = f.session(room, "scheduled").await;
     assert_eq!(
-        f.req(Method::POST, &format!("/api/sessions/{s}/meet-space"), Some(json!({})), T1).await.status,
+        f.req(
+            Method::POST,
+            &format!("/api/sessions/{s}/meet-space"),
+            Some(json!({})),
+            T1
+        )
+        .await
+        .status,
         StatusCode::OK
     );
     let r = f
-        .req(Method::PUT, &format!("/api/sessions/{s}/venue"), Some(json!({"meet_link": PASTED})), T1)
+        .req(
+            Method::PUT,
+            &format!("/api/sessions/{s}/venue"),
+            Some(json!({"meet_link": PASTED})),
+            T1,
+        )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["meet_link_source"], "pasted");
-    let source: Option<String> = sqlx::query_scalar("SELECT meet_link_source FROM sessions WHERE id = $1")
-        .bind(s)
-        .fetch_one(&f.pool)
-        .await
-        .unwrap();
+    let source: Option<String> =
+        sqlx::query_scalar("SELECT meet_link_source FROM sessions WHERE id = $1")
+            .bind(s)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
     assert_eq!(source.as_deref(), Some("pasted"));
-    let active: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM meet_spaces WHERE room_id = $1 AND state = 'active'")
-        .bind(room)
-        .fetch_one(&f.pool)
-        .await
-        .unwrap();
+    let active: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM meet_spaces WHERE room_id = $1 AND state = 'active'",
+    )
+    .bind(room)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
     assert_eq!(active, 0);
 }
 
@@ -1157,26 +1420,52 @@ async fn t_archive_teacher_change_and_course_end_retire_the_room() {
     let room = f.room(T1).await;
     assert_eq!(f.create(room, T1).await.status, StatusCode::OK);
     let patches = f.fake.count("patch_access");
-    let r = f.req(Method::DELETE, &format!("/api/rooms/{room}"), None, T1).await;
+    let r = f
+        .req(Method::DELETE, &format!("/api/rooms/{room}"), None, T1)
+        .await;
     assert!(r.status.is_success(), "{}: {}", r.status, r.text);
     assert_eq!(f.spaces(room).await[0].0, "retired");
     assert_eq!(f.fake.count("patch_access"), patches + 1);
     // Purged for good: the row goes, the room is closed first.
     let patches = f.fake.count("patch_access");
     let space_name = f.spaces(room).await[0].2.clone();
-    sqlx::query("UPDATE meet_spaces SET state = 'active' WHERE room_id = $1").bind(room).execute(&f.pool).await.unwrap();
-    let r = f.req(Method::DELETE, &format!("/api/rooms/{room}/permanent"), None, A).await;
+    sqlx::query("UPDATE meet_spaces SET state = 'active' WHERE room_id = $1")
+        .bind(room)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let r = f
+        .req(
+            Method::DELETE,
+            &format!("/api/rooms/{room}/permanent"),
+            None,
+            A,
+        )
+        .await;
     assert!(r.status.is_success(), "{}: {}", r.status, r.text);
     assert!(f.spaces(room).await.is_empty());
     assert_eq!(f.fake.count("patch_access"), patches + 1);
-    assert!(f.fake.calls_of("patch_access").last().unwrap().path.contains(&space_name));
+    assert!(f
+        .fake
+        .calls_of("patch_access")
+        .last()
+        .unwrap()
+        .path
+        .contains(&space_name));
 
     // Another أميرة on the series: retired with the old أميرة's permission,
     // the Google-made link cleared.
     let room = f.room(T1).await;
     assert_eq!(f.create(room, T1).await.status, StatusCode::OK);
-    sqlx::query("UPDATE rooms SET teacher_id = $2 WHERE id = $1").bind(room).bind(f.id(T2)).execute(&f.pool).await.unwrap();
-    let n = maqraa::google::meet_space::on_teacher_changed(&f.state, room, f.id(T1)).await.unwrap();
+    sqlx::query("UPDATE rooms SET teacher_id = $2 WHERE id = $1")
+        .bind(room)
+        .bind(f.id(T2))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let n = maqraa::google::meet_space::on_teacher_changed(&f.state, room, f.id(T1))
+        .await
+        .unwrap();
     assert_eq!(n, 1);
     assert_eq!(f.spaces(room).await[0].0, "retired");
     assert_eq!(f.room_link(room).await, (None, "pasted".to_string()));
@@ -1190,14 +1479,25 @@ async fn t_google_made_link_never_reaches_a_student_or_an_audit_row() {
     let Some(f) = Fx::new().await else { return };
     assert_eq!(f.connect(T1, "meet").await.status, StatusCode::OK);
     let room = f.room(T1).await;
-    sqlx::query("UPDATE rooms SET venue = 'google_meet' WHERE id = $1").bind(room).execute(&f.pool).await.unwrap();
+    sqlx::query("UPDATE rooms SET venue = 'google_meet' WHERE id = $1")
+        .bind(room)
+        .execute(&f.pool)
+        .await
+        .unwrap();
     f.enroll(room, St).await;
     let s = f.session(room, "scheduled").await;
     let r = f.create(room, T1).await;
     assert_eq!(r.status, StatusCode::OK);
     let own = f.session(room, "scheduled").await;
     assert_eq!(
-        f.req(Method::POST, &format!("/api/sessions/{own}/meet-space"), Some(json!({})), T1).await.status,
+        f.req(
+            Method::POST,
+            &format!("/api/sessions/{own}/meet-space"),
+            Some(json!({})),
+            T1
+        )
+        .await
+        .status,
         StatusCode::OK
     );
     for uri in [
@@ -1214,27 +1514,45 @@ async fn t_google_made_link_never_reaches_a_student_or_an_audit_row() {
         let r = f.get(&uri, St).await;
         no_meet(&format!("student GET {uri} ({})", r.status), &r.text);
     }
-    for uri in [format!("/api/rooms/{room}/venue"), format!("/api/sessions/{s}/venue")] {
+    for uri in [
+        format!("/api/rooms/{room}/venue"),
+        format!("/api/sessions/{s}/venue"),
+    ] {
         let r = f.get(&uri, St).await;
-        assert!(r.status == StatusCode::FORBIDDEN || r.status == StatusCode::NOT_FOUND, "{uri}: {}", r.status);
+        assert!(
+            r.status == StatusCode::FORBIDDEN || r.status == StatusCode::NOT_FOUND,
+            "{uri}: {}",
+            r.status
+        );
         no_meet(&uri, &r.text);
     }
-    let r = f.req(Method::POST, &format!("/api/rooms/{room}/meet-space"), Some(json!({})), St).await;
+    let r = f
+        .req(
+            Method::POST,
+            &format!("/api/rooms/{room}/meet-space"),
+            Some(json!({})),
+            St,
+        )
+        .await;
     no_meet("student meet-space", &r.text);
-    let rows: Vec<String> = sqlx::query_scalar("SELECT row_to_json(a)::text FROM audit_log a WHERE a.target_id = ANY($1)")
-        .bind(vec![room, s, own])
-        .fetch_all(&f.pool)
-        .await
-        .unwrap();
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT row_to_json(a)::text FROM audit_log a WHERE a.target_id = ANY($1)",
+    )
+    .bind(vec![room, s, own])
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
     assert!(!rows.is_empty());
     for row in &rows {
         no_meet("audit", row);
     }
-    let notes: Vec<String> = sqlx::query_scalar("SELECT payload::text FROM in_app_notifications WHERE user_id = ANY($1)")
-        .bind(vec![f.id(St), f.id(T1), f.id(A)])
-        .fetch_all(&f.pool)
-        .await
-        .unwrap();
+    let notes: Vec<String> = sqlx::query_scalar(
+        "SELECT payload::text FROM in_app_notifications WHERE user_id = ANY($1)",
+    )
+    .bind(vec![f.id(St), f.id(T1), f.id(A)])
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
     for n in &notes {
         no_meet("in-app", n);
     }
@@ -1277,26 +1595,63 @@ async fn t_ship_off_makes_no_outbound_call() {
     assert_eq!(f.connect(T1, "meet").await.error(), "not_offered");
     assert_eq!(f.connect(T1, "calendar").await.error(), "not_offered");
     assert_eq!(f.create(room, T1).await.error(), "meet_auto_off");
-    let r = f.req(Method::POST, &format!("/api/sessions/{s}/meet-space"), Some(json!({})), A).await;
+    let r = f
+        .req(
+            Method::POST,
+            &format!("/api/sessions/{s}/meet-space"),
+            Some(json!({})),
+            A,
+        )
+        .await;
     assert_eq!(r.error(), "meet_auto_off");
     let r = f
-        .req(Method::PUT, &format!("/api/rooms/{room}/venue"), Some(json!({"venue": "google_meet", "meet_link": PASTED})), T1)
+        .req(
+            Method::PUT,
+            &format!("/api/rooms/{room}/venue"),
+            Some(json!({"venue": "google_meet", "meet_link": PASTED})),
+            T1,
+        )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["meet_link_source"], "pasted");
-    let r = f.req(Method::PUT, &format!("/api/sessions/{s}/venue"), Some(json!({"meet_link": null})), T1).await;
+    let r = f
+        .req(
+            Method::PUT,
+            &format!("/api/sessions/{s}/venue"),
+            Some(json!({"meet_link": null})),
+            T1,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert_eq!(f.get(&format!("/api/rooms/{room}/venue"), T1).await.status, StatusCode::OK);
-    assert_eq!(f.req(Method::DELETE, "/api/google", None, T1).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        f.get(&format!("/api/rooms/{room}/venue"), T1).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        f.req(Method::DELETE, "/api/google", None, T1).await.status,
+        StatusCode::NO_CONTENT
+    );
     assert_eq!(f.get("/api/admin/google", A).await.status, StatusCode::OK);
     assert_eq!(f.get("/api/admin/settings", A).await.status, StatusCode::OK);
-    let r = f.req(Method::DELETE, &format!("/api/rooms/{room}"), None, T1).await;
+    let r = f
+        .req(Method::DELETE, &format!("/api/rooms/{room}"), None, T1)
+        .await;
     assert!(r.status.is_success(), "{}", r.status);
-    let n = maqraa::google::sync::process_revocations(&f.pool, &f.cfg.google, maqraa::google::http_client(), None)
-        .await
-        .unwrap();
+    let n = maqraa::google::sync::process_revocations(
+        &f.pool,
+        &f.cfg.google,
+        maqraa::google::http_client(),
+        None,
+    )
+    .await
+    .unwrap();
     assert_eq!(n, 0);
-    assert_eq!(f.fake.calls().len(), 0, "no outbound call: {:?}", f.fake.calls());
+    assert_eq!(
+        f.fake.calls().len(),
+        0,
+        "no outbound call: {:?}",
+        f.fake.calls()
+    );
 }
 
 // ───────────────────────── the stack's fake ─────────────────────────
@@ -1307,15 +1662,27 @@ async fn t_ship_off_makes_no_outbound_call() {
 fn t_python_fake_google_answers_every_endpoint() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/fake-google");
     for python in ["python3", "python"] {
-        let out = match std::process::Command::new(python).arg("-I").arg("check_fake.py").current_dir(&dir).output() {
+        let out = match std::process::Command::new(python)
+            .arg("-I")
+            .arg("check_fake.py")
+            .current_dir(&dir)
+            .output()
+        {
             Ok(o) => o,
             Err(_) => continue,
         };
         let stdout = String::from_utf8_lossy(&out.stdout);
-        if !out.status.success() && stdout.is_empty() && String::from_utf8_lossy(&out.stderr).contains("not found") {
+        if !out.status.success()
+            && stdout.is_empty()
+            && String::from_utf8_lossy(&out.stderr).contains("not found")
+        {
             continue;
         }
-        assert!(out.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "{stdout}\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         assert!(stdout.contains("checks passed"), "{stdout}");
         return;
     }
@@ -1330,7 +1697,10 @@ async fn t_meet_client_paging_error_classes_and_ids_as_text() {
     let _g = lock().lock().await;
     let Some(f) = Fx::new().await else { return };
     assert_eq!(f.connect(T1, "meet").await.status, StatusCode::OK);
-    let (cred, _) = maqraa::google::meet_space::meet_credential(&f.pool, f.id(T1)).await.unwrap().unwrap();
+    let (cred, _) = maqraa::google::meet_space::meet_credential(&f.pool, f.id(T1))
+        .await
+        .unwrap()
+        .unwrap();
     let api = f.state.meet.clone();
     let space = api.create_space(&cred, "OPEN").await.unwrap();
     assert_eq!(space.access_type(), Some("OPEN"));
@@ -1345,28 +1715,65 @@ async fn t_meet_client_paging_error_classes_and_ids_as_text() {
         .await
         .unwrap();
     for (who, id) in [(St, id21), (S2, id25)] {
-        sqlx::query("UPDATE users SET google_sub = $2 WHERE id = $1").bind(f.id(who)).bind(id).execute(&f.pool).await.unwrap();
+        sqlx::query("UPDATE users SET google_sub = $2 WHERE id = $1")
+            .bind(f.id(who))
+            .bind(id)
+            .execute(&f.pool)
+            .await
+            .unwrap();
     }
-    let person = |kind: &'static str, user: Option<&str>, name: &str, sessions: Vec<(&str, Option<&str>)>| FakePerson {
+    let person = |kind: &'static str,
+                  user: Option<&str>,
+                  name: &str,
+                  sessions: Vec<(&str, Option<&str>)>| FakePerson {
         kind,
         user: user.map(str::to_string),
         display_name: name.to_string(),
-        sessions: sessions.into_iter().map(|(a, b)| (a.to_string(), b.map(str::to_string))).collect(),
+        sessions: sessions
+            .into_iter()
+            .map(|(a, b)| (a.to_string(), b.map(str::to_string)))
+            .collect(),
     };
     let record = f.fake.add_conference(
         &space.name,
         "2026-12-14T17:00:00Z",
         Some("2026-12-14T18:00:00Z"),
         &[
-            person("signed_in", Some(id21), "Amal", vec![("2026-12-14T17:00:00Z", Some("2026-12-14T17:20:00Z")), ("2026-12-14T17:30:00Z", Some("2026-12-14T18:00:00Z"))]),
-            person("signed_in", Some(id25), "Huda", vec![("2026-12-14T17:05:00Z", None)]),
-            person("anonymous", None, "Guest", vec![("2026-12-14T17:10:00Z", Some("2026-12-14T17:15:00Z"))]),
+            person(
+                "signed_in",
+                Some(id21),
+                "Amal",
+                vec![
+                    ("2026-12-14T17:00:00Z", Some("2026-12-14T17:20:00Z")),
+                    ("2026-12-14T17:30:00Z", Some("2026-12-14T18:00:00Z")),
+                ],
+            ),
+            person(
+                "signed_in",
+                Some(id25),
+                "Huda",
+                vec![("2026-12-14T17:05:00Z", None)],
+            ),
+            person(
+                "anonymous",
+                None,
+                "Guest",
+                vec![("2026-12-14T17:10:00Z", Some("2026-12-14T17:15:00Z"))],
+            ),
         ],
     );
-    f.fake.add_conference(&space.name, "2026-12-15T17:00:00Z", Some("2026-12-15T18:00:00Z"), &[]);
+    f.fake.add_conference(
+        &space.name,
+        "2026-12-15T17:00:00Z",
+        Some("2026-12-15T18:00:00Z"),
+        &[],
+    );
     f.fake.set_page_limit(1);
     let before = "2026-12-14T19:00:00Z".parse().unwrap();
-    let records = api.list_conference_records(&cred, &space.name, before).await.unwrap();
+    let records = api
+        .list_conference_records(&cred, &space.name, before)
+        .await
+        .unwrap();
     assert_eq!(records.len(), 1, "the later meeting is filtered out");
     assert_eq!(records[0].name, record);
     let people = api.list_participants(&cred, &record).await.unwrap();
@@ -1375,14 +1782,26 @@ async fn t_meet_client_paging_error_classes_and_ids_as_text() {
     assert_eq!(people[0].google_user_id(), Some(id21));
     assert_eq!(people[1].google_user_id(), Some(id25));
     assert_eq!(people[2].kind(), "anonymous");
-    let sessions = api.list_participant_sessions(&cred, &people[0].name).await.unwrap();
+    let sessions = api
+        .list_participant_sessions(&cred, &people[0].name)
+        .await
+        .unwrap();
     assert_eq!(sessions.len(), 2);
-    assert!(api.list_participant_sessions(&cred, &people[1].name).await.unwrap()[0].end_time.is_none());
+    assert!(api
+        .list_participant_sessions(&cred, &people[1].name)
+        .await
+        .unwrap()[0]
+        .end_time
+        .is_none());
     let filter = &f.fake.calls_of("list_conference_records")[0].query;
     assert!(filter.contains("start_time"), "{filter}");
 
     let s = f.session(f.room(T1).await, "completed").await;
-    let room: Uuid = sqlx::query_scalar("SELECT room_id FROM sessions WHERE id = $1").bind(s).fetch_one(&f.pool).await.unwrap();
+    let room: Uuid = sqlx::query_scalar("SELECT room_id FROM sessions WHERE id = $1")
+        .bind(s)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
     for p in &people[..2] {
         sqlx::query(
             "INSERT INTO meet_participants (session_id, conference_record, participant, kind, google_user_id, display_name) \
@@ -1398,13 +1817,15 @@ async fn t_meet_client_paging_error_classes_and_ids_as_text() {
         .await
         .unwrap();
     }
-    sqlx::query("INSERT INTO meet_identities (room_id, google_user_id, user_id) VALUES ($1, $2, $3)")
-        .bind(room)
-        .bind(id25)
-        .bind(f.id(S2))
-        .execute(&f.pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO meet_identities (room_id, google_user_id, user_id) VALUES ($1, $2, $3)",
+    )
+    .bind(room)
+    .bind(id25)
+    .bind(f.id(S2))
+    .execute(&f.pool)
+    .await
+    .unwrap();
     let matched: Vec<(String, Uuid)> = sqlx::query_as(
         "SELECT mp.google_user_id, u.id FROM meet_participants mp JOIN users u ON u.google_sub = mp.google_user_id \
          WHERE mp.session_id = $1 ORDER BY length(mp.google_user_id)",
@@ -1413,12 +1834,16 @@ async fn t_meet_client_paging_error_classes_and_ids_as_text() {
     .fetch_all(&f.pool)
     .await
     .unwrap();
-    assert_eq!(matched, vec![(id21.to_string(), f.id(St)), (id25.to_string(), f.id(S2))]);
-    let remembered: String = sqlx::query_scalar("SELECT google_user_id FROM meet_identities WHERE room_id = $1")
-        .bind(room)
-        .fetch_one(&f.pool)
-        .await
-        .unwrap();
+    assert_eq!(
+        matched,
+        vec![(id21.to_string(), f.id(St)), (id25.to_string(), f.id(S2))]
+    );
+    let remembered: String =
+        sqlx::query_scalar("SELECT google_user_id FROM meet_identities WHERE room_id = $1")
+            .bind(room)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
     assert_eq!(remembered, id25);
 
     // Error classes.
@@ -1428,12 +1853,22 @@ async fn t_meet_client_paging_error_classes_and_ids_as_text() {
         (429, MeetError::RateLimited),
     ] {
         f.fake.fail("get_space", status, 1);
-        assert_eq!(api.get_space(&cred, &space.name).await.unwrap_err(), want, "{status}");
+        assert_eq!(
+            api.get_space(&cred, &space.name).await.unwrap_err(),
+            want,
+            "{status}"
+        );
     }
     f.fake.fail("get_space", 500, 1);
-    assert!(matches!(api.get_space(&cred, &space.name).await, Err(MeetError::Unavailable(_))));
+    assert!(matches!(
+        api.get_space(&cred, &space.name).await,
+        Err(MeetError::Unavailable(_))
+    ));
     f.fake.fail("patch_access", 400, 1);
-    assert!(matches!(api.patch_access(&cred, &space.name, "TRUSTED").await, Err(MeetError::Other(_))));
+    assert!(matches!(
+        api.patch_access(&cred, &space.name, "TRUSTED").await,
+        Err(MeetError::Other(_))
+    ));
     // A 401 with the cached token: one fresh token and a retry.
     let refreshes = f.fake.count("refresh");
     f.fake.fail("get_space", 401, 1);
@@ -1441,9 +1876,17 @@ async fn t_meet_client_paging_error_classes_and_ids_as_text() {
     assert_eq!(f.fake.count("refresh"), refreshes + 1);
     // 401 again with the fresh token: a dead credential.
     f.fake.fail("get_space", 401, 2);
-    assert_eq!(api.get_space(&cred, &space.name).await.unwrap_err(), MeetError::DeadCredential);
+    assert_eq!(
+        api.get_space(&cred, &space.name).await.unwrap_err(),
+        MeetError::DeadCredential
+    );
     // The token endpoint answers invalid_grant: a dead credential.
     api.forget_token(f.id(T1));
     f.fake.kill_refresh();
-    assert_eq!(api.end_active_conference(&cred, &space.name).await.unwrap_err(), MeetError::DeadCredential);
+    assert_eq!(
+        api.end_active_conference(&cred, &space.name)
+            .await
+            .unwrap_err(),
+        MeetError::DeadCredential
+    );
 }

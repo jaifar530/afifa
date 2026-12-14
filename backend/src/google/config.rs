@@ -270,7 +270,10 @@ mod tests {
         cfg.token_key = Some([0u8; 32]);
         assert!(cfg.meet_api_ready());
         assert!(!cfg.calendar_ready(), "the calendar stays off");
-        assert_eq!(GoogleConfig::disabled().meet_api_base, DEFAULT_MEET_API_BASE);
+        assert_eq!(
+            GoogleConfig::disabled().meet_api_base,
+            DEFAULT_MEET_API_BASE
+        );
     }
 
     #[test]

@@ -90,11 +90,20 @@ fn server_error<E>(_: E) -> StatusError {
 }
 
 async fn load(state: &AppState) -> Result<AdminSettings, StatusError> {
-    let open = male_registration_open(&state.db).await.map_err(server_error)?;
-    let check = university_email::check_enabled(&state.db).await.map_err(server_error)?;
-    let (support_enabled, whatsapp, email) = support_contact(&state.db).await.map_err(server_error)?;
-    let meet = crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)?;
-    let google = crate::google::settings::load(&state.db).await.map_err(server_error)?;
+    let open = male_registration_open(&state.db)
+        .await
+        .map_err(server_error)?;
+    let check = university_email::check_enabled(&state.db)
+        .await
+        .map_err(server_error)?;
+    let (support_enabled, whatsapp, email) =
+        support_contact(&state.db).await.map_err(server_error)?;
+    let meet = crate::join_link::meet_delivery_enabled(&state.db)
+        .await
+        .map_err(server_error)?;
+    let google = crate::google::settings::load(&state.db)
+        .await
+        .map_err(server_error)?;
     Ok(AdminSettings {
         male_registration_open: open,
         university_email_check: check,

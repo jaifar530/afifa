@@ -180,8 +180,14 @@ impl<'a> CalendarClient<'a> {
     /// AF-035 (plan 6, step 1): every write is sent at conference data
     /// version 1, whatever its body (`_conference` is kept for the callers:
     /// it only told whether the body carried `conferenceData`).
-    fn write_query(send_updates: SendUpdates, _conference: bool) -> Vec<(&'static str, &'static str)> {
-        vec![("sendUpdates", send_updates.as_str()), ("conferenceDataVersion", "1")]
+    fn write_query(
+        send_updates: SendUpdates,
+        _conference: bool,
+    ) -> Vec<(&'static str, &'static str)> {
+        vec![
+            ("sendUpdates", send_updates.as_str()),
+            ("conferenceDataVersion", "1"),
+        ]
     }
 
     pub async fn insert_event(
@@ -330,7 +336,10 @@ pub fn has_conference(event: &Value) -> bool {
         .and_then(Value::as_str)
         .map(|s| !s.trim().is_empty())
         .unwrap_or(false);
-    let data = event.get("conferenceData").map(|v| !v.is_null()).unwrap_or(false);
+    let data = event
+        .get("conferenceData")
+        .map(|v| !v.is_null())
+        .unwrap_or(false);
     link || data
 }
 
@@ -480,9 +489,15 @@ mod tests {
 
     #[test]
     fn a_conference_is_seen_in_hangout_link_or_conference_data() {
-        assert!(has_conference(&json!({"hangoutLink": "https://meet.google.com/abc-defg-hij"})));
-        assert!(has_conference(&json!({"conferenceData": {"entryPoints": []}})));
-        assert!(!has_conference(&json!({"conferenceData": null, "hangoutLink": ""})));
+        assert!(has_conference(
+            &json!({"hangoutLink": "https://meet.google.com/abc-defg-hij"})
+        ));
+        assert!(has_conference(
+            &json!({"conferenceData": {"entryPoints": []}})
+        ));
+        assert!(!has_conference(
+            &json!({"conferenceData": null, "hangoutLink": ""})
+        ));
         assert!(!has_conference(&json!({"id": "x"})));
     }
 

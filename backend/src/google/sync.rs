@@ -2064,7 +2064,10 @@ impl<'a> Ctx<'a> {
     /// again: exactly one patch per answer. A patch that is itself the
     /// clearing (AF-030's) is not checked either.
     async fn without_conference(&mut self, event: Value, sent: &Value) -> Result<Value, SyncError> {
-        let clearing = sent.get("conferenceData").map(Value::is_null).unwrap_or(false);
+        let clearing = sent
+            .get("conferenceData")
+            .map(Value::is_null)
+            .unwrap_or(false);
         if clearing || !super::calendar::has_conference(&event) {
             return Ok(event);
         }
@@ -2073,12 +2076,19 @@ impl<'a> Ctx<'a> {
         };
         tracing::warn!(event = %id, organizer = %self.organizer, "Google added a Meet conference to an Afifa event; clearing it");
         let body = serde_json::json!({ "conferenceData": null });
-        let cleared = match self.exec(Op::Patch(&id, &body, true, SendUpdates::None)).await? {
+        let cleared = match self
+            .exec(Op::Patch(&id, &body, true, SendUpdates::None))
+            .await?
+        {
             OpOut::Event(v) => v,
             _ => unreachable!(),
         };
-        if let Err(e) =
-            crate::app_settings::increment_i64(&self.sync.db, super::settings::CALENDAR_MEET_CLEARED_KEY, 1).await
+        if let Err(e) = crate::app_settings::increment_i64(
+            &self.sync.db,
+            super::settings::CALENDAR_MEET_CLEARED_KEY,
+            1,
+        )
+        .await
         {
             tracing::warn!(error = %e, "could not count a cleared Meet conference");
         }

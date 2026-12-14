@@ -25,9 +25,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::config::GoogleConfig;
+use super::crypto;
 use super::limiter::RateLimiter;
 use super::oauth::{self, OAuthError};
-use super::crypto;
 
 /// Access types of a room (Google's `config.accessType`).
 pub const ACCESS_OPEN: &str = "OPEN";
@@ -80,7 +80,11 @@ impl MeetError {
 pub fn classify(status: u16, body: &str) -> MeetError {
     let reason = serde_json::from_str::<Value>(body)
         .ok()
-        .and_then(|v| v.pointer("/error/status").and_then(Value::as_str).map(str::to_string))
+        .and_then(|v| {
+            v.pointer("/error/status")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
         .unwrap_or_default();
     match status {
         404 => MeetError::NotFound,
@@ -133,7 +137,9 @@ impl Space {
 
     /// The record of the meeting running in it now, if any.
     pub fn running_conference(&self) -> Option<&str> {
-        self.active_conference.as_ref().and_then(|a| a.conference_record.as_deref())
+        self.active_conference
+            .as_ref()
+            .and_then(|a| a.conference_record.as_deref())
     }
 }
 
@@ -210,8 +216,16 @@ impl Participant {
         self.signedin_user
             .as_ref()
             .and_then(|u| u.display_name.as_deref())
-            .or_else(|| self.anonymous_user.as_ref().and_then(|u| u.display_name.as_deref()))
-            .or_else(|| self.phone_user.as_ref().and_then(|u| u.display_name.as_deref()))
+            .or_else(|| {
+                self.anonymous_user
+                    .as_ref()
+                    .and_then(|u| u.display_name.as_deref())
+            })
+            .or_else(|| {
+                self.phone_user
+                    .as_ref()
+                    .and_then(|u| u.display_name.as_deref())
+            })
     }
 }
 
@@ -236,12 +250,15 @@ pub struct MeetCredential {
 
 impl std::fmt::Debug for MeetCredential {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MeetCredential").field("user_id", &self.user_id).finish()
+        f.debug_struct("MeetCredential")
+            .field("user_id", &self.user_id)
+            .finish()
     }
 }
 
 /// The Meet calls Afifa makes (build notes 1.5). Lists are read to the end
 /// (`pageToken` / `nextPageToken`).
+#[allow(clippy::double_must_use)] // the futures async_trait makes are must_use already
 #[async_trait::async_trait]
 pub trait MeetApi: Send + Sync {
     /// `spaces.create` with `config.accessType`.
@@ -249,9 +266,18 @@ pub trait MeetApi: Send + Sync {
     /// `spaces.get` by name.
     async fn get_space(&self, cred: &MeetCredential, name: &str) -> Result<Space, MeetError>;
     /// `spaces.patch` of `config.accessType` only.
-    async fn patch_access(&self, cred: &MeetCredential, name: &str, access: &str) -> Result<Space, MeetError>;
+    async fn patch_access(
+        &self,
+        cred: &MeetCredential,
+        name: &str,
+        access: &str,
+    ) -> Result<Space, MeetError>;
     /// `spaces.endActiveConference`.
-    async fn end_active_conference(&self, cred: &MeetCredential, name: &str) -> Result<(), MeetError>;
+    async fn end_active_conference(
+        &self,
+        cred: &MeetCredential,
+        name: &str,
+    ) -> Result<(), MeetError>;
     /// `conferenceRecords.list` of one room, meetings started at or before
     /// `started_before`, newest first.
     async fn list_conference_records(
@@ -261,7 +287,11 @@ pub trait MeetApi: Send + Sync {
         started_before: DateTime<Utc>,
     ) -> Result<Vec<ConferenceRecord>, MeetError>;
     /// `conferenceRecords.participants.list`.
-    async fn list_participants(&self, cred: &MeetCredential, record: &str) -> Result<Vec<Participant>, MeetError>;
+    async fn list_participants(
+        &self,
+        cred: &MeetCredential,
+        record: &str,
+    ) -> Result<Vec<Participant>, MeetError>;
     /// `conferenceRecords.participants.participantSessions.list`.
     async fn list_participant_sessions(
         &self,
@@ -331,8 +361,8 @@ impl GoogleMeetClient {
             .ok_or_else(|| MeetError::Other("token_key_missing".into()))?;
         // A token that no longer decrypts (another key) cannot be used again:
         // she must connect again.
-        let refresh =
-            crypto::decrypt_str(&key, cred.user_id, &cred.refresh_token_enc).map_err(|_| MeetError::DeadCredential)?;
+        let refresh = crypto::decrypt_str(&key, cred.user_id, &cred.refresh_token_enc)
+            .map_err(|_| MeetError::DeadCredential)?;
         let res = match oauth::refresh_access_token(&self.http, &self.cfg, &refresh).await {
             Ok(r) => r,
             Err(OAuthError::InvalidGrant) => return Err(MeetError::DeadCredential),
@@ -342,7 +372,10 @@ impl GoogleMeetClient {
         let ttl = res.expires_in.clamp(60, 3600) as u64;
         self.tokens.lock().expect("meet token cache").insert(
             cred.user_id,
-            (res.access_token.clone(), Instant::now() + StdDuration::from_secs(ttl)),
+            (
+                res.access_token.clone(),
+                Instant::now() + StdDuration::from_secs(ttl),
+            ),
         );
         let rotated = res.refresh_token.as_deref().filter(|t| *t != refresh);
         let blob = rotated.and_then(|t| crypto::encrypt_str(&key, cred.user_id, t).ok());
@@ -369,14 +402,20 @@ impl GoogleMeetClient {
     }
 
     fn url(&self, path: &str) -> String {
-        format!("{}/{}", self.cfg.meet_api_base, path.trim_start_matches('/'))
+        format!(
+            "{}/{}",
+            self.cfg.meet_api_base,
+            path.trim_start_matches('/')
+        )
     }
 
     async fn send(&self, token: &str, call: &Call<'_>) -> Result<(u16, String), MeetError> {
         let req = match call {
             Call::Get(path, query) => self.http.get(self.url(path)).query(query),
             Call::Post(path, body) => self.http.post(self.url(path)).json(body),
-            Call::Patch(path, query, body) => self.http.patch(self.url(path)).query(query).json(body),
+            Call::Patch(path, query, body) => {
+                self.http.patch(self.url(path)).query(query).json(body)
+            }
         };
         let res = req
             .bearer_auth(token)
@@ -409,7 +448,8 @@ impl GoogleMeetClient {
                 if body.trim().is_empty() {
                     return Ok(json!({}));
                 }
-                return serde_json::from_str(&body).map_err(|_| MeetError::Other("unreadable meet answer".into()));
+                return serde_json::from_str(&body)
+                    .map_err(|_| MeetError::Other("unreadable meet answer".into()));
             }
             if status == 401 {
                 self.forget(cred.user_id);
@@ -471,7 +511,10 @@ fn space_of(v: Value) -> Result<Space, MeetError> {
 impl MeetApi for GoogleMeetClient {
     async fn create_space(&self, cred: &MeetCredential, access: &str) -> Result<Space, MeetError> {
         let v = self
-            .exec(cred, Call::Post("spaces", json!({ "config": { "accessType": access } })))
+            .exec(
+                cred,
+                Call::Post("spaces", json!({ "config": { "accessType": access } })),
+            )
             .await?;
         space_of(v)
     }
@@ -480,7 +523,12 @@ impl MeetApi for GoogleMeetClient {
         space_of(self.exec(cred, Call::Get(name, Vec::new())).await?)
     }
 
-    async fn patch_access(&self, cred: &MeetCredential, name: &str, access: &str) -> Result<Space, MeetError> {
+    async fn patch_access(
+        &self,
+        cred: &MeetCredential,
+        name: &str,
+        access: &str,
+    ) -> Result<Space, MeetError> {
         let v = self
             .exec(
                 cred,
@@ -494,9 +542,15 @@ impl MeetApi for GoogleMeetClient {
         space_of(v)
     }
 
-    async fn end_active_conference(&self, cred: &MeetCredential, name: &str) -> Result<(), MeetError> {
+    async fn end_active_conference(
+        &self,
+        cred: &MeetCredential,
+        name: &str,
+    ) -> Result<(), MeetError> {
         let path = format!("{name}:endActiveConference");
-        self.exec(cred, Call::Post(&path, json!({}))).await.map(|_| ())
+        self.exec(cred, Call::Post(&path, json!({})))
+            .await
+            .map(|_| ())
     }
 
     async fn list_conference_records(
@@ -509,13 +563,23 @@ impl MeetApi for GoogleMeetClient {
             ("filter", records_filter(space_name, started_before)),
             ("pageSize", "100".to_string()),
         ];
-        self.list_all(cred, "conferenceRecords", query, "conferenceRecords").await
+        self.list_all(cred, "conferenceRecords", query, "conferenceRecords")
+            .await
     }
 
-    async fn list_participants(&self, cred: &MeetCredential, record: &str) -> Result<Vec<Participant>, MeetError> {
+    async fn list_participants(
+        &self,
+        cred: &MeetCredential,
+        record: &str,
+    ) -> Result<Vec<Participant>, MeetError> {
         let path = format!("{record}/participants");
-        self.list_all(cred, &path, vec![("pageSize", "250".to_string())], "participants")
-            .await
+        self.list_all(
+            cred,
+            &path,
+            vec![("pageSize", "250".to_string())],
+            "participants",
+        )
+        .await
     }
 
     async fn list_participant_sessions(
@@ -524,8 +588,13 @@ impl MeetApi for GoogleMeetClient {
         participant: &str,
     ) -> Result<Vec<ParticipantSession>, MeetError> {
         let path = format!("{participant}/participantSessions");
-        self.list_all(cred, &path, vec![("pageSize", "250".to_string())], "participantSessions")
-            .await
+        self.list_all(
+            cred,
+            &path,
+            vec![("pageSize", "250".to_string())],
+            "participantSessions",
+        )
+        .await
     }
 
     fn forget_token(&self, user_id: Uuid) {
@@ -545,12 +614,24 @@ mod tests {
     #[test]
     fn error_classes_follow_googles_status() {
         assert_eq!(classify(404, &body(404, "NOT_FOUND")), MeetError::NotFound);
-        assert_eq!(classify(403, &body(403, "PERMISSION_DENIED")), MeetError::NoPermission);
-        assert_eq!(classify(403, &body(403, "RESOURCE_EXHAUSTED")), MeetError::RateLimited);
-        assert_eq!(classify(429, &body(429, "RESOURCE_EXHAUSTED")), MeetError::RateLimited);
+        assert_eq!(
+            classify(403, &body(403, "PERMISSION_DENIED")),
+            MeetError::NoPermission
+        );
+        assert_eq!(
+            classify(403, &body(403, "RESOURCE_EXHAUSTED")),
+            MeetError::RateLimited
+        );
+        assert_eq!(
+            classify(429, &body(429, "RESOURCE_EXHAUSTED")),
+            MeetError::RateLimited
+        );
         assert!(matches!(classify(500, ""), MeetError::Unavailable(_)));
         assert!(matches!(classify(503, "x"), MeetError::Unavailable(_)));
-        assert!(matches!(classify(400, &body(400, "INVALID_ARGUMENT")), MeetError::Other(_)));
+        assert!(matches!(
+            classify(400, &body(400, "INVALID_ARGUMENT")),
+            MeetError::Other(_)
+        ));
     }
 
     #[test]
@@ -576,11 +657,13 @@ mod tests {
         assert_eq!(p.display_name(), Some("Amal"));
         assert!(p.latest_end_time.is_none());
         let g: Participant =
-            serde_json::from_value(json!({"name": "x", "anonymousUser": {"displayName": "Guest"}})).unwrap();
+            serde_json::from_value(json!({"name": "x", "anonymousUser": {"displayName": "Guest"}}))
+                .unwrap();
         assert_eq!(g.kind(), "anonymous");
         assert_eq!(g.google_user_id(), None);
         let ph: Participant =
-            serde_json::from_value(json!({"name": "y", "phoneUser": {"displayName": "+968"}})).unwrap();
+            serde_json::from_value(json!({"name": "y", "phoneUser": {"displayName": "+968"}}))
+                .unwrap();
         assert_eq!(ph.kind(), "phone");
     }
 
