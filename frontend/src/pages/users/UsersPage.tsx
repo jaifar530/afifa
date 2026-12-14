@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Pencil, Plus, Trash2, UserPlus, Users, Mars, Venus } from "lucide-react";
+import { Lock, Pencil, Plus, Trash2, UserPlus, Users, Mars, Venus } from "lucide-react";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import type { Role, UserPublic } from "../../types";
@@ -22,6 +22,8 @@ import { StaffInviteModal, type ExistingAccount, type StaffRole } from "../../co
 import { RoleChangeModal, type RoleChangeTarget } from "../../components/users/RoleChangeModal";
 import { fullName, shortName } from "../../lib/personName";
 import { roleBadgeVariant, roleTranslationKey } from "../../lib/roleLabels";
+import { accountLockReason, mayManageAccount } from "../../lib/permissions";
+import { useAuthStore } from "../../stores/authStore";
 import {
   USERS_PAGE_SIZE,
   useUsersList,
@@ -43,6 +45,8 @@ const SORTABLE_KEYS = new Set<string>([
 export function UsersPage() {
   const { t } = useTranslation();
   const { mediumTime } = useLocaleDate();
+  // AF-031: the rank rule decides which rows can be edited or deleted.
+  const viewer = useAuthStore((s) => s.user);
 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -197,38 +201,52 @@ export function UsersPage() {
       {
         key: "actions",
         header: t("common.actions"),
-        render: (row) => (
-          <div className="flex flex-wrap items-center gap-2 justify-end">
-            <button
-              type="button"
-              className="rounded-lg p-2 text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10"
-              aria-label={t("common.edit")}
-              onClick={() => openEdit(row)}
-            >
-              <Pencil className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              className="rounded-lg p-2 text-red-600 hover:bg-red-50"
-              aria-label={t("common.delete")}
-              onClick={() => openDelete(row)}
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
-        ),
+        render: (row) => {
+          if (!mayManageAccount(viewer, row.role)) {
+            const why = t(accountLockReason(viewer, row.role) ?? "users.locked.admin");
+            return (
+              <div className="flex justify-end">
+                <span className="inline-flex rounded-lg p-2 text-[var(--color-text-muted)]" title={why}>
+                  <Lock className="h-4 w-4" aria-hidden />
+                  <span className="sr-only">{why}</span>
+                </span>
+              </div>
+            );
+          }
+          return (
+            <div className="flex flex-wrap items-center gap-2 justify-end">
+              <button
+                type="button"
+                className="rounded-lg p-2 text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10"
+                aria-label={t("common.edit")}
+                onClick={() => openEdit(row)}
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                className="rounded-lg p-2 text-red-600 hover:bg-red-50"
+                aria-label={t("common.delete")}
+                onClick={() => openDelete(row)}
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          );
+        },
       },
     ],
-    [t, mediumTime, openEdit, openDelete],
+    [t, mediumTime, openEdit, openDelete, viewer],
   );
 
   const statsRow = stats ? (
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
       {[
         { label: t("home.totalUsers"), value: stats.total },
         { label: t("home.students"), value: stats.students },
         { label: t("home.teachers"), value: stats.teachers },
         { label: t("home.supervisors"), value: stats.supervisors ?? 0 },
+        { label: t("home.platformStaff"), value: stats.platform_staff ?? 0 },
         { label: t("home.admins"), value: stats.admins },
       ].map((s) => (
         <div
@@ -284,6 +302,7 @@ export function UsersPage() {
               ["student", t("users.tabsStudents")],
               ["teacher", t("users.tabsTeachers")],
               ["supervisor", t("users.tabsSupervisors")],
+              ["platform_staff", t("users.tabsPlatformStaff")],
               ["admin", t("users.tabsAdmins")],
             ] as const
           ).map(([value, label]) => (

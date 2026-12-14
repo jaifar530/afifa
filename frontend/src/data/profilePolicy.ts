@@ -82,7 +82,8 @@ export function omanLocalPhone(stored: string | null | undefined): string {
 export type GenderMode = "choice" | "fixedFemale" | "fixedMale";
 
 /**
- * - Admins, or the switch on: the male/female choice.
+ * - The super admin (`admin` only; AF-031 platform staff follow the switch
+ *   like everyone else), or the switch on: the male/female choice.
  * - Switch off and the account already has `male`: shown read-only, sent unchanged.
  * - Otherwise: fixed to female, with the "female students only" note.
  * While the config is loading (`maleRegistrationOpen` null) the switch counts as off.

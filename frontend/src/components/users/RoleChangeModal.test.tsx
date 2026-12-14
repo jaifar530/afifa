@@ -42,6 +42,11 @@ vi.mock("react-i18next", () => ({
 }));
 
 import { RoleChangeModal } from "./RoleChangeModal";
+import { useAuthStore } from "../../stores/authStore";
+import { superAdmin } from "../../test/af031Users";
+
+// AF-031: the viewer is the super admin (the role offers follow the rank rule).
+useAuthStore.setState({ user: superAdmin(), isLoading: false });
 
 function renderModal(role: "supervisor" | "teacher", suggestedRole?: "teacher" | "supervisor" | "student") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

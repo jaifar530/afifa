@@ -6,7 +6,7 @@ import type { Role } from "../types";
 /** i18n key under `auth.*` for role badge labels */
 export function roleTranslationKey(
   role: Role,
-): "auth.student" | "auth.teacher" | "auth.supervisor" | "auth.admin" {
+): "auth.student" | "auth.teacher" | "auth.supervisor" | "auth.platformStaff" | "auth.admin" {
   switch (role) {
     case "student":
       return "auth.student";
@@ -14,6 +14,8 @@ export function roleTranslationKey(
       return "auth.teacher";
     case "supervisor":
       return "auth.supervisor";
+    case "platform_staff":
+      return "auth.platformStaff";
     case "admin":
       return "auth.admin";
     default:
@@ -21,10 +23,14 @@ export function roleTranslationKey(
   }
 }
 
-/** Badge colour of a role (AF-019 phase 4: the supervisor is periwinkle). */
-export function roleBadgeVariant(role: string): "green" | "blue" | "periwinkle" | "gold" {
+/**
+ * Badge colour of a role (AF-019 phase 4: the supervisor is periwinkle;
+ * AF-031: platform staff solid navy, the super admin keeps gold).
+ */
+export function roleBadgeVariant(role: string): "green" | "blue" | "periwinkle" | "navy" | "gold" {
   if (role === "teacher") return "blue";
   if (role === "supervisor") return "periwinkle";
+  if (role === "platform_staff") return "navy";
   if (role === "admin") return "gold";
   return "green";
 }

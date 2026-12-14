@@ -23,7 +23,7 @@ import { normalizeUserFromApi } from "../../lib/profileDetails";
 import { TimezoneSelect } from "../../components/time/TimezoneSelect";
 import { GoogleCalendarCard } from "../../components/google/GoogleCalendarCard";
 import { detectBrowserTimezone } from "../../lib/sessionTime";
-import { passwordLoginAllowed, usePublicConfig } from "../../lib/publicConfig";
+import { passwordSectionShown, usePublicConfig } from "../../lib/publicConfig";
 import { emailManagedByGoogle } from "../../lib/accountEmail";
 import { registerErrorCode } from "../../lib/registerErrors";
 import { fullName, hasNameParts, namePartsFromUser, shortName } from "../../lib/personName";
@@ -36,7 +36,8 @@ export function ProfilePage() {
   const publicConfig = usePublicConfig();
   // Only roles that sign in with a password get a password section; everyone
   // else signs in with Google, and the backend refuses to set one for them.
-  const showPasswordSection = passwordLoginAllowed(publicConfig, user?.role);
+  // AF-031: not for a super admin linked to Google (no password to change).
+  const showPasswordSection = passwordSectionShown(publicConfig, user);
   // The e-mail of an account that signs in with Google comes from Google.
   const emailLocked = emailManagedByGoogle(user);
   // AF-017: with the four parts saved, the name is derived from them (read-only here).

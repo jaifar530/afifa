@@ -22,6 +22,8 @@ const badgeVariants = cva(
         blue: "border-blue-700/30 bg-blue-600 text-white",
         // AF-019 phase 4: the supervisor's badge.
         periwinkle: "border-[#4B4FA8]/30 bg-[#5B5FC7] text-white",
+        // AF-031: platform staff (مشرفة المنصة).
+        navy: "border-[#14213D]/30 bg-[#1F2F56] text-white",
         gold: "border-amber-700/30 bg-[var(--color-gold)] text-[#1A1A1A]",
         gray: "border-gray-200 bg-gray-200 text-gray-700",
       },

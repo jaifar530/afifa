@@ -14,6 +14,15 @@ export const REGISTER_ERROR_KEYS: Record<string, string> = {
   teacher_signup_closed: "auth.errors.teacherSignupClosed",
 };
 
+/**
+ * AF-031: refusals of the endpoints that write another account (edit, delete,
+ * e-mails, role): the rank rule and the delete of an account with history.
+ */
+export const ACCOUNT_ERROR_KEYS: Record<string, string> = {
+  account_locked: "users.accountErrors.accountLocked",
+  user_has_history: "users.accountErrors.userHasHistory",
+};
+
 /** Error codes from Google sign-in (`POST /auth/google`). */
 export const GOOGLE_ERROR_KEYS: Record<string, string> = {
   admin_password_only: "auth.errors.adminPasswordOnly",

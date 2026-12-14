@@ -92,14 +92,16 @@ describe("AF-019 phase 3 role names", () => {
   // Without tashkeel, so «معلّم» and «معلم» both match.
   const plain = (s: string) => s.replace(/[\u064B-\u0652\u0670]/g, "");
 
-  it("labels the roles الإدارة, الأميرة and الطالبة in Arabic; English keeps Admin, Teacher, Student", () => {
-    expect(lookup(ar, "auth.admin")).toBe("الإدارة");
+  // AF-031 (plan 3.6) replaces D11 for one label: the `admin` role is «مدير النظام»
+  // (Super admin); «الإدارة» stays the collective word in sentences.
+  it("labels the roles مدير النظام, الأميرة and الطالبة in Arabic; English Super admin, Teacher, Student", () => {
+    expect(lookup(ar, "auth.admin")).toBe("مدير النظام");
     expect(lookup(ar, "auth.teacher")).toBe("الأميرة");
     expect(lookup(ar, "auth.student")).toBe("الطالبة");
-    expect(lookup(ar, "users.tabsAdmins")).toBe("الإدارة");
+    expect(lookup(ar, "users.tabsAdmins")).toBe("مديرو النظام");
     expect(lookup(ar, "users.tabsTeachers")).toBe("الأميرات");
     expect(lookup(ar, "users.tabsStudents")).toBe("الطالبات");
-    expect(lookup(en, "auth.admin")).toBe("Admin");
+    expect(lookup(en, "auth.admin")).toBe("Super admin");
     expect(lookup(en, "auth.teacher")).toBe("Teacher");
     expect(lookup(en, "auth.student")).toBe("Student");
   });
@@ -115,8 +117,11 @@ describe("AF-019 phase 3 role names", () => {
     for (const key of ["auth.admin", "nav.groupAdmin", "home.admins", "users.tabsAdmins"]) {
       expect(lookup(ar, key)).not.toContain("مشرف");
     }
-    expect(lookup(ar, "auth.supervisor")).toBe("المشرفة");
-    expect(lookup(ar, "rolePermissions.switches.supervisor_manage.label")).toBe("إدارة المشرفات لسلاسل حلقات أميراتهن");
+    // AF-031: named in full (roleNames.test.ts checks every string).
+    expect(lookup(ar, "auth.supervisor")).toBe("مشرفة الأميرات");
+    expect(lookup(ar, "rolePermissions.switches.supervisor_manage.label")).toBe(
+      "إدارة مشرفات الأميرات لسلاسل حلقات أميراتهن",
+    );
   });
 });
 
@@ -156,13 +161,15 @@ describe("AF-019 phase 5 strings", () => {
     }
   });
 
-  it("says «استماع» and «مشرفة» in Arabic, and keeps the admin's badge", () => {
+  it("says «استماع» and «مشرفة الأميرات» in Arabic, and keeps the admin's badge", () => {
     expect(lookup(ar, "liveSession.listen")).toBe("استماع");
-    expect(lookup(ar, "liveSession.supervisorBadge")).toBe("مشرفة");
-    expect(lookup(en, "liveSession.supervisorBadge")).toBe("Supervisor");
-    expect(lookup(fr, "liveSession.supervisorBadge")).toBe("Superviseure");
+    // AF-031: the supervisor's badge names her role in full; «الإدارة · استماع»
+    // stays, for the super admin and platform staff alike.
+    expect(lookup(ar, "liveSession.supervisorBadge")).toBe("مشرفة الأميرات");
+    expect(lookup(en, "liveSession.supervisorBadge")).toBe("Teachers' supervisor");
+    expect(lookup(fr, "liveSession.supervisorBadge")).toBe("Superviseure des enseignantes");
     expect(lookup(ar, "liveSession.observerBadge")).toBe("الإدارة · استماع");
-    expect(lookup(ar, "rolePermissions.groups.supervisors")).toBe("المشرفات");
+    expect(lookup(ar, "rolePermissions.groups.supervisors")).toBe("مشرفات الأميرات");
     expect(lookup(ar, "enrollment.move.action")).toBe("نقل إلى سلسلة حلقات أخرى");
   });
 });
@@ -410,7 +417,7 @@ describe("AF-024 phase D strings", () => {
     expect(lookup(ar, "attendance.allPresent")).toBe("الكل حاضرات");
     expect(lookup(ar, "attendance.notHeld.button")).toBe("لم تُعقد");
     expect(lookup(ar, "rolePermissions.switches.supervisor_edit_attendance.label")).toBe(
-      "أخذ المشرفات للحضور بدل أميراتهن",
+      "أخذ مشرفات الأميرات للحضور بدل أميراتهن",
     );
   });
 });

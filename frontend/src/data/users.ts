@@ -199,7 +199,8 @@ export function useUpdateUser(
   });
 }
 
-export type ChangeableRole = "student" | "teacher" | "supervisor";
+/** AF-031: `platform_staff` only with `staff_manage`; `admin` never (server command). */
+export type ChangeableRole = "student" | "teacher" | "supervisor" | "platform_staff";
 
 export interface ChangeRoleInput {
   id: string;
@@ -218,7 +219,8 @@ export interface ChangeRoleInput {
  * resend with `drop_enrollments`), `teacher_has_rooms`, `own_role`,
  * `admin_role_locked`, `invalid_role`; phase 4: `supervisor_has_teachers`
  * (409 with `count`: resend with `reassign_to` or `unassign`) and
- * `invalid_reassign`.
+ * `invalid_reassign`; AF-031: `account_locked` (rank rule) and
+ * `staff_manage_required` (to or from `platform_staff`).
  */
 export function useChangeUserRole(
   onSuccess?: (user: UserPublic) => void,
@@ -247,7 +249,8 @@ export function useChangeUserRole(
 export interface StaffInviteInput {
   email: string;
   name: string;
-  role: "teacher" | "supervisor";
+  /** AF-031: `platform_staff` with `staff_manage` (else `403 staff_manage_required`). */
+  role: "teacher" | "supervisor" | "platform_staff";
   /** AF-019 phase 4: a new teacher's supervisor. */
   supervisor_id?: string;
   /** Language of the invitation e-mail. */
@@ -281,12 +284,17 @@ export function useInviteStaff(
   });
 }
 
-export function useDeleteUser(onSuccess?: () => void, onError?: (message: string) => void) {
+/**
+ * `DELETE /api/users/{id}`. AF-031 refusals: `403 account_locked` (rank rule)
+ * and `409 user_has_history` (only the super admin deletes an account with
+ * history).
+ */
+export function useDeleteUser(onSuccess?: () => void, onError?: (message: string, error: unknown) => void) {
   return useApiMutation<unknown, string>({
     mutationFn: (id) => api.request({ method: "delete", url: `users/${id}` }),
     invalidates: [userKeys.lists(), userKeys.stats()],
     onSuccess: () => onSuccess?.(),
-    onError: (message) => onError?.(message),
+    onError: (message, error) => onError?.(message, error),
   });
 }
 

@@ -15,10 +15,14 @@ import { riwayaBadgeClass } from "../../lib/riwayaUi";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { DeleteRoomModal } from "../../components/rooms/DeleteRoomModal";
 import { useArchivedRooms, useUnarchiveRoom } from "../../data/rooms";
+import { can } from "../../lib/permissions";
+import { useAuthStore } from "../../stores/authStore";
 
 export function ArchivedRoomsPage() {
   const { t } = useTranslation();
   const { medium } = useLocaleDate();
+  // AF-031: the page opens with `scope_all`; deleting for good needs `room_purge` (super admin).
+  const mayPurge = can(useAuthStore((s) => s.user), "room_purge");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Room | null>(null);
@@ -104,12 +108,14 @@ export function ArchivedRoomsPage() {
                     {t("common.restore")}
                   </span>
                 </Button>
-                <Button type="button" variant="danger" onClick={() => setDeleteTarget(r)}>
-                  <span className="inline-flex items-center gap-2">
-                    <Trash2 className="h-4 w-4" />
-                    {t("rooms.deletePermanent")}
-                  </span>
-                </Button>
+                {mayPurge ? (
+                  <Button type="button" variant="danger" onClick={() => setDeleteTarget(r)}>
+                    <span className="inline-flex items-center gap-2">
+                      <Trash2 className="h-4 w-4" />
+                      {t("rooms.deletePermanent")}
+                    </span>
+                  </Button>
+                ) : null}
               </div>
             </li>
           ))}
@@ -117,7 +123,7 @@ export function ArchivedRoomsPage() {
       )}
 
       <DeleteRoomModal
-        open={deleteTarget !== null}
+        open={mayPurge && deleteTarget !== null}
         roomId={deleteTarget?.id ?? null}
         roomName={deleteTarget?.name ?? ""}
         onClose={() => setDeleteTarget(null)}

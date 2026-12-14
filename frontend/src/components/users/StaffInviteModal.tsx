@@ -7,6 +7,10 @@
 // account (409 email_exists) is offered the role-change dialog instead.
 // Phase 4: the role is a choice (أميرة / مشرفة), and a teacher may be given her
 // supervisor at once (`supervisor_id`).
+// AF-031: a third choice, «مشرفة المنصة», only with `staff_manage` (the super
+// admin). The invitation gives the role to whoever owns the typed address, so
+// for this role the dialog shows the address again and asks to confirm it
+// before anything is sent.
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,6 +23,8 @@ import { useInviteStaff, type StaffInviteResult } from "../../data/users";
 import { useSupervisionBoard } from "../../data/supervision";
 import { registerErrorCode } from "../../lib/registerErrors";
 import { roleTranslationKey } from "../../lib/roleLabels";
+import { can, mayManageAccount } from "../../lib/permissions";
+import { useAuthStore } from "../../stores/authStore";
 import type { Role } from "../../types";
 import { SupervisorSelect } from "../supervision/SupervisorSelect";
 import axios from "axios";
@@ -29,7 +35,7 @@ export interface ExistingAccount {
   email: string;
 }
 
-export type StaffRole = "teacher" | "supervisor";
+export type StaffRole = "teacher" | "supervisor" | "platform_staff";
 
 interface StaffInviteModalProps {
   open: boolean;
@@ -44,6 +50,8 @@ const INVITE_ERROR_KEYS: Record<string, string> = {
   invalid_role: "users.roleChange.invalidRole",
   admin_role_locked: "users.roleChange.adminLocked",
   invalid_supervisor: "users.staffInvite.errors.invalidSupervisor",
+  // AF-031: inviting a مشرفة المنصة without `staff_manage`.
+  staff_manage_required: "users.roleChange.staffManageRequired",
 };
 
 function existingAccount(err: unknown, email: string): ExistingAccount | null {
@@ -51,12 +59,16 @@ function existingAccount(err: unknown, email: string): ExistingAccount | null {
   const data = err.response.data as { id?: unknown; role?: unknown } | undefined;
   if (typeof data?.id !== "string") return null;
   const role =
-    data.role === "teacher" || data.role === "supervisor" || data.role === "admin" ? data.role : "student";
+    data.role === "teacher" || data.role === "supervisor" || data.role === "platform_staff" || data.role === "admin"
+      ? data.role
+      : "student";
   return { id: data.id, role, email };
 }
 
 export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteModalProps) {
   const { t, i18n } = useTranslation();
+  const viewer = useAuthStore((s) => s.user);
+  const mayInviteStaff = can(viewer, "staff_manage");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [locale, setLocale] = useState("ar");
@@ -66,6 +78,8 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
   const [existing, setExisting] = useState<ExistingAccount | null>(null);
   const [result, setResult] = useState<StaffInviteResult | null>(null);
   const [copied, setCopied] = useState(false);
+  // AF-031: the address shown again for a مشرفة المنصة, before sending.
+  const [confirming, setConfirming] = useState(false);
 
   const board = useSupervisionBoard(open);
   const supervisors = (board.data?.supervisors ?? []).map((s) => ({ id: s.id, name: s.name }));
@@ -73,6 +87,7 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
   const invite = useInviteStaff(
     (r) => setResult(r),
     (message, err) => {
+      setConfirming(false);
       const found = existingAccount(err, email.trim().toLowerCase());
       if (found) {
         setExisting(found);
@@ -96,6 +111,7 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
     setExisting(null);
     setResult(null);
     setCopied(false);
+    setConfirming(false);
   }, [open, i18n.language]);
 
   function submit(e: React.FormEvent) {
@@ -103,6 +119,16 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
     if (invite.isPending) return;
     setError(null);
     setExisting(null);
+    if (role === "platform_staff" && !confirming) {
+      setConfirming(true);
+      return;
+    }
+    send();
+  }
+
+  function send() {
+    if (invite.isPending) return;
+    if (role === "platform_staff" && !mayInviteStaff) return;
     invite.mutate({
       name: name.trim(),
       email: email.trim(),
@@ -155,6 +181,32 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
             {t("common.close")}
           </Button>
         </div>
+      ) : confirming ? (
+        <div className="space-y-4" data-testid="staff-invite-confirm" role="alertdialog" aria-labelledby="staff-invite-confirm-text">
+          <p id="staff-invite-confirm-text" className="text-sm text-[var(--color-text)]">
+            {t("users.staffInvite.confirmPlatformStaff")}
+          </p>
+          <p
+            dir="ltr"
+            className="break-all rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-center text-base font-semibold text-amber-900"
+          >
+            {email.trim().toLowerCase()}
+          </p>
+          <p className="text-xs text-[var(--color-text-muted)]">{t("users.staffInvite.confirmPlatformStaffHint")}</p>
+          {error ? (
+            <p className="text-sm text-red-600" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-3 pt-2">
+            <Button type="button" variant="secondary" className="min-w-0 flex-1" onClick={() => setConfirming(false)}>
+              {t("users.staffInvite.confirmEdit")}
+            </Button>
+            <Button type="button" variant="primary" className="min-w-0 flex-1" loading={invite.isPending} onClick={send}>
+              {t("users.staffInvite.confirmSend")}
+            </Button>
+          </div>
+        </div>
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <p className="text-sm text-[var(--color-text-muted)]">{t("users.staffInvite.intro")}</p>
@@ -173,11 +225,12 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
           />
           <fieldset>
             <legend className="mb-1.5 block text-sm font-medium text-[var(--color-text)]">{t("users.roleField")}</legend>
-            <div className="grid grid-cols-2 gap-2">
+            <div className={`grid gap-2 ${mayInviteStaff ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
               {(
                 [
                   ["teacher", t("users.staffInvite.roleTeacher")],
                   ["supervisor", t("users.staffInvite.roleSupervisor")],
+                  ...(mayInviteStaff ? ([["platform_staff", t("users.staffInvite.rolePlatformStaff")]] as const) : []),
                 ] as const
               ).map(([value, label]) => (
                 <label
@@ -196,6 +249,7 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
                     onChange={() => {
                       setRole(value);
                       setExisting(null);
+                      setConfirming(false);
                     }}
                   />
                   {label}
@@ -243,11 +297,17 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
               data-testid="staff-email-exists"
             >
               <p>{t("users.staffInvite.exists", { role: t(roleTranslationKey(existing.role)) })}</p>
-              {existing.role === "student" || (existing.role === "teacher" && role === "supervisor") ? (
+              {mayManageAccount(viewer, existing.role) &&
+              existing.role !== role &&
+              (existing.role === "student" ||
+                (existing.role === "teacher" && role === "supervisor") ||
+                role === "platform_staff") ? (
                 <Button type="button" variant="primary" size="sm" onClick={() => onChangeRole(existing, role)}>
                   {role === "supervisor"
                     ? t("users.staffInvite.changeRoleToSupervisor")
-                    : t("users.staffInvite.changeRoleInstead")}
+                    : role === "platform_staff"
+                      ? t("users.staffInvite.changeRoleToPlatformStaff")
+                      : t("users.staffInvite.changeRoleInstead")}
                 </Button>
               ) : null}
             </div>

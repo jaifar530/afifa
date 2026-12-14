@@ -117,7 +117,7 @@
     "enterButton": "Entrer",
     "student": "Étudiant",
     "teacher": "Enseignant",
-    "admin": "Administrateur",
+    "admin": "Super administrateur",
     "loginTitle": "Connexion",
     "registerTitle": "Inscription",
     "passwordMin": "Le mot de passe doit contenir au moins 8 caractères.",
@@ -179,16 +179,17 @@
       "invalidName": "Nom invalide : 2 à 60 caractères, sans lien ni adresse e-mail.",
       "emailDomainNotAllowed": "Les adresses e-mail temporaires ne sont pas acceptées.",
       "registrationPasswordDisabled": "L'inscription par e-mail et mot de passe est désactivée. Utilisez le bouton Google pour créer votre compte.",
-      "adminPasswordOnly": "Les comptes d'administration ne se connectent pas avec Google. Utilisez votre e-mail et votre mot de passe.",
+      "adminPasswordOnly": "Ce compte de super administrateur ne se connecte pas avec Google. Utilisez votre e-mail et votre mot de passe sur la page de connexion du super administrateur.",
       "accountLinkedElsewhere": "Un compte avec cette adresse est lié à un autre compte Google. Contactez l'administration.",
       "tooManyAttempts": "Trop de tentatives de connexion. Attendez 15 minutes puis réessayez.",
-      "useGoogleLoginStaff": "Cette page est réservée à l'administration. Les enseignants et les élèves se connectent avec Google."
+      "useGoogleLoginStaff": "Cette page est réservée au super administrateur. L'équipe de la plateforme, les enseignantes et les étudiantes se connectent avec Google."
     },
     "googleUnavailable": "La connexion n'est pas encore disponible. Veuillez réessayer plus tard.",
     "staffLogin": {
-      "title": "Connexion administration"
+      "title": "Connexion super administrateur"
     },
-    "supervisor": "Superviseure"
+    "supervisor": "Superviseure des enseignantes",
+    "platformStaff": "Équipe de la plateforme"
   },
   "nav": {
     "home": "Accueil",
@@ -341,7 +342,7 @@
     "totalUsers": "Total utilisateurs",
     "students": "Étudiants",
     "teachers": "Enseignants",
-    "admins": "Administrateurs",
+    "admins": "Super administrateurs",
     "statsLoadError": "Impossible de charger les statistiques.",
     "studentHint": "Utilisez le menu pour les halaqat et le calendrier lorsqu'ils sont disponibles.",
     "adminStatsTitle": "Statistiques utilisateurs",
@@ -427,7 +428,8 @@
       "sessionsAttended_one": "{{count}} séance suivie",
       "sessionsAttended_other": "{{count}} séances suivies"
     },
-    "supervisors": "Superviseures"
+    "supervisors": "Superviseures des enseignantes",
+    "platformStaff": "Équipe de la plateforme"
   },
   "roomTabs": {
     "overview": "Vue d'ensemble",
@@ -466,11 +468,12 @@
       "dropAndContinue": "Supprimer ses inscriptions et changer le rôle",
       "teacherHasRooms": "Cette enseignante a des halaqat. Transférez-les à une autre enseignante ou supprimez-les d'abord.",
       "ownRole": "Vous ne pouvez pas changer le rôle de votre propre compte.",
-      "adminLocked": "Le rôle d'administration ne se change pas ici ; il est géré sur le serveur.",
-      "invalidRole": "Seuls les rôles étudiante, enseignante et superviseure sont disponibles ici.",
-      "supervisorHasTeachers": "Cette superviseure suit {{count}} enseignante(s). Choisissez une superviseure pour les reprendre, ou laissez-les sans superviseure.",
-      "invalidReassign": "Choisissez une autre superviseure dans la liste.",
-      "supervisorUseDialog": "Cette superviseure suit des enseignantes. Changez son rôle avec « Changer le rôle » pour choisir ce qu'elles deviennent."
+      "adminLocked": "Le rôle de super administrateur ne se change pas ici ; il se gère sur le serveur.",
+      "staffManageRequired": "Seul le super administrateur ajoute des membres de l'équipe de la plateforme ou change leur rôle.",
+      "invalidRole": "Ce rôle n'est pas disponible ici. Disponibles : étudiante, enseignante, superviseure des enseignantes, et équipe de la plateforme pour le super administrateur seulement.",
+      "supervisorHasTeachers": "Cette superviseure des enseignantes suit {{count}} enseignante(s). Choisissez une autre superviseure des enseignantes pour les reprendre, ou laissez-les sans superviseure.",
+      "invalidReassign": "Choisissez une autre superviseure des enseignantes dans la liste.",
+      "supervisorUseDialog": "Cette superviseure des enseignantes suit des enseignantes. Changez son rôle avec « Changer le rôle » pour choisir ce qu'elles deviennent."
     },
     "title": "Utilisateurs",
     "addUser": "Ajouter un utilisateur",
@@ -490,7 +493,7 @@
     "tabsAll": "Tous",
     "tabsStudents": "Étudiants",
     "tabsTeachers": "Enseignants",
-    "tabsAdmins": "Administrateurs",
+    "tabsAdmins": "Super administrateurs",
     "statsTotal": "Total",
     "userNotFound": "Utilisateur introuvable",
     "backToList": "Retour à la liste",
@@ -584,18 +587,19 @@
       "title": "Changer le rôle",
       "current": "{{name}} — rôle actuel : {{role}}",
       "newRole": "Nouveau rôle",
-      "rules": "Un compte a un seul rôle. Une enseignante qui a des halaqat ne peut devenir étudiante qu'après leur transfert ; les enseignantes d'une superviseure passent à une autre superviseure ou restent sans superviseure ; une étudiante inscrite perd ses inscriptions après confirmation.",
+      "rules": "Un compte a un seul rôle. Une enseignante qui a des halaqat ne peut devenir étudiante qu'après leur transfert ; les enseignantes d'une superviseure des enseignantes passent à une autre superviseure ou restent sans superviseure ; une étudiante inscrite perd ses inscriptions après confirmation.",
       "submit": "Changer le rôle",
-      "toSupervisorNote": "Elle garde ses halaqat et quitte sa propre superviseure, si elle en a une.",
+      "toSupervisorNote": "Elle garde ses halaqat et quitte la superviseure des enseignantes qui la suivait, s'il y en a une.",
+      "toPlatformStaffNote": "Avec ce rôle, elle gère les opérations quotidiennes de la plateforme (utilisateurs, halaqat, cours, assistance) et se connecte avec Google. Une enseignante qui a des halaqat doit d'abord les transférer.",
       "teachersTitle": "Ses enseignantes",
-      "reassign": "Les confier à une autre superviseure",
-      "unassign": "Les laisser sans superviseure",
-      "reassignTo": "Nouvelle superviseure",
-      "noOtherSupervisor": "Il n'y a pas d'autre superviseure ; vous pouvez les laisser sans superviseure."
+      "reassign": "Les confier à une autre superviseure des enseignantes",
+      "unassign": "Les laisser sans superviseure des enseignantes",
+      "reassignTo": "Nouvelle superviseure des enseignantes",
+      "noOtherSupervisor": "Il n'y a pas d'autre superviseure des enseignantes ; vous pouvez les laisser sans superviseure."
     },
     "staffInvite": {
-      "open": "Inviter une enseignante ou une superviseure",
-      "title": "Inviter une enseignante ou une superviseure",
+      "open": "Inviter dans l'équipe",
+      "title": "Inviter dans l'équipe",
       "intro": "Le compte est créé à partir de l'adresse e-mail, sans mot de passe. Elle se connecte avec le compte Google qui porte la même adresse.",
       "emailLanguage": "Langue de l'e-mail d'invitation",
       "submit": "Envoyer l'invitation",
@@ -609,22 +613,29 @@
       "changeRoleInstead": "Passer son rôle à enseignante",
       "errors": {
         "invalidEmail": "L'adresse e-mail n'est pas valide.",
-        "invalidSupervisor": "Choisissez une superviseure dans la liste."
+        "invalidSupervisor": "Choisissez une superviseure des enseignantes dans la liste."
       },
       "roleTeacher": "Enseignante",
-      "roleSupervisor": "Superviseure",
-      "supervisorLabel": "Sa superviseure (facultatif)",
-      "noSupervisor": "Sans superviseure",
-      "changeRoleToSupervisor": "Passer son rôle à superviseure"
+      "roleSupervisor": "Superviseure des enseignantes",
+      "rolePlatformStaff": "Équipe de la plateforme",
+      "confirmPlatformStaff": "Vérifiez l'adresse : la personne qui possède cet e-mail rejoint l'équipe de la plateforme, avec tous les droits des opérations quotidiennes, dès sa connexion avec Google.",
+      "confirmPlatformStaffHint": "En cas d'erreur, revenez la corriger avant d'envoyer.",
+      "confirmSend": "L'adresse est correcte : envoyer",
+      "confirmEdit": "Corriger l'adresse",
+      "supervisorLabel": "Sa superviseure des enseignantes (facultatif)",
+      "noSupervisor": "Sans superviseure des enseignantes",
+      "changeRoleToSupervisor": "Passer son rôle à superviseure des enseignantes",
+      "changeRoleToPlatformStaff": "Passer son rôle à l'équipe de la plateforme"
     },
-    "tabsSupervisors": "Superviseures",
+    "tabsSupervisors": "Superviseures des enseignantes",
+    "tabsPlatformStaff": "Équipe de la plateforme",
     "supervisor": {
-      "title": "Superviseure",
-      "none": "Sans superviseure",
+      "title": "Superviseure des enseignantes",
+      "none": "Sans superviseure des enseignantes",
       "change": "Modifier",
-      "dialogTitle": "Superviseure de {{name}}",
+      "dialogTitle": "Superviseure des enseignantes de {{name}}",
       "save": "Enregistrer",
-      "saved": "Superviseure enregistrée.",
+      "saved": "Superviseure des enseignantes enregistrée.",
       "teachersLink": "Ses enseignantes"
     },
     "universityEmail": {
@@ -651,6 +662,14 @@
         "hint": "Changer l'établissement annule la vérification de l'e-mail universitaire et est inscrit au journal d'audit.",
         "saved": "L'établissement a été changé."
       }
+    },
+    "locked": {
+      "admin": "Un compte de super administrateur ne se modifie, ne reçoit de message ni ne se supprime ici ; il se gère sur le serveur.",
+      "platformStaff": "Les comptes de l'équipe de la plateforme sont gérés par le super administrateur : vous ne pouvez pas modifier ce compte, changer son rôle, lui écrire ni le supprimer."
+    },
+    "accountErrors": {
+      "accountLocked": "Ce compte dépasse vos droits ; le super administrateur le gère.",
+      "userHasHistory": "Ce compte a un historique sur la plateforme (inscriptions, présences, récitations, certificats ou halaqat) et seul le super administrateur peut le supprimer. Gardez-le tel quel, ou archivez ses halaqat à la place."
     }
   },
   "rooms": {
@@ -960,7 +979,7 @@
     "invite_quota": "Vous avez atteint votre limite quotidienne de 40 e-mails d'invitation ; réessayez demain.",
     "invite_quota_site": "La limite quotidienne d'invitations de la plateforme est atteinte ; réessayez demain.",
     "not_a_teacher": "Ce compte n'est pas une enseignante.",
-    "not_a_supervisor": "Ce compte n'est pas une superviseure.",
+    "not_a_supervisor": "Ce compte n'est pas une superviseure des enseignantes.",
     "same_room": "L'étudiante est déjà dans cette halaqah.",
     "room_inactive": "Cette halaqah est archivée.",
     "enrollment_not_approved": "Seule une étudiante acceptée peut être déplacée.",
@@ -978,7 +997,7 @@
     "institution_change_needs_admin": "Vous ne pouvez pas passer à un établissement qui ne vérifie pas l'e-mail universitaire avant la fin de la vérification ; demandez à l'administration de le changer.",
     "too_many_seat_changes": "Vous avez changé de série 6 fois aujourd'hui ; vous pourrez changer à nouveau demain.",
     "invalid_text": "Le texte contient des caractères interdits (caractères de contrôle ou de direction). Supprimez-les puis réessayez.",
-    "use_supervisor": "Après l'ouverture des inscriptions, seule l'administration ou la superviseure peut retirer des étudiantes de la série.",
+    "use_supervisor": "Après l'ouverture des inscriptions, seule l'administration ou la superviseure des enseignantes peut retirer des étudiantes de la série.",
     "use_series_capacity": "La capacité d'une série de cursus se modifie sur la page de la série.",
     "course_read_only": "Le cursus est terminé ou archivé : lecture seule.",
     "series_has_history": "Une série ne peut pas être supprimée dès qu'une de ses séances a commencé ou que sa présence a été validée."
@@ -1526,7 +1545,7 @@
       "unmuteScreenAudio": "Rétablir le son de l'écran"
     },
     "listen": "Écouter",
-    "supervisorBadge": "Superviseure"
+    "supervisorBadge": "Superviseure des enseignantes"
   },
   "annotation": {
     "kind": {
@@ -2065,7 +2084,8 @@
     "loadError": "Impossible de charger les paramètres",
     "saveError": "Impossible d'enregistrer les paramètres",
     "universitySwitch": "Vérification de l'e-mail universitaire à l'inscription",
-    "universitySwitchHelp": "Activée, chaque étudiante dont l'établissement a des domaines e-mail confirme son adresse universitaire avec un code avant d'accéder à la plateforme. Les établissements sans domaine (comme les écoles) passent l'étape, et l'administration, les superviseures et les enseignantes ne sont jamais concernées. Désactivée, l'étape disparaît pour toutes.",
+    "universitySwitchHelp": "Activée, chaque étudiante dont l'établissement a des domaines e-mail confirme son adresse universitaire avec un code avant d'accéder à la plateforme. Les établissements sans domaine (comme les écoles) passent l'étape, et l'administration, les superviseures des enseignantes et les enseignantes ne sont jamais concernées. Désactivée, l'étape disparaît pour toutes.",
+    "superAdminOnly": "Modifié par le super administrateur",
     "supportTitle": "Contact et assistance",
     "supportHelp": "Un bouton flottant dans le coin de la page d'accueil et des pages de la plateforme (sauf dans une salle de séance en direct) propose WhatsApp et l'e-mail, et les deux valeurs s'affichent dans la section « Contact » de la page d'accueil. Une valeur vide n'est pas affichée ; si les deux sont vides ou si l'interrupteur est désactivé, rien n'est affiché.",
     "supportSwitch": "Afficher le bouton d'assistance",
@@ -2080,6 +2100,7 @@
     "nav": "Permissions des rôles",
     "title": "Permissions des rôles",
     "subtitle": "Ce que les enseignantes peuvent faire. Désactiver un interrupteur s'applique à toutes les enseignantes à la fois et ne limite jamais l'administration ; les halaqat et séances existantes restent telles quelles.",
+    "readOnly": "Vous pouvez consulter ici les autorisations des rôles pour expliquer un refus ; le super administrateur les modifie.",
     "loadError": "Impossible de charger les permissions des rôles",
     "saved": "Permission enregistrée",
     "confirmOn": "Activer « {{name}} » pour toutes les enseignantes ?",
@@ -2112,29 +2133,29 @@
         "off": "Les enseignantes ne peuvent plus archiver ni restaurer une halaqah."
       },
       "supervisor_manage": {
-        "label": "Les superviseures gèrent les halaqat de leurs enseignantes",
-        "off": "Les superviseures ne peuvent plus organiser les halaqat de leurs enseignantes. La consultation et l'écoute des séances en direct restent.",
+        "label": "Les superviseures des enseignantes gèrent les halaqat de leurs enseignantes",
+        "off": "Les superviseures des enseignantes ne peuvent plus organiser les halaqat de leurs enseignantes. La consultation et l'écoute des séances en direct restent.",
         "description": "Organiser les halaqat de leurs enseignantes : en créer une pour une enseignante, les modifier et les archiver, les inscriptions, les invitations, les séances, et déplacer des étudiantes d'une halaqah à l'autre."
       },
       "teacher_change_place": {
         "label": "Les enseignantes changent le lieu de leurs séances en présentiel",
-        "off": "Les enseignantes ne changent plus le lieu. La superviseure ou l'admin le change.",
+        "off": "Les enseignantes ne changent plus le lieu. La superviseure des enseignantes ou l'administration le change.",
         "description": "Changer le lieu d'une série en présentiel ou d'une de ses séances, avec un e-mail aux élèves."
       },
       "teacher_change_series_time": {
         "label": "Les enseignantes demandent à déplacer toute une série",
         "off": "Une enseignante peut demander de déplacer ou d'annuler une seule séance, pas toute la série.",
-        "description": "Après l'ouverture des inscriptions, l'enseignante demande à sa superviseure de déplacer toutes ses séances à venir à un autre jour ou une autre heure ; rien ne change avant l'accord."
+        "description": "Après l'ouverture des inscriptions, l'enseignante demande à sa superviseure des enseignantes de déplacer toutes ses séances à venir à un autre jour ou une autre heure ; rien ne change avant l'accord."
       },
       "supervisor_edit_attendance": {
-        "label": "Les superviseuses prennent les présences à la place de leurs enseignantes",
-        "off": "Les superviseuses ne pourront plus prendre ni modifier les présences de leurs enseignantes. La consultation reste.",
-        "description": "Une superviseuse prend et modifie les présences des séances de ses enseignantes, même après le délai de l'enseignante."
+        "label": "Les superviseures des enseignantes prennent les présences à leur place",
+        "off": "Les superviseures des enseignantes ne pourront plus prendre ni modifier les présences de leurs enseignantes. La consultation reste.",
+        "description": "Une superviseure des enseignantes prend et modifie les présences des séances de ses enseignantes, même après le délai de l'enseignante."
       }
     },
     "groups": {
       "teachers": "Enseignantes",
-      "supervisors": "Superviseures",
+      "supervisors": "Superviseures des enseignantes",
       "courses": "Cursus"
     }
   },
@@ -2156,9 +2177,9 @@
       "user_email_changed": "E-mail modifié",
       "room_purged": "Halaqah supprimée définitivement",
       "admin_created": "Compte administrateur créé",
-      "supervisor_assigned": "Enseignante confiée à une superviseure",
-      "supervisor_changed": "Enseignante confiée à une autre superviseure",
-      "supervisor_unassigned": "Enseignante sans superviseure",
+      "supervisor_assigned": "Enseignante confiée à une superviseure des enseignantes",
+      "supervisor_changed": "Enseignante confiée à une autre superviseure des enseignantes",
+      "supervisor_unassigned": "Enseignante sans superviseure des enseignantes",
       "enrollment_moved": "Étudiante déplacée vers une autre halaqah",
       "university_email_verified": "E-mail universitaire confirmé manuellement",
       "attendance_changed": "Présence modifiée après validation",
@@ -2176,11 +2197,12 @@
       "dropped": "Inscriptions retirées : {{n}}",
       "settingOn": "« {{name}} » activé",
       "settingOff": "« {{name}} » désactivé",
+      "settingValue": "« {{name}} » : de {{from}} à {{to}}",
       "emailChanged": "De {{from}} à {{to}}",
       "emailSent": "E-mail d'invitation envoyé",
       "emailNotSent": "Aucun e-mail envoyé",
       "teachersMoved": "Ses enseignantes transférées : {{n}}",
-      "teachersUnassigned": "Ses enseignantes laissées sans superviseure : {{n}}",
+      "teachersUnassigned": "Ses enseignantes laissées sans superviseure des enseignantes : {{n}}",
       "universityEmailManual": "Confirmé manuellement · {{email}}",
       "universityEmailNone": "Confirmé manuellement, sans adresse",
       "attendanceChanged": "de {{from}} à {{to}}",
@@ -2198,14 +2220,14 @@
   "supervision": {
     "board": {
       "title": "Supervision",
-      "intro": "Chaque colonne est une superviseure avec ses enseignantes. Déplacez une enseignante avec « Déplacer vers ».",
-      "unassigned": "Sans superviseure",
+      "intro": "Chaque colonne est une superviseure des enseignantes avec ses enseignantes. Déplacez une enseignante avec « Déplacer vers ».",
+      "unassigned": "Sans superviseure des enseignantes",
       "moveTo": "Déplacer vers",
       "moveToAria": "Déplacer {{name}} vers…",
       "moved": "{{name}} confiée à {{to}}.",
-      "unassignedDone": "{{name}} n'a plus de superviseure.",
+      "unassignedDone": "{{name}} n'a plus de superviseure des enseignantes.",
       "emptyColumn": "Pas encore d'enseignantes.",
-      "noSupervisors": "Aucune superviseure pour l'instant. Invitez-en une depuis la page des utilisateurs, ou passez une enseignante au rôle de superviseure.",
+      "noSupervisors": "Aucune superviseure des enseignantes pour l'instant. Invitez-en une depuis la page des utilisateurs, ou passez une enseignante au rôle de superviseure des enseignantes.",
       "teachersCount": "Enseignantes : {{count}}",
       "rooms": "Halaqat : {{count}}",
       "students": "Étudiantes : {{count}}",
@@ -2260,7 +2282,7 @@
       "calendarOn": "Connecté",
       "calendarOff": "Non connecté",
       "qiraat": "Qiraat enseignées",
-      "supervisor": "Superviseure",
+      "supervisor": "Superviseure des enseignantes",
       "tabs": {
         "rooms": "Halaqat",
         "students": "Étudiantes",
@@ -3002,7 +3024,7 @@
       "mode": "Présence",
       "place": "Lieu",
       "choosePlace": "Choisir le lieu",
-      "noPlaces": "Aucun lieu actif pour cet établissement. La superviseure ou l'admin les ajoute.",
+      "noPlaces": "Aucun lieu actif pour cet établissement. La superviseure des enseignantes ou l'administration les ajoute.",
       "name": "Nom de la série (facultatif)",
       "namePlaceholder": "Rempli à partir du jour et de l'heure",
       "saveAsDraft": "Enregistrer en brouillon (confirmer plus tard)",
@@ -3099,7 +3121,7 @@
       "course_has_series": "Le fuseau ne change plus une fois des séries ajoutées.",
       "series_add_closed": "Après l'ouverture des inscriptions, une nouvelle série s'ajoute via votre superviseure",
       "use_change_request": "Après l'ouverture des inscriptions, une séance se déplace ou se supprime seulement par une demande de changement.",
-      "capacity_locked": "Les places sont fixées par la superviseure ou l'admin.",
+      "capacity_locked": "Les places sont fixées par la superviseure des enseignantes ou l'administration.",
       "capacity_below_count": "Moins de places que d'élèves inscrites.",
       "place_required": "Choisissez le lieu.",
       "place_not_allowed": "Ce lieu n'est pas disponible pour cette série.",
@@ -3166,7 +3188,7 @@
       "noMatch": "Aucune série ne correspond aux filtres",
       "noMatchHint": "Modifiez ou effacez les filtres pour tout voir.",
       "closedNoSeries": "Les inscriptions sont closes",
-      "closedNoSeriesHint": "Vous n'avez pas de série. Pour une inscription tardive, contactez l'administration ou une superviseure.",
+      "closedNoSeriesHint": "Vous n'avez pas de série. Pour une inscription tardive, contactez l'administration ou une superviseure des enseignantes.",
       "oneSeries": "Chaque étudiante a une seule série par cursus. Vous pouvez changer de série ou la quitter tant que les inscriptions sont ouvertes.",
       "emailRequired": "Vous ne pouvez pas vous inscrire avant d'avoir vérifié votre e-mail universitaire.",
       "emailRequiredLink": "Terminer la vérification",
@@ -3175,7 +3197,7 @@
       "window": {
         "notOpen": "Les inscriptions ouvrent {{date}}. Vous pouvez consulter les séries dès maintenant.",
         "open": "Inscriptions ouvertes jusqu'au {{date}}.",
-        "closed": "Les inscriptions sont closes. Pour un changement, contactez une superviseure ou l'administration."
+        "closed": "Les inscriptions sont closes. Pour un changement, contactez une superviseure des enseignantes ou l'administration."
       },
       "filters": {
         "days": "Jour",
@@ -3297,24 +3319,24 @@
       "editUntil": "Vous pouvez les modifier jusqu'au {{time}}.",
       "open": "La séance est terminée ({{time}}) et les présences ne sont pas encore validées.",
       "toldYours": "Votre superviseuse a été prévenue ({{time}}).",
-      "told": "La superviseuse a été prévenue ({{time}}).",
+      "told": "La superviseure des enseignantes a été prévenue ({{time}}).",
       "willTellYours": "Sans validation avant {{time}}, votre superviseuse est prévenue.",
-      "willTell": "Sans validation avant {{time}}, la superviseuse est prévenue.",
+      "willTell": "Sans validation avant {{time}}, la superviseure des enseignantes est prévenue.",
       "notDue": "Les présences se valident après la fin de la séance ({{time}}).",
       "toldAdmins": "L'administration a été prévenue ({{time}}).",
       "willTellAdmins": "Sans validation avant {{time}}, l'administration est prévenue."
     },
     "refusal": {
-      "attendance_edit_window_closed": "Le délai de modification est passé. La superviseuse ou l'administration peut les modifier.",
+      "attendance_edit_window_closed": "Le délai de modification est passé. La superviseure des enseignantes ou l'administration peut les modifier.",
       "attendance_read_only": "Le cursus est terminé ; les présences sont en lecture seule.",
       "session_cancelled": "Cette séance a été annulée.",
-      "permission_disabled": "L'administration a désactivé la prise de présences par les superviseuses.",
+      "permission_disabled": "L'administration a désactivé la prise de présences par les superviseures des enseignantes.",
       "forbidden": "Vous n'êtes pas autorisée à modifier ces présences.",
       "generic": "Vous ne pouvez pas modifier ces présences."
     },
     "errors": {
       "attendance_incomplete": "Choisissez un statut pour chaque étudiante avant de valider.",
-      "attendance_edit_window_closed": "Le délai de modification est passé. La superviseuse ou l'administration peut les modifier.",
+      "attendance_edit_window_closed": "Le délai de modification est passé. La superviseure des enseignantes ou l'administration peut les modifier.",
       "attendance_read_only": "Le cursus est terminé ; les présences sont en lecture seule.",
       "attendance_too_early": "Impossible de valider, ou de marquer la séance non tenue, avant son début.",
       "attendance_not_held": "Cette séance est enregistrée comme non tenue. Validez les présences pour l'annuler.",
@@ -3323,7 +3345,7 @@
       "reason_required": "Indiquez pourquoi la séance n'a pas eu lieu.",
       "reason_too_long": "La raison dépasse 300 caractères.",
       "invalid_status": "Statut inconnu.",
-      "permission_disabled": "L'administration a désactivé la prise de présences par les superviseuses.",
+      "permission_disabled": "L'administration a désactivé la prise de présences par les superviseures des enseignantes.",
       "forbidden": "Vous n'êtes pas autorisée à modifier ces présences.",
       "not_found": "La séance n'existe pas, ou est hors de votre périmètre.",
       "generic": "Enregistrement impossible. Réessayez.",
@@ -3344,7 +3366,7 @@
       "age": "terminée {{age}}",
       "students": "Étudiantes : {{count}}",
       "reminded": "Rappel envoyé",
-      "told": "Superviseuse prévenue",
+      "told": "Superviseure des enseignantes prévenue",
       "toldAdmins": "Administration prévenue"
     },
     "overview": {
@@ -3411,12 +3433,12 @@
     "fromTeacher": "De {{name}}",
     "zoneNote": "Heures de {{city}}",
     "reason": "Motif",
-    "decidedBySupervisor": "Décision : la superviseure {{name}}",
+    "decidedBySupervisor": "Décision : la superviseure des enseignantes {{name}}",
     "decidedByAdmins": "Décision : l'administration",
     "decidedBy": "Décision : {{name}} · {{at}}",
     "moved": "Séances déplacées : {{count}}",
     "askTitle": "Demande de changement",
-    "askHint": "Demandez à déplacer cette séance ou à l'annuler. Votre superviseure décide, ou l'administration si vous n'en avez pas. Rien ne change avant l'accord.",
+    "askHint": "Demandez à déplacer cette séance ou à l'annuler. Votre superviseure des enseignantes décide, ou l'administration si vous n'en avez pas. Rien ne change avant l'accord.",
     "ask": "Demander un changement",
     "kindLabel": "Type de demande",
     "kind": {
@@ -3482,7 +3504,7 @@
     },
     "expiredNote": "La demande a expiré {{at}} : la séance a commencé ou le cours s’est terminé avant une décision.",
     "approveClosed": "Elle ne peut pas être acceptée maintenant : le cours est terminé, ou l’administration a désactivé le déplacement des séries entières. Vous pouvez toujours la refuser avec une raison.",
-    "supervisorReadOnly": "L’administration a désactivé l’organisation pour les superviseures : elle décide pour l’instant des demandes de vos enseignantes, affichées ici en lecture seule.",
+    "supervisorReadOnly": "L’administration a désactivé l’organisation pour les superviseures des enseignantes : elle décide pour l’instant des demandes de vos enseignantes, affichées ici en lecture seule.",
     "sameWeekHint": "Le nouvel horaire reste dans la même semaine que la séance et ne peut pas tomber sur une autre séance de la série.",
     "preview": {
       "title": "Ce que fait l’acceptation",
