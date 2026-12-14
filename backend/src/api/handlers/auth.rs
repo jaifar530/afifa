@@ -601,13 +601,17 @@ pub enum GoogleSignIn {
 }
 
 /// Decides what a verified Google identity may do, given the account found by
-/// its subject and the one found by its e-mail. Admins never sign in or get
-/// linked through Google: they sign in with a password at `/staff-login`
-/// (`admin_password_only`), so whoever controls a Google account with an
-/// admin's e-mail cannot take the admin over. An account found by e-mail that
-/// is already linked to another Google account is not relinked
-/// (`account_linked_elsewhere`): its address may have been typed in by someone
-/// else, and taking it over would sign this person into that account.
+/// its subject and the one found by its e-mail. An account found by its
+/// Google subject signs in, whatever its role: AF-031 (plan 3.5, P13), an
+/// admin linked to Google by the `promote-admin` command signs in with
+/// Google. An admin found only by e-mail is never linked
+/// (`admin_password_only`, AF-012): whoever controls a Google account with an
+/// admin's e-mail cannot take the admin over, and an admin can use Google only
+/// if a server command made a Google-linked account an admin. An account
+/// found by e-mail that is already linked to another Google account is not
+/// relinked (`account_linked_elsewhere`): its address may have been typed in
+/// by someone else, and taking it over would sign this person into that
+/// account.
 pub fn google_sign_in_decision(
     identity: &crate::auth::GoogleIdentity,
     by_sub: Option<KnownAccount>,
@@ -617,9 +621,11 @@ pub fn google_sign_in_decision(
         return Err("invalid_google_token");
     }
     match (by_sub, by_email) {
-        (Some(acc), _) if acc.role == "admin" => Err("admin_password_only"),
         (Some(acc), _) => Ok(GoogleSignIn::SignIn(acc)),
-        (None, Some(acc)) if acc.role == "admin" => Err("admin_password_only"),
+        // A role this build does not know is refused too (fails closed).
+        (None, Some(acc)) if !Role::parse(&acc.role).is_some_and(crate::authz::google_link_by_email) => {
+            Err("admin_password_only")
+        }
         (None, Some(acc)) if acc.google_linked => Err("account_linked_elsewhere"),
         (None, Some(acc)) => Ok(GoogleSignIn::Link(acc)),
         (None, None) => Ok(GoogleSignIn::SignUp),
@@ -1564,15 +1570,44 @@ mod google_sign_in_tests {
         assert_eq!(d, Err("admin_password_only"));
     }
 
+    /// AF-031 (plan 3.5): an admin found by her Google subject (linked by
+    /// `promote-admin`) signs in; this replaces AF-012's refusal.
     #[test]
-    fn admin_already_linked_cannot_sign_in() {
-        let d = google_sign_in_decision(&verified("admin@example.com"), Some(acc("admin")), None);
-        assert_eq!(d, Err("admin_password_only"));
+    fn admin_found_by_subject_signs_in() {
+        let d = google_sign_in_decision(&verified("admin@example.com"), Some(linked("admin")), None);
+        assert_eq!(d, Ok(GoogleSignIn::SignIn(linked("admin"))));
+    }
+
+    /// AF-031: found only by e-mail, an admin is refused whether her account
+    /// has no Google link or one to another Google subject; platform staff
+    /// are linked like any invited account; an unknown role is refused.
+    #[test]
+    fn sign_in_decisions_for_the_new_roles() {
+        assert_eq!(
+            google_sign_in_decision(&verified("admin@example.com"), None, Some(linked("admin"))),
+            Err("admin_password_only")
+        );
+        assert_eq!(
+            google_sign_in_decision(&verified("s@example.com"), None, Some(acc("platform_staff"))),
+            Ok(GoogleSignIn::Link(acc("platform_staff")))
+        );
+        assert_eq!(
+            google_sign_in_decision(&verified("s@example.com"), Some(linked("platform_staff")), None),
+            Ok(GoogleSignIn::SignIn(linked("platform_staff")))
+        );
+        assert_eq!(
+            google_sign_in_decision(&verified("s@example.com"), None, Some(linked("platform_staff"))),
+            Err("account_linked_elsewhere")
+        );
+        assert_eq!(
+            google_sign_in_decision(&verified("x@example.com"), None, Some(acc("owner"))),
+            Err("admin_password_only")
+        );
     }
 
     #[test]
     fn teachers_and_students_sign_in_or_link() {
-        for role in ["teacher", "student"] {
+        for role in ["teacher", "student", "supervisor", "platform_staff"] {
             assert_eq!(
                 google_sign_in_decision(&verified("t@example.com"), Some(acc(role)), None),
                 Ok(GoogleSignIn::SignIn(acc(role)))
