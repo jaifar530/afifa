@@ -10,6 +10,7 @@
   var pin = root.querySelector(".jr-pin"), inner = root.querySelector(".jr-in"), frame = root.querySelector(".jr-frame");
   var call = root.querySelector(".jr-call"), circle = root.querySelector(".jr-circle"), badge = root.querySelector(".jr-campus-title");
   var places = all(".jr-place"), tiles = all(".jr-tile"), stops = all(".jr-stop");
+  var pics = places.map(function (p) { return p.querySelector(".jr-pic"); });
   var plates = places.map(function (p) { return p.querySelector(".jr-plate"); });
   var names = places.map(function (p) { return p.querySelector(".jr-name"); });
   var rail = root.querySelector(".jr-rail"), fill = root.querySelector(".jr-fill"), mark = root.querySelector(".jr-mark");
@@ -17,7 +18,7 @@
   var wanted = doc.classList.contains("jr-on");
   var HOLD = 0.3;   // share of each step during which the place rests before the next one comes in
   var TAIL = 0.5;   // rest on the last place, in steps
-  var on = false, top = 0, range = 1, railW = 0, T = [], cur = -1, drawn = -1, stopCur = -1, vis = false, raf = 0, warmed = false;
+  var on = false, top = 0, range = 1, railW = 0, T = [], park = [], cur = -1, drawn = -1, stopCur = -1, vis = false, raf = 0, warmed = false;
 
   function clamp(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
   function ease(x) { return x * x * (3 - 2 * x); }
@@ -29,14 +30,15 @@
   }
 
   function reset() {
-    places.concat(plates, names, tiles, [circle, badge, mark, fill]).forEach(function (el) {
+    places.concat(pics, plates, names, tiles, [circle, badge, mark, fill]).forEach(function (el) {
       if (!el) return;
       el.style.transform = ""; el.style.opacity = ""; el.style.visibility = "";
     });
     stops.forEach(function (el) { el.classList.remove("is-cur", "is-done"); });
-    cur = drawn = stopCur = -1; vis = false;
+    park = []; cur = drawn = stopCur = -1; vis = false;
   }
 
+  // stage or plain row?
   function build() {
     reset();
     if (wanted) {
@@ -46,7 +48,11 @@
     on = doc.classList.contains("jr-on");
     // the plain row shows small pictures: ask for the small files (only matters before they load)
     plates.forEach(function (im) { if (im) im.sizes = on ? "(max-width: 860px) 220vw, 1400px" : "(max-width: 860px) 46vw, 200px"; });
-    if (!on) return;
+    if (on) measure();
+  }
+
+  function measure() {
+    reset();
     var r = root.getBoundingClientRect(), c = call.getBoundingClientRect();
     top = r.top + window.scrollY;
     range = Math.max(1, r.height - pin.offsetHeight);
@@ -78,10 +84,10 @@
   function draw(p) {
     if (p === drawn) return;
     drawn = p;
-    var i, d, s;
+    var i, d, s, q;
     // first stop: four screens, which gather towards the middle as the circle forms
     var g = ease(clamp((p - 0.08) / 0.55));
-    places[0].style.visibility = p < 1.05 ? "visible" : "hidden";
+    pics[0].style.visibility = p < 1.05 ? "visible" : "hidden";
     for (i = 0; i < T.length; i++) {
       s = T[i].el.style;
       s.transform = "translate3d(" + (T[i].dx * g * 0.82).toFixed(1) + "px," + (T[i].dy * g * 0.82).toFixed(1) + "px,0) scale(" + (1 - 0.42 * g).toFixed(3) + ")";
@@ -91,8 +97,13 @@
     // the places: each slides across the frame; its picture moves a little slower than its edge
     for (i = 1; i < N; i++) {
       d = i - p; s = places[i].style;
-      if (d > 1.12 || d < -1.12) { s.visibility = "hidden"; continue; }
-      s.visibility = "visible";
+      if (d > 1.12 || d < -1.12) {
+        // parked beside the frame: only its picture is hidden, so a screen reader still finds every place name
+        q = d > 0 ? 1 : -1;
+        if (park[i] !== q) { park[i] = q; pics[i].style.visibility = "hidden"; s.transform = "translate3d(" + (q * 130 * dir) + "%,0,0)"; }
+        continue;
+      }
+      if (park[i] !== 0) { park[i] = 0; pics[i].style.visibility = "visible"; }
       s.transform = "translate3d(" + (d * 100 * dir).toFixed(3) + "%,0,0)";
       plates[i].style.transform = "translate3d(" + (-d * 5.2 * dir).toFixed(3) + "%,0,0) scale(" + (1 + 0.05 * Math.min(1, Math.abs(d))).toFixed(4) + ")";
     }
@@ -124,14 +135,17 @@
   }
   function request() { if (!raf) raf = requestAnimationFrame(tick); }
 
-  var resizeTimer = 0, lastW = window.innerWidth;
-  function rebuild() { build(); tick(); }
+  var resizeTimer = 0, lastW = window.innerWidth, lastH = window.innerHeight;
+  function rebuild() { lastW = window.innerWidth; lastH = window.innerHeight; build(); tick(); }
+  function remeasure() { if (on) { measure(); tick(); } }
   window.addEventListener("scroll", request, { passive: true });
   window.addEventListener("resize", function () {
-    // phones fire resize when the address bar hides: only a width change needs new measurements
-    if (window.innerWidth === lastW && on) { request(); return; }
-    lastW = window.innerWidth;
-    clearTimeout(resizeTimer); resizeTimer = setTimeout(rebuild, 150);
+    // A phone's address bar sliding away is a resize too. It must never switch between the stage and the
+    // plain row (the page would jump under the reader), so only a new width or a clearly different height
+    // decides again; a small change of height just measures again.
+    var same = window.innerWidth === lastW && Math.abs(window.innerHeight - lastH) < 160;
+    clearTimeout(resizeTimer); resizeTimer = setTimeout(same ? remeasure : rebuild, 150);
+    if (on) request();
   });
   window.addEventListener("load", rebuild);
   // the rail changes width when the support button appears beside it

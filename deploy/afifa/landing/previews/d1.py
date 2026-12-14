@@ -48,12 +48,12 @@ def where(X: dict) -> str:
               <p>{e(w["lead"])}</p>
             </div>
             <div class="jr-frame">
-              <ol class="jr-list" aria-label="{e(w["list_label"])}">
+              <ol class="jr-list" role="list" aria-label="{e(w["list_label"])}">
 {place(w["online"], call, "                ")}
 {place(w["residence"], plate("res", w["alt_residence"]), "                ")}
                 <li class="jr-campus">
                   <p class="jr-campus-title" id="t-campus">{e(w["campus"])}</p>
-                  <ol class="jr-sub" aria-labelledby="t-campus">
+                  <ol class="jr-sub" role="list" aria-labelledby="t-campus">
 {campus}
                   </ol>
                 </li>
