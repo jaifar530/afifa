@@ -411,11 +411,10 @@ describe("AF-024 phase D strings", () => {
       else if (n && typeof n === "object") Object.values(n as Record<string, unknown>).forEach(walk);
     };
     walk(ar);
-    // AF-035: two sentences taken word for word from the plan (5.5) describe
-    // what Afifa does automatically («لتسجيل الحضور تلقائيًا»); they are not a
-    // name for taking attendance, so they are left as the plan wrote them.
-    const planVerbatim = new Set([lookup(ar, "meetLink.explainBody"), lookup(ar, "meetLink.broken")]);
-    expect(all.filter((v) => v.includes("تسجيل الحضور") && !planVerbatim.has(v))).toEqual([]);
+    // AF-035 W4: no exemption, the plan's two sentences of 5.5 follow the rule too.
+    expect(all.filter((v) => v.includes("تسجيل الحضور"))).toEqual([]);
+    expect(lookup(ar, "meetLink.explainBody")).toContain("لأخذ الحضور تلقائيًا");
+    expect(lookup(ar, "meetLink.broken")).toContain("ولا أخذ الحضور منها");
     expect(lookup(ar, "attendance.pageTitle")).toBe("أخذ الحضور");
     expect(lookup(ar, "attendance.confirm")).toBe("اعتماد الحضور");
     expect(lookup(ar, "attendance.allPresent")).toBe("الكل حاضرات");
