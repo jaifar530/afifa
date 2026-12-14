@@ -19,7 +19,8 @@ import { can, roomCan } from "../../lib/permissions";
 import { joinPath } from "../../lib/joinLink";
 import { useMeetDeliveryEnabled } from "../../data/google";
 import { SwitchToMeetDialog, VenueChangedNotice } from "../../components/delivery/SwitchToMeetDialog";
-import { recordVenueSwitch, type StartNotice } from "../../lib/startNotices";
+import { recordVenueSwitch } from "../../lib/startNotices";
+import { afterBroadcast, afterOwnSwitch, type MovedToMeet } from "../../lib/movedToMeet";
 import { useMushafInteraction, type MushafWordClickData } from "../../hooks/useMushafInteraction";
 import { useSessionState, type SessionParticipant } from "../../hooks/useSessionState";
 import { useObserveAccessCheck } from "../../hooks/useObserveAccessCheck";
@@ -205,7 +206,7 @@ function LiveSessionPageInner() {
   const [authExpired, setAuthExpired] = useState(false);
   /** AF-030: the حلقة moved to Google Meet; holds the join code for «انتقلي الآن». */
   // W4: `notice` is the switch answer's `meet_open` lines, for the one who switched.
-  const [movedToMeet, setMovedToMeet] = useState<{ code: string | null; notice?: StartNotice | null } | null>(null);
+  const [movedToMeet, setMovedToMeet] = useState<MovedToMeet | null>(null);
   /** AF-030: the server refused the room because the حلقة is on Meet. */
   const [venueIsMeet, setVenueIsMeet] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
@@ -515,7 +516,7 @@ function LiveSessionPageInner() {
     onPlanStatusChanged: handlePlanStatusChanged,
     onVenueChanged: (venue, joinCode) => {
       // Her own switch may have answered first: keep its lines.
-      if (venue === "google_meet") setMovedToMeet((prev) => ({ code: joinCode, notice: prev?.notice ?? null }));
+      if (venue === "google_meet") setMovedToMeet((prev) => afterBroadcast(prev, joinCode));
     },
     onVenueIsMeet: () => setVenueIsMeet(true),
   });
@@ -1749,9 +1750,11 @@ function LiveSessionPageInner() {
           sessionId={id}
           roomId={sessionDetail.room_id}
           teacherId={sessionDetail.teacher_id}
-          onSwitched={(result) =>
-            setMovedToMeet((prev) => ({ code: result.join_code ?? prev?.code ?? null, notice: recordVenueSwitch(id, result) }))
-          }
+          onSwitched={(result) => {
+            // Stored once, outside the updater (React may run an updater twice).
+            const notice = recordVenueSwitch(id, result);
+            setMovedToMeet((prev) => afterOwnSwitch(prev, result.join_code, notice));
+          }}
         />
       ) : null}
 

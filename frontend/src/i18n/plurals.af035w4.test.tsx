@@ -124,6 +124,10 @@ describe("sentences with two counts are worded without a counted noun", () => {
     expect(EN.t("att.meet.autoConfirmedNote", { present: 1, absent: 3 })).toBe(
       "Today's attendance was confirmed automatically. Present: 1, absent: 3.",
     );
+    // The plan's English (5.9.9) is kept for the two lines reworded in Arabic only.
+    expect(EN.t("att.meet.summary", { n: 12, total: 15 })).toBe("12 of 15 present · from Google Meet");
+    expect(EN.t("att.meet.shortStay", { count: 12, of: 55 })).toBe("Stayed 12 of 55 minutes");
+    expect(EN.t("att.meet.shortStay", { count: 1, of: 55 })).toBe("Stayed 1 of 55 minutes");
     // The owner's words stay as they are.
     expect(AR.t("att.meet.left", { n: 3, total: 15 })).toBe("يحتاج قراركِ: بقيت 3 من 15");
   });

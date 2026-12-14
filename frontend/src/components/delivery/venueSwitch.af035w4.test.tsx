@@ -34,6 +34,7 @@ import { SessionDeliveryCard } from "./SessionDeliveryCard";
 import { DeliveryModeCard } from "./DeliveryModeCard";
 import { VenueChangedNotice } from "./SwitchToMeetDialog";
 import { readStartNotice, recordVenueSwitch, saveStartNotice } from "../../lib/startNotices";
+import { afterBroadcast, afterOwnSwitch } from "../../lib/movedToMeet";
 import { useAuthStore } from "../../stores/authStore";
 import { testUser } from "../../test/af031Users";
 
@@ -221,5 +222,24 @@ describe("the live room's full-screen notice after her switch", () => {
       </MemoryRouter>,
     );
     expect(screen.queryByTestId("start-notices")).toBeNull();
+  });
+});
+
+describe("the live room keeps her lines whichever message comes first", () => {
+  const lines = { endedPrevious: null, meetOpenFailed: true, meetOpenUnmanaged: false, at: 1 };
+
+  it("her answer, then the broadcast", () => {
+    const afterAnswer = afterOwnSwitch(null, "k7m2-p9xd", lines);
+    expect(afterBroadcast(afterAnswer, "k7m2-p9xd")).toEqual({ code: "k7m2-p9xd", notice: lines });
+  });
+
+  it("the broadcast, then her answer", () => {
+    const afterCast = afterBroadcast(null, "k7m2-p9xd");
+    expect(afterCast).toEqual({ code: "k7m2-p9xd", notice: null });
+    expect(afterOwnSwitch(afterCast, undefined, lines)).toEqual({ code: "k7m2-p9xd", notice: lines });
+  });
+
+  it("everyone else: the broadcast alone, no lines", () => {
+    expect(afterBroadcast(null, "k7m2-p9xd")).toEqual({ code: "k7m2-p9xd", notice: null });
   });
 });
