@@ -188,6 +188,21 @@ pub fn format_count(n: usize, locale: &str) -> String {
     }
 }
 
+/// AF-036 (fix pass 1): «n minutes» as a reader says it, for the stage B
+/// subject. Arabic: «دقيقة واحدة» (1), «دقيقتين» (2), «n دقائق» (3 to 10),
+/// «n دقيقة» otherwise, with Arabic digits; English and French: "1 minute",
+/// "n minutes".
+pub fn minutes_phrase(n: usize, locale: &str) -> String {
+    match (locale, n) {
+        ("ar", 1) => "دقيقة واحدة".to_string(),
+        ("ar", 2) => "دقيقتين".to_string(),
+        ("ar", 3..=10) => format!("{} دقائق", format_count(n, locale)),
+        ("ar", _) => format!("{} دقيقة", format_count(n, locale)),
+        (_, 1) => "1 minute".to_string(),
+        (_, _) => format!("{n} minutes"),
+    }
+}
+
 /// The name of a role (`users.role`) in an e-mail. AF-031 (plan 3.6): the
 /// admin is «مدير النظام» (no longer «الإدارة», which stays the collective
 /// word in sentences), platform staff «مشرفة المنصة», the supervisor
@@ -456,6 +471,31 @@ mod wording_tests {
         }
         assert!(seen >= 5, "the scan saw only {seen} lines");
         assert!(bad.is_empty(), "bare «مشرفة» in user-visible strings:\n{}", bad.join("\n"));
+    }
+}
+
+#[cfg(test)]
+mod minutes_phrase_tests {
+    use super::minutes_phrase;
+
+    #[test]
+    fn arabic_counts_minutes_as_a_reader_says_them() {
+        assert_eq!(minutes_phrase(1, "ar"), "دقيقة واحدة");
+        assert_eq!(minutes_phrase(2, "ar"), "دقيقتين");
+        assert_eq!(minutes_phrase(3, "ar"), "٣ دقائق");
+        assert_eq!(minutes_phrase(9, "ar"), "٩ دقائق");
+        assert_eq!(minutes_phrase(10, "ar"), "١٠ دقائق");
+        assert_eq!(minutes_phrase(11, "ar"), "١١ دقيقة");
+        assert_eq!(minutes_phrase(15, "ar"), "١٥ دقيقة");
+    }
+
+    #[test]
+    fn english_and_french_say_minute_or_minutes() {
+        assert_eq!(minutes_phrase(1, "en"), "1 minute");
+        assert_eq!(minutes_phrase(2, "en"), "2 minutes");
+        assert_eq!(minutes_phrase(15, "en"), "15 minutes");
+        assert_eq!(minutes_phrase(1, "fr"), "1 minute");
+        assert_eq!(minutes_phrase(10, "fr"), "10 minutes");
     }
 }
 

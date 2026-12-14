@@ -1199,7 +1199,7 @@ async fn t_settings_validation_permission_and_effect() {
     f.run_b(mct(2040, 7, 1, 18, 50)).await;
     let mails = f.mails(St1, s).await;
     assert_eq!(mails.len(), 2);
-    assert_eq!(mails[1].0, "تبدأ حلقتكِ بعد ١٠ دقيقة");
+    assert_eq!(mails[1].0, "تبدأ حلقتكِ بعد ١٠ دقائق");
 
     // A stage switched off: nothing at all for it (no notice either).
     let r = f

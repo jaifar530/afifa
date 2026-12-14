@@ -534,6 +534,11 @@ fn mail_vars(r: &Recipient, stage: Stage, config: &AppConfig, now: DateTime<Utc>
             "minutes",
             format_count(minutes_left(r.scheduled_at, now) as usize, locale),
         )
+        // AF-036 fix pass 1: the stage B subject says «٩ دقائق», "1 minute".
+        .with(
+            "minutes_phrase",
+            super::format::minutes_phrase(minutes_left(r.scheduled_at, now) as usize, locale),
+        )
         .with("count", format_count(r.students.max(0) as usize, locale))
         .with(
             "session_url",
