@@ -2014,7 +2014,11 @@
       "google_unavailable": "Google est injoignable pour le moment. Réessayez dans un instant.",
       "google_calendar_disabled": "La connexion à Google Agenda n'est pas disponible pour le moment.",
       "requested_with_required": "La demande n'a pas pu être envoyée. Actualisez la page et réessayez.",
-      "forbidden": "Seuls les enseignants peuvent connecter un agenda."
+      "forbidden": "Seuls les enseignants peuvent connecter un agenda.",
+      "scope_missing": "L'autorisation Agenda n'a pas été donnée ; rien n'a été connecté.",
+      "google_error": "Connexion à Google impossible. Réessayez.",
+      "google_cap_reached": "Les nouvelles connexions Google sont suspendues jusqu'à la fin de l'examen de Google.",
+      "not_offered": "La connexion de l'agenda n'est pas disponible pour votre compte pour le moment."
     }
   },
   "venue": {
@@ -3352,7 +3356,13 @@
       "not_found": "La séance n'existe pas, ou est hors de votre périmètre.",
       "generic": "Enregistrement impossible. Réessayez.",
       "load": "Impossible de charger les présences.",
-      "records_expired": "Plus de 30 jours se sont écoulés ; la liste de Google n'est plus disponible."
+      "records_expired": "Plus de 30 jours se sont écoulés ; la liste de Google n'est plus disponible.",
+      "meet_attendance_off": "La lecture des présences depuis Google Meet est désactivée.",
+      "meet_not_read": "La liste de Google n'est pas encore arrivée. Réessayez bientôt.",
+      "participant_not_unknown": "Cette participante a déjà été traitée. Rechargez la page.",
+      "nothing_to_undo": "Il n'y a rien à annuler.",
+      "not_a_meet_sheet": "Cette séance ne s'est pas tenue dans une salle Meet créée par Afifa.",
+      "google_unavailable": "Google n'a pas répondu. Réessayez dans un instant."
     },
     "banner": {
       "openTitle": "Présences non validées ({{count}})",
@@ -3780,7 +3790,11 @@
       "scope_missing": "L'autorisation n'a pas été donnée. Vous pouvez coller votre propre lien.",
       "google_error": "Impossible de se connecter à Google. Réessayez.",
       "forbidden": "Vous n'avez pas le droit de faire cela.",
-      "generic": "Impossible de créer le lien. Réessayez."
+      "generic": "Impossible de créer le lien. Réessayez.",
+      "room_archived": "Cette série est archivée.",
+      "not_found": "Série ou séance introuvable, ou hors de votre accès.",
+      "invalid_code": "Le code de Google a expiré. Réessayez.",
+      "refresh_token_missing": "Google n'a pas envoyé d'autorisation durable. Retirez l'accès d'Afifa dans votre compte Google, puis reconnectez-vous."
     },
     "useSeries": "Le lien de la série",
     "useSeriesHint": "Pas de lien propre ; la séance utilise le lien de la série.",
@@ -3853,7 +3867,11 @@
     "spacesActive": "Actives",
     "spacesLost": "Perdues",
     "spacesUnmanaged": "Hors gestion d'Afifa",
-    "invalidSetting": "Une valeur est hors des limites autorisées."
+    "invalidSetting": "Une valeur est hors des limites autorisées.",
+    "testersErrors": {
+      "too_many_testers": "La liste compte au plus 200 comptes.",
+      "unknown_user": "L'un des comptes n'existe plus. Rechargez la page."
+    }
   },
   "adminReminders": {
     "title": "Rappels avant une séance",
@@ -3926,7 +3944,8 @@
         "since": "Depuis le {{date}}",
         "remove": "Retirer",
         "removeConfirm": "Retirer ce compte de {{name}} ? Sa présence ne sera plus reconnue par celui-ci.",
-        "removed": "Le compte a été retiré."
+        "removed": "Le compte a été retiré.",
+        "teacherAccount": "Le compte de la responsable (« C'est moi »)"
       }
     }
   },

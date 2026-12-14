@@ -39,7 +39,7 @@ export interface SheetRow {
   /** AF-035: minutes in the Google-made room, as seconds (older servers omit it). */
   present_seconds?: number | null;
   /** AF-035: how Google's list was tied to her (`remembered`: an account the أميرة confirmed before). */
-  matched_by?: string | null;
+  matched_by?: MeetMatchedBy | null;
   /** AF-035: her first joining and last leaving in Google Meet. */
   meet_first_joined_at?: string | null;
   meet_last_left_at?: string | null;
@@ -50,6 +50,10 @@ export type MeetSheetState = "waiting" | "read" | "none";
 export type ConfirmedHow = "teacher" | "auto_matched" | "auto_closed";
 export type MeetParticipantKind = "signed_in" | "anonymous" | "phone";
 export type MeetParticipantCategory = "guest" | "unregistered" | "other_user";
+/** B3 (`attendance::meet`): her own account, one the أميرة remembered for her, or one she tied on this sheet. */
+export type MeetMatchedBy = "google_id" | "remembered" | "teacher";
+/** B3: the series' مشرفة, or a platform account (row 4 of plan 5.9.2). */
+export type MeetStaffKind = "supervisor" | "admin" | "platform_staff";
 
 /** Someone in the meeting nobody was tied to (guests with one typed name grouped). */
 export interface MeetParticipant {
@@ -88,7 +92,7 @@ export interface MeetSheet {
   summary?: { recognised: number; total: number } | null;
   participants?: MeetParticipant[];
   students?: MeetStudent[];
-  staff_visitors?: { name: string; kind: string }[];
+  staff_visitors?: { name: string; kind: MeetStaffKind }[];
   unregistered_count?: number;
   teacher_recognised?: boolean;
   can_refetch?: boolean;
@@ -97,10 +101,15 @@ export interface MeetSheet {
 /** `GET /api/rooms/{id}/meet-identities`: accounts the أميرة tied to a student of the سلسلة. */
 export interface MeetIdentity {
   google_user_id: string;
+  /** The student; for a «هذه أنا» account (`known_as: "teacher"`) the أميرة herself. */
   student_id: string;
+  /** Her full name in Afifa. */
   name: string;
-  known_as: string | null;
+  /** Whose account it is: a student's, or the أميرة's own («هذه أنا»). Never the name in Meet. */
+  known_as: "student" | "teacher" | null;
   confirmed_at: string;
+  /** B3: the name Google last showed for this account in the series (null after the 30-day clean-up). */
+  display_name?: string | null;
 }
 
 export interface AttendanceSheet {
@@ -231,6 +240,13 @@ export const ATTENDANCE_ERROR_CODES = [
   "not_found",
   // AF-035: the 30 days of Google's records are over.
   "records_expired",
+  // AF-035 (B3, `api/handlers/meet_attendance.rs`): the leftovers' calls.
+  "meet_attendance_off",
+  "meet_not_read",
+  "participant_not_unknown",
+  "nothing_to_undo",
+  "not_a_meet_sheet",
+  "google_unavailable",
 ] as const;
 
 const ERROR_CODES = new Set<string>(ATTENDANCE_ERROR_CODES);

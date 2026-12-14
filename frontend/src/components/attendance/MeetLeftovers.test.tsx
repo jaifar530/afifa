@@ -72,7 +72,7 @@ function rows(): SheetRow[] {
         meet_first_joined_at: "2030-02-02T12:01:00Z",
         meet_last_left_at: "2030-02-02T12:58:00Z",
         present_seconds: 57 * 60,
-        matched_by: "google_sub",
+        matched_by: "google_id",
       }),
     );
   }

@@ -90,12 +90,18 @@ export function useSetSessionVenue(
 
 // ─── AF-035: Meet rooms made by Afifa ─────────────────────────────────────
 
-/** Localised message for a refused Meet-room or Google call (contract 1.4 codes). */
+/**
+ * Localised message for a refused Meet-room or Google call. W3: the codes are
+ * the server's (`google/meet_space.rs`, `google/connection.rs`); the ones a
+ * venue change shares (`session_completed`, `meet_delivery_disabled`,
+ * `in_person_session`, `permission_disabled`) read as `delivery.errors.*`.
+ */
 export function meetLinkErrorMessage(err: unknown): string {
   const code = apiErrorCode(err);
   if (code) {
-    const key = `meetLink.errors.${code}`;
-    if (i18n.exists(key)) return i18n.t(key);
+    for (const key of [`meetLink.errors.${code}`, `delivery.errors.${code}`]) {
+      if (i18n.exists(key)) return i18n.t(key);
+    }
   }
   return i18n.t("meetLink.errors.generic");
 }

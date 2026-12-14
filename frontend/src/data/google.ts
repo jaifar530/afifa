@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
+import i18n from "../i18n";
 import { loadPublicConfig } from "../lib/publicConfig";
 import { CalendarCodeError, requestCalendarCode, requestMeetCode } from "../lib/googleAuth";
 import { apiErrorCode } from "./join";
@@ -59,6 +60,10 @@ export interface AdminGoogle {
   calendar_meet_cleared?: number;
   /** AF-035: rooms made by Afifa, by state. */
   meet_spaces?: { active: number; lost: number; unmanaged: number };
+  /** AF-035: the Meet API can be used (client, secret and key present). */
+  meet_api_ready?: boolean;
+  /** AF-035: users holding a working connection with the Meet permission. */
+  meet_connected?: number;
 }
 
 /** AF-035 (plan 5.7): users who ever granted a Google permission; never goes down. */
@@ -209,8 +214,15 @@ export function useSetGoogleTesters(onSuccess?: () => void, onError?: (message: 
     mutationFn: async (userIds) => (await api.put("admin/google/testers", { user_ids: userIds })).data,
     invalidates: [googleKeys.admin()],
     onSuccess: () => onSuccess?.(),
-    onError: (message) => onError?.(message),
+    onError: (message, err) => onError?.(testersErrorMessage(err) ?? message),
   });
+}
+
+/** W3: the testers PUT's refusals (`google/handlers.rs`): over 200 accounts, or an unknown id. */
+export function testersErrorMessage(err: unknown): string | null {
+  const code = googleErrorCode(err);
+  if (code === "too_many_testers" || code === "unknown_user") return i18n.t(`adminGoogleSettings.testersErrors.${code}`);
+  return null;
 }
 
 export function useAdminGoogle(enabled = true) {

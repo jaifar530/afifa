@@ -2014,7 +2014,11 @@
       "google_unavailable": "Google cannot be reached right now. Try again shortly.",
       "google_calendar_disabled": "Google Calendar connection is not available right now.",
       "requested_with_required": "The request could not be sent. Refresh the page and try again.",
-      "forbidden": "Only teachers can connect a calendar."
+      "forbidden": "Only teachers can connect a calendar.",
+      "scope_missing": "Calendar permission was not given, so nothing was connected.",
+      "google_error": "Could not connect to Google. Try again.",
+      "google_cap_reached": "New Google connections are paused until Google's review ends.",
+      "not_offered": "Connecting the calendar is not available for your account now."
     }
   },
   "venue": {
@@ -3352,7 +3356,13 @@
       "not_found": "The session does not exist, or is outside your scope.",
       "generic": "Could not save. Try again.",
       "load": "Could not load the attendance.",
-      "records_expired": "More than 30 days have passed; Google's list is no longer available."
+      "records_expired": "More than 30 days have passed; Google's list is no longer available.",
+      "meet_attendance_off": "Reading attendance from Google Meet is turned off.",
+      "meet_not_read": "Google's list has not arrived yet. Try again shortly.",
+      "participant_not_unknown": "This participant was already dealt with. Reload the page.",
+      "nothing_to_undo": "There is nothing to undo.",
+      "not_a_meet_sheet": "This session was not held in a Meet room made by Afifa.",
+      "google_unavailable": "Google did not answer just now. Try again in a moment."
     },
     "banner": {
       "openTitle": "Attendance not confirmed yet ({{count}})",
@@ -3780,7 +3790,11 @@
       "scope_missing": "Permission was not given. You can paste your own link instead.",
       "google_error": "Could not connect to Google. Try again.",
       "forbidden": "You may not do this.",
-      "generic": "Could not create the link. Try again."
+      "generic": "Could not create the link. Try again.",
+      "room_archived": "This series is archived.",
+      "not_found": "The series or session was not found, or is outside your access.",
+      "invalid_code": "Google's code expired. Try again.",
+      "refresh_token_missing": "Google did not send a lasting permission. Remove Afifa's access in your Google account, then connect again."
     },
     "useSeries": "The series' link",
     "useSeriesHint": "No link of its own; the session uses the series' link.",
@@ -3853,7 +3867,11 @@
     "spacesActive": "Active",
     "spacesLost": "Lost",
     "spacesUnmanaged": "Not managed by Afifa",
-    "invalidSetting": "A value is outside the allowed range."
+    "invalidSetting": "A value is outside the allowed range.",
+    "testersErrors": {
+      "too_many_testers": "The list holds at most 200 accounts.",
+      "unknown_user": "One of the accounts no longer exists. Reload the page."
+    }
   },
   "adminReminders": {
     "title": "Reminders before a session",
@@ -3926,7 +3944,8 @@
         "since": "Since {{date}}",
         "remove": "Remove",
         "removeConfirm": "Remove this account from {{name}}? Her attendance will no longer be recognised through it.",
-        "removed": "The account was removed."
+        "removed": "The account was removed.",
+        "teacherAccount": "The circle leader's own account (\"This is me\")"
       }
     }
   },
