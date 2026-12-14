@@ -25,7 +25,7 @@ import {
   type GoogleMode,
   type MeetRestAccess,
 } from "../../data/adminSettings";
-import { useAdminGoogle, useSetGoogleTesters, type AdminGoogleGrants, type GoogleTester } from "../../data/google";
+import { useAdminGoogle, useSetGoogleTesters, testersErrorKey, type AdminGoogleGrants, type GoogleTester } from "../../data/google";
 import { useUsersList } from "../../data/users";
 
 /** Plan 5.7: amber from `warn_at`, red from `guard_at`, only while Google has not verified the app. */
@@ -332,7 +332,10 @@ function TestersEditor({ testers, loading }: { testers: GoogleTester[]; loading:
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const setTesters = useSetGoogleTesters(
     () => setMessage({ kind: "ok", text: t("adminGoogleSettings.testersSaved") }),
-    (text) => setMessage({ kind: "error", text }),
+    (text, err) => {
+      const key = testersErrorKey(err);
+      setMessage({ kind: "error", text: key ? t(key) : text });
+    },
   );
   const term = search.trim();
   const results = useUsersList({ search: term, role: "", limit: 6, enabled: term.length >= 2 });

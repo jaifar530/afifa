@@ -2179,7 +2179,8 @@
       "meet_space_replaced": "Salle Meet remplacée",
       "meet_space_retired": "Salle Meet retirée",
       "google_connected": "Google connecté",
-      "google_disconnected": "Google déconnecté"
+      "google_disconnected": "Google déconnecté",
+      "session_auto_started": "Séance démarrée automatiquement"
     },
     "details": {
       "venueChanged": "De {{from}} à {{to}}",
@@ -2216,8 +2217,14 @@
       "googleScopeCalendar": "Agenda",
       "googleScopeMeet": "Google Meet",
       "meetSpaceForSession": "Pour une séance",
-      "meetSpaceForSeries": "Pour la série"
-    }
+      "meetSpaceForSeries": "Pour la série",
+      "autoStartedOwner": "La responsable était dans Google Meet avec le compte qui a créé la salle",
+      "autoStartedIdentity": "La responsable était dans Google Meet avec un compte qu'elle a confirmé comme le sien (« C'est moi »)",
+      "autoStartedInMeet": "La responsable était dans Google Meet",
+      "meetSpaceLost": "La salle Meet a été remplacée car Google ne la trouve plus",
+      "meetSpaceTeacherChanged": "Une salle Meet a été créée pour la nouvelle responsable"
+    },
+    "system": "Afifa (automatiquement)"
   },
   "supervision": {
     "board": {

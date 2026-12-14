@@ -2211,7 +2211,8 @@
       "meet_space_replaced": "استبدال غرفة Meet",
       "meet_space_retired": "إيقاف غرفة Meet",
       "google_connected": "ربط Google",
-      "google_disconnected": "قطع الربط مع Google"
+      "google_disconnected": "قطع الربط مع Google",
+      "session_auto_started": "بدأت الحلقة تلقائيًا"
     },
     "details": {
       "venueChanged": "من {{from}} إلى {{to}}",
@@ -2248,8 +2249,14 @@
       "googleScopeCalendar": "التقويم",
       "googleScopeMeet": "Google Meet",
       "meetSpaceForSession": "لحلقة واحدة",
-      "meetSpaceForSeries": "للسلسلة"
-    }
+      "meetSpaceForSeries": "للسلسلة",
+      "autoStartedOwner": "كانت الأميرة في Google Meet بالحساب الذي أنشأ الغرفة",
+      "autoStartedIdentity": "كانت الأميرة في Google Meet بحساب أكّدت أنه حسابها («هذه أنا»)",
+      "autoStartedInMeet": "كانت الأميرة في Google Meet",
+      "meetSpaceLost": "استُبدلت غرفة Meet لأن Google لم يعد يجدها",
+      "meetSpaceTeacherChanged": "أُنشئت غرفة Meet للأميرة الجديدة"
+    },
+    "system": "عفيفة (تلقائيًا)"
   },
   "supervision": {
     "board": {

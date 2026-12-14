@@ -5,7 +5,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import i18n from "../i18n";
 import { loadPublicConfig } from "../lib/publicConfig";
 import { CalendarCodeError, requestCalendarCode, requestMeetCode } from "../lib/googleAuth";
 import { apiErrorCode } from "./join";
@@ -209,19 +208,19 @@ export function useDisconnectGoogle(onSuccess?: () => void, onError?: (message: 
 }
 
 /** AF-035: replace the test accounts list (super admin). */
-export function useSetGoogleTesters(onSuccess?: () => void, onError?: (message: string) => void) {
+export function useSetGoogleTesters(onSuccess?: () => void, onError?: (message: string, err: unknown) => void) {
   return useApiMutation<unknown, string[]>({
     mutationFn: async (userIds) => (await api.put("admin/google/testers", { user_ids: userIds })).data,
     invalidates: [googleKeys.admin()],
     onSuccess: () => onSuccess?.(),
-    onError: (message, err) => onError?.(testersErrorMessage(err) ?? message),
+    onError: (message, err) => onError?.(message, err),
   });
 }
 
-/** W3: the testers PUT's refusals (`google/handlers.rs`): over 200 accounts, or an unknown id. */
-export function testersErrorMessage(err: unknown): string | null {
+/** W3: the key for the testers PUT's refusals (`google/handlers.rs`): over 200 accounts, or an unknown id. */
+export function testersErrorKey(err: unknown): string | null {
   const code = googleErrorCode(err);
-  if (code === "too_many_testers" || code === "unknown_user") return i18n.t(`adminGoogleSettings.testersErrors.${code}`);
+  if (code === "too_many_testers" || code === "unknown_user") return `adminGoogleSettings.testersErrors.${code}`;
   return null;
 }
 

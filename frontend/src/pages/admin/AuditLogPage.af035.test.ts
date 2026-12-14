@@ -5,7 +5,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import i18n from "../../i18n";
 import { AUDIT_ACTIONS, type AuditEntry } from "../../data/auditLog";
-import { auditDetails } from "./AuditLogPage";
+import { auditActor, auditDetails } from "./AuditLogPage";
 
 function entry(action: string, details: Record<string, unknown>): AuditEntry {
   return {
@@ -70,5 +70,37 @@ describe("audit lines (AF-039, AF-035, AF-036)", () => {
     expect(auditDetails(t, entry("setting_changed", { key: "google_verified", to: true }))).toBe(
       t("auditLog.details.settingOn", { name: t("adminGoogleSettings.verified") }),
     );
+  });
+
+  it("W3: session_auto_started (B2) is a filter choice, with how her account was known, written by the server", () => {
+    expect(AUDIT_ACTIONS as readonly string[]).toContain("session_auto_started");
+    expect(t("auditLog.actions.session_auto_started")).toBe("بدأت الحلقة تلقائيًا");
+    const details = { reason: "teacher_in_meet", teacher_id: "t1" };
+    expect(auditDetails(t, entry("session_auto_started", { ...details, matched_by: "owner" }))).toBe(
+      "كانت الأميرة في Google Meet بالحساب الذي أنشأ الغرفة",
+    );
+    expect(auditDetails(t, entry("session_auto_started", { ...details, matched_by: "identity" }))).toBe(
+      "كانت الأميرة في Google Meet بحساب أكّدت أنه حسابها («هذه أنا»)",
+    );
+    expect(auditDetails(t, entry("session_auto_started", details))).toBe("كانت الأميرة في Google Meet");
+    const system = { ...entry("session_auto_started", details), actor_email: "system", actor_role: "system", actor_id: null };
+    expect(auditActor(t, system)).toBe("عفيفة (تلقائيًا)");
+    expect(auditActor(t, { ...system, actor_email: "cli" })).toBe(t("auditLog.cli"));
+    expect(auditActor(t, { ...system, actor_id: "u1", actor_email: "a@example.com", actor_name: "Amal" })).toBe("Amal");
+  });
+
+  it("W3: a room the server replaced (lost) or made for a new أميرة, from venue_changed's reason", () => {
+    const made = { scope: "room", link_changed: true, link_source: "google", replaced: true };
+    expect(auditDetails(t, entry("venue_changed", { ...made, reason: "lost" }))).toBe(
+      "استُبدلت غرفة Meet لأن Google لم يعد يجدها · للسلسلة",
+    );
+    expect(auditDetails(t, entry("venue_changed", { ...made, scope: "session", reason: "lost" }))).toBe(
+      "استُبدلت غرفة Meet لأن Google لم يعد يجدها · لحلقة واحدة",
+    );
+    expect(auditDetails(t, entry("venue_changed", { ...made, reason: "teacher_changed" }))).toBe(
+      "أُنشئت غرفة Meet للأميرة الجديدة · للسلسلة",
+    );
+    // «رابط جديد» by a person has no reason: unchanged.
+    expect(auditDetails(t, entry("venue_changed", made))).toBe("استبدال غرفة Meet · للسلسلة");
   });
 });

@@ -789,6 +789,13 @@ describe("AF-035 W3 strings (follow-ups after B2 and B3)", () => {
     "adminGoogleSettings.testersErrors.too_many_testers",
     "adminGoogleSettings.testersErrors.unknown_user",
     "att.meet.remembered.teacherAccount",
+    "auditLog.actions.session_auto_started",
+    "auditLog.details.autoStartedOwner",
+    "auditLog.details.autoStartedIdentity",
+    "auditLog.details.autoStartedInMeet",
+    "auditLog.details.meetSpaceLost",
+    "auditLog.details.meetSpaceTeacherChanged",
+    "auditLog.system",
   ];
 
   it("has every W3 key in Arabic, English and French", () => {
@@ -798,6 +805,11 @@ describe("AF-035 W3 strings (follow-ups after B2 and B3)", () => {
         expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
       }
     }
+  });
+
+  it("takes the brief's audit words", () => {
+    expect(lookup(ar, "auditLog.actions.session_auto_started")).toBe("بدأت الحلقة تلقائيًا");
+    expect(lookup(ar, "auditLog.details.meetSpaceLost")).toBe("استُبدلت غرفة Meet لأن Google لم يعد يجدها");
   });
 
   it("takes the plan's 5.4 line for a start on a room Afifa no longer manages, word for word", () => {

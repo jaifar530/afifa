@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import i18n from "../i18n";
 import { ATTENDANCE_ERROR_CODES, attendanceErrorKey } from "./attendance";
 import { meetLinkErrorMessage } from "./venue";
-import { testersErrorMessage } from "./google";
+import { testersErrorKey } from "./google";
 
 function refusal(code: string) {
   return { isAxiosError: true, response: { status: 409, data: { error: code, code } } };
@@ -74,9 +74,9 @@ describe("W3: the server's codes, in words", () => {
   });
 
   it("the testers list: over 200 and an unknown account are said in words", () => {
-    expect(testersErrorMessage(refusal("too_many_testers"))).toBe("لا تتسع القائمة لأكثر من 200 حساب.");
-    expect(testersErrorMessage(refusal("unknown_user"))).toBe("أحد الحسابات لم يعد موجودًا. أعيدي تحميل الصفحة.");
-    expect(testersErrorMessage(refusal("forbidden"))).toBeNull();
+    expect(i18n.t(testersErrorKey(refusal("too_many_testers")) ?? "")).toBe("لا تتسع القائمة لأكثر من 200 حساب.");
+    expect(i18n.t(testersErrorKey(refusal("unknown_user")) ?? "")).toBe("أحد الحسابات لم يعد موجودًا. أعيدي تحميل الصفحة.");
+    expect(testersErrorKey(refusal("forbidden"))).toBeNull();
   });
 
   it("connecting the calendar through the new endpoint: its codes have calendar words", () => {

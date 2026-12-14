@@ -230,6 +230,15 @@ describe("Google card (AF-035)", () => {
     fireEvent.click(add);
     await waitFor(() => expect(put).toHaveBeenCalledWith("admin/google/testers", { user_ids: ["u-1", "u-2"] }));
   });
+
+  it("W3: the testers PUT refusing an unknown account is said in words", async () => {
+    put.mockImplementationOnce(async () => {
+      throw { isAxiosError: true, response: { status: 400, data: { error: "unknown_user", code: "unknown_user" } } };
+    });
+    renderPage();
+    fireEvent.click(await screen.findByTestId("google-tester-remove-u-1"));
+    expect(await screen.findByText("أحد الحسابات لم يعد موجودًا. أعيدي تحميل الصفحة.")).toBeInTheDocument();
+  });
 });
 
 describe("Reminders card (AF-036)", () => {

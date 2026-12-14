@@ -170,9 +170,19 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
     case "venue_changed":
     case "session_venue_switched": {
       // AF-035 (B1): a room made by Afifa is written as `venue_changed` with
-      // `link_source: "google"` (and `replaced` for «رابط جديد»).
+      // `link_source: "google"` (and `replaced` for «رابط جديد»). B2 adds a
+      // `reason` when the server made it: `lost` (Google no longer finds the
+      // old room) or `teacher_changed` (the series' new أميرة).
       if (d.link_source === "google" && d.from === undefined && d.to === undefined) {
-        const parts = [t(d.replaced === true ? "auditLog.actions.meet_space_replaced" : "auditLog.actions.meet_space_created")];
+        const head =
+          d.reason === "lost"
+            ? "auditLog.details.meetSpaceLost"
+            : d.reason === "teacher_changed"
+              ? "auditLog.details.meetSpaceTeacherChanged"
+              : d.replaced === true
+                ? "auditLog.actions.meet_space_replaced"
+                : "auditLog.actions.meet_space_created";
+        const parts = [t(head)];
         parts.push(t(d.scope === "session" ? "auditLog.details.meetSpaceForSession" : "auditLog.details.meetSpaceForSeries"));
         return parts.join(" · ");
       }
@@ -189,6 +199,13 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
       if (typeof d.connected === "number") parts.push(t("auditLog.details.stillConnected", { n: d.connected }));
       return parts.join(" · ");
     }
+    // AF-035 (B2): `{reason: "teacher_in_meet", teacher_id, matched_by: owner | identity}`.
+    case "session_auto_started":
+      return d.matched_by === "identity"
+        ? t("auditLog.details.autoStartedIdentity")
+        : d.matched_by === "owner"
+          ? t("auditLog.details.autoStartedOwner")
+          : t("auditLog.details.autoStartedInMeet");
     // AF-035: names from the build brief, in case the server writes them.
     case "meet_space_created":
     case "meet_space_replaced":
@@ -204,6 +221,13 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
     default:
       return "";
   }
+}
+
+/** Who did it: the command line, the server itself (W3: B2's automatic rows), or the person. */
+export function auditActor(t: TFunction, e: AuditEntry): string {
+  if (!e.actor_id && e.actor_email === "cli") return t("auditLog.cli");
+  if (!e.actor_id && e.actor_email === "system") return t("auditLog.system");
+  return e.actor_name || e.actor_email;
 }
 
 function venueWord(t: TFunction, venue: unknown): string {
@@ -293,7 +317,7 @@ export function AuditLogPage() {
         ) : (
           <ul className="divide-y divide-gray-100" data-testid="audit-log-list">
             {data?.items.map((e) => {
-              const who = e.actor_email === "cli" && !e.actor_id ? t("auditLog.cli") : e.actor_name || e.actor_email;
+              const who = auditActor(t, e);
               const details = auditDetails(t, e);
               return (
                 <li key={e.id} className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4" data-testid="audit-log-entry">

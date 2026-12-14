@@ -2179,7 +2179,8 @@
       "meet_space_replaced": "Meet room replaced",
       "meet_space_retired": "Meet room retired",
       "google_connected": "Google connected",
-      "google_disconnected": "Google disconnected"
+      "google_disconnected": "Google disconnected",
+      "session_auto_started": "Session started automatically"
     },
     "details": {
       "venueChanged": "From {{from}} to {{to}}",
@@ -2216,8 +2217,14 @@
       "googleScopeCalendar": "Calendar",
       "googleScopeMeet": "Google Meet",
       "meetSpaceForSession": "For one session",
-      "meetSpaceForSeries": "For the series"
-    }
+      "meetSpaceForSeries": "For the series",
+      "autoStartedOwner": "The circle leader was in Google Meet with the account that made the room",
+      "autoStartedIdentity": "The circle leader was in Google Meet with an account she confirmed as hers (\"This is me\")",
+      "autoStartedInMeet": "The circle leader was in Google Meet",
+      "meetSpaceLost": "The Meet room was replaced because Google no longer finds it",
+      "meetSpaceTeacherChanged": "A Meet room was made for the new circle leader"
+    },
+    "system": "Afifa (automatically)"
   },
   "supervision": {
     "board": {
