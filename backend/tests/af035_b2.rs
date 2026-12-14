@@ -1490,3 +1490,134 @@ async fn t_shipped_off_no_job_calls_google() {
     // The fake is not even reachable from `off`'s client: its Meet base is Google's.
     assert_ne!(off.config.google.meet_api_base, f.cfg.google.meet_api_base);
 }
+
+// ───────────────────────── a new أميرة, a finished مقرر ─────────────────────────
+
+#[tokio::test]
+async fn t_new_teacher_gets_her_room_when_connected_and_is_told_either_way() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    // A second أميرة, connected for Meet with her own Google account.
+    let (t2, _) = insert_password_user(&f.pool, "teacher", PW).await;
+    f.fake.set_identity(OTHER_SUB, "second.google@example.com");
+    assert_eq!(f.connect(t2, MEET_SCOPE).await.status, StatusCode::OK);
+    let room = f.google_room().await;
+    let old = f.active(room).await;
+    sqlx::query("UPDATE rooms SET teacher_id = $2 WHERE id = $1")
+        .bind(room)
+        .bind(t2)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let n = maqraa::google::meet_space::on_teacher_changed(&f.state, room, f.teacher)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    let rows = f.spaces(room).await;
+    assert_eq!(
+        rows.iter().find(|r| r.id == old.id).unwrap().state,
+        "retired"
+    );
+    assert_eq!(
+        f.fake.access_of(&old.space_name).as_deref(),
+        Some("TRUSTED")
+    );
+    let new = f.active(room).await;
+    let owner: Uuid = sqlx::query_scalar("SELECT owner_id FROM meet_spaces WHERE id = $1")
+        .bind(new.id)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(owner, t2, "made in the new أميرة's account");
+    assert_eq!(new.access_type, "TRUSTED", "closed until her first حلقة");
+    assert_eq!(
+        f.room_link(room).await.as_deref(),
+        Some(new.meeting_uri.as_str())
+    );
+    let payload: Value = sqlx::query_scalar(
+        "SELECT payload FROM in_app_notifications WHERE user_id = $1 AND kind = 'meet_space_replaced'",
+    )
+    .bind(t2)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(payload["reason"], "teacher_changed");
+    assert_eq!(payload["made"], true);
+    no_meet("notice", &payload);
+
+    // A third أميرة, not connected: the series is Meet without a link, and
+    // she is told.
+    let (t3, _) = insert_password_user(&f.pool, "teacher", PW).await;
+    sqlx::query("UPDATE rooms SET teacher_id = $2 WHERE id = $1")
+        .bind(room)
+        .bind(t3)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let creates = f.fake.count("create_space");
+    maqraa::google::meet_space::on_teacher_changed(&f.state, room, t2)
+        .await
+        .unwrap();
+    assert_eq!(
+        f.fake.count("create_space"),
+        creates,
+        "nothing made for her"
+    );
+    assert_eq!(f.room_link(room).await, None);
+    assert!(f.spaces(room).await.iter().all(|r| r.state == "retired"));
+    let payload: Value = sqlx::query_scalar(
+        "SELECT payload FROM in_app_notifications WHERE user_id = $1 AND kind = 'meet_space_replaced'",
+    )
+    .bind(t3)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(payload["made"], false);
+}
+
+#[tokio::test]
+async fn t_rooms_of_a_finished_course_are_retired_and_closed() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    let course: Uuid = sqlx::query_scalar(
+        "INSERT INTO courses (name_ar, academic_year, timezone, registration_opens_at, registration_closes_at, \
+         teaching_starts_on, teaching_ends_on, published_at) \
+         VALUES ('مقرر ينتهي', '2029/2030', 'Asia/Muscat', '2029-12-01T04:00:00Z', '2029-12-20T04:00:00Z', \
+         '2030-01-05', '2030-06-27', NOW()) RETURNING id",
+    )
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let room = f.google_room().await;
+    sqlx::query(
+        "UPDATE rooms SET course_id = $2, series_state = 'confirmed', series_weekday = 1, \
+         series_start_minute = 960, series_duration_minutes = 60 WHERE id = $1",
+    )
+    .bind(room)
+    .bind(course)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let sp = f.active(room).await;
+    f.fake.set_access(&sp.space_name, "OPEN");
+    // 23:59 Muscat on the last day: still teaching.
+    let last_minute = "2030-06-27T19:59:00Z".parse::<DateTime<Utc>>().unwrap();
+    assert_eq!(
+        meet_life::retire_finished_courses(&f.state, last_minute).await,
+        0
+    );
+    assert_eq!(f.spaces(room).await[0].state, "active");
+    // Midnight after it: retired and closed.
+    let midnight = "2030-06-27T20:00:00Z".parse::<DateTime<Utc>>().unwrap();
+    assert_eq!(
+        meet_life::retire_finished_courses(&f.state, midnight).await,
+        1
+    );
+    assert_eq!(f.spaces(room).await[0].state, "retired");
+    assert_eq!(f.fake.access_of(&sp.space_name).as_deref(), Some("TRUSTED"));
+    assert_eq!(
+        meet_life::retire_finished_courses(&f.state, midnight).await,
+        0,
+        "once"
+    );
+}

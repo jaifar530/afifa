@@ -828,10 +828,12 @@ pub async fn unmanage_owner(conn: &mut PgConnection, owner_id: Uuid) -> Result<u
 
 /// The series gets another أميرة (plan 5.4): the old أميرة's rooms of the
 /// series are retired and closed with her permission (best effort), and the
-/// Google-made links are cleared: the series is then "Meet without a link",
-/// which AF-030 holds in the Afifa room, until the new أميرة makes hers or
-/// pastes one. No route changes a series' أميرة today; this is the hook for
-/// the one that will.
+/// Google-made links are cleared; then (AF-035 B2,
+/// [`super::meet_life::after_teacher_changed`]) a room is made in the new
+/// أميرة's account when she can have one, else the series is "Meet without a
+/// link", which AF-030 holds in the Afifa room; she is told either way. No
+/// route changes a series' أميرة today; this is the hook for the one that
+/// will.
 pub async fn on_teacher_changed(
     state: &AppState,
     room_id: Uuid,
@@ -846,13 +848,15 @@ pub async fn on_teacher_changed(
     .bind(old_teacher)
     .fetch_all(&mut *tx)
     .await?;
-    sqlx::query(
+    let had_google_link = sqlx::query(
         "UPDATE rooms SET meet_link = NULL, meet_link_source = 'pasted', meet_link_set_by = NULL, \
          meet_link_set_at = now() WHERE id = $1 AND meet_link_source = 'google'",
     )
     .bind(room_id)
     .execute(&mut *tx)
-    .await?;
+    .await?
+    .rows_affected()
+        > 0;
     sqlx::query(
         "UPDATE sessions SET meet_link = NULL, meet_link_source = NULL \
          WHERE room_id = $1 AND meet_link_source = 'google' AND status::text IN ('scheduled', 'in_progress')",
@@ -869,6 +873,10 @@ pub async fn on_teacher_changed(
         })
         .collect();
     close_all(state, &retired).await;
+    // AF-035 B2: make the new أميرة's room when she can have one, and tell her.
+    if had_google_link || !retired.is_empty() {
+        super::meet_life::after_teacher_changed(state, room_id, Utc::now()).await?;
+    }
     Ok(retired.len())
 }
 

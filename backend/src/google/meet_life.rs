@@ -32,6 +32,12 @@
 //!   pressed when her own Google account (the owner's `google_sub`, or an
 //!   account marked «هذه أنا» for the series) is inside the running meeting.
 //!
+//! - **A new أميرة** ([`after_teacher_changed`], called by
+//!   `meet_space::on_teacher_changed`): a room in her account when she can
+//!   have one, and an in-app notice either way.
+//! - **A finished مقرر** ([`retire_finished_courses`], every 60 s): its
+//!   series' rooms are retired and closed after its last teaching day.
+//!
 //! Every job does nothing without the Meet API configuration and calls
 //! Google only for rooms in the state that needs it, so with the feature
 //! shipped off (no config, no rooms) no job makes a single call.
@@ -691,23 +697,34 @@ async fn copy_address(db: &PgPool, space: &SpaceRow, new: &str) -> Result<(), sq
     tx.commit().await
 }
 
-/// A room Google no longer has (or no longer lets Afifa touch): a new one in
-/// the owner's account, its link copied where the old one was, an audit row
-/// (`venue_changed`, `reason: "lost"`, by the server) and an in-app notice to
-/// the series' أميرة. Closed at once unless a حلقة runs in it (`running`).
-/// `false` when it could not be made now (the next run tries again).
-async fn replace_lost(
+/// What [`make_as_system`] did.
+enum Made {
+    /// A new room was made (its permanent name).
+    New(String),
+    /// Someone made one meanwhile (a press of «رابط جديد»): nothing to do.
+    Existing,
+    /// Not now (no working credential, Google refused or was slow).
+    Not,
+}
+
+/// Makes a room for `target` in `owner`'s account as the server (audit
+/// `venue_changed` with `reason`, by `system`): the same lock as a press of
+/// «رابط جديد», created OPEN, written at once (its link on the series or
+/// the حلقة), then closed unless a حلقة runs in it (`running`).
+#[allow(clippy::too_many_arguments)]
+async fn make_as_system(
     state: &AppState,
-    f: &Facts,
-    lost: &SpaceRow,
+    target: Target,
+    owner: Uuid,
+    room_name: &str,
     running: bool,
+    reason: &'static str,
     settings: &settings::GoogleSettings,
     now: DateTime<Utc>,
-) -> Result<bool, sqlx::Error> {
-    let Some(cred) = owner_credential(&state.db, lost.owner_id).await? else {
-        return Ok(false);
+) -> Result<Made, sqlx::Error> {
+    let Some(cred) = owner_credential(&state.db, owner).await? else {
+        return Ok(Made::Not);
     };
-    let target = target_of(lost);
     // The same lock as a press of «رابط جديد»: one new room, never two.
     let mut lock = state.db.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
@@ -718,21 +735,20 @@ async fn replace_lost(
         .await?
         .is_some()
     {
-        // Someone made a new room meanwhile.
         lock.commit().await?;
-        return Ok(true);
+        return Ok(Made::Existing);
     }
     let made = match state.meet.create_space(&cred, ACCESS_OPEN).await {
         Ok(s) => s,
         Err(MeetError::DeadCredential) => {
             lock.commit().await?;
-            meet_space::mark_dead(state, lost.owner_id).await;
-            return Ok(false);
+            meet_space::mark_dead(state, owner).await;
+            return Ok(Made::Not);
         }
         Err(e) => {
             lock.commit().await?;
-            tracing::warn!(error = %e, "could not make a new Meet room for a lost one; next run");
-            return Ok(false);
+            tracing::warn!(error = %e, reason, "could not make a Meet room now; next run");
+            return Ok(Made::Not);
         }
     };
     let Some(link) = made
@@ -746,7 +762,7 @@ async fn replace_lost(
             .patch_access(&cred, &made.name, ACCESS_TRUSTED)
             .await;
         tracing::warn!(space = %made.name, "Google answered a room without a usable address; closed and dropped");
-        return Ok(false);
+        return Ok(Made::Not);
     };
     let access = made.access_type().unwrap_or("UNKNOWN").to_string();
     meet_space::write_new_space(
@@ -755,11 +771,11 @@ async fn replace_lost(
             who: crate::audit::Who::System,
             set_by: None,
             ip: None,
-            reason: Some("lost"),
+            reason: Some(reason),
         },
         target,
-        &f.room_name,
-        lost.owner_id,
+        room_name,
+        owner,
         &made,
         &link,
         &access,
@@ -793,12 +809,46 @@ async fn replace_lost(
     .bind(now)
     .execute(&mut *lock)
     .await?;
+    lock.commit().await?;
+    Ok(Made::New(made.name))
+}
+
+/// A room Google no longer has (or no longer lets Afifa touch): a new one in
+/// the owner's account ([`make_as_system`], `reason: "lost"`) and an in-app
+/// notice to the series' أميرة. `false` when it could not be made now (the
+/// next run tries again).
+async fn replace_lost(
+    state: &AppState,
+    f: &Facts,
+    lost: &SpaceRow,
+    running: bool,
+    settings: &settings::GoogleSettings,
+    now: DateTime<Utc>,
+) -> Result<bool, sqlx::Error> {
+    let target = target_of(lost);
+    let made = make_as_system(
+        state,
+        target,
+        lost.owner_id,
+        &f.room_name,
+        running,
+        "lost",
+        settings,
+        now,
+    )
+    .await?;
+    let name = match made {
+        Made::New(name) => name,
+        Made::Existing => return Ok(true),
+        Made::Not => return Ok(false),
+    };
     let reason = lost
         .last_error
         .clone()
         .unwrap_or_else(|| "not_found".into());
+    let mut conn = state.db.acquire().await?;
     crate::in_app::notify(
-        &mut *lock,
+        &mut conn,
         f.teacher_id,
         crate::in_app::KIND_MEET_SPACE_REPLACED,
         json!({
@@ -809,14 +859,119 @@ async fn replace_lost(
             "timezone": f.timezone,
             "scope": target.scope(),
             "reason": reason,
+            "made": true,
         }),
-        Some(&format!("meet_space_replaced:{}", made.name)),
+        Some(&format!("meet_space_replaced:{name}")),
         now,
     )
     .await?;
-    lock.commit().await?;
-    tracing::info!(old = %lost.space_name, new = %made.name, "lost Meet room replaced");
+    tracing::info!(old = %lost.space_name, new = %name, "lost Meet room replaced");
     Ok(true)
+}
+
+/// Plan 5.4, «تغيّرت أميرة السلسلة» (after [`meet_space::on_teacher_changed`]
+/// retired the old أميرة's rooms and cleared their links): when the new
+/// أميرة could have a room made for her ([`meet_space::create_offered`]),
+/// one is made in her account for the series; otherwise the series is "Meet
+/// without a link" (AF-030 holds it in the Afifa room). Either way she is
+/// told in the app (`meet_space_replaced`, `reason: "teacher_changed"`,
+/// `made`). Returns whether a room was made.
+pub async fn after_teacher_changed(
+    state: &AppState,
+    room_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<bool, sqlx::Error> {
+    let row: Option<(Uuid, String, String)> =
+        sqlx::query_as("SELECT teacher_id, name, timezone FROM rooms WHERE id = $1")
+            .bind(room_id)
+            .fetch_optional(&state.db)
+            .await?;
+    let Some((teacher, room_name, timezone)) = row else {
+        return Ok(false);
+    };
+    let made = if meet_space::create_offered(state, teacher).await? {
+        let settings = settings::load(&state.db).await?;
+        let running = meet_space::running_on(&state.db, Target::Room(room_id)).await?;
+        matches!(
+            make_as_system(
+                state,
+                Target::Room(room_id),
+                teacher,
+                &room_name,
+                running,
+                "teacher_changed",
+                &settings,
+                now,
+            )
+            .await?,
+            Made::New(_) | Made::Existing
+        )
+    } else {
+        false
+    };
+    let mut conn = state.db.acquire().await?;
+    crate::in_app::notify(
+        &mut conn,
+        teacher,
+        crate::in_app::KIND_MEET_SPACE_REPLACED,
+        json!({
+            "room_id": room_id,
+            "room_name": room_name,
+            "session_id": null,
+            "scheduled_at": null,
+            "timezone": timezone,
+            "scope": "room",
+            "reason": "teacher_changed",
+            "made": made,
+        }),
+        Some(&format!(
+            "meet_teacher_changed:{room_id}:{}",
+            now.timestamp()
+        )),
+        now,
+    )
+    .await?;
+    Ok(made)
+}
+
+/// Plan 5.4 «ينتهي المقرر»: the rooms of the series of a مقرر whose teaching
+/// has ended (midnight after `teaching_ends_on` in its zone) are retired and
+/// closed, unless a حلقة of the series still runs. Returns how many rooms
+/// were retired. (Archiving, purging and deleting retire at once: B1.)
+pub async fn retire_finished_courses(state: &AppState, now: DateTime<Utc>) -> usize {
+    match retire_finished_inner(state, now).await {
+        Ok(n) => n,
+        Err(e) => {
+            tracing::warn!(error = %e, "retiring the rooms of finished courses failed");
+            0
+        }
+    }
+}
+
+async fn retire_finished_inner(state: &AppState, now: DateTime<Utc>) -> Result<usize, sqlx::Error> {
+    if !state.config.google.meet_api_ready() {
+        return Ok(0);
+    }
+    let rooms: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT m.room_id FROM meet_spaces m JOIN rooms r ON r.id = m.room_id \
+         JOIN courses c ON c.id = r.course_id \
+         WHERE m.state <> 'retired' \
+           AND ((c.teaching_ends_on + 1)::timestamp AT TIME ZONE c.timezone) <= $1 \
+           AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.room_id = m.room_id AND s.status::text = 'in_progress')",
+    )
+    .bind(now)
+    .fetch_all(&state.db)
+    .await?;
+    let mut count = 0;
+    for room in rooms {
+        let mut tx = state.db.begin().await?;
+        let retired = meet_space::retire_room(&mut tx, room).await?;
+        tx.commit().await?;
+        count += retired.len();
+        meet_space::close_all(state, &retired).await;
+        tracing::info!(room_id = %room, "Meet rooms of a finished course retired");
+    }
+    Ok(count)
 }
 
 // ───────────────────────── automatic start ─────────────────────────
@@ -976,6 +1131,7 @@ pub fn spawn(state: AppState) {
             let now = Utc::now();
             run_prechecks(&state, now).await;
             run_auto_starts(&state, now).await;
+            retire_finished_courses(&state, now).await;
         }
     });
 }
