@@ -79,12 +79,18 @@ fn assert_settings(json: &Value, male_open: bool) {
     let mut keys: Vec<&str> = json.as_object().expect("object").keys().map(String::as_str).collect();
     keys.sort();
     // AF-026 adds the support contact (switch, WhatsApp number, e-mail);
-    // AF-030 the Meet switch.
+    // AF-030 the Meet switch; AF-036 the reminder settings and the month's
+    // e-mail count.
     assert_eq!(
         keys,
         [
+            "email_month",
             "male_registration_open",
             "meet_delivery_enabled",
+            "reminder_a_enabled",
+            "reminder_a_minutes",
+            "reminder_b_enabled",
+            "reminder_b_minutes",
             "support_email",
             "support_enabled",
             "support_whatsapp",

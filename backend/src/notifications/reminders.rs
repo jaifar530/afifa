@@ -1274,4 +1274,24 @@ mod tests {
         let f = forecast_day(d, &p, None);
         assert_eq!((f.b_off, f.leaving()), (false, 160));
     }
+
+    /// The phase A report's table: 5, 20 and 50 online حلقات of 15 students
+    /// on one day, what the timetable asks for and what leaves under the 70
+    /// allowance with R9 (best case: no other mail that day).
+    #[test]
+    fn report_table_5_20_50() {
+        for (n, asked, leaving, without, short) in [
+            (5, 160, 70, 10, 1),
+            (20, 640, 70, 250, 16),
+            (50, 1600, 70, 730, 46),
+        ] {
+            let (d, p) = day_of(n);
+            let f = forecast_day(d, &p, Some(70));
+            assert_eq!(
+                (f.total(), f.leaving(), f.without_mail, f.sessions_short, f.b_off),
+                (asked, leaving, without, short, true),
+                "{n}"
+            );
+        }
+    }
 }
