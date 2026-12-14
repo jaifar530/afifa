@@ -234,8 +234,8 @@ describe("W4: the card look follows the radio only (both languages, both widths)
     expect(screen.getByTestId(`meet-row-${row}-radio`).getAttribute("aria-checked"), `${row} radio`).toBe(on ? "true" : "false");
     // The look changes in the same frame as the radio (no colour fade a
     // screenshot can catch half-way), and nothing in it depends on the width.
-    expect(c.className).not.toMatch(/transition/);
-    expect(c.className).not.toMatch(/(sm|md|lg):/);
+    expect(c.className).not.toMatch(/\btransition/);
+    expect(c.className).not.toMatch(/\b(sm|md|lg):/);
   }
 
   for (const lang of ["ar", "en"] as const) {
