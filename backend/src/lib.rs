@@ -51,6 +51,7 @@ pub mod rooms;
 pub mod services;
 pub mod text_policy;
 pub mod storage;
+pub mod support_contact;
 pub mod timezone;
 pub mod university_email;
 

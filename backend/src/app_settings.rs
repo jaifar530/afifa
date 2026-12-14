@@ -38,6 +38,65 @@ where
     Ok(())
 }
 
+/// AF-026: a text setting; `None` when the row is absent or not a string.
+pub async fn get_string<'e, E>(db: E, key: &str) -> Result<Option<String>, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let value: Option<Value> = sqlx::query_scalar("SELECT value FROM app_settings WHERE key = $1")
+        .bind(key)
+        .fetch_optional(db)
+        .await?;
+    Ok(value.and_then(|v| v.as_str().map(str::to_owned)))
+}
+
+/// AF-026: stores a text setting, or removes the row for `None` (back to "not set").
+pub async fn set_string<'e, E>(db: E, key: &str, value: Option<&str>, updated_by: Uuid) -> Result<(), sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    match value {
+        Some(v) => {
+            sqlx::query(
+                "INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ($1, $2, NOW(), $3) \
+                 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW(), \
+                 updated_by = EXCLUDED.updated_by",
+            )
+            .bind(key)
+            .bind(Value::String(v.to_owned()))
+            .bind(updated_by)
+            .execute(db)
+            .await?;
+        }
+        None => {
+            sqlx::query("DELETE FROM app_settings WHERE key = $1").bind(key).execute(db).await?;
+        }
+    }
+    Ok(())
+}
+
+/// AF-026: the public support contact (switch, WhatsApp, e-mail), in one query.
+pub async fn support_contact<'e, E>(db: E) -> Result<(bool, Option<String>, Option<String>), sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    use crate::support_contact::{SUPPORT_EMAIL_KEY, SUPPORT_ENABLED_KEY, SUPPORT_WHATSAPP_KEY};
+    let rows: Vec<(String, Value)> = sqlx::query_as("SELECT key, value FROM app_settings WHERE key = ANY($1)")
+        .bind([SUPPORT_ENABLED_KEY, SUPPORT_WHATSAPP_KEY, SUPPORT_EMAIL_KEY])
+        .fetch_all(db)
+        .await?;
+    let (mut enabled, mut whatsapp, mut email) = (false, None, None);
+    for (key, value) in rows {
+        match key.as_str() {
+            SUPPORT_ENABLED_KEY => enabled = value.as_bool().unwrap_or(false),
+            SUPPORT_WHATSAPP_KEY => whatsapp = value.as_str().map(str::to_owned),
+            SUPPORT_EMAIL_KEY => email = value.as_str().map(str::to_owned),
+            _ => {}
+        }
+    }
+    Ok((enabled, whatsapp, email))
+}
+
 /// May male accounts register? Off by default.
 pub async fn male_registration_open<'e, E>(db: E) -> Result<bool, sqlx::Error>
 where

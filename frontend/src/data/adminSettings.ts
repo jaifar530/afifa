@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // AF-020: site settings an admin can switch (`GET/PUT /api/admin/settings`).
+// AF-026: plus the support contact (switch, WhatsApp number, e-mail).
 
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import { adminKeys } from "../lib/queryKeys";
+import { adminKeys, supportKeys } from "../lib/queryKeys";
 import { clearPublicConfigCache } from "../lib/publicConfig";
 import { useApiMutation } from "../lib/useApiMutation";
 
@@ -16,6 +17,12 @@ export interface AdminSettings {
    * institution has e-mail domains. On by default; older servers omit it.
    */
   university_email_check?: boolean;
+  /** AF-026: show the support button and the contact values to visitors. */
+  support_enabled: boolean;
+  /** AF-026: digits with the country code (`wa.me` format); "" when not set. */
+  support_whatsapp: string;
+  /** AF-026: "" when not set. */
+  support_email: string;
 }
 
 export function useAdminSettings() {
@@ -30,19 +37,25 @@ export function useAdminSettings() {
 
 export function useUpdateAdminSettings(
   onSuccess?: (settings: AdminSettings) => void,
-  onError?: (message: string) => void,
+  onError?: (message: string, code?: string) => void,
 ) {
   return useApiMutation<AdminSettings, Partial<AdminSettings>>({
     mutationFn: async (input) => {
       const { data } = await api.put<AdminSettings>("admin/settings", input);
       return data;
     },
-    invalidates: [adminKeys.settings()],
+    invalidates: [adminKeys.settings(), supportKeys.contact()],
     onSuccess: (settings) => {
       // `/api/config` reports the switch: read it again on the next form.
       clearPublicConfigCache();
       onSuccess?.(settings);
     },
-    onError: (message) => onError?.(message),
+    // AF-026: the API refuses a bad number or address with `{"error": "invalid_whatsapp" | "invalid_email"}`.
+    onError: (message, error) => onError?.(message, apiErrorCode(error)),
   });
+}
+
+function apiErrorCode(error: unknown): string | undefined {
+  const data = (error as { response?: { data?: { error?: unknown } } } | null)?.response?.data;
+  return typeof data?.error === "string" ? data.error : undefined;
 }

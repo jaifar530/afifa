@@ -1,0 +1,271 @@
+{
+  "_note": "AF-025: French home page, kept in step with content.json but not published while French is off on the platform (build.py renders it in memory to check it, and writes nothing).",
+  "meta": {
+    "title": "Initiative Afifa bil-Quran — cercles coraniques pour étudiantes",
+    "description": "Afifa bil-Quran : cercles coraniques et éducatifs spécialisés pour les étudiantes universitaires. Une rencontre par semaine, en présentiel ou à distance, et une sourate par année universitaire, à l'école coranique waqf d'Ibra.",
+    "site_name": "Afifa bil-Quran",
+    "locale": "fr_FR"
+  },
+  "ui": {
+    "brand": "Afifa bil-Quran",
+    "home_label": "Afifa bil-Quran, accueil",
+    "skip": "Aller au contenu",
+    "nav_label": "Sections de la page",
+    "account_label": "Compte",
+    "login": "Se connecter",
+    "register": "Nous rejoindre",
+    "other_lang": "العربية",
+    "other_lang_label": "النسخة العربية",
+    "menu_open": "Ouvrir le menu",
+    "menu_close": "Fermer le menu",
+    "menu_title": "Menu",
+    "lang_label": "Langue",
+    "support_open": "Contacter l'assistance",
+    "support_close": "Fermer la fenêtre d'assistance",
+    "support_title": "Besoin d'aide ?",
+    "support_text": "Contactez l'équipe de l'initiative :",
+    "support_whatsapp": "WhatsApp",
+    "support_email": "E-mail",
+    "soon": "Bientôt",
+    "menu": {
+      "home": "Accueil",
+      "about": "Qui sommes-nous",
+      "services": "Nos services",
+      "harvest": "Nos fruits",
+      "contact": "Contact",
+      "faq": "Questions fréquentes"
+    }
+  },
+  "hero": {
+    "kicker": "L'initiative",
+    "title": "Afifa bil-Quran",
+    "subtitle": "Cercles coraniques et éducatifs spécialisés pour les étudiantes universitaires",
+    "slogan": "Un Coran récité… un cœur qui s'élève… une pudeur qui parle",
+    "text": "Une rencontre par semaine autour d'une sourate du Coran : récitation corrigée, haltes de méditation qui relient les versets à la vie, et une leçon de tajwid simple, dans un cercle mené par une amira et suivi par une superviseure.",
+    "primary": "Nous rejoindre",
+    "secondary": "Se connecter",
+    "facts_label": "L'initiative en bref",
+    "facts": [
+      "Une rencontre par semaine",
+      "Une demi-page par semaine",
+      "Une sourate par année universitaire",
+      "En présentiel ou à distance"
+    ]
+  },
+  "highlights": {
+    "title": "À Afifa",
+    "intro": "Les nouvelles et les fruits de l'initiative, ajoutés au fil du temps.",
+    "items": [
+      {
+        "icon": "megaphone",
+        "title": "Annonces",
+        "text": "Dates d'inscription, début des cercles et nouvelles de l'initiative."
+      },
+      {
+        "icon": "trophy",
+        "title": "Tableau d'honneur",
+        "text": "Les étudiantes qui se distinguent dans les cercles."
+      },
+      {
+        "icon": "cap",
+        "title": "Joie de la remise des diplômes",
+        "text": "Les moments de la cérémonie, en son et en image."
+      },
+      {
+        "icon": "play",
+        "title": "Extraits des cercles",
+        "text": "Courtes méditations et leçons issues des rencontres."
+      }
+    ]
+  },
+  "about": {
+    "title": "Qui sommes-nous",
+    "brief_title": "L'initiative",
+    "brief": [
+      "Afifa bil-Quran propose des cercles coraniques et éducatifs spécialisés pour les étudiantes universitaires, à l'école coranique waqf d'Ibra, sous la Direction des Awqaf et des Affaires religieuses du gouvernorat de Charqiya Nord.",
+      "Chaque semaine, les étudiantes se retrouvent autour d'une seule sourate choisie pour l'année : elles en mémorisent une demi-page par semaine, en méditent le sens et le vivent dans leur vie universitaire et quotidienne."
+    ],
+    "image_alt": "Un Coran ouvert sur un pupitre en bois, à la lumière d'une fenêtre en arc",
+    "founder": {
+      "label": "Fondatrice de l'initiative",
+      "name": "Mme Zainab bint Saeed bin Saif Al Maslahi",
+      "role": "Prépare, met en œuvre, oriente et dirige l'initiative",
+      "title": "Guide religieuse au ministère des Awqaf et des Affaires religieuses (Direction des Awqaf et des Affaires religieuses, Charqiya Nord)",
+      "monogram": "Z"
+    },
+    "vision": {
+      "title": "Vision",
+      "text": "Que le cercle Afifa bil-Quran soit un environnement coranique raffiné qui contribue à former la personnalité de l'étudiante musulmane : consciente, méditant le Livre d'Allah, fière de ses valeurs, et traduisant le Coran en conduite dans sa vie universitaire et quotidienne."
+    },
+    "mission": {
+      "title": "Mission",
+      "text": "Diffuser une culture de la méditation et de la compréhension profonde du Coran parmi les étudiantes, par des rencontres éducatives hebdomadaires qui relient le sens du Coran à la vie, et renforcer la santé psychologique, intellectuelle et spirituelle de l'étudiante par une méthode équilibrée alliant récitation, méditation et pratique."
+    },
+    "goals": {
+      "title": "Objectifs",
+      "items": [
+        "Enraciner les valeurs islamiques à travers la méthode divine du Coran.",
+        "Accueillir les étudiantes et les orienter vers une pensée saine, libre de distorsions cognitives.",
+        "Alléger les pressions que vit l'étudiante dans sa famille, à l'université ou dans la société.",
+        "Former et habiliter des compétences coraniques et éducatives pour les rôles de direction, de supervision et d'orientation dans les cercles."
+      ]
+    },
+    "team": {
+      "title": "L'équipe et le parcours de leadership",
+      "intro": "L'initiative repose sur quatre rôles ; l'étudiante peut y progresser jusqu'à mener son propre cercle.",
+      "ranks": [
+        {
+          "name": "La responsable",
+          "label": "Fondatrice / guide générale",
+          "text": "Fixe la politique générale de l'initiative, choisit la sourate de l'année et assure l'orientation et la supervision générale de la qualité."
+        },
+        {
+          "name": "La superviseure",
+          "label": "Encadrement et coordinatrices de l'école coranique",
+          "text": "Enseignantes et coordinatrices, ainsi que les amiras promues après avoir prouvé leur compétence et leur engagement dans la conduite des cercles."
+        },
+        {
+          "name": "L'amira",
+          "label": "Responsable du cercle",
+          "text": "Une étudiante remarquable par son Coran, sa conduite et sa discipline, qui a réussi le programme de l'année précédente et suit une formation au leadership avant de mener un cercle."
+        },
+        {
+          "name": "L'étudiante",
+          "label": "Participante universitaire",
+          "text": "Assidue à la rencontre hebdomadaire et à la méditation des versets, et appelée à devenir amira dans les années à venir."
+        }
+      ],
+      "rule_title": "Comment l'étudiante progresse",
+      "rule": "L'étudiante devient amira après avoir atteint un niveau avancé en Coran, en discipline et en conduite et réussi la formation ; l'amira devient superviseure lorsque son excellence et sa conduite du cercle sont confirmées."
+    }
+  },
+  "services": {
+    "title": "Nos services",
+    "intro": "Une méthode équilibrée entre récitation, méditation et pratique, sans surcharger l'étudiante.",
+    "audience": {
+      "title": "Public visé",
+      "lead": "Les étudiantes universitaires",
+      "text": "Les étudiantes assidues à la rencontre hebdomadaire et à la méditation des versets, qui cherchent une compagnie coranique pour leurs études et leur vie."
+    },
+    "lessons": {
+      "title": "Les leçons",
+      "items": [
+        {
+          "title": "Le programme",
+          "text": "Une sourate par année universitaire, choisie par la responsable de l'initiative."
+        },
+        {
+          "title": "La mémorisation",
+          "text": "Une demi-page par semaine seulement, pour une mémorisation solide et une méditation profonde."
+        },
+        {
+          "title": "Une leçon de tajwid simple",
+          "text": "À chaque rencontre, avec la correction de la récitation."
+        }
+      ]
+    },
+    "place": {
+      "title": "Lieu et horaires",
+      "items": [
+        {
+          "title": "Lieu",
+          "text": "L'initiative relève de l'école coranique waqf d'Ibra ; les rencontres ont lieu en présentiel ou à distance par des plateformes virtuelles."
+        },
+        {
+          "title": "Rythme",
+          "text": "Une rencontre par semaine ; le programme se termine en avril."
+        },
+        {
+          "title": "Jour et heure",
+          "text": null
+        }
+      ]
+    },
+    "activities": {
+      "title": "Les activités",
+      "items": [
+        "Correction de la récitation",
+        "Haltes de méditation reliant les versets à la vie",
+        "Une leçon de tajwid simple",
+        "Activités interactives et enrichissements"
+      ]
+    },
+    "platform": {
+      "title": "La plateforme Afifa pour les rencontres à distance",
+      "text": "L'étudiante rejoint son cercle depuis un téléphone ou un ordinateur sans rien installer, récite et entend les corrections, et reçoit un rappel avant chaque rencontre.",
+      "button": "Accéder à la plateforme"
+    }
+  },
+  "harvest": {
+    "title": "Nos fruits",
+    "intro": "Les fruits de l'initiative en chiffres, publiés dès que l'initiative les confirme.",
+    "items": [
+      { "label": "Superviseures", "value": null },
+      { "label": "Amiras", "value": null },
+      { "label": "Présentes à la cérémonie", "value": null },
+      { "label": "Diplômées", "value": null }
+    ]
+  },
+  "contact": {
+    "title": "Contact",
+    "intro": "Nous serons heureuses de vous lire.",
+    "items": [
+      {
+        "icon": "instagram",
+        "title": "Instagram",
+        "value": "@al_afifa.7",
+        "href": "https://www.instagram.com/al_afifa.7/"
+      },
+      {
+        "icon": "mail",
+        "title": "E-mail",
+        "value": null,
+        "href": null
+      },
+      {
+        "icon": "whatsapp",
+        "title": "WhatsApp",
+        "value": null,
+        "href": null
+      }
+    ]
+  },
+  "faq": {
+    "title": "Questions fréquentes",
+    "items": [
+      {
+        "q": "À qui s'adresse l'initiative ?",
+        "a": "Aux étudiantes universitaires. Les cercles sont conçus pour elles : mémorisation, méditation et éducation, à raison d'une demi-page par semaine pour ne pas peser sur leurs études."
+      },
+      {
+        "q": "Comment s'inscrire aux cercles Afifa bil-Quran ?",
+        "a": "Créez votre compte sur la plateforme Afifa avec le bouton « Nous rejoindre » ; l'administration de l'initiative vous ajoute ensuite à votre cercle."
+      },
+      {
+        "q": "Qui est la superviseure ?",
+        "a": "Les superviseures forment l'encadrement de l'école coranique : enseignantes et coordinatrices, ainsi que les amiras promues après avoir prouvé leur compétence et leur engagement."
+      },
+      {
+        "q": "Comment les étudiantes sont-elles réparties ?",
+        "a": "Les étudiantes sont réparties en cercles. Chaque cercle est mené par une amira, étudiante remarquable ayant réussi le programme de l'année précédente et une formation au leadership, et les cercles sont supervisés par les enseignantes et coordinatrices de l'école coranique."
+      }
+    ]
+  },
+  "cta": {
+    "title": "Une sourate… et une compagnie qui aide à méditer",
+    "text": "Rejoignez les cercles Afifa bil-Quran : une demi-page par semaine, avec votre amira et vos sœurs.",
+    "button": "Nous rejoindre",
+    "secondary": "Se connecter"
+  },
+  "footer": {
+    "about": "Afifa bil-Quran : cercles coraniques et éducatifs spécialisés pour les étudiantes universitaires — école coranique waqf d'Ibra.",
+    "sections_label": "Sections de la page",
+    "links_label": "Liens",
+    "privacy": "Politique de confidentialité",
+    "terms": "Conditions d'utilisation",
+    "login": "Se connecter",
+    "register": "Créer un compte",
+    "instagram": "Afifa bil-Quran sur Instagram",
+    "rights": "© 2026 Initiative Afifa bil-Quran"
+  }
+}

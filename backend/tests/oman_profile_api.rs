@@ -78,7 +78,18 @@ async fn stored_gender(pool: &PgPool, id: Uuid) -> Option<String> {
 fn assert_settings(json: &Value, male_open: bool) {
     let mut keys: Vec<&str> = json.as_object().expect("object").keys().map(String::as_str).collect();
     keys.sort();
-    assert_eq!(keys, ["male_registration_open", "university_email_check"], "{json}");
+    // AF-026 adds the support contact (switch, WhatsApp number, e-mail).
+    assert_eq!(
+        keys,
+        [
+            "male_registration_open",
+            "support_email",
+            "support_enabled",
+            "support_whatsapp",
+            "university_email_check"
+        ],
+        "{json}"
+    );
     assert_eq!(json["male_registration_open"], json!(male_open), "{json}");
     assert!(json["university_email_check"].is_boolean(), "{json}");
 }

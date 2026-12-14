@@ -1,20 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // AF-020: the admin settings page (male registration switch).
+// AF-026: the support contact card.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
-type Stored = { male_registration_open: boolean; university_email_check?: boolean };
-let stored: Stored = { male_registration_open: false };
+type Stored = {
+  male_registration_open: boolean;
+  university_email_check?: boolean;
+  support_enabled: boolean;
+  support_whatsapp: string;
+  support_email: string;
+};
+const EMPTY: Stored = { male_registration_open: false, support_enabled: false, support_whatsapp: "", support_email: "" };
+let stored: Stored = { ...EMPTY };
 // AF-008: the page also shows the recordings usage card.
 const usage = { used_bytes: 5 * 1024 * 1024 * 1024, limit_bytes: 40 * 1024 * 1024 * 1024, count: 7, running: 1 };
 const defaultGet = async (url: string) =>
   url === "admin/recordings/usage" ? { data: usage as unknown } : { data: { ...stored } as unknown };
 const get = vi.fn<(url: string, opts?: unknown) => Promise<{ data: unknown }>>(defaultGet);
 const put = vi.fn(async (_url: string, body: Partial<Stored>) => {
+  if (body.support_whatsapp === "0123") {
+    throw { response: { status: 400, data: { error: "invalid_whatsapp" } } };
+  }
+  if (typeof body.support_enabled === "boolean") stored = { ...stored, support_enabled: body.support_enabled };
+  if (typeof body.support_whatsapp === "string") stored = { ...stored, support_whatsapp: body.support_whatsapp.replace(/\D/g, "") };
+  if (typeof body.support_email === "string") stored = { ...stored, support_email: body.support_email };
   if (typeof body.male_registration_open === "boolean") {
     stored = { ...stored, male_registration_open: body.male_registration_open };
   }
@@ -56,7 +70,7 @@ function renderPage() {
 
 describe("AdminSettingsPage", () => {
   beforeEach(() => {
-    stored = { male_registration_open: false };
+    stored = { ...EMPTY };
     get.mockImplementation(defaultGet);
     get.mockClear();
     put.mockClear();
@@ -85,7 +99,7 @@ describe("AdminSettingsPage", () => {
   });
 
   it("AF-024: switches the university e-mail check, with its explanation", async () => {
-    stored = { male_registration_open: false, university_email_check: true };
+    stored = { ...EMPTY, university_email_check: true };
     renderPage();
     const sw = await screen.findByTestId("university-email-switch");
     await waitFor(() => expect(sw).not.toBeDisabled());
@@ -104,6 +118,30 @@ describe("AdminSettingsPage", () => {
     const sw = await screen.findByTestId("university-email-switch");
     await waitFor(() => expect(screen.getByTestId("male-registration-switch")).not.toBeDisabled());
     expect(sw).toBeDisabled();
+  });
+
+  it("AF-026: saves the support contact and shows a refused number on its field", async () => {
+    renderPage();
+    const sw = await screen.findByTestId("support-switch");
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(sw);
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    fireEvent.change(screen.getByLabelText("adminSettings.supportWhatsapp"), { target: { value: "0123" } });
+    fireEvent.change(screen.getByLabelText("adminSettings.supportEmail"), { target: { value: "support@example.org" } });
+    fireEvent.click(screen.getByTestId("support-save"));
+    expect(await screen.findByText("adminSettings.invalidWhatsapp")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("adminSettings.supportWhatsapp"), { target: { value: "+968 9000 0000" } });
+    fireEvent.click(screen.getByTestId("support-save"));
+    await waitFor(() =>
+      expect(put).toHaveBeenLastCalledWith("admin/settings", {
+        support_enabled: true,
+        support_whatsapp: "+968 9000 0000",
+        support_email: "support@example.org",
+      }),
+    );
+    await waitFor(() => expect(screen.getByLabelText("adminSettings.supportWhatsapp")).toHaveValue("+96890000000"));
+    expect(screen.queryByText("adminSettings.invalidWhatsapp")).toBeNull();
   });
 
   it("shows an error when the settings cannot be loaded", async () => {

@@ -1,0 +1,271 @@
+{
+  "_note": "AF-025: English home page, served at /en. Same keys as content.json (build.py checks). Arabic is the reference text.",
+  "meta": {
+    "title": "Afifa bil-Quran initiative — Quran circles for university students",
+    "description": "Afifa bil-Quran: specialised Quran and character-building circles for women university students. One weekly meeting, in person or online, and one surah per academic year, at the Waqf Quran School in Ibra.",
+    "site_name": "Afifa bil-Quran",
+    "locale": "en_GB"
+  },
+  "ui": {
+    "brand": "Afifa bil-Quran",
+    "home_label": "Afifa bil-Quran, home",
+    "skip": "Skip to content",
+    "nav_label": "Page sections",
+    "account_label": "Account",
+    "login": "Sign in",
+    "register": "Join us",
+    "other_lang": "العربية",
+    "other_lang_label": "النسخة العربية",
+    "menu_open": "Open menu",
+    "menu_close": "Close menu",
+    "menu_title": "Menu",
+    "lang_label": "Language",
+    "support_open": "Contact support",
+    "support_close": "Close the support window",
+    "support_title": "Need help?",
+    "support_text": "Contact the initiative's team:",
+    "support_whatsapp": "WhatsApp",
+    "support_email": "E-mail",
+    "soon": "Coming soon",
+    "menu": {
+      "home": "Home",
+      "about": "About us",
+      "services": "What we offer",
+      "harvest": "Our harvest",
+      "contact": "Contact us",
+      "faq": "FAQ"
+    }
+  },
+  "hero": {
+    "kicker": "The initiative",
+    "title": "Afifa bil-Quran",
+    "subtitle": "Specialised Quran and character-building circles for women university students",
+    "slogan": "Quran recited… a heart uplifted… modesty that speaks",
+    "text": "One weekly meeting where students gather around a surah of the Quran: recitation with correction, reflections that link the verses to daily life, and a simple tajweed lesson, in a circle led by an amira and cared for by a supervisor.",
+    "primary": "Join us",
+    "secondary": "Sign in",
+    "facts_label": "The initiative at a glance",
+    "facts": [
+      "One meeting a week",
+      "Half a page a week",
+      "One surah per academic year",
+      "In person or online"
+    ]
+  },
+  "highlights": {
+    "title": "At Afifa",
+    "intro": "News and fruits of the initiative, added here as they come.",
+    "items": [
+      {
+        "icon": "megaphone",
+        "title": "Announcements",
+        "text": "Registration dates, the start of the circles and news of the initiative."
+      },
+      {
+        "icon": "trophy",
+        "title": "Leaderboard",
+        "text": "Honouring the outstanding students of the circles."
+      },
+      {
+        "icon": "cap",
+        "title": "Graduation joy",
+        "text": "Moments of the graduation ceremony, in sound and picture."
+      },
+      {
+        "icon": "play",
+        "title": "From the circles",
+        "text": "Short reflections and lessons from the weekly meetings."
+      }
+    ]
+  },
+  "about": {
+    "title": "About us",
+    "brief_title": "The initiative",
+    "brief": [
+      "Afifa bil-Quran is a programme of specialised Quran and character-building circles for women university students, at the Waqf Quran School in Ibra, under the Directorate of Awqaf and Religious Affairs in North Al Sharqiyah.",
+      "Each week the students meet around one surah chosen for the academic year: they memorise half a page a week, reflect on its meanings, and carry them into their university and daily lives."
+    ],
+    "image_alt": "An open Mushaf on a wooden stand in the light of an arched window",
+    "founder": {
+      "label": "Founder of the initiative",
+      "name": "Ms Zainab bint Saeed bin Saif Al Maslahi",
+      "role": "Prepares, runs, guides and leads the initiative",
+      "title": "Religious counsellor at the Ministry of Awqaf and Religious Affairs (Directorate of Awqaf and Religious Affairs, North Al Sharqiyah)",
+      "monogram": "Z"
+    },
+    "vision": {
+      "title": "Vision",
+      "text": "That the Afifa bil-Quran circle be a refined Quranic environment that helps build the character of the Muslim student: aware, reflecting on the Book of Allah, proud of her values, and living the Quran in her university and daily life."
+    },
+    "mission": {
+      "title": "Mission",
+      "text": "To spread a culture of reflection and deep understanding of the Quran among university students through weekly educational meetings that link the meanings of the Quran to real life, and to strengthen the student's emotional, intellectual and spiritual wellbeing through a balanced method that brings together recitation, reflection and practice."
+    },
+    "goals": {
+      "title": "Goals",
+      "items": [
+        "Instil Islamic values through the divine method of the Quran.",
+        "Embrace the students and guide them towards sound thinking, free of cognitive distortions.",
+        "Ease the pressures a student faces in her family, at university or in society.",
+        "Prepare and empower Quranic and educational talent to take on leadership, supervision and guidance roles in the circles."
+      ]
+    },
+    "team": {
+      "title": "Our team and the leadership path",
+      "intro": "The initiative works through four roles, and a student can rise through them until she leads her own circle.",
+      "ranks": [
+        {
+          "name": "The leader",
+          "label": "Founder / general guide",
+          "text": "Sets the general policy of the initiative, chooses the surah for the academic year, and guides and oversees the quality of the work."
+        },
+        {
+          "name": "The supervisor",
+          "label": "Supervisory staff and coordinators of the Quran school",
+          "text": "Teachers and coordinators, together with amiras who were promoted after proving their ability and their commitment to running circles."
+        },
+        {
+          "name": "The amira",
+          "label": "Circle leader",
+          "text": "An outstanding student, in Quran, conduct and discipline, who completed last year's course and goes through a guidance and leadership training programme before leading a circle."
+        },
+        {
+          "name": "The student",
+          "label": "University participant",
+          "text": "Committed to the weekly meeting and to reflecting on the verses, and a candidate to become an amira in the years ahead."
+        }
+      ],
+      "rule_title": "How students rise",
+      "rule": "A student becomes an amira after reaching an advanced level in Quran, discipline and conduct and passing the training course; an amira becomes a supervisor once her excellence and her leadership of a circle are proven."
+    }
+  },
+  "services": {
+    "title": "What we offer",
+    "intro": "A balanced method of recitation, reflection and practice, without overloading the university student.",
+    "audience": {
+      "title": "Who it is for",
+      "lead": "Women university students",
+      "text": "Students who commit to the weekly meeting and to reflecting on the verses, and who want Quranic company that supports them in their studies and their lives."
+    },
+    "lessons": {
+      "title": "What is taught",
+      "items": [
+        {
+          "title": "The syllabus",
+          "text": "One surah per academic year, chosen by the leader of the initiative."
+        },
+        {
+          "title": "Memorisation",
+          "text": "Half a page a week only, for solid memorisation and deep reflection."
+        },
+        {
+          "title": "A simple tajweed lesson",
+          "text": "In every meeting, together with recitation correction."
+        }
+      ]
+    },
+    "place": {
+      "title": "Where and when",
+      "items": [
+        {
+          "title": "Place",
+          "text": "The initiative belongs to the Waqf Quran School in Ibra; meetings are in person or online through virtual platforms."
+        },
+        {
+          "title": "Frequency",
+          "text": "One meeting a week; the course ends in April."
+        },
+        {
+          "title": "Day and time",
+          "text": null
+        }
+      ]
+    },
+    "activities": {
+      "title": "Activities",
+      "items": [
+        "Recitation correction",
+        "Reflections linking the verses to daily life",
+        "A simple tajweed lesson",
+        "Interactive activities and enrichment"
+      ]
+    },
+    "platform": {
+      "title": "The Afifa platform for online meetings",
+      "text": "Students join their circle from a phone or computer without installing anything, recite and hear the corrections, and get reminders before each meeting.",
+      "button": "Go to the platform"
+    }
+  },
+  "harvest": {
+    "title": "Our harvest",
+    "intro": "The fruits of the initiative in numbers, published once the initiative confirms them.",
+    "items": [
+      { "label": "Supervisors", "value": null },
+      { "label": "Amiras", "value": null },
+      { "label": "Guests at the ceremony", "value": null },
+      { "label": "Graduates", "value": null }
+    ]
+  },
+  "contact": {
+    "title": "Contact us",
+    "intro": "We are glad to hear from you.",
+    "items": [
+      {
+        "icon": "instagram",
+        "title": "Instagram",
+        "value": "@al_afifa.7",
+        "href": "https://www.instagram.com/al_afifa.7/"
+      },
+      {
+        "icon": "mail",
+        "title": "Email",
+        "value": null,
+        "href": null
+      },
+      {
+        "icon": "whatsapp",
+        "title": "WhatsApp",
+        "value": null,
+        "href": null
+      }
+    ]
+  },
+  "faq": {
+    "title": "Frequently asked questions",
+    "items": [
+      {
+        "q": "Who is the initiative for?",
+        "a": "Women university students. The circles are designed for them: memorisation, reflection and character building, at half a page a week so as not to weigh on their studies."
+      },
+      {
+        "q": "How do I register for the Afifa bil-Quran circles?",
+        "a": "Create your account on the Afifa platform with the \"Join us\" button; the initiative's administration then adds you to your circle."
+      },
+      {
+        "q": "Who is the supervisor?",
+        "a": "Supervisors are the supervisory staff and coordinators of the Quran school: teachers and coordinators, together with amiras promoted after proving their ability and commitment to running circles."
+      },
+      {
+        "q": "How are students grouped?",
+        "a": "Students are grouped in circles. Each circle is led by an amira, an outstanding student who completed last year's course and passed a guidance and leadership training programme, and the circles are supervised by the Quran school's teachers and coordinators."
+      }
+    ]
+  },
+  "cta": {
+    "title": "One surah… and company that helps you reflect",
+    "text": "Join the Afifa bil-Quran circles: half a page a week, with your amira and your sisters.",
+    "button": "Join us",
+    "secondary": "Sign in"
+  },
+  "footer": {
+    "about": "Afifa bil-Quran: specialised Quran and character-building circles for women university students — the Waqf Quran School in Ibra.",
+    "sections_label": "Page sections",
+    "links_label": "Links",
+    "privacy": "Privacy policy",
+    "terms": "Terms of use",
+    "login": "Sign in",
+    "register": "Create an account",
+    "instagram": "Afifa bil-Quran on Instagram",
+    "rights": "© 2026 Afifa bil-Quran initiative"
+  }
+}

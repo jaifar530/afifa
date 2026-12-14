@@ -59,6 +59,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/auth/login", post(handlers::auth::login))
         .route("/api/auth/google", post(handlers::auth::google_auth))
         .route("/api/config", get(handlers::auth::public_config))
+        .route("/api/support-contact", get(handlers::app_settings::public_support_contact))
         .route("/api/auth/verify-email", post(handlers::auth::verify_email))
         .route(
             "/api/auth/resend-verification",

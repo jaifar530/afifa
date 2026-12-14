@@ -35,6 +35,13 @@
 		rewrite * /index.html
 		file_server
 	}
+	# AF-025: English version of the home page.
+	handle /en {
+		root * /srv-landing
+		header Cache-Control "no-cache"
+		rewrite * /en.html
+		file_server
+	}
 	@legal path /privacy /terms
 	handle @legal {
 		root * /srv-landing
