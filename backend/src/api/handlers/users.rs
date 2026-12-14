@@ -732,7 +732,7 @@ pub async fn update_user(
     ClientIp(ip): ClientIp,
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateUserRequest>,
-) -> Result<Json<UserPublic>, CodedError> {
+) -> Result<Json<UserPublic>, StatusError> {
     require_users_manage(&auth)?;
 
     let existing = sqlx::query_as::<_, UserPublic>(
@@ -746,8 +746,11 @@ pub async fn update_user(
     // AF-031 (plan 3.3, B6): the rank rule first. An admin account is
     // locked for everyone, also for the admin herself (her own name goes
     // through the profile endpoints): an e-mail change here would unlink a
-    // Google account and let a reset link go to the new address.
-    require_rank(&auth, Role::parse(&existing.role))?;
+    // Google account and let a reset link go to the new address. (The
+    // answers of this endpoint keep their `{"error"}` shape.)
+    if !Role::parse(&existing.role).is_some_and(|target| authz::may_manage_account(auth.role, target)) {
+        return Err(StatusError::new(StatusCode::FORBIDDEN, authz::ACCOUNT_LOCKED));
+    }
 
     // Same name rules as sign-up (production checks the name first).
     let checked_name = match req.name.as_deref() {
@@ -790,7 +793,7 @@ pub async fn update_user(
             if asked == Some(Role::Admin) {
                 return Err(StatusCode::FORBIDDEN.into());
             }
-            return Err(StatusError::new(StatusCode::BAD_REQUEST, "use_role_endpoint").into());
+            return Err(StatusError::new(StatusCode::BAD_REQUEST, "use_role_endpoint"));
         }
     }
 

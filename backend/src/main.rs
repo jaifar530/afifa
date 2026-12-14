@@ -114,9 +114,10 @@ async fn create_admin(name: String, email: String, password: String) -> Result<(
 
 /// AF-031: `promote-admin` and `demote-admin` (`maqraa::admin_commands`).
 /// Never migrates: refuses while migrations are pending, as `run-jobs` does.
-/// One line on success (the user id), one line on refusal (exit status 1).
+/// One line on success (the user id, on stdout), one line on refusal (on
+/// stderr, exit status 1), nothing else: no log subscriber is installed, so
+/// the startup log lines of the other commands are not printed either.
 async fn role_command(promote: bool, google_sub: Option<String>, email: Option<String>, to: String) -> Result<()> {
-    init_tracing()?;
     let config = AppConfig::load()?;
     let pool = create_pool(&config.database_url).await?;
     let pending = pending_migrations(&pool)
