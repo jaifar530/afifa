@@ -826,7 +826,11 @@ async fn t_teacher_afifa_room_and_meet_start() {
         .post(&format!("/api/join/{link2}"), json!({ "start": true }), T1)
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert_eq!(r.json["start_refused"], "session_already_in_progress", "{}", r.text);
+    assert_eq!(
+        r.json["start_refused"], "session_already_in_progress",
+        "{}",
+        r.text
+    );
     assert_eq!(r.json["url"], LINK);
     assert_eq!(f.session_status(m2).await, "scheduled");
     // Started: the next opening goes straight to Meet.

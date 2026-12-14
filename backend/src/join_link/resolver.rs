@@ -314,7 +314,10 @@ mod tests {
             slot(2, at(11, 15), Status::Scheduled),
         ];
         let live: HashSet<Uuid> = [Uuid::from_u128(1)].into();
-        assert_eq!(pick_live(&s, at(11, 5), &live), (Pick::InProgress, Some(1), None));
+        assert_eq!(
+            pick_live(&s, at(11, 5), &live),
+            (Pick::InProgress, Some(1), None)
+        );
         // Before its scheduled end it wins even with nobody in memory (a Meet
         // حلقة is never in memory).
         assert_eq!(pick(&s, at(10, 59)), (Pick::InProgress, Some(1), None));
@@ -341,7 +344,10 @@ mod tests {
         assert_eq!(pick(&s, at(17, 25)), (Pick::InWindow, Some(2), None));
         // Someone still in A's room: A keeps the link (the running one wins).
         let live: HashSet<Uuid> = [Uuid::from_u128(1)].into();
-        assert_eq!(pick_live(&s, at(17, 10), &live), (Pick::InProgress, Some(1), None));
+        assert_eq!(
+            pick_live(&s, at(17, 10), &live),
+            (Pick::InProgress, Some(1), None)
+        );
         // An earlier scheduled حلقة whose window is still open never takes
         // over a running later one.
         let s = [

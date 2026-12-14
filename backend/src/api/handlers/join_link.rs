@@ -341,7 +341,8 @@ pub async fn open_link(
     let teacher_meet_scheduled = role == LiveRole::Teacher && is_meet_enter && scheduled;
     let start_now = write && start && teacher_meet_scheduled && access.may(Permission::SessionRun);
     let needs_start = teacher_meet_scheduled && !start_now;
-    let mut start_refused = (write && start && teacher_meet_scheduled && !start_now).then_some("permission_disabled");
+    let mut start_refused =
+        (write && start && teacher_meet_scheduled && !start_now).then_some("permission_disabled");
     let url = if write && is_meet_enter && !needs_start {
         picked
             .and_then(|s| s.meet_link.as_deref().or(room.meet_link.as_deref()))
