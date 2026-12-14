@@ -11,7 +11,7 @@ import i18n from "../../i18n";
 
 let stored: Record<string, unknown>;
 let google: Record<string, unknown>;
-const get = vi.fn(async (url: string, _cfg?: unknown) => {
+const get = vi.fn(async (url: string) => {
   if (url === "admin/google") return { data: google };
   if (url === "users") {
     return {
@@ -37,7 +37,7 @@ const put = vi.fn(async (url: string, body: Record<string, unknown>) => {
 });
 vi.mock("../../lib/api", () => ({
   api: {
-    get: (url: string, cfg?: unknown) => get(url, cfg),
+    get: (url: string) => get(url),
     put: (url: string, body: Record<string, unknown>) => put(url, body),
   },
   userFacingApiError: () => "generic error",
