@@ -40,7 +40,7 @@ function detail(over: Record<string, unknown> = {}) {
   };
 }
 let current = detail();
-let sheetAnswer: unknown = null;
+const sheetAnswer: unknown = null;
 let sessionVenue: Record<string, unknown> = {};
 let roomVenue: Record<string, unknown> = {};
 const request = vi.fn();
