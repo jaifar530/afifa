@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { loadPublicConfig } from "../lib/publicConfig";
+import { CalendarCodeError, requestCalendarCode, requestMeetCode } from "../lib/googleAuth";
+import { apiErrorCode } from "./join";
 import { googleKeys, roomKeys, sessionKeys } from "../lib/queryKeys";
 import { useApiMutation } from "../lib/useApiMutation";
 import type { SessionPublic } from "../types";
@@ -159,6 +161,34 @@ export async function connectGoogle(code: string, purpose: GooglePurpose): Promi
     { headers: { "X-Requested-With": "XmlHttpRequest" } },
   );
   return data;
+}
+
+export type GrantResult =
+  | { kind: "granted"; status: GoogleStatus }
+  /** Popup closed, cancelled, or the permission unticked (`scope_missing`): nothing stored. */
+  | { kind: "denied"; status?: GoogleStatus }
+  | { kind: "error"; error: unknown };
+
+/**
+ * AF-035 (plan 5.6): Google's popup for one permission (to be called inside
+ * her press), then `POST /api/google/connect` with what it was asked for.
+ */
+export async function grantGooglePermission(purpose: GooglePurpose, loginHint?: string): Promise<GrantResult> {
+  let code: string;
+  try {
+    code = purpose === "meet" ? await requestMeetCode(loginHint) : await requestCalendarCode(loginHint);
+  } catch (err) {
+    if (err instanceof CalendarCodeError && (err.reason === "closed" || err.reason === "denied")) return { kind: "denied" };
+    return { kind: "error", error: err };
+  }
+  try {
+    const status = await connectGoogle(code, purpose);
+    const granted = purpose === "meet" ? status.meet : status.calendar;
+    return granted ? { kind: "granted", status } : { kind: "denied", status };
+  } catch (err) {
+    if (apiErrorCode(err) === "scope_missing") return { kind: "denied" };
+    return { kind: "error", error: err };
+  }
 }
 
 /** AF-035: revoke at Google and forget the credential (Calendar and Meet together). */

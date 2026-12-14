@@ -19,15 +19,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Copy, ImageIcon, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/Button";
-import { Modal } from "../ui/Modal";
+import { MeetConsentModals, type MeetConsentStep } from "../google/MeetConsentModals";
 import { MeetLinkField } from "./MeetLinkField";
 import { apiErrorCode } from "../../data/join";
-import { connectGoogle, type GoogleStatus } from "../../data/google";
+import { grantGooglePermission, type GoogleStatus } from "../../data/google";
 import { meetLinkErrorMessage, useCreateMeetSpace } from "../../data/venue";
-import { CalendarCodeError, preloadGooglePopup, requestMeetCode } from "../../lib/googleAuth";
+import { preloadGooglePopup } from "../../lib/googleAuth";
 import { normalizeMeetLink } from "../../lib/meetLink";
 import { googleKeys } from "../../lib/queryKeys";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
@@ -114,7 +114,7 @@ export interface MeetLinkPickerProps {
   onAutoWithdrawn?: () => void;
 }
 
-type Step = null | "explain" | "unverified";
+type Step = MeetConsentStep;
 
 export function MeetLinkPicker({
   scope,
@@ -278,37 +278,22 @@ export function MeetLinkPicker({
     setStep(null);
     setWorking(true);
     try {
-      let code: string;
-      try {
-        code = await requestMeetCode(email ?? undefined);
-      } catch (err) {
-        if (err instanceof CalendarCodeError && (err.reason === "closed" || err.reason === "denied")) denied();
-        else setMessage({ kind: "error", text: t("meetLink.errors.google_error") });
-        return;
-      }
-      let next: GoogleStatus;
-      try {
-        next = await connectGoogle(code, "meet");
-      } catch (err) {
-        if (apiErrorCode(err) === "scope_missing") denied();
-        else setMessage({ kind: "error", text: meetLinkErrorMessage(err) });
-        return;
-      }
-      qc.setQueryData(googleKeys.status(), next);
-      void qc.invalidateQueries({ queryKey: googleKeys.all });
-      if (!next.meet) {
+      const result = await grantGooglePermission("meet", email ?? undefined);
+      if (result.kind !== "error" && result.status) qc.setQueryData(googleKeys.status(), result.status);
+      if (result.kind === "granted") void qc.invalidateQueries({ queryKey: googleKeys.all });
+      if (result.kind === "denied") {
         denied();
+        return;
+      }
+      if (result.kind === "error") {
+        const code = apiErrorCode(result.error);
+        setMessage({ kind: "error", text: code ? meetLinkErrorMessage(result.error) : t("meetLink.errors.google_error") });
         return;
       }
       if (await createRoom()) setMessage({ kind: "ok", text: t("meetLink.created") });
     } finally {
       setWorking(false);
     }
-  }
-
-  function continueFromExplain() {
-    if (availability.status?.google_verified === true) void goToGoogle();
-    else setStep("unverified");
   }
 
   async function copyLink() {
@@ -479,53 +464,13 @@ export function MeetLinkPicker({
         </p>
       ) : null}
 
-      <Modal open={step === "explain"} title={t("meetLink.explainTitle")} onClose={() => setStep(null)}>
-        <div className="space-y-3 text-sm leading-relaxed text-[var(--color-text)]" data-testid="meet-explain">
-          <p>{t("meetLink.explainBody")}</p>
-          <p className="text-[var(--color-text-muted)]">{t("meetLink.explainDisconnect")}</p>
-        </div>
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => setStep(null)}>
-            {t("common.cancel")}
-          </Button>
-          <Button type="button" onClick={continueFromExplain} data-testid="meet-explain-continue">
-            {availability.status?.google_verified === true ? t("meetLink.goToGoogle") : t("meetLink.continue")}
-          </Button>
-        </div>
-      </Modal>
-
-      <Modal open={step === "unverified"} title={t("meetLink.unverifiedTitle")} onClose={() => setStep(null)}>
-        <div className="space-y-3 text-sm leading-relaxed text-[var(--color-text)]" data-testid="meet-unverified">
-          <p>{t("meetLink.unverifiedBody")}</p>
-          {/* The picture of Google's warning page is taken in live test T2 (plan 5.5). */}
-          <figure
-            className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 text-center"
-            data-testid="meet-unverified-screenshot"
-          >
-            <ImageIcon className="size-8 text-[var(--color-text-muted)]" aria-hidden />
-            <figcaption className="text-xs text-[var(--color-text-muted)]">{t("meetLink.screenshotPlaceholder")}</figcaption>
-          </figure>
-          <button
-            type="button"
-            className="text-sm font-medium text-[var(--color-primary)] underline-offset-2 hover:underline"
-            onClick={() => {
-              setStep(null);
-              setRow("paste");
-            }}
-            data-testid="meet-prefer-paste"
-          >
-            {t("meetLink.preferPaste")}
-          </button>
-        </div>
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => setStep(null)}>
-            {t("common.cancel")}
-          </Button>
-          <Button type="button" onClick={() => void goToGoogle()} data-testid="meet-unverified-continue">
-            {t("meetLink.goToGoogle")}
-          </Button>
-        </div>
-      </Modal>
+      <MeetConsentModals
+        step={step}
+        setStep={setStep}
+        verified={availability.status?.google_verified === true}
+        onGoToGoogle={() => void goToGoogle()}
+        onPreferPaste={() => setRow("paste")}
+      />
     </div>
   );
 }
