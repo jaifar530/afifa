@@ -439,3 +439,95 @@ describe("AF-039 / AF-035: what her start answered", () => {
     expect(container.innerHTML).not.toContain("meet.google.com");
   });
 });
+
+describe("AF-035 W2: the account line and the phone's waiting text", () => {
+  const EMAIL = "reem@example.org";
+  const waiting = (over: Partial<JoinAnswer> = {}) =>
+    answer({
+      state: "wait_start",
+      mode: "google_meet",
+      url: null,
+      session: { ...answer().session!, status: "scheduled" },
+      ...over,
+    });
+
+  it("a student waiting on a phone for a Google-made room: the button will appear here, with her e-mail, no Meet address", async () => {
+    setPointer(false);
+    openJoinLink.mockResolvedValue(waiting({ same_account_email: EMAIL }));
+    // The read-only status answer has no e-mail: the line stays.
+    fetchJoinStatus.mockResolvedValue(waiting());
+    const { container } = renderAt();
+    await flush();
+    const box = screen.getByTestId("join-wait-start");
+    expect(box).toHaveTextContent("لم تبدأ الأميرة الحلقة بعد. سيظهر زر الدخول هنا عند بدئها.");
+    expect(screen.getByTestId("join-same-account")).toHaveTextContent(
+      "ادخلي Google Meet بحساب Google نفسه الذي تدخلين به عفيفة",
+    );
+    expect(screen.getByTestId("join-same-account")).toHaveTextContent(EMAIL);
+    await flush(JOIN_POLL_MS);
+    expect(fetchJoinStatus).toHaveBeenCalled();
+    expect(screen.getByTestId("join-same-account")).toHaveTextContent(EMAIL);
+    expect(container.innerHTML).not.toContain("meet.google.com");
+  });
+
+  it("on a computer the waiting text stays AF-030's (it moves on by itself)", async () => {
+    setPointer(true);
+    openJoinLink.mockResolvedValue(waiting({ same_account_email: EMAIL }));
+    fetchJoinStatus.mockResolvedValue(waiting());
+    renderAt();
+    await flush();
+    expect(screen.getByTestId("join-wait-start")).toHaveTextContent("ستدخلين تلقائيًا عند بدئها.");
+  });
+
+  it("an Afifa-room wait on a phone keeps AF-030's text and has no account line", async () => {
+    setPointer(false);
+    openJoinLink.mockResolvedValue(waiting({ mode: "livekit", same_account_email: EMAIL }));
+    fetchJoinStatus.mockResolvedValue(waiting({ mode: "livekit" }));
+    renderAt();
+    await flush();
+    expect(screen.getByTestId("join-wait-start")).toHaveTextContent("ستدخلين تلقائيًا عند بدئها.");
+    expect(screen.queryByTestId("join-same-account")).toBeNull();
+  });
+
+  it("entering Meet: the account line with her e-mail under the button; the address only in the link itself", async () => {
+    setPointer(false);
+    openJoinLink.mockResolvedValue(
+      answer({ mode: "google_meet", url: `${MEET}?authuser=${encodeURIComponent(EMAIL)}`, same_account_email: EMAIL }),
+    );
+    renderAt();
+    await flush();
+    expect(screen.getByTestId("join-meet-link")).toHaveAttribute("href", `${MEET}?authuser=${encodeURIComponent(EMAIL)}`);
+    expect(screen.getByTestId("join-same-account")).toHaveTextContent(EMAIL);
+    // The address is never written out as text on her page.
+    expect(screen.getByTestId("join-page").textContent).not.toContain("meet.google.com");
+  });
+
+  it("no account line without the field (older server, pasted link) nor for the أميرة", async () => {
+    openJoinLink.mockResolvedValue(answer({ mode: "google_meet", url: MEET }));
+    const first = renderAt();
+    await flush();
+    expect(screen.getByTestId("join-meet")).toBeInTheDocument();
+    expect(screen.queryByTestId("join-same-account")).toBeNull();
+    first.unmount();
+
+    openJoinLink.mockResolvedValue(
+      answer({ mode: "google_meet", url: MEET, relation: "teacher", same_account_email: EMAIL }),
+    );
+    renderAt();
+    await flush();
+    expect(screen.getByTestId("join-meet")).toBeInTheDocument();
+    expect(screen.queryByTestId("join-same-account")).toBeNull();
+  });
+
+  it("the أميرة on a managed room still gets needs_start, so ?start=1 starts it (no redirect first)", async () => {
+    openJoinLink
+      .mockResolvedValueOnce(answer({ mode: "google_meet", relation: "teacher", needs_start: true, url: null }))
+      .mockResolvedValueOnce(answer({ mode: "google_meet", relation: "teacher", url: MEET, meet_open: "ok" }));
+    renderAt("/j/k7m2-p9xd?start=1&s=s1");
+    await flush();
+    await flush();
+    expect(openJoinLink).toHaveBeenCalledTimes(2);
+    expect(openJoinLink.mock.calls[1]![1]).toEqual({ start: true });
+    expect(screen.queryByTestId("probe")).toBeNull();
+  });
+});

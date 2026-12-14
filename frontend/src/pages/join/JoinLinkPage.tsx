@@ -60,6 +60,12 @@ export const meetNavigation = {
   },
 };
 
+/** AF-035 (5.8 point 6): the account line, for a student on a Google Meet answer only. */
+function sameAccountFor(answer: JoinAnswer, kept: string | null): string | null {
+  if (answer.relation !== "student" || answer.mode !== "google_meet") return null;
+  return answer.same_account_email || kept;
+}
+
 function modeLabelKey(mode: JoinMode | null): string {
   if (mode === "google_meet") return "delivery.meet";
   if (mode === "in_person") return "delivery.inPerson";
@@ -77,6 +83,9 @@ export function JoinLinkPage() {
   const [busy, setBusy] = useState(false);
   /** AF-039 / AF-035: what her start answered (an earlier حلقة ended, the room not opened). */
   const [startNotice, setStartNotice] = useState<StartNotice | null>(null);
+  /** AF-035: the e-mail of `join.sameAccount`. Only the logged POST carries it, so
+   * the read-only status checks while she waits do not make the line vanish. */
+  const [sameAccountEmail, setSameAccountEmail] = useState<string | null>(null);
 
   /** The code whose first opening went out (StrictMode runs effects twice). */
   const openedFor = useRef<string | null>(null);
@@ -97,6 +106,7 @@ export function JoinLinkPage() {
   const show = useCallback(
     (answer: JoinAnswer) => {
       if (!mounted.current) return;
+      if (answer.same_account_email) setSameAccountEmail(answer.same_account_email);
       const session = answer.session;
       if (answer.state === "enter" && answer.mode === "livekit" && session) {
         // The live page reads the حلقة again (its mode may just have changed).
@@ -233,6 +243,7 @@ export function JoinLinkPage() {
           busy={busy}
           meetUrl={meetUrl}
           startNotice={startNotice}
+          sameAccountEmail={sameAccountFor(view.answer, sameAccountEmail)}
           onStart={() => void post(true)}
           onRetry={() => void post(false)}
         />
@@ -348,6 +359,7 @@ function AnswerView({
   busy,
   meetUrl,
   startNotice,
+  sameAccountEmail,
   onStart,
   onRetry,
 }: {
@@ -356,6 +368,7 @@ function AnswerView({
   busy: boolean;
   meetUrl: string | null;
   startNotice: StartNotice | null;
+  sameAccountEmail: string | null;
   onStart: () => void;
   onRetry: () => void;
 }) {
@@ -383,6 +396,7 @@ function AnswerView({
               recorded={answer.relation === "student"}
               noAutoMove={!!answer.start_refused || !!startNotice}
             />
+            <SameAccountLine email={sameAccountEmail} />
           </>
         ) : answer.needs_start ? (
           <div className="flex flex-col items-center gap-3" data-testid="join-needs-start">
@@ -422,9 +436,11 @@ function AnswerView({
           <Hourglass className="size-10 animate-pulse text-[var(--color-primary)]" aria-hidden />
           <p className="text-base font-semibold text-[var(--color-text)]">{t("join.waitingTitle")}</p>
           <p className="text-sm text-[var(--color-text-muted)]" role="status">
-            {t("join.waitingTeacher")}
+            {/* AF-035: a phone never moves on by itself (app links need a tap), so it says where the button will be. */}
+            {answer.mode === "google_meet" && !isDesktopPointer() ? t("join.waitingTeacherPhone") : t("join.waitingTeacher")}
           </p>
           {when ? <p className="text-sm text-[var(--color-text)]">{when}</p> : null}
+          <SameAccountLine email={sameAccountEmail} />
         </div>
       );
       break;
@@ -468,6 +484,20 @@ function AnswerView({
         </Link>
       ) : null}
     </div>
+  );
+}
+
+/** «ادخلي Google Meet بحساب Google نفسه …» with her Afifa e-mail (never the Meet address). */
+function SameAccountLine({ email }: { email: string | null }) {
+  const { t } = useTranslation();
+  if (!email) return null;
+  return (
+    <p
+      className="w-full min-w-0 break-words rounded-xl bg-[var(--color-primary)]/5 px-3 py-2 text-sm text-[var(--color-text)]"
+      data-testid="join-same-account"
+    >
+      {t("join.sameAccount", { email: `⁨${email}⁩` })}
+    </p>
   );
 }
 
