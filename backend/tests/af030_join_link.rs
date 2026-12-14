@@ -886,6 +886,15 @@ async fn t_observers_admin_and_supervisor_in_scope() {
     );
     let rel: Vec<String> = f.hits(room).await.into_iter().map(|h| h.2).collect();
     assert_eq!(rel, ["observer", "observer", "observer"]);
+    // Leave the global switch as other suites expect it.
+    let r = f
+        .put(
+            "/api/admin/role-settings",
+            json!({ "key": "supervisor_manage", "enabled": true }),
+            A,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
 }
 
 #[tokio::test]
@@ -1435,6 +1444,63 @@ async fn t_session_venue_get_put_switch_and_series() {
     assert_eq!(
         (r.json["venue"].as_str(), r.json["meet_link"].as_str()),
         (Some("google_meet"), Some(LINK))
+    );
+    // apply_to_series without a link: the حلقة's own link goes to the series,
+    // so the coming weeks are never on Meet without one.
+    let own_only = f.room(T1, "afifa").await;
+    let o = f
+        .session(own_only, Utc::now() + Duration::days(2), "scheduled")
+        .await;
+    let own_link = "https://meet.google.com/own-link-abc";
+    let r = f
+        .put(
+            &format!("/api/sessions/{o}/venue"),
+            json!({ "venue": "google_meet", "meet_link": own_link }),
+            T1,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let r = f
+        .put(
+            &format!("/api/sessions/{o}/venue"),
+            json!({ "venue": "google_meet", "apply_to_series": true }),
+            T1,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(
+        (
+            r.json["venue"].as_str(),
+            r.json["venue_override"].as_str(),
+            r.json["meet_link"].as_str(),
+            r.json["room_meet_link"].as_str()
+        ),
+        (Some("google_meet"), None, None, Some(own_link))
+    );
+    let r = f.get(&format!("/api/rooms/{own_only}/venue"), T1).await;
+    assert_eq!(
+        (r.json["venue"].as_str(), r.json["meet_link"].as_str()),
+        (Some("google_meet"), Some(own_link))
+    );
+    // Neither the حلقة nor the series has a link: refused.
+    let bare = f.room(T1, "afifa").await;
+    let b = f
+        .session(bare, Utc::now() + Duration::days(2), "scheduled")
+        .await;
+    let r = f
+        .put(
+            &format!("/api/sessions/{b}/venue"),
+            json!({ "venue": "google_meet", "apply_to_series": true }),
+            T1,
+        )
+        .await;
+    assert_eq!(
+        (r.status, code_of(&r)),
+        (StatusCode::BAD_REQUEST, "meet_link_required")
+    );
+    assert_eq!(
+        f.get(&format!("/api/rooms/{bare}/venue"), T1).await.json["venue"],
+        "livekit"
     );
     // A completed حلقة is not changed.
     sqlx::query("UPDATE sessions SET status = 'completed' WHERE id = $1")

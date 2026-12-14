@@ -585,13 +585,15 @@ pub async fn set_session_venue(
     // What is stored after this request.
     let (new_session_venue, new_room_venue, new_session_link, new_room_link) = if to_series {
         let v = venue_change.clone().flatten();
-        // The series takes the choice; the حلقة follows it, and a link
-        // given becomes the series' (the حلقة's own one would win over it).
-        let (s_link, r_link) = match &link {
-            Some(l) => (None, l.clone()),
-            None => (row.session_link.clone(), row.room_link.clone()),
+        // The series takes the choice and the حلقة follows it (its override
+        // and own link are cleared). The series' link: the one given, else
+        // its own, else the حلقة's own link (promoted), so the coming weeks
+        // never end up on Meet without a link.
+        let r_link = match &link {
+            Some(l) => l.clone(),
+            None => row.room_link.clone().or_else(|| row.session_link.clone()),
         };
-        (None, v.unwrap_or_else(|| row.room_venue.clone()), s_link, r_link)
+        (None, v.unwrap_or_else(|| row.room_venue.clone()), None, r_link)
     } else {
         let s_venue = match &venue_change {
             Some(v) => v.clone(),

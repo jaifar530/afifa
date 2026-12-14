@@ -65,6 +65,9 @@ pub fn http_client() -> &'static reqwest::Client {
     })
 }
 
+/// AF-030: the stuck-حلقة job first runs this long after the backend starts.
+pub const STUCK_JOB_FIRST_RUN_AFTER: Duration = Duration::from_secs(5 * 60);
+
 /// All AF-009 routes.
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -103,7 +106,11 @@ pub fn spawn_background(state: AppState) {
     }
 
     tokio::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(60));
+        // AF-030: the first run waits until clients had time to reconnect
+        // after a restart (the server's memory of live rooms starts empty, and
+        // a حلقة running over time must not be completed in that gap).
+        let first = tokio::time::Instant::now() + STUCK_JOB_FIRST_RUN_AFTER;
+        let mut interval = tokio::time::interval_at(first, Duration::from_secs(60));
         loop {
             interval.tick().await;
             handlers::complete_stale_sessions(&state, chrono::Utc::now()).await;
