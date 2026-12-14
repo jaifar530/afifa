@@ -59,6 +59,10 @@ export interface AdminGoogle {
   calendar_meet_cleared?: number;
   /** AF-035: rooms made by Afifa, by state. */
   meet_spaces?: { active: number; lost: number; unmanaged: number };
+  /** AF-035: the Meet API can be used (client, secret and key present). */
+  meet_api_ready?: boolean;
+  /** AF-035: users holding a working connection with the Meet permission. */
+  meet_connected?: number;
 }
 
 /** AF-035 (plan 5.7): users who ever granted a Google permission; never goes down. */
@@ -68,6 +72,14 @@ export interface AdminGoogleGrants {
   warn_at: number;
   guard_at: number;
   guard_lifted: boolean;
+}
+
+/** Plan 5.7: amber from `warn_at`, red from `guard_at`, only while Google has not verified the app. */
+export function grantsTone(grants: AdminGoogleGrants, verified: boolean): "normal" | "amber" | "red" {
+  if (verified) return "normal";
+  if (grants.count >= grants.guard_at) return "red";
+  if (grants.count >= grants.warn_at) return "amber";
+  return "normal";
 }
 
 export interface GoogleTester {
@@ -204,13 +216,20 @@ export function useDisconnectGoogle(onSuccess?: () => void, onError?: (message: 
 }
 
 /** AF-035: replace the test accounts list (super admin). */
-export function useSetGoogleTesters(onSuccess?: () => void, onError?: (message: string) => void) {
+export function useSetGoogleTesters(onSuccess?: () => void, onError?: (message: string, err: unknown) => void) {
   return useApiMutation<unknown, string[]>({
     mutationFn: async (userIds) => (await api.put("admin/google/testers", { user_ids: userIds })).data,
     invalidates: [googleKeys.admin()],
     onSuccess: () => onSuccess?.(),
-    onError: (message) => onError?.(message),
+    onError: (message, err) => onError?.(message, err),
   });
+}
+
+/** W3: the key for the testers PUT's refusals (`google/handlers.rs`): over 200 accounts, or an unknown id. */
+export function testersErrorKey(err: unknown): string | null {
+  const code = googleErrorCode(err);
+  if (code === "too_many_testers" || code === "unknown_user") return `adminGoogleSettings.testersErrors.${code}`;
+  return null;
 }
 
 export function useAdminGoogle(enabled = true) {

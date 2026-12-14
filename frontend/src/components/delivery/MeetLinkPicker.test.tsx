@@ -221,6 +221,48 @@ describe("preselection (plan 5.5)", () => {
   });
 });
 
+describe("W4: the card look follows the radio only (both languages, both widths)", () => {
+  const LOOK = "bg-[var(--color-primary-tint)]";
+  function card(row: string) {
+    return screen.getByTestId(`meet-row-${row}`);
+  }
+  function expectLook(row: string, on: boolean) {
+    const c = card(row);
+    expect(c.getAttribute("data-state"), row).toBe(on ? "checked" : "unchecked");
+    expect(c.className.includes(LOOK), `${row} tint`).toBe(on);
+    expect(c.className.includes("border-[var(--color-primary)]"), `${row} border`).toBe(on);
+    expect(screen.getByTestId(`meet-row-${row}-radio`).getAttribute("aria-checked"), `${row} radio`).toBe(on ? "true" : "false");
+    // The look changes in the same frame as the radio (no colour fade a
+    // screenshot can catch half-way), and nothing in it depends on the width.
+    expect(c.className).not.toMatch(/\btransition/);
+    expect(c.className).not.toMatch(/\b(sm|md|lg):/);
+  }
+
+  for (const lang of ["ar", "en"] as const) {
+    it(`${lang}: a Google-made link, then «ألصق رابطي»: row A loses the look, row B takes it`, async () => {
+      await i18n.changeLanguage(lang);
+      try {
+        roomData = room({ meet_link: MADE, meet_link_source: "google", meet_space: space() });
+        statusData = status({ connected: true, meet: true });
+        await seriesCard();
+        await screen.findByTestId("meet-auto-ready");
+        expectLook("auto", true);
+        expectLook("paste", false);
+        fireEvent.click(screen.getByTestId("meet-row-paste-radio"));
+        expectLook("auto", false);
+        expectLook("paste", true);
+        // The ready state shows only inside the selected row A.
+        expect(screen.queryByTestId("meet-auto-ready")).toBeNull();
+        fireEvent.click(screen.getByTestId("meet-row-auto-radio"));
+        expectLook("auto", true);
+        expectLook("paste", false);
+      } finally {
+        await i18n.changeLanguage("ar");
+      }
+    });
+  }
+});
+
 describe("row A hidden when not offered", () => {
   it("meet_offered false: AF-030's field only, no radio rows", async () => {
     statusData = status({ meet_offered: false });

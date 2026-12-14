@@ -44,6 +44,10 @@ export const AUDIT_ACTIONS = [
   "session_venue_switched",
   // AF-039: a start ended her earlier حلقة that was past its time.
   "session_auto_completed",
+  // AF-035 (B2): the server started a حلقة because its أميرة was already in
+  // its Google Meet room (`audit::Action::SessionAutoStarted`, parsed by the
+  // list's filter like every action of `Action::ALL`).
+  "session_auto_started",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

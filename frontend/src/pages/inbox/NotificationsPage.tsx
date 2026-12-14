@@ -6,13 +6,29 @@
 
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { AlarmClock, BellOff, CalendarClock, ClipboardCheck, Mail, MapPin, PenLine, ShieldAlert, UserRoundSearch, UsersRound } from "lucide-react";
+import {
+  AlarmClock,
+  BellOff,
+  CalendarClock,
+  ClipboardCheck,
+  ClipboardList,
+  Mail,
+  MapPin,
+  PenLine,
+  RefreshCw,
+  ShieldAlert,
+  UserRoundSearch,
+  UserRoundX,
+  UsersRound,
+} from "lucide-react";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Button } from "../../components/ui/Button";
 import { cn } from "@/lib/utils";
-import { entryLink, entrySessions, useInbox, useMarkAllRead, useMarkRead, type InboxEntry } from "../../data/inbox";
+import { entryActions, entryLink, entrySessions, useInbox, useMarkAllRead, useMarkRead, type InboxEntry } from "../../data/inbox";
+import { can } from "../../lib/permissions";
+import { useAuthStore } from "../../stores/authStore";
 import { formatAgeSince, formatDayTime } from "../../components/attendance/format";
 import { sheetLabel } from "../../components/attendance/AttendanceSheetPanel";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
@@ -30,6 +46,10 @@ const ICONS = {
   reminder_forecast: Mail,
   email_month_80: Mail,
   google_grants: ShieldAlert,
+  meet_space_replaced: RefreshCw,
+  meet_attendance_auto_confirmed: ClipboardCheck,
+  meet_attendance_left: ClipboardList,
+  meet_attendance_unregistered: UserRoundX,
 } as const;
 
 const num = (v: unknown): number => (typeof v === "number" ? v : 0);
@@ -88,6 +108,36 @@ function ChangeRequestEntry({ entry, lang }: { entry: InboxEntry; lang: string }
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/**
+ * W3 (B2's `meet_space_replaced`): Google lost her room and Afifa made another
+ * (the Afifa link is unchanged), or she is the series' new أميرة and a room was
+ * made for her, or not (she connects Google first). Never a Meet address.
+ */
+function ReplacedEntry({ entry, lang }: { entry: InboxEntry; lang: string }) {
+  const { t } = useTranslation();
+  const p = entry.payload;
+  const room = str(p.room_name);
+  const head =
+    p.reason === "teacher_changed"
+      ? p.made === true
+        ? "inbox.kinds.meet_space_teacher_made"
+        : "inbox.kinds.meet_space_teacher_not_made"
+      : p.reason === "no_permission"
+        ? "inbox.kinds.meet_space_no_permission"
+        : "inbox.kinds.meet_space_lost";
+  const at = str(p.scheduled_at);
+  return (
+    <>
+      <p className="font-medium">{t(head, { room })}</p>
+      {p.scope === "session" && at ? (
+        <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+          {t("inbox.kinds.meet_space_for_session", { when: formatDayTime(at, str(p.timezone) || "Asia/Muscat", lang) })}
+        </p>
+      ) : null}
+    </>
+  );
+}
 
 function EntryText({ entry, lang }: { entry: InboxEntry; lang: string }) {
   const { t } = useTranslation();
@@ -175,7 +225,7 @@ function EntryText({ entry, lang }: { entry: InboxEntry; lang: string }) {
             ? t("inbox.kinds.session_reminder_a_time", { time })
             : t("inbox.kinds.session_reminder_a")
           : minutes > 0
-            ? t("inbox.kinds.session_reminder_b_minutes", { minutes })
+            ? t("inbox.kinds.session_reminder_b_minutes", { count: minutes })
             : t("inbox.kinds.session_reminder_b");
       return (
         <>
@@ -220,6 +270,19 @@ function EntryText({ entry, lang }: { entry: InboxEntry; lang: string }) {
         </p>
       );
     }
+    case "meet_space_replaced":
+      return <ReplacedEntry entry={entry} lang={lang} />;
+    // W3 (B3): the payloads carry ids and counts only (no series name or time).
+    case "meet_attendance_auto_confirmed":
+      return (
+        <p className="font-medium">
+          {t("att.meet.autoConfirmedNote", { present: num(entry.payload.present), absent: num(entry.payload.absent) })}
+        </p>
+      );
+    case "meet_attendance_left":
+      return <p className="font-medium">{t("att.meet.reminderLeft", { count: num(entry.payload.left) })}</p>;
+    case "meet_attendance_unregistered":
+      return <p className="font-medium">{t("att.meet.notRegisteredNote")}</p>;
     default:
       return <p className="font-medium">{t("inbox.kinds.other")}</p>;
   }
@@ -232,12 +295,14 @@ export function NotificationsPage() {
   const inbox = useInbox();
   const markRead = useMarkRead();
   const markAll = useMarkAllRead();
+  const user = useAuthStore((s) => s.user);
+  const mayEditSeries = can(user, "room_edit");
   const items = inbox.data?.items ?? [];
   const unread = inbox.data?.unread ?? 0;
 
-  const open = (e: InboxEntry) => {
+  const open = (e: InboxEntry, to: string = entryLink(e)) => {
     if (!e.read_at) markRead.mutate(e.id);
-    void navigate(entryLink(e));
+    void navigate(to);
   };
 
   return (
@@ -269,17 +334,15 @@ export function NotificationsPage() {
           <ul className="divide-y divide-border" data-testid="inbox-list">
             {items.map((e) => {
               const Icon = ICONS[e.kind as keyof typeof ICONS] ?? ClipboardCheck;
+              const actions = entryActions(e, mayEditSeries);
               return (
-                <li key={e.id}>
+                <li key={e.id} className={cn(!e.read_at && "bg-primary/5")}>
                   <button
                     type="button"
                     onClick={() => open(e)}
                     data-testid={`inbox-entry-${e.id}`}
                     data-unread={e.read_at ? undefined : "true"}
-                    className={cn(
-                      "flex w-full items-start gap-3 p-3 text-start hover:bg-muted/50",
-                      !e.read_at && "bg-primary/5",
-                    )}
+                    className="flex w-full items-start gap-3 p-3 text-start hover:bg-muted/50"
                   >
                     <Icon className="mt-1 size-5 shrink-0 text-[var(--color-text-muted)]" aria-hidden />
                     <span className="min-w-0 flex-1">
@@ -291,6 +354,23 @@ export function NotificationsPage() {
                     </span>
                     {!e.read_at ? <span className="mt-2 size-2 shrink-0 rounded-full bg-primary" aria-hidden /> : null}
                   </button>
+                  {actions.length > 0 ? (
+                    <div className="flex flex-wrap gap-2 px-3 pb-3 ps-11" data-testid={`inbox-actions-${e.id}`}>
+                      {actions.map((a) => (
+                        <Button
+                          key={a.key}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="min-h-10"
+                          data-testid={`inbox-action-${a.key}-${e.id}`}
+                          onClick={() => open(e, a.to)}
+                        >
+                          {t(a.label)}
+                        </Button>
+                      ))}
+                    </div>
+                  ) : null}
                 </li>
               );
             })}

@@ -390,7 +390,7 @@ function AnswerView({
                 {t(`join.startRefused.${answer.start_refused}`)}
               </p>
             ) : null}
-            {answer.relation === "teacher" ? <StartNotices notice={startNotice} /> : null}
+            {answer.relation === "teacher" ? <StartNotices notice={startNotice} reconnectInNewTab /> : null}
             <MeetEnter
               url={meetUrl}
               recorded={answer.relation === "student"}

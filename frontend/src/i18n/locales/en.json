@@ -2014,7 +2014,11 @@
       "google_unavailable": "Google cannot be reached right now. Try again shortly.",
       "google_calendar_disabled": "Google Calendar connection is not available right now.",
       "requested_with_required": "The request could not be sent. Refresh the page and try again.",
-      "forbidden": "Only teachers can connect a calendar."
+      "forbidden": "Only teachers can connect a calendar.",
+      "scope_missing": "Calendar permission was not given, so nothing was connected.",
+      "google_error": "Could not connect to Google. Try again.",
+      "google_cap_reached": "New Google connections are paused until Google's review ends.",
+      "not_offered": "Connecting the calendar is not available for your account now."
     }
   },
   "venue": {
@@ -2044,7 +2048,10 @@
     "attempts": "Attempts: {{count}}",
     "retry": "Retry",
     "loadFailed": "Could not load the Google status.",
-    "meetHint": "The teacher pastes the Google Meet link. Set in Settings: “Allow sessions on Google Meet”."
+    "meetHint": "The teacher pastes the Google Meet link. Set in Settings: “Allow sessions on Google Meet”.",
+    "grantsLabel": "Circle leaders who granted a Google permission",
+    "grantsHint": "Everyone who ever gave Afifa a Google permission (Calendar or Meet); the number never goes down. Google's limit is 100 until the review ends; the guard and details are in the Google settings.",
+    "settingsLink": "Settings"
   },
   "adminSettings": {
     "nav": "Settings",
@@ -2175,7 +2182,8 @@
       "meet_space_replaced": "Meet room replaced",
       "meet_space_retired": "Meet room retired",
       "google_connected": "Google connected",
-      "google_disconnected": "Google disconnected"
+      "google_disconnected": "Google disconnected",
+      "session_auto_started": "Session started automatically"
     },
     "details": {
       "venueChanged": "From {{from}} to {{to}}",
@@ -2212,8 +2220,14 @@
       "googleScopeCalendar": "Calendar",
       "googleScopeMeet": "Google Meet",
       "meetSpaceForSession": "For one session",
-      "meetSpaceForSeries": "For the series"
-    }
+      "meetSpaceForSeries": "For the series",
+      "autoStartedOwner": "The circle leader was in Google Meet with the account that made the room",
+      "autoStartedIdentity": "The circle leader was in Google Meet with an account she confirmed as hers (\"This is me\")",
+      "autoStartedInMeet": "The circle leader was in Google Meet",
+      "meetSpaceLost": "The Meet room was replaced because Google no longer finds it",
+      "meetSpaceTeacherChanged": "A Meet room was made for the new circle leader"
+    },
+    "system": "Afifa (automatically)"
   },
   "supervision": {
     "board": {
@@ -3299,6 +3313,7 @@
     "confirm": "Confirm attendance",
     "confirmNeedsAll": "Attendance can be confirmed once every student has a status.",
     "confirmAfterStart": "Attendance can be confirmed after the session starts.",
+    "freeHalaqa": "A free halaqa: this list is for your information and needs no confirmation.",
     "noStudents": "No students in this session.",
     "notHeld": {
       "button": "Not held",
@@ -3352,7 +3367,13 @@
       "not_found": "The session does not exist, or is outside your scope.",
       "generic": "Could not save. Try again.",
       "load": "Could not load the attendance.",
-      "records_expired": "More than 30 days have passed; Google's list is no longer available."
+      "records_expired": "More than 30 days have passed; Google's list is no longer available.",
+      "meet_attendance_off": "Reading attendance from Google Meet is turned off.",
+      "meet_not_read": "Google's list has not arrived yet. Try again shortly.",
+      "participant_not_unknown": "This participant was already dealt with. Reload the page.",
+      "nothing_to_undo": "There is nothing to undo.",
+      "not_a_meet_sheet": "This session was not held in a Meet room made by Afifa.",
+      "google_unavailable": "Google did not answer just now. Try again in a moment."
     },
     "banner": {
       "openTitle": "Attendance not confirmed yet ({{count}})",
@@ -3424,13 +3445,22 @@
       "session_reminder_a": "Reminder: your session today",
       "session_reminder_a_time": "Reminder: your session today at {{time}}",
       "session_reminder_b": "Your session starts soon",
-      "session_reminder_b_minutes": "Your session starts in {{minutes}} minutes",
+      "session_reminder_b_minutes_one": "Your session starts in {{count}} minute",
+      "session_reminder_b_minutes_other": "Your session starts in {{count}} minutes",
       "reminder_forecast": "Tomorrow's reminders exceed the e-mail allowance",
-      "reminder_forecast_detail": "Tomorrow's reminders: {{needed}} e-mails, {{budget}} available. The first reminder is sent; the second stays in the notifications only.",
+      "reminder_forecast_detail": "Tomorrow's reminder e-mails: {{needed}}, available: {{budget}}. The first reminder is sent; the second stays in the notifications only.",
       "email_month_80": "This month's e-mail reached 80% of the limit",
-      "email_month_80_detail": "{{sent}} of {{budget}} e-mails this month.",
+      "email_month_80_detail": "E-mails this month: {{sent}} of {{budget}}.",
       "google_grants_guard": "Circle leaders who granted a Google permission reached {{n}} of {{cap}}: new connections are stopped until the guard is lifted",
-      "google_grants": "Circle leaders who granted a Google permission reached {{n}} of {{cap}}"
+      "google_grants": "Circle leaders who granted a Google permission reached {{n}} of {{cap}}",
+      "meet_space_lost": "Google can no longer find the Meet room of the series “{{room}}”, so Afifa made a new one. The Afifa link is unchanged; your students enter through it as usual.",
+      "meet_space_no_permission": "Google no longer lets Afifa use the Meet room of the series “{{room}}”, so Afifa made a new one. The Afifa link is unchanged; your students enter through it as usual.",
+      "meet_space_teacher_made": "You are now the circle leader of the series “{{room}}”, and Afifa made its Meet room in your Google account. The Afifa link is unchanged.",
+      "meet_space_teacher_not_made": "You are now the circle leader of the series “{{room}}”, and no Meet room has been made for it in your account yet. Connect Google from your profile, then create the link under “How the session is held”, or paste your own. Until then its sessions are held in the Afifa room.",
+      "meet_space_for_session": "For the session of {{when}}",
+      "review": "Review",
+      "newLinkAction": "Make a new link",
+      "openSeries": "How the session is held"
     }
   },
   "changeRequests": {
@@ -3780,11 +3810,16 @@
       "scope_missing": "Permission was not given. You can paste your own link instead.",
       "google_error": "Could not connect to Google. Try again.",
       "forbidden": "You may not do this.",
-      "generic": "Could not create the link. Try again."
+      "generic": "Could not create the link. Try again.",
+      "room_archived": "This series is archived.",
+      "not_found": "The series or session was not found, or is outside your access.",
+      "invalid_code": "Google's code expired. Try again.",
+      "refresh_token_missing": "Google did not send a lasting permission. Remove Afifa's access in your Google account, then connect again."
     },
     "useSeries": "The series' link",
     "useSeriesHint": "No link of its own; the session uses the series' link.",
-    "toSeries": "The link Afifa created for this session will be closed and the series' link used."
+    "toSeries": "The link Afifa created for this session will be closed and the series' link used.",
+    "openUnmanaged": "The Google connection is broken. In Meet's host controls set access to \"Open\", or admit your students yourself, then reconnect from your profile."
   },
   "googleConnection": {
     "title": "Google connection",
@@ -3853,7 +3888,11 @@
     "spacesActive": "Active",
     "spacesLost": "Lost",
     "spacesUnmanaged": "Not managed by Afifa",
-    "invalidSetting": "A value is outside the allowed range."
+    "invalidSetting": "A value is outside the allowed range.",
+    "testersErrors": {
+      "too_many_testers": "The list holds at most 200 accounts.",
+      "unknown_user": "One of the accounts no longer exists. Reload the page."
+    }
   },
   "adminReminders": {
     "title": "Reminders before a session",
@@ -3885,14 +3924,16 @@
       "missingHeading": "Students not seen in the meeting ({{n}})",
       "openedNotSeen": "Opened the Afifa link at {{time}} and was not seen in Meet",
       "neverOpened": "Did not open the link",
-      "shortStay": "Stayed {{m}} of {{of}} minutes",
+      "shortStay_one": "Stayed {{count}} of {{of}} minutes",
+      "shortStay_other": "Stayed {{count}} of {{of}} minutes",
       "inMeet": "In Google Meet from {{from}} to {{to}} ({{m}} min)",
       "viaRemembered": "Through another account you confirmed",
       "notHer": "That is not her",
       "autoConfirmed": "Confirmed automatically from Google Meet",
-      "autoConfirmedNote": "Today's attendance was confirmed automatically: {{present}} present, {{absent}} absent.",
+      "autoConfirmedNote": "Today's attendance was confirmed automatically. Present: {{present}}, absent: {{absent}}.",
       "autoClosed": "Closed automatically without review",
-      "reminderLeft": "{{n}} students in today's attendance still need your decision.",
+      "reminderLeft_one": "{{count}} student in today's attendance still needs your decision.",
+      "reminderLeft_other": "{{count}} students in today's attendance still need your decision.",
       "notRegisteredNote": "Someone who is not registered was in your session. If you do not know her, make a new link.",
       "waiting": "Waiting for the attendance list from Google…",
       "none": "No list came from Google; this is what the Afifa link recorded.",
@@ -3926,7 +3967,8 @@
         "since": "Since {{date}}",
         "remove": "Remove",
         "removeConfirm": "Remove this account from {{name}}? Her attendance will no longer be recognised through it.",
-        "removed": "The account was removed."
+        "removed": "The account was removed.",
+        "teacherAccount": "The circle leader's own account (\"This is me\")"
       }
     }
   },

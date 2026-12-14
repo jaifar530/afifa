@@ -2014,7 +2014,11 @@
       "google_unavailable": "Google est injoignable pour le moment. Réessayez dans un instant.",
       "google_calendar_disabled": "La connexion à Google Agenda n'est pas disponible pour le moment.",
       "requested_with_required": "La demande n'a pas pu être envoyée. Actualisez la page et réessayez.",
-      "forbidden": "Seuls les enseignants peuvent connecter un agenda."
+      "forbidden": "Seuls les enseignants peuvent connecter un agenda.",
+      "scope_missing": "L'autorisation Agenda n'a pas été donnée ; rien n'a été connecté.",
+      "google_error": "Connexion à Google impossible. Réessayez.",
+      "google_cap_reached": "Les nouvelles connexions Google sont suspendues jusqu'à la fin de l'examen de Google.",
+      "not_offered": "La connexion de l'agenda n'est pas disponible pour votre compte pour le moment."
     }
   },
   "venue": {
@@ -2044,7 +2048,10 @@
     "attempts": "Tentatives : {{count}}",
     "retry": "Réessayer",
     "loadFailed": "Impossible de charger l'état Google.",
-    "meetHint": "L'enseignante colle le lien Google Meet. Réglage dans Paramètres : « Autoriser les séances sur Google Meet »."
+    "meetHint": "L'enseignante colle le lien Google Meet. Réglage dans Paramètres : « Autoriser les séances sur Google Meet ».",
+    "grantsLabel": "Responsables ayant accordé une autorisation Google",
+    "grantsHint": "Toutes celles qui ont un jour donné une autorisation Google à Afifa (Agenda ou Meet) ; le nombre ne baisse jamais. La limite de Google est de 100 jusqu'à la fin de l'examen ; la protection et les détails sont dans les paramètres Google.",
+    "settingsLink": "Paramètres"
   },
   "adminSettings": {
     "nav": "Paramètres",
@@ -2175,7 +2182,8 @@
       "meet_space_replaced": "Salle Meet remplacée",
       "meet_space_retired": "Salle Meet retirée",
       "google_connected": "Google connecté",
-      "google_disconnected": "Google déconnecté"
+      "google_disconnected": "Google déconnecté",
+      "session_auto_started": "Séance démarrée automatiquement"
     },
     "details": {
       "venueChanged": "De {{from}} à {{to}}",
@@ -2212,8 +2220,14 @@
       "googleScopeCalendar": "Agenda",
       "googleScopeMeet": "Google Meet",
       "meetSpaceForSession": "Pour une séance",
-      "meetSpaceForSeries": "Pour la série"
-    }
+      "meetSpaceForSeries": "Pour la série",
+      "autoStartedOwner": "La responsable était dans Google Meet avec le compte qui a créé la salle",
+      "autoStartedIdentity": "La responsable était dans Google Meet avec un compte qu'elle a confirmé comme le sien (« C'est moi »)",
+      "autoStartedInMeet": "La responsable était dans Google Meet",
+      "meetSpaceLost": "La salle Meet a été remplacée car Google ne la trouve plus",
+      "meetSpaceTeacherChanged": "Une salle Meet a été créée pour la nouvelle responsable"
+    },
+    "system": "Afifa (automatiquement)"
   },
   "supervision": {
     "board": {
@@ -3299,6 +3313,7 @@
     "confirm": "Valider les présences",
     "confirmNeedsAll": "Les présences se valident quand chaque étudiante a un statut.",
     "confirmAfterStart": "Les présences se valident après le début de la séance.",
+    "freeHalaqa": "Une halaqa libre : cette liste est pour information et ne demande pas de validation.",
     "noStudents": "Aucune étudiante dans cette séance.",
     "notHeld": {
       "button": "Non tenue",
@@ -3352,7 +3367,13 @@
       "not_found": "La séance n'existe pas, ou est hors de votre périmètre.",
       "generic": "Enregistrement impossible. Réessayez.",
       "load": "Impossible de charger les présences.",
-      "records_expired": "Plus de 30 jours se sont écoulés ; la liste de Google n'est plus disponible."
+      "records_expired": "Plus de 30 jours se sont écoulés ; la liste de Google n'est plus disponible.",
+      "meet_attendance_off": "La lecture des présences depuis Google Meet est désactivée.",
+      "meet_not_read": "La liste de Google n'est pas encore arrivée. Réessayez bientôt.",
+      "participant_not_unknown": "Cette participante a déjà été traitée. Rechargez la page.",
+      "nothing_to_undo": "Il n'y a rien à annuler.",
+      "not_a_meet_sheet": "Cette séance ne s'est pas tenue dans une salle Meet créée par Afifa.",
+      "google_unavailable": "Google n'a pas répondu. Réessayez dans un instant."
     },
     "banner": {
       "openTitle": "Présences non validées ({{count}})",
@@ -3424,13 +3445,22 @@
       "session_reminder_a": "Rappel : votre séance aujourd'hui",
       "session_reminder_a_time": "Rappel : votre séance aujourd'hui à {{time}}",
       "session_reminder_b": "Votre séance commence bientôt",
-      "session_reminder_b_minutes": "Votre séance commence dans {{minutes}} minutes",
+      "session_reminder_b_minutes_one": "Votre séance commence dans {{count}} minute",
+      "session_reminder_b_minutes_other": "Votre séance commence dans {{count}} minutes",
       "reminder_forecast": "Les rappels de demain dépassent le quota d'e-mails",
-      "reminder_forecast_detail": "Rappels de demain : {{needed}} e-mails, {{budget}} disponibles. Le premier rappel est envoyé ; le second reste dans les notifications.",
+      "reminder_forecast_detail": "E-mails de rappel de demain : {{needed}}, disponibles : {{budget}}. Le premier rappel est envoyé ; le second reste dans les notifications.",
       "email_month_80": "Les e-mails du mois ont atteint 80 % de la limite",
-      "email_month_80_detail": "{{sent}} sur {{budget}} e-mails ce mois-ci.",
+      "email_month_80_detail": "E-mails ce mois-ci : {{sent}} sur {{budget}}.",
       "google_grants_guard": "Les enseignantes ayant donné une autorisation Google ont atteint {{n}} sur {{cap}} : nouvelles connexions arrêtées jusqu'à la levée de la protection",
-      "google_grants": "Les enseignantes ayant donné une autorisation Google ont atteint {{n}} sur {{cap}}"
+      "google_grants": "Les enseignantes ayant donné une autorisation Google ont atteint {{n}} sur {{cap}}",
+      "meet_space_lost": "Google ne trouve plus la salle Meet de la série « {{room}} » ; Afifa en a créé une nouvelle. Le lien Afifa ne change pas ; vos étudiantes entrent par lui comme d'habitude.",
+      "meet_space_no_permission": "Google ne permet plus à Afifa d'utiliser la salle Meet de la série « {{room}} » ; Afifa en a créé une nouvelle. Le lien Afifa ne change pas ; vos étudiantes entrent par lui comme d'habitude.",
+      "meet_space_teacher_made": "Vous êtes désormais la responsable de la série « {{room}} », et Afifa a créé sa salle Meet dans votre compte Google. Le lien Afifa ne change pas.",
+      "meet_space_teacher_not_made": "Vous êtes désormais la responsable de la série « {{room}} », et aucune salle Meet n'a encore été créée dans votre compte. Connectez Google depuis votre profil, puis créez le lien dans « Déroulement de la séance », ou collez le vôtre. D'ici là, ses séances se tiennent dans la salle Afifa.",
+      "meet_space_for_session": "Pour la séance du {{when}}",
+      "review": "Vérifier",
+      "newLinkAction": "Créer un nouveau lien",
+      "openSeries": "Déroulement de la séance"
     }
   },
   "changeRequests": {
@@ -3780,11 +3810,16 @@
       "scope_missing": "L'autorisation n'a pas été donnée. Vous pouvez coller votre propre lien.",
       "google_error": "Impossible de se connecter à Google. Réessayez.",
       "forbidden": "Vous n'avez pas le droit de faire cela.",
-      "generic": "Impossible de créer le lien. Réessayez."
+      "generic": "Impossible de créer le lien. Réessayez.",
+      "room_archived": "Cette série est archivée.",
+      "not_found": "Série ou séance introuvable, ou hors de votre accès.",
+      "invalid_code": "Le code de Google a expiré. Réessayez.",
+      "refresh_token_missing": "Google n'a pas envoyé d'autorisation durable. Retirez l'accès d'Afifa dans votre compte Google, puis reconnectez-vous."
     },
     "useSeries": "Le lien de la série",
     "useSeriesHint": "Pas de lien propre ; la séance utilise le lien de la série.",
-    "toSeries": "Le lien créé par Afifa pour cette séance sera fermé et le lien de la série utilisé."
+    "toSeries": "Le lien créé par Afifa pour cette séance sera fermé et le lien de la série utilisé.",
+    "openUnmanaged": "La connexion à Google est rompue. Dans les commandes de l'organisatrice de Meet, réglez l'accès sur « Ouvert », ou admettez vos étudiantes vous-même, puis reconnectez-vous depuis votre profil."
   },
   "googleConnection": {
     "title": "Connexion Google",
@@ -3853,7 +3888,11 @@
     "spacesActive": "Actives",
     "spacesLost": "Perdues",
     "spacesUnmanaged": "Hors gestion d'Afifa",
-    "invalidSetting": "Une valeur est hors des limites autorisées."
+    "invalidSetting": "Une valeur est hors des limites autorisées.",
+    "testersErrors": {
+      "too_many_testers": "La liste compte au plus 200 comptes.",
+      "unknown_user": "L'un des comptes n'existe plus. Rechargez la page."
+    }
   },
   "adminReminders": {
     "title": "Rappels avant une séance",
@@ -3885,14 +3924,16 @@
       "missingHeading": "Élèves non vues dans la réunion ({{n}})",
       "openedNotSeen": "A ouvert le lien Afifa à {{time}} et n'a pas été vue dans Meet",
       "neverOpened": "N'a pas ouvert le lien",
-      "shortStay": "Présente {{m}} minutes sur {{of}}",
+      "shortStay_one": "Présente {{count}} minute sur {{of}}",
+      "shortStay_other": "Présente {{count}} minutes sur {{of}}",
       "inMeet": "Dans Google Meet de {{from}} à {{to}} ({{m}} min)",
       "viaRemembered": "Par un autre compte que vous avez confirmé",
       "notHer": "Ce n'est pas elle",
       "autoConfirmed": "Confirmée automatiquement depuis Google Meet",
-      "autoConfirmedNote": "La présence d'aujourd'hui a été confirmée automatiquement : {{present}} présentes, {{absent}} absentes.",
+      "autoConfirmedNote": "La présence d'aujourd'hui a été confirmée automatiquement. Présentes : {{present}}, absentes : {{absent}}.",
       "autoClosed": "Clôturée automatiquement sans relecture",
-      "reminderLeft": "{{n}} élèves de la présence d'aujourd'hui attendent encore votre décision.",
+      "reminderLeft_one": "{{count}} élève de la présence d'aujourd'hui attend encore votre décision.",
+      "reminderLeft_other": "{{count}} élèves de la présence d'aujourd'hui attendent encore votre décision.",
       "notRegisteredNote": "Une participante non inscrite était dans votre séance. Si vous ne la connaissez pas, créez un nouveau lien.",
       "waiting": "En attente de la liste de présence de Google…",
       "none": "Aucune liste n'est arrivée de Google ; voici ce que le lien Afifa a enregistré.",
@@ -3926,7 +3967,8 @@
         "since": "Depuis le {{date}}",
         "remove": "Retirer",
         "removeConfirm": "Retirer ce compte de {{name}} ? Sa présence ne sera plus reconnue par celui-ci.",
-        "removed": "Le compte a été retiré."
+        "removed": "Le compte a été retiré.",
+        "teacherAccount": "Le compte de la responsable (« C'est moi »)"
       }
     }
   },

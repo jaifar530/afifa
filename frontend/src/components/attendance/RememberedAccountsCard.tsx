@@ -4,6 +4,9 @@
 // سلسلة («تذكّري هذا الحساب لها في هذه السلسلة»), each with «إزالة». Shown to
 // the sheet's readers only (the server answers 403 to anyone else) and only
 // when there is at least one; nothing for a سلسلة that never used Google Meet.
+// W3: the name in Meet is B3's `display_name` (`known_as` says whose account it
+// is); the أميرة's own «هذه أنا» account is listed too, marked as hers, so a
+// wrong claim can be removed here.
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -57,11 +60,19 @@ export function RememberedAccountsCard({ roomId, enabled = true }: { roomId: str
               <div className="min-w-0">
                 <p className="break-words font-medium text-[var(--color-text)]">
                   <bdi>{it.name}</bdi>
+                  {it.known_as === "teacher" ? (
+                    <span className="ms-2 text-xs font-normal text-[var(--color-text-muted)]" data-testid="remembered-teacher">
+                      {t("att.meet.remembered.teacherAccount")}
+                    </span>
+                  ) : null}
                 </p>
                 <p className="break-words text-xs text-[var(--color-text-muted)]">
-                  {it.known_as ? t("att.meet.remembered.knownAs", { name: `⁨${it.known_as}⁩` }) : null}
-                  {it.known_as && it.confirmed_at ? " · " : null}
-                  {it.confirmed_at ? t("att.meet.remembered.since", { date: dates.medium(it.confirmed_at) }) : null}
+                  {[
+                    it.display_name ? t("att.meet.remembered.knownAs", { name: `⁨${it.display_name}⁩` }) : null,
+                    it.confirmed_at ? t("att.meet.remembered.since", { date: dates.medium(it.confirmed_at) }) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </p>
               </div>
               <Button

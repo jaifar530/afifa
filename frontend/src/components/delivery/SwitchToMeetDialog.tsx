@@ -23,6 +23,8 @@ import { useAuthStore } from "../../stores/authStore";
 import { normalizeMeetLink } from "../../lib/meetLink";
 import type { SessionVenueSettings } from "../../types";
 import { MeetLinkField } from "./MeetLinkField";
+import { StartNotices } from "../session/StartNotices";
+import type { StartNotice } from "../../lib/startNotices";
 
 export interface SwitchToMeetDialogProps {
   open: boolean;
@@ -212,8 +214,21 @@ export function SwitchToMeetDialog({ open, onOpenChange, sessionId, roomId, onSw
   );
 }
 
-/** Full-screen notice for everyone in the room after a switch to Meet. */
-export function VenueChangedNotice({ onGo, busy = false }: { onGo: () => void; busy?: boolean }) {
+/**
+ * Full-screen notice for everyone in the room after a switch to Meet.
+ * W4: for the one who switched, `notice` carries the answer's `meet_open`
+ * lines (the room could not be opened, or Afifa no longer manages it);
+ * «أعيدي الربط» opens in another tab so «انتقلي الآن» stays.
+ */
+export function VenueChangedNotice({
+  onGo,
+  busy = false,
+  notice = null,
+}: {
+  onGo: () => void;
+  busy?: boolean;
+  notice?: StartNotice | null;
+}) {
   const { t } = useTranslation();
   return (
     <div
@@ -229,6 +244,11 @@ export function VenueChangedNotice({ onGo, busy = false }: { onGo: () => void; b
           {t("switch.notice")}
         </h2>
         <p className="mt-2 text-sm text-[var(--color-text-muted)]">{t("switch.noticeHint")}</p>
+        {notice ? (
+          <div className="mt-4">
+            <StartNotices notice={notice} reconnectInNewTab />
+          </div>
+        ) : null}
         <Button type="button" size="xl" fullWidth className="mt-5" loading={busy} onClick={onGo} data-testid="venue-changed-go">
           {t("switch.goNow")}
         </Button>

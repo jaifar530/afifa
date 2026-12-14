@@ -623,6 +623,12 @@ export interface RoomVenueSettings {
   meet_space?: MeetSpaceInfo | null;
   /** AF-035 (B2, staff only): Afifa may make a room in the أميرة's account now. Older servers omit it. */
   meet_create_offered?: boolean;
+  /**
+   * AF-035 (fix pass, PUT only): the change landed a running حلقة of the
+   * series on a Google-made room, which was opened as a start opens it.
+   * Null when nothing was opened; older servers omit it.
+   */
+  meet_open?: MeetOpenResult | null;
 }
 
 /** `GET/PUT /api/sessions/{id}/venue` (contract 2.3). */
@@ -642,12 +648,22 @@ export interface SessionVenueSettings {
   join_code: string;
   /** PUT only: the change was a switch of a running حلقة. */
   switched?: boolean;
-  /** AF-035: where this حلقة's own link came from (null without its own link). */
+  /**
+   * AF-035: where the link **in effect** came from (this حلقة's own, else the
+   * series'); null without a link. The picker reads it for the own link only
+   * when `meet_link` is set (W1 D3).
+   */
   meet_link_source?: MeetLinkSource | null;
-  /** AF-035: this حلقة's own Google-made room (staff only), or null. */
+  /** AF-035: the Google-made room behind the link in effect (staff only), or null. */
   meet_space?: MeetSpaceInfo | null;
   /** AF-035 (B2, staff only): Afifa may make a room in the أميرة's account now. Older servers omit it. */
   meet_create_offered?: boolean;
+  /**
+   * AF-035 (fix pass, PUT only): the switch of this running حلقة landed on a
+   * Google-made room, which was opened as a start opens it. Null when nothing
+   * was opened (a pasted link, back to the Afifa room); older servers omit it.
+   */
+  meet_open?: MeetOpenResult | null;
 }
 
 /** `GET /api/sessions/{id}/join-hits`. */

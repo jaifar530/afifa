@@ -8,6 +8,8 @@
 // AF-035 (plan 5.5): new lines under the three names, and under Google Meet
 // the two sources of the link (`MeetLinkPicker`) when row A is offered;
 // otherwise AF-030's field exactly as before.
+// W4: a change that lands a running حلقة of the series on a Google-made room
+// opens it; the answer's `meet_open` shows the start's lines on this card.
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,6 +24,8 @@ import { MeetLinkPicker, meetAutoAvailability } from "./MeetLinkPicker";
 import { normalizeMeetLink } from "../../lib/meetLink";
 import type { SessionVenue } from "../../types";
 import { MeetLinkField } from "./MeetLinkField";
+import { StartNotices } from "../session/StartNotices";
+import { startNoticeFrom, type StartNotice } from "../../lib/startNotices";
 
 type Choice = "in_person" | SessionVenue;
 
@@ -88,6 +92,7 @@ export function DeliveryModeCard({ roomId, isArchived = false, placeName, teache
   const [draft, setDraft] = useState("");
   const [meetChosen, setMeetChosen] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [openNotice, setOpenNotice] = useState<StartNotice | null>(null);
 
   const save = useSetRoomVenue(
     roomId,
@@ -95,6 +100,7 @@ export function DeliveryModeCard({ roomId, isArchived = false, placeName, teache
       setDraft(next.meet_link ?? "");
       setMeetChosen(next.venue === "google_meet");
       setMessage({ kind: "ok", text: t("delivery.saved") });
+      setOpenNotice(startNoticeFrom({ meet_open: next.meet_open ?? null }));
     },
     (text) => setMessage({ kind: "error", text }),
   );
@@ -240,6 +246,11 @@ export function DeliveryModeCard({ roomId, isArchived = false, placeName, teache
         >
           {message.text}
         </p>
+      ) : null}
+      {openNotice ? (
+        <div className="mt-3">
+          <StartNotices notice={openNotice} onClose={() => setOpenNotice(null)} />
+        </div>
       ) : null}
     </section>
   );

@@ -413,6 +413,31 @@ describe("AF-039 / AF-035: what her start answered", () => {
     expect(screen.getByTestId("start-notice-open-failed")).toHaveTextContent("تعذّر فتح الغرفة تلقائيًا");
   });
 
+  it("W3: the room is no longer managed (dead permission): the plan's line, a way to the profile, no automatic move", async () => {
+    teacher();
+    setPointer(true);
+    window.sessionStorage.clear();
+    const go = vi.spyOn(meetNavigation, "go").mockImplementation(() => undefined);
+    openJoinLink
+      .mockResolvedValueOnce(answer({ mode: "google_meet", relation: "teacher", needs_start: true }))
+      .mockResolvedValueOnce(answer({ mode: "google_meet", relation: "teacher", url: MEET, meet_open: "unmanaged" }));
+    renderAt();
+    await flush();
+    fireEvent.click(screen.getByTestId("join-start-meet"));
+    await flush();
+    expect(screen.getByTestId("start-notice-unmanaged")).toHaveTextContent(
+      "انقطع الربط مع Google. من عناصر تحكم المضيف في Meet اجعلي الدخول \"مفتوح\"، أو اقبلي الطالبات يدويًا، ثم أعيدي الربط من ملفكِ.",
+    );
+    expect(screen.getByTestId("start-notice-reconnect")).toHaveAttribute("href", "/profile");
+    // The Meet button stays on this page: the profile opens in another tab.
+    expect(screen.getByTestId("start-notice-reconnect")).toHaveAttribute("target", "_blank");
+    expect(screen.queryByTestId("start-notice-open-failed")).toBeNull();
+    expect(window.sessionStorage.getItem("afifa.startNotice.s1")).toContain("meetOpenUnmanaged");
+    await flush(MEET_AUTO_MOVE_MS + 500);
+    expect(go).not.toHaveBeenCalled();
+    go.mockRestore();
+  });
+
   it("a plain start: no notice, the usual automatic move", async () => {
     teacher();
     setPointer(true);

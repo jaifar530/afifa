@@ -7,6 +7,8 @@
 // AF-035 (plan 5.5, 5.8): the two sources of the link for this حلقة
 // (`MeetLinkPicker`, with «رابط السلسلة»), and while a Google-made room is in
 // effect: «رابط جديد الآن» and the 60-minute guidance.
+// W4: a switch of the running حلقة onto a Google-made room opens it; its
+// `meet_open` shows the start's lines here (`failed`, `unmanaged`).
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,6 +26,8 @@ import type { SessionVenue } from "../../types";
 import { MeetLinkField } from "./MeetLinkField";
 import { ModeOption } from "./DeliveryModeCard";
 import { SwitchToMeetDialog } from "./SwitchToMeetDialog";
+import { StartNotices } from "../session/StartNotices";
+import { recordVenueSwitch, type StartNotice } from "../../lib/startNotices";
 
 type Choice = "follow" | SessionVenue;
 
@@ -53,6 +57,7 @@ export function SessionDeliveryCard({ sessionId, roomId, seriesVenue, teacherId 
   const [draft, setDraft] = useState("");
   const [switchOpen, setSwitchOpen] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string; live?: boolean } | null>(null);
+  const [openNotice, setOpenNotice] = useState<StartNotice | null>(null);
   const replace = useCreateMeetSpace(
     roomId,
     sessionId,
@@ -66,6 +71,7 @@ export function SessionDeliveryCard({ sessionId, roomId, seriesVenue, teacherId 
     (next) => {
       const backInRoom = next.status === "in_progress" && next.venue === "livekit";
       setMessage({ kind: "ok", text: backInRoom ? t("switch.toAfifaDone") : t("delivery.saved"), live: backInRoom });
+      if (next.status === "in_progress") setOpenNotice(recordVenueSwitch(sessionId, next));
     },
     (text) => setMessage({ kind: "error", text }),
   );
@@ -159,13 +165,21 @@ export function SessionDeliveryCard({ sessionId, roomId, seriesVenue, teacherId 
             ) : null}
           </p>
         ) : null}
+        {openNotice ? (
+          <div className="mt-3">
+            <StartNotices notice={openNotice} onClose={() => setOpenNotice(null)} />
+          </div>
+        ) : null}
         <SwitchToMeetDialog
           open={switchOpen}
           onOpenChange={setSwitchOpen}
           sessionId={sessionId}
           roomId={roomId}
           teacherId={teacherId}
-          onSwitched={() => setMessage({ kind: "ok", text: t("switch.notice") })}
+          onSwitched={(result) => {
+            setMessage({ kind: "ok", text: t("switch.notice") });
+            setOpenNotice(recordVenueSwitch(sessionId, result));
+          }}
         />
       </section>
     );
