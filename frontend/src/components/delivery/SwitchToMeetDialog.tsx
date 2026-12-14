@@ -77,7 +77,11 @@ export function SwitchToMeetDialog({ open, onOpenChange, sessionId, roomId, onSw
   const isOwner = !!viewerId && !!teacherId && viewerId === teacherId;
   const st = status.data;
   const ownerConnected = isOwner && st?.meet === true && st.meet_offered === true;
-  const offerCreate = !saved && !createRefused && (ownerConnected || (!isOwner && !!teacherId && !!viewerId));
+  // Staff: the venue GET's `meet_create_offered` when the server sends it (B2);
+  // an older server: offered with a known أميرة, the server answers (W1 D1).
+  const staffFlag = venue.data?.meet_create_offered;
+  const staffMay = typeof staffFlag === "boolean" ? staffFlag : !!teacherId && !!viewerId;
+  const offerCreate = !saved && !createRefused && (ownerConnected || (!isOwner && staffMay));
   const notConnectedLine = !saved && isOwner && !!st && st.meet_offered === true && st.meet !== true;
 
   async function createAndSwitch() {

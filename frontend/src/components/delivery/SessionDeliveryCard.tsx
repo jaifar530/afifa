@@ -187,6 +187,7 @@ export function SessionDeliveryCard({ sessionId, roomId, seriesVenue, teacherId 
     viewerId,
     teacherId,
     source: ownSource,
+    createOffered: data.meet_create_offered,
   });
   const usePicker = choice === "google_meet" && availability.shown;
 

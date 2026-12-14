@@ -576,3 +576,66 @@ describe("one حلقة with its own Google-made room → «رابط السلسل
     await waitFor(() => expect(put).toHaveBeenCalledWith("sessions/s1/venue", { venue: "google_meet", meet_link: null }));
   });
 });
+
+describe("W2: staff and the venue's meet_create_offered (B2)", () => {
+  it("pure rule: true shows row A; false hides it unless the link is Google-made (then no «رابط جديد»); absent keeps W1's rule", () => {
+    const base = { status: null, viewerId: "sup-1", teacherId: TEACHER };
+    const on = meetAutoAvailability({ ...base, source: null, createOffered: true });
+    expect(on).toMatchObject({ shown: true, isOwner: false, canCreate: true });
+    const off = meetAutoAvailability({ ...base, source: null, createOffered: false });
+    expect(off).toMatchObject({ shown: false, canCreate: false });
+    const offMade = meetAutoAvailability({ ...base, source: "google", createOffered: false });
+    expect(offMade).toMatchObject({ shown: true, canCreate: false });
+    // An older server (field absent): W1's D1, offered with a known أميرة.
+    expect(meetAutoAvailability({ ...base, source: null })).toMatchObject({ shown: true, canCreate: true });
+    expect(meetAutoAvailability({ ...base, teacherId: null, source: null })).toMatchObject({ shown: false });
+    // Her own view is not changed by the field.
+    const own = meetAutoAvailability({
+      status: status({ meet_offered: true, meet: true, connected: true }) as never,
+      viewerId: TEACHER,
+      teacherId: TEACHER,
+      source: null,
+      createOffered: false,
+    });
+    expect(own).toMatchObject({ shown: true, isOwner: true, canCreate: true });
+  });
+
+  it("flag true: row A for the مشرفة, worded for the أميرة's account", async () => {
+    asSupervisor();
+    statusData = status({ meet_offered: false });
+    roomData = room({ meet_create_offered: true });
+    await seriesCard();
+    await screen.findByTestId("meet-link-picker");
+    expect(screen.getByTestId("meet-row-auto")).toHaveTextContent("تنشئه عفيفة في حساب الأميرة على Google");
+  });
+
+  it("flag false: AF-030's field only, no failed save first", async () => {
+    asSupervisor();
+    statusData = status({ meet_offered: false });
+    roomData = room({ meet_create_offered: false });
+    await seriesCard();
+    await screen.findByTestId("meet-link-field");
+    expect(screen.queryByTestId("meet-row-auto")).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("flag false over a Google-made link: row A shown ready, without «رابط جديد»", async () => {
+    asSupervisor();
+    statusData = status({ meet_offered: false });
+    roomData = room({ meet_create_offered: false, meet_link: MADE, meet_link_source: "google", meet_space: space() });
+    await seriesCard();
+    await screen.findByTestId("meet-link-picker");
+    expect(selected("auto")).toBe(true);
+    expect(screen.getByTestId("meet-row-auto")).toHaveTextContent(MADE);
+    expect(screen.queryByTestId("meet-auto-new")).toBeNull();
+  });
+
+  it("field absent (older server): W1's rule, row A offered to staff with a known أميرة", async () => {
+    asSupervisor();
+    statusData = status({ meet_offered: false });
+    roomData = room();
+    await seriesCard();
+    await screen.findByTestId("meet-link-picker");
+    expect(screen.getByTestId("meet-row-auto")).toBeInTheDocument();
+  });
+});

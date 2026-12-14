@@ -215,3 +215,38 @@ describe("AF-035: no link during a حلقة (plan 5.5)", () => {
     expect(screen.queryByTestId("switch-create-now")).toBeNull();
   });
 });
+
+describe("W2: staff in the live dialog and meet_create_offered (B2)", () => {
+  function renderStaff(flag: boolean | undefined) {
+    get.mockImplementation((url: string) =>
+      url === "google/status"
+        ? Promise.resolve({ data: { connected: false, meet: false, meet_offered: false, google_verified: true, meet_paused: false } })
+        : Promise.resolve({
+            data: venueAnswer({ room_meet_link: null, ...(flag === undefined ? {} : { meet_create_offered: flag }) }),
+          }),
+    );
+    useAuthStore.setState({ user: testUser("supervisor", ["room_edit"], "sup-1") });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <SwitchToMeetDialog open onOpenChange={() => undefined} sessionId="s1" roomId="r1" teacherId="t-1" onSwitched={vi.fn()} />
+      </QueryClientProvider>,
+    );
+  }
+
+  it("flag true: «أنشئي رابطًا الآن» is offered to the مشرفة", async () => {
+    renderStaff(true);
+    expect(await screen.findByTestId("switch-create-now")).toBeInTheDocument();
+  });
+
+  it("flag false: the paste field only", async () => {
+    renderStaff(false);
+    expect(await screen.findByTestId("meet-link-field")).toBeInTheDocument();
+    expect(screen.queryByTestId("switch-create-now")).toBeNull();
+  });
+
+  it("field absent (older server): W1's rule, offered with a known أميرة", async () => {
+    renderStaff(undefined);
+    expect(await screen.findByTestId("switch-create-now")).toBeInTheDocument();
+  });
+});

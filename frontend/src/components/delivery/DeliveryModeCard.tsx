@@ -134,6 +134,7 @@ export function DeliveryModeCard({ roomId, isArchived = false, placeName, teache
     viewerId,
     teacherId,
     source: data.meet_link_source,
+    createOffered: data.meet_create_offered,
   });
 
   const chooseAfifa = () => {

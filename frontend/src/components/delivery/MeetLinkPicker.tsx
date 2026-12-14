@@ -57,6 +57,8 @@ export function meetAutoAvailability(args: {
   viewerId: string | null | undefined;
   teacherId: string | null | undefined;
   source: MeetLinkSource | null | undefined;
+  /** AF-035 (B2): the venue GET's `meet_create_offered` for staff; undefined from an older server. */
+  createOffered?: boolean | null;
 }): MeetAutoAvailability {
   const status = args.status && typeof args.status.meet_offered === "boolean" ? args.status : null;
   const isOwner = !!args.viewerId && !!args.teacherId && args.viewerId === args.teacherId;
@@ -73,7 +75,13 @@ export function meetAutoAvailability(args: {
       status,
     };
   }
-  // Staff: only with a known أميرة; her connection is checked by the server.
+  // Staff with the server's word: row A only when a room would be made now, or
+  // the link is already Google-made (then without «رابط جديد» when not offered).
+  if (typeof args.createOffered === "boolean") {
+    const offered = args.createOffered;
+    return { shown: googleMade || offered, isOwner, connected: false, paused: false, canCreate: offered, status };
+  }
+  // Staff and an older server (W1 D1): only with a known أميرة; her connection is checked by the server.
   const staffKnown = !!args.viewerId && !!args.teacherId;
   return { shown: googleMade || staffKnown, isOwner, connected: false, paused: false, canCreate: staffKnown, status };
 }
