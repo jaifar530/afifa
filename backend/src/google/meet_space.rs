@@ -263,6 +263,7 @@ where
                 MeetCredential {
                     user_id,
                     refresh_token_enc: blob,
+                    background: false,
                 },
                 status,
             )

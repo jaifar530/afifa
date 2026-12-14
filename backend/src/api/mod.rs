@@ -62,6 +62,9 @@ pub struct AppState {
     /// AF-035: the Google Meet REST API (the real client against
     /// `GOOGLE_MEET_API_BASE`); a field so tests can put a fake in.
     pub meet: Arc<dyn crate::google::meet::MeetApi>,
+    /// AF-035 fix pass 1 (review 3): the Meet attendance reader's progress
+    /// kept between runs of a reading cut short.
+    pub meet_reading: Arc<crate::attendance::meet::ReadProgress>,
 }
 
 impl AppState {
@@ -113,6 +116,7 @@ impl AppState {
                 db_for_meet,
                 config_for_meet,
             )),
+            meet_reading: Arc::new(crate::attendance::meet::ReadProgress::default()),
         }
     }
 

@@ -645,6 +645,27 @@ async fn t_migration_094_runs_twice_and_accepts_waiting() {
     assert!(idx);
 }
 
+/// Fix pass 1: migration 095 (the reader's failed tries in a row) runs
+/// again without harm; the column starts at 0.
+#[tokio::test]
+async fn t_migration_095_runs_twice() {
+    let _g = lock().lock().await;
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let sql = include_str!("../migrations/095_meet_attendance_failures.sql");
+    sqlx::raw_sql(sql).execute(&pool).await.expect("second run");
+    sqlx::raw_sql(sql).execute(&pool).await.expect("third run");
+    let def: Option<String> = sqlx::query_scalar(
+        "SELECT column_default FROM information_schema.columns \
+         WHERE table_name = 'sessions' AND column_name = 'meet_attendance_failures'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(def.as_deref(), Some("0"));
+}
+
 // ───────────────────────── who is who ─────────────────────────
 
 /// IDs are compared as text: a 21-digit and a 25-digit one are found; one
@@ -2141,7 +2162,8 @@ async fn t_google_returning_nothing_retries_then_none_and_the_fallback_to_af030(
     );
 }
 
-/// Google refusing (429, 503) or slow: tried again at the next run, nothing
+/// Google refusing (429, 503) or slow: tried again after a back-off (fix
+/// pass 1, review 3: 5 minutes, longer when a try gets no further), nothing
 /// shown as failed; refused until the give-up time: `none`.
 #[tokio::test]
 async fn t_google_refusing_is_retried_and_nothing_is_shown_failed() {
@@ -2157,27 +2179,49 @@ async fn t_google_refusing_is_retried_and_nothing_is_shown_failed() {
             signed(&s.st(0).sub, "a", &[("16:00", Some("17:00"))]),
         ],
     );
-    f.fake.fail("list_conference_records", 503, 1);
+    f.fake.fail("list_conference_records", 503, 2);
     f.fake.fail("list_participant_sessions", 429, 1);
     let c = m::run_reader(&f.state, s.r1()).await.unwrap();
     assert_eq!(c.failed, 1);
     let (state, next, tries, _, _) = f.reading(s.session).await;
     assert_eq!(
         (state.as_deref(), next, tries),
-        (Some("pending"), Some(s.r1()), 0)
+        (Some("pending"), Some(s.r1() + Duration::minutes(5)), 0),
+        "backed off 5 minutes, never the next run"
     );
     assert_eq!(f.meet(s.session).await["state"], "waiting");
-    // The next run: refused again on the sessions list (429).
+    // Not asked again before then.
+    let calls = f.fake.calls().len();
     let c = m::run_reader(&f.state, s.r1() + Duration::minutes(1))
         .await
         .unwrap();
+    assert_eq!(c, m::ReaderCounts::default());
+    assert_eq!(f.fake.calls().len(), calls, "no call inside the back-off");
+    // Refused again without getting further: 10 minutes this time.
+    let c = m::run_reader(&f.state, s.r1() + Duration::minutes(5))
+        .await
+        .unwrap();
     assert_eq!(c.failed, 1);
+    assert_eq!(
+        f.reading(s.session).await.1,
+        Some(s.r1() + Duration::minutes(15))
+    );
+    // Refused on the sessions list (429) after getting the participants:
+    // it got further, so 5 minutes again.
+    let c = m::run_reader(&f.state, s.r1() + Duration::minutes(15))
+        .await
+        .unwrap();
+    assert_eq!(c.failed, 1);
+    assert_eq!(
+        f.reading(s.session).await.1,
+        Some(s.r1() + Duration::minutes(20))
+    );
     assert_eq!(
         f.status(s.session, s.st(0).id).await,
         None,
         "nothing half-written"
     );
-    let c = m::run_reader(&f.state, s.r1() + Duration::minutes(2))
+    let c = m::run_reader(&f.state, s.r1() + Duration::minutes(20))
         .await
         .unwrap();
     assert_eq!(c.read, 1);
@@ -3277,4 +3321,91 @@ async fn t_end_to_end_15_students_leaves_3_of_15() {
         r.json["meet"]["summary"],
         json!({"recognised": 13, "total": 15})
     );
+}
+
+/// Fix pass 1 (review 3): a reading of about 70 Google calls (3 meetings of
+/// 22 people) against the per-أميرة limiter at 60 a minute. The reader leaves
+/// her a share of the minute, so a start in the same minute still opens its
+/// room; it keeps what it got and backs off; after the back-off (a fresh
+/// minute) it completes without asking again for what it has.
+#[tokio::test]
+async fn t_fix1_a_large_reading_completes_over_runs_and_leaves_the_start_its_calls() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    assert_eq!(f.cfg.google.rpm_per_user, 60);
+    let s = f.series(1).await;
+    let mut people = Vec::new();
+    for i in 0..22 {
+        people.push((sub21(), format!("زائرة {i}")));
+    }
+    for (start, end) in [("16:00", "16:20"), ("16:21", "16:40"), ("16:41", "17:00")] {
+        let list: Vec<FakePerson> = people
+            .iter()
+            .map(|(sub, name)| signed(sub, name, &[(start, Some(end))]))
+            .collect();
+        f.conf(&s, start, Some(end), &list);
+    }
+    // Her next حلقة, in another series, starting in a few minutes.
+    let next = f
+        .series_with(Opts {
+            n: 1,
+            start: Utc::now() + Duration::minutes(5),
+            ..Opts::default()
+        })
+        .await;
+
+    // Run 1: cut short by the reader's share of the minute.
+    let c = m::run_reader(&f.state, s.r1()).await.unwrap();
+    assert_eq!(c.failed, 1, "{c:?}");
+    let sessions_1 = f.fake.count("list_participant_sessions");
+    assert!(
+        (30..66).contains(&sessions_1),
+        "part of the people read: {sessions_1}"
+    );
+    let (state, at, _, _, _) = f.reading(s.session).await;
+    assert_eq!(state.as_deref(), Some("pending"), "not shown as none");
+    assert_eq!(at, Some(s.r1() + Duration::minutes(5)), "backed off");
+    assert!(!f.state.meet_reading.is_empty(), "what it got is kept");
+
+    // A start in the same minute still opens its room.
+    let code: String = sqlx::query_scalar("SELECT join_code FROM rooms WHERE id = $1")
+        .bind(next.room)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    let r = f
+        .req(
+            Method::POST,
+            &format!("/api/join/{code}"),
+            Some(json!({"start": true})),
+            T1,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["meet_open"], "ok", "{}", r.text);
+    assert_eq!(f.fake.access_of(&next.space).as_deref(), Some("OPEN"));
+
+    // Five minutes later (a fresh minute of the limiter): completed, without
+    // asking again for the people it already had.
+    let mut later = f.state.clone();
+    later.meet = std::sync::Arc::new(maqraa::google::meet::GoogleMeetClient::new(
+        f.pool.clone(),
+        f.cfg.google.clone(),
+    ));
+    let c = m::run_reader(&later, s.r1() + Duration::minutes(5))
+        .await
+        .unwrap();
+    assert_eq!(c.read, 1, "{c:?}");
+    assert_eq!(f.reading(s.session).await.0.as_deref(), Some("read"));
+    assert_eq!(f.fake.count("list_participant_sessions"), 66, "each person once");
+    assert_eq!(f.fake.count("list_participants"), 3, "each meeting once");
+    let stored: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM meet_participants WHERE session_id = $1",
+    )
+    .bind(s.session)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(stored, 66);
+    assert!(f.state.meet_reading.is_empty(), "forgotten once stored");
 }

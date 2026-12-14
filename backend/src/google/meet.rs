@@ -246,6 +246,21 @@ pub struct ParticipantSession {
 pub struct MeetCredential {
     pub user_id: Uuid,
     pub refresh_token_enc: Vec<u8>,
+    /// AF-035 fix pass 1 (review 3): calls of the attendance reader, which
+    /// leave [`READER_KEEPS`] calls of her minute to the others.
+    pub background: bool,
+}
+
+/// Calls of an أميرة's minute the attendance reader leaves to the start, the
+/// check, the automatic start and «رابط جديد» (fix pass 1, review 3).
+pub const READER_KEEPS: f64 = 10.0;
+
+impl MeetCredential {
+    /// The same credential for the attendance reader's calls.
+    pub fn for_reader(mut self) -> Self {
+        self.background = true;
+        self
+    }
 }
 
 impl std::fmt::Debug for MeetCredential {
@@ -393,11 +408,12 @@ impl GoogleMeetClient {
         Ok(res.access_token)
     }
 
-    fn take_rate(&self, user: Uuid) -> Result<(), MeetError> {
+    fn take_rate(&self, cred: &MeetCredential) -> Result<(), MeetError> {
+        let keep = if cred.background { READER_KEEPS } else { 0.0 };
         self.limiter
             .lock()
             .expect("meet limiter")
-            .try_take(user, Instant::now())
+            .try_take_keeping(cred.user_id, keep, Instant::now())
             .map_err(|_| MeetError::RateLimited)
     }
 
@@ -433,7 +449,7 @@ impl GoogleMeetClient {
     /// One call with her token: the limiter, a cached or fresh token, and one
     /// retry with a fresh token after a 401.
     async fn exec(&self, cred: &MeetCredential, call: Call<'_>) -> Result<Value, MeetError> {
-        self.take_rate(cred.user_id)?;
+        self.take_rate(cred)?;
         let mut fresh = false;
         let mut token = match self.cached(cred.user_id) {
             Some(t) => t,

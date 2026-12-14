@@ -34,10 +34,14 @@ pub const DEFAULT_MIN_PRESENCE_PERCENT: i16 = 50;
 /// Google keeps a meeting's record this long after it ended; used when its
 /// answer carries no `expireTime`.
 pub const RECORDS_KEPT_DAYS: i64 = 30;
-/// Google refusing or slow: the reader keeps trying each run until this long
-/// after the scheduled end, then stops (the last try of "no meeting found"
-/// is at 24 hours).
+/// Google refusing or slow: the reader keeps trying until this long after
+/// the scheduled end, then stops (the last try of "no meeting found" is at
+/// 24 hours).
 pub const GIVE_UP_AFTER_HOURS: i64 = 25;
+/// Fix pass 1 (review 3): the wait after the first failed try in a row; it
+/// doubles with each further one, up to [`FAILURE_BACKOFF_MAX_MINUTES`].
+pub const FAILURE_BACKOFF_FIRST_MINUTES: i64 = 5;
+pub const FAILURE_BACKOFF_MAX_MINUTES: i64 = 120;
 
 /// One stay, `[start, end)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -229,14 +233,20 @@ pub fn after_found(end: DateTime<Utc>, now: DateTime<Utc>) -> Next {
     }
 }
 
-/// Google refusing or slow: the next run tries again, until the give-up
-/// instant.
-pub fn after_failure(end: DateTime<Utc>, now: DateTime<Utc>) -> Next {
-    if now >= end + Duration::hours(GIVE_UP_AFTER_HOURS) {
-        Next::Done
-    } else {
-        Next::At(now)
+/// Google refusing or slow, or Afifa's own limiter (`failures` = failed
+/// tries in a row, this one included): fix pass 1 (review 3) backs off, 5,
+/// 10, 20, 40, 80 minutes, then every 2 hours, never past the give-up
+/// instant (one last try there); from the give-up instant on, `Done`.
+pub fn after_failure(end: DateTime<Utc>, failures: i16, now: DateTime<Utc>) -> Next {
+    let give_up = end + Duration::hours(GIVE_UP_AFTER_HOURS);
+    if now >= give_up {
+        return Next::Done;
     }
+    let doublings = u32::try_from(failures.max(1) - 1).unwrap_or(0).min(16);
+    let wait = FAILURE_BACKOFF_FIRST_MINUTES
+        .saturating_mul(1_i64 << doublings)
+        .min(FAILURE_BACKOFF_MAX_MINUTES);
+    Next::At((now + Duration::minutes(wait)).min(give_up))
 }
 
 /// A typed name with Arabic letters normalised, for the «ربما» suggestion and
@@ -535,10 +545,26 @@ mod tests {
             Next::At(utc("2030-01-06T17:35:00Z"))
         );
         assert_eq!(after_found(end, utc("2030-01-06T17:35:00Z")), Next::Done);
-        // Refused: the next run, until 25 hours.
+        // Refused: backed off 5, 10, 20, 40, 80 minutes, then 2 hours, never
+        // past 25 hours; Done from there (fix pass 1, review 3).
         let now = utc("2030-01-06T17:05:00Z");
-        assert_eq!(after_failure(end, now), Next::At(now));
-        assert_eq!(after_failure(end, utc("2030-01-07T18:00:00Z")), Next::Done);
+        let waits: Vec<i64> = (1..=8)
+            .map(|n| match after_failure(end, n, now) {
+                Next::At(at) => (at - now).num_minutes(),
+                Next::Done => -1,
+            })
+            .collect();
+        assert_eq!(waits, vec![5, 10, 20, 40, 80, 120, 120, 120]);
+        assert_eq!(after_failure(end, 0, now), Next::At(utc("2030-01-06T17:10:00Z")));
+        assert_eq!(after_failure(end, i16::MAX, now), Next::At(utc("2030-01-06T19:05:00Z")));
+        // One last try at the give-up instant, then Done.
+        let give_up = utc("2030-01-07T18:00:00Z");
+        assert_eq!(
+            after_failure(end, 6, give_up - Duration::minutes(30)),
+            Next::At(give_up)
+        );
+        assert_eq!(after_failure(end, 1, give_up), Next::Done);
+        assert_eq!(after_failure(end, 1, utc("2030-01-07T19:00:00Z")), Next::Done);
     }
 
     #[test]

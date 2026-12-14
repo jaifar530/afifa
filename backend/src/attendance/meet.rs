@@ -98,6 +98,8 @@ pub struct MeetFacts {
     pub state: Option<String>,
     pub next_at: Option<DateTime<Utc>>,
     pub tries: i16,
+    /// Failed tries in a row (Google refused or was slow), for the back-off.
+    pub failures: i16,
     pub read_at: Option<DateTime<Utc>>,
     pub expire_at: Option<DateTime<Utc>>,
     pub confirmed_at: Option<DateTime<Utc>>,
@@ -115,7 +117,7 @@ fn facts_select() -> String {
          COALESCE(c.meet_min_presence_percent, {pct})::smallint AS min_percent, \
          COALESCE(c.late_after_minutes, {late})::int AS late_after, \
          s.meet_attendance_state AS state, s.meet_attendance_next_at AS next_at, s.meet_attendance_tries AS tries, \
-         s.meet_attendance_read_at AS read_at, s.meet_records_expire_at AS expire_at, \
+         s.meet_attendance_failures AS failures, s.meet_attendance_read_at AS read_at, s.meet_records_expire_at AS expire_at, \
          s.attendance_confirmed_at AS confirmed_at, s.attendance_confirmed_how AS confirmed_how, \
          s.not_held_reason, s.meet_unregistered_count AS unregistered_count, \
          (COALESCE(s.venue, r.venue, 'livekit') = 'google_meet' AND r.delivery_mode <> '{in_person}' \
@@ -218,8 +220,91 @@ pub enum Fetch {
     /// No meeting (or nothing Afifa may read: no credential, a dead one, a
     /// room Google no longer knows).
     Empty,
-    /// Google refused or was slow: try again at the next run.
-    Failed(MeetError),
+    /// Google refused or was slow, or the reader's share of the أميرة's
+    /// minute ran out: tried again after a back-off. `progressed`: this try
+    /// kept lists it had not kept before ([`ReadProgress`]).
+    Failed { error: MeetError, progressed: bool },
+}
+
+/// How long the lists of an ended meeting are kept between the runs of one
+/// reading.
+const PROGRESS_KEPT: std::time::Duration = std::time::Duration::from_secs(3 * 3600);
+
+/// Fix pass 1 (review 3): what the reader already got from Google for
+/// meetings that have ended (their participants and each one's sessions do
+/// not change any more), kept in memory between the runs of a reading that
+/// Google or the limiter cut short, so a large reading (one call per
+/// participant) completes over a few runs instead of starting again each
+/// time. A reading that stores its result forgets its meetings, so the
+/// next scheduled reading (end + 35) asks Google again; entries older than
+/// [`PROGRESS_KEPT`] are dropped. A restart forgets everything (the
+/// reading then asks again).
+#[derive(Default)]
+pub struct ReadProgress {
+    kept: std::sync::Mutex<HashMap<String, KeptRecord>>,
+}
+
+struct KeptRecord {
+    at: std::time::Instant,
+    participants: Option<Vec<Participant>>,
+    sessions: HashMap<String, Vec<ParticipantSession>>,
+}
+
+impl ReadProgress {
+    /// Reads what is kept for `record` (entries past [`PROGRESS_KEPT`] are
+    /// dropped first).
+    fn read<T>(&self, record: &str, f: impl FnOnce(&KeptRecord) -> Option<T>) -> Option<T> {
+        let mut kept = self.kept.lock().expect("meet read progress");
+        let now = std::time::Instant::now();
+        kept.retain(|_, k| now.duration_since(k.at) < PROGRESS_KEPT);
+        kept.get(record).and_then(f)
+    }
+
+    /// Changes what is kept for `record`, making the entry when needed.
+    fn write(&self, record: &str, f: impl FnOnce(&mut KeptRecord)) {
+        let mut kept = self.kept.lock().expect("meet read progress");
+        let entry = kept.entry(record.to_string()).or_insert_with(|| KeptRecord {
+            at: std::time::Instant::now(),
+            participants: None,
+            sessions: HashMap::new(),
+        });
+        f(entry);
+    }
+
+    fn participants(&self, record: &str) -> Option<Vec<Participant>> {
+        self.read(record, |k| k.participants.clone())
+    }
+
+    fn keep_participants(&self, record: &str, list: &[Participant]) {
+        self.write(record, |k| k.participants = Some(list.to_vec()));
+    }
+
+    fn sessions(&self, record: &str, participant: &str) -> Option<Vec<ParticipantSession>> {
+        self.read(record, |k| k.sessions.get(participant).cloned())
+    }
+
+    fn keep_sessions(&self, record: &str, participant: &str, list: &[ParticipantSession]) {
+        self.write(record, |k| {
+            k.sessions.insert(participant.to_string(), list.to_vec());
+        });
+    }
+
+    /// A reading stored its result: its meetings are asked again next time.
+    fn forget<'a>(&self, records: impl IntoIterator<Item = &'a str>) {
+        let mut kept = self.kept.lock().expect("meet read progress");
+        for r in records {
+            kept.remove(r);
+        }
+    }
+
+    /// Meetings with something kept (for tests and logs).
+    pub fn len(&self) -> usize {
+        self.kept.lock().expect("meet read progress").len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }
 
 /// The rooms of the حلقة in the window: its own, and the series' ones that
@@ -248,9 +333,17 @@ fn transient(e: &MeetError) -> bool {
 }
 
 /// Asks Google for every meeting of the حلقة's rooms that overlaps its window,
-/// with its participants and their sessions.
+/// with its participants and their sessions. Fix pass 1 (review 3): the
+/// calls are the reader's ([`MeetCredential::for_reader`]: a share of the
+/// أميرة's minute is left to her other Google calls), and the lists of an
+/// ended meeting are kept between runs ([`ReadProgress`]), so a reading cut
+/// short goes on where it stopped.
+///
+/// [`MeetCredential::for_reader`]: crate::google::meet::MeetCredential::for_reader
 pub async fn fetch(state: &AppState, f: &MeetFacts) -> Result<Fetch, sqlx::Error> {
     let (open, close) = f.window();
+    let progress = &state.meet_reading;
+    let mut progressed = false;
     let mut out = Vec::new();
     let mut expire: Option<DateTime<Utc>> = None;
     for (space, owner) in spaces_of(&state.db, f).await? {
@@ -260,13 +353,14 @@ pub async fn fetch(state: &AppState, f: &MeetFacts) -> Result<Fetch, sqlx::Error
         if status == "error" {
             continue;
         }
+        let cred = cred.for_reader();
         let records = match state
             .meet
             .list_conference_records(&cred, &space, close)
             .await
         {
             Ok(r) => r,
-            Err(e) if transient(&e) => return Ok(Fetch::Failed(e)),
+            Err(error) if transient(&error) => return Ok(Fetch::Failed { error, progressed }),
             Err(_) => continue,
         };
         for rec in records {
@@ -276,17 +370,43 @@ pub async fn fetch(state: &AppState, f: &MeetFacts) -> Result<Fetch, sqlx::Error
             if start > close || rec.end_time.is_some_and(|e| e <= open) {
                 continue;
             }
-            let participants = match state.meet.list_participants(&cred, &rec.name).await {
-                Ok(p) => p,
-                Err(e) if transient(&e) => return Ok(Fetch::Failed(e)),
-                Err(_) => continue,
+            // Google's lists of an ended meeting no longer change.
+            let ended = rec.end_time.is_some();
+            let kept = if ended { progress.participants(&rec.name) } else { None };
+            let participants = match kept {
+                Some(p) => p,
+                None => match state.meet.list_participants(&cred, &rec.name).await {
+                    Ok(p) => {
+                        if ended {
+                            progress.keep_participants(&rec.name, &p);
+                            progressed = true;
+                        }
+                        p
+                    }
+                    Err(error) if transient(&error) => {
+                        return Ok(Fetch::Failed { error, progressed })
+                    }
+                    Err(_) => continue,
+                },
             };
             let mut people = Vec::with_capacity(participants.len());
             for p in participants {
-                let sessions = match state.meet.list_participant_sessions(&cred, &p.name).await {
-                    Ok(s) => s,
-                    Err(e) if transient(&e) => return Ok(Fetch::Failed(e)),
-                    Err(_) => Vec::new(),
+                let kept = if ended { progress.sessions(&rec.name, &p.name) } else { None };
+                let sessions = match kept {
+                    Some(s) => s,
+                    None => match state.meet.list_participant_sessions(&cred, &p.name).await {
+                        Ok(s) => {
+                            if ended {
+                                progress.keep_sessions(&rec.name, &p.name, &s);
+                                progressed = true;
+                            }
+                            s
+                        }
+                        Err(error) if transient(&error) => {
+                            return Ok(Fetch::Failed { error, progressed })
+                        }
+                        Err(_) => Vec::new(),
+                    },
                 };
                 people.push((p, sessions));
             }
@@ -1054,6 +1174,10 @@ pub async fn read_session(
     let outcome = match fetched {
         Fetch::Found { records, expire } => {
             store(&mut tx, &f, &records, now).await?;
+            // The next reading asks Google again (late arrivals at +35).
+            state
+                .meet_reading
+                .forget(records.iter().map(|r| r.name.as_str()));
             let next = match mode {
                 ReadMode::Scheduled => mr::after_found(end, now),
                 // A fetch by hand does not move the job's schedule.
@@ -1062,8 +1186,8 @@ pub async fn read_session(
             };
             sqlx::query(
                 "UPDATE sessions SET meet_attendance_state = 'read', meet_attendance_read_at = $2, \
-                 meet_records_expire_at = GREATEST(meet_records_expire_at, $3), meet_attendance_next_at = $4 \
-                 WHERE id = $1",
+                 meet_records_expire_at = GREATEST(meet_records_expire_at, $3), meet_attendance_next_at = $4, \
+                 meet_attendance_failures = 0 WHERE id = $1",
             )
             .bind(id)
             .bind(now)
@@ -1101,7 +1225,7 @@ pub async fn read_session(
             };
             sqlx::query(
                 "UPDATE sessions SET meet_attendance_state = $2, meet_attendance_next_at = $3, \
-                 meet_attendance_tries = $4 WHERE id = $1",
+                 meet_attendance_tries = $4, meet_attendance_failures = 0 WHERE id = $1",
             )
             .bind(id)
             .bind(&state_after)
@@ -1111,10 +1235,21 @@ pub async fn read_session(
             .await?;
             ReadOutcome::Empty
         }
-        Fetch::Failed(e) => {
-            tracing::warn!(session = %id, error = %e, "Meet attendance reading failed; trying again next run");
+        Fetch::Failed {
+            error: e,
+            progressed,
+        } => {
+            // Fix pass 1 (review 3): backed off (5, 10, 20 … minutes, at most
+            // 2 hours), never the next run; a try that got further than the
+            // one before starts the back-off again.
+            let failures = if progressed {
+                1
+            } else {
+                f.failures.saturating_add(1)
+            };
+            tracing::warn!(session = %id, error = %e, failures, progressed, "Meet attendance reading failed; backing off");
             if mode == ReadMode::Scheduled {
-                let (state_after, next) = match mr::after_failure(end, now) {
+                let (state_after, next) = match mr::after_failure(end, failures, now) {
                     Next::At(at) => (
                         f.state
                             .clone()
@@ -1125,12 +1260,16 @@ pub async fn read_session(
                     Next::Done if f.is_read() => (STATE_READ.to_string(), None),
                     Next::Done => (STATE_NONE.to_string(), None),
                 };
-                sqlx::query("UPDATE sessions SET meet_attendance_state = $2, meet_attendance_next_at = $3 WHERE id = $1")
-                    .bind(id)
-                    .bind(&state_after)
-                    .bind(next)
-                    .execute(&mut *tx)
-                    .await?;
+                sqlx::query(
+                    "UPDATE sessions SET meet_attendance_state = $2, meet_attendance_next_at = $3, \
+                     meet_attendance_failures = $4 WHERE id = $1",
+                )
+                .bind(id)
+                .bind(&state_after)
+                .bind(next)
+                .bind(failures)
+                .execute(&mut *tx)
+                .await?;
             }
             ReadOutcome::Failed
         }
