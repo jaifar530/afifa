@@ -893,17 +893,18 @@ pub async fn join_meet(
 
     if is_student {
         record_meet_opening(&state.db, session_id, auth.id, now).await.map_err(server_error)?;
-    } else if is_teacher && row.status == "scheduled" {
-        if start_meet_session(&state.db, session_id, row.teacher_id).await.map_err(server_error)? {
-            crate::services::product_events::track(
-                &state.db,
-                "session_started",
-                Some(auth.id),
-                Some(auth.role.key()),
-                json!({ "session_id": session_id, "room_id": row.room_id, "venue": VENUE_MEET }),
-            )
-            .await;
-        }
+    } else if is_teacher
+        && row.status == "scheduled"
+        && start_meet_session(&state.db, session_id, row.teacher_id).await.map_err(server_error)?
+    {
+        crate::services::product_events::track(
+            &state.db,
+            "session_started",
+            Some(auth.id),
+            Some(auth.role.key()),
+            json!({ "session_id": session_id, "room_id": row.room_id, "venue": VENUE_MEET }),
+        )
+        .await;
     }
     Ok(Json(JoinMeetResponse { url }))
 }

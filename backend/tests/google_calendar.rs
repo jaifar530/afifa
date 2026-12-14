@@ -672,7 +672,10 @@ async fn connect_checks_header_role_and_scope_and_stores_an_encrypted_token() {
     let (st, cfg) = h.call("GET", "/api/config", None, None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(cfg["google_calendar_enabled"], true);
-    assert_eq!(cfg["google_meet_enabled"], true);
+    // AF-030: calendar-made Meet links are no longer requested; the key
+    // stays false (Meet delivery is `meet_delivery_enabled`).
+    assert_eq!(cfg["google_meet_enabled"], false);
+    assert_eq!(cfg["meet_delivery_enabled"], true);
     h.finish().await;
 }
 
@@ -730,11 +733,23 @@ async fn calendar_features_refuse_cleanly_when_switched_off() {
     assert_eq!(st, StatusCode::CONFLICT);
     assert_eq!(body["error"], "google_calendar_disabled");
     let room = h.room(teacher, "حلقة").await;
+    // AF-030: Meet no longer needs the calendar or GOOGLE_MEET_ENABLED; it
+    // needs a pasted link.
     let (st, body) = h
         .call("PUT", &format!("/api/rooms/{room}/venue"), Some(&tok), Some(json!({"venue": "google_meet"})))
         .await;
-    assert_eq!(st, StatusCode::CONFLICT);
-    assert_eq!(body["error"], "google_meet_disabled");
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "meet_link_required");
+    let (st, body) = h
+        .call(
+            "PUT",
+            &format!("/api/rooms/{room}/venue"),
+            Some(&tok),
+            Some(json!({"venue": "google_meet", "meet_link": "https://meet.google.com/abc-defg-hij"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert_eq!(body["venue"], "google_meet");
     let (_, cfg) = h.call("GET", "/api/config", None, None).await;
     assert_eq!(cfg["google_calendar_enabled"], false);
     assert_eq!(cfg["google_meet_enabled"], false);
@@ -1243,13 +1258,14 @@ async fn meet_venue_creates_link_and_join_meet_records_clicks() {
     let ttok = h.token(teacher, "teacher");
     let stok = h.token(student, "student");
 
-    // Meet needs a connected calendar.
+    // AF-030: Meet needs a pasted link (no longer a connected calendar).
     let (st, body) = h
         .call("PUT", &format!("/api/rooms/{room}/venue"), Some(&ttok), Some(json!({"venue": "google_meet"})))
         .await;
-    assert_eq!(st, StatusCode::CONFLICT);
-    assert_eq!(body["error"], "calendar_not_connected");
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "meet_link_required");
     h.connect(teacher).await;
+    let pasted = "https://meet.google.com/pst-link-abc";
 
     // A session starting in 10 minutes (inside the join window).
     let soon = Utc::now() + Duration::minutes(10);
@@ -1264,15 +1280,16 @@ async fn meet_venue_creates_link_and_join_meet_records_clicks() {
     h.drain().await;
 
     let (st, body) = h
-        .call("PUT", &format!("/api/rooms/{room}/venue"), Some(&ttok), Some(json!({"venue": "google_meet"})))
+        .call(
+            "PUT",
+            &format!("/api/rooms/{room}/venue"),
+            Some(&ttok),
+            Some(json!({"venue": "google_meet", "meet_link": pasted})),
+        )
         .await;
     assert_eq!(st, StatusCode::OK, "{body}");
     let (_, room_json) = h.call("GET", &format!("/api/rooms/{room}"), Some(&ttok), None).await;
     assert_eq!(room_json["venue"], "google_meet");
-    // Before the worker ran: link pending.
-    let (st, body) = h.call("POST", &format!("/api/sessions/{sid}/join-meet"), Some(&stok), None).await;
-    assert_eq!(st, StatusCode::CONFLICT);
-    assert_eq!(body["error"], "meet_link_pending");
 
     h.drain().await;
     let reqs = h.calendar_requests().await;
@@ -1304,10 +1321,11 @@ async fn meet_venue_creates_link_and_join_meet_records_clicks() {
     assert_eq!(detail["venue"], "google_meet");
     assert_eq!(detail["meet_url"], meet);
 
-    // Join: URL back, click recorded; second click counts, first time kept.
+    // Join: URL back (AF-030: the pasted link), click recorded; second click
+    // counts, first time kept.
     let (st, body) = h.call("POST", &format!("/api/sessions/{sid}/join-meet"), Some(&stok), None).await;
     assert_eq!(st, StatusCode::OK, "{body}");
-    assert_eq!(body["url"], meet);
+    assert_eq!(body["url"], pasted);
     let (attended, joined1, clicks, source): (bool, Option<DateTime<Utc>>, i32, Option<String>) = sqlx::query_as(
         "SELECT attended, joined_at, join_clicks, attendance_source FROM session_attendance \
          WHERE session_id = $1::uuid AND student_id = $2",
@@ -1588,11 +1606,14 @@ async fn create_session(h: &Harness, tok: &str, room: Uuid, at: DateTime<Utc>) -
     created["sessions"][0]["id"].as_str().unwrap().to_string()
 }
 
-async fn set_room_meet(h: &Harness, room: Uuid, tok: &str) {
-    let (st, body) = h
-        .call("PUT", &format!("/api/rooms/{room}/venue"), Some(tok), Some(json!({"venue": "google_meet"})))
-        .await;
-    assert_eq!(st, StatusCode::OK, "{body}");
+/// AF-009's calendar-made Meet series: mode Meet without a pasted link (the
+/// API now needs one, AF-030), so it is set in the table.
+async fn set_room_meet(h: &Harness, room: Uuid, _tok: &str) {
+    sqlx::query("UPDATE rooms SET venue = 'google_meet' WHERE id = $1")
+        .bind(room)
+        .execute(&h.pool)
+        .await
+        .unwrap();
 }
 
 async fn stored_venue(h: &Harness, sid: &str) -> (Option<String>, Option<String>) {
@@ -1627,10 +1648,11 @@ async fn disconnect_sends_meet_rooms_back_to_the_audio_room() {
     set_room_meet(&h, room, &ttok).await;
     let follows = create_session(&h, &ttok, room, Utc::now() + Duration::minutes(10)).await;
     let own = create_session(&h, &ttok, room, Utc::now() + Duration::days(2)).await;
-    let (st, body) = h
-        .call("PUT", &format!("/api/sessions/{own}/venue"), Some(&ttok), Some(json!({"venue": "google_meet"})))
-        .await;
-    assert_eq!(st, StatusCode::OK, "{body}");
+    sqlx::query("UPDATE sessions SET venue = 'google_meet' WHERE id = $1::uuid")
+        .bind(&own)
+        .execute(&h.pool)
+        .await
+        .unwrap();
     let running = create_session(&h, &ttok, room, Utc::now() + Duration::days(3)).await;
     h.drain().await;
     sqlx::query("UPDATE sessions SET status = 'in_progress' WHERE id = $1::uuid")
@@ -1658,9 +1680,11 @@ async fn disconnect_sends_meet_rooms_back_to_the_audio_room() {
     let (st, body) = h.call("POST", &format!("/api/sessions/{follows}/join-meet"), Some(&stok), None).await;
     assert_eq!(st, StatusCode::CONFLICT);
     assert_eq!(body["error"], "not_meet_session");
+    // AF-030: a calendar-made link alone no longer makes a حلقة Meet (no
+    // pasted link): the running one is reported in the Afifa room.
     let (_, detail) = h.call("GET", &format!("/api/sessions/{running}"), Some(&stok), None).await;
-    assert_eq!(detail["venue"], "google_meet");
-    assert!(detail["meet_url"].as_str().unwrap().starts_with("https://meet.google.com/"));
+    assert_eq!(detail["venue"], "livekit");
+    assert!(detail["meet_url"].is_null());
     let (_, list) = h.call("GET", &format!("/api/rooms/{room}/sessions"), Some(&stok), None).await;
     let listed = list.as_array().unwrap().iter().find(|s| s["id"] == follows.as_str()).unwrap();
     assert_eq!(listed["venue"], "livekit");
@@ -1716,7 +1740,8 @@ async fn meet_sessions_without_a_link_use_the_audio_room_while_meet_is_off() {
     h.enroll(room, student).await;
     let ttok = h.token(teacher, "teacher");
     let stok = h.token(student, "student");
-    // Meet was chosen while it was on; then GOOGLE_MEET_ENABLED was switched off.
+    // Meet chosen for the series; AF-030: only a pasted link makes it Meet
+    // (GOOGLE_MEET_ENABLED, off here, is no longer read).
     sqlx::query("UPDATE rooms SET venue = 'google_meet' WHERE id = $1")
         .bind(room)
         .execute(&h.pool)
@@ -1724,8 +1749,14 @@ async fn meet_sessions_without_a_link_use_the_audio_room_while_meet_is_off() {
         .unwrap();
     let linked = create_session(&h, &ttok, room, Utc::now() + Duration::minutes(10)).await;
     let waiting = create_session(&h, &ttok, room, Utc::now() + Duration::hours(3)).await;
-    sqlx::query("UPDATE sessions SET meet_url = 'https://meet.google.com/abc-defg-hij' WHERE id = $1::uuid")
+    sqlx::query("UPDATE sessions SET meet_link = 'https://meet.google.com/abc-defg-hij' WHERE id = $1::uuid")
         .bind(&linked)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    // A calendar-made link alone does not make it Meet.
+    sqlx::query("UPDATE sessions SET meet_url = 'https://meet.google.com/cal-made-xyz' WHERE id = $1::uuid")
+        .bind(&waiting)
         .execute(&h.pool)
         .await
         .unwrap();
@@ -1737,7 +1768,7 @@ async fn meet_sessions_without_a_link_use_the_audio_room_while_meet_is_off() {
     assert_eq!(st, StatusCode::CONFLICT);
     assert_eq!(body["error"], "not_meet_session");
 
-    // A session that already has its link keeps Meet: the link still works.
+    // A session with its own pasted link is Meet: the link works.
     let (_, detail) = h.call("GET", &format!("/api/sessions/{linked}"), Some(&stok), None).await;
     assert_eq!(detail["venue"], "google_meet");
     let (st, body) = h.call("POST", &format!("/api/sessions/{linked}/join-meet"), Some(&stok), None).await;
@@ -1772,9 +1803,10 @@ async fn a_conference_link_that_is_not_google_meet_is_never_stored() {
     assert_eq!(stored_venue(&h, &sid).await.1, None, "foreign link stored");
     let (_, detail) = h.call("GET", &format!("/api/sessions/{sid}"), Some(&stok), None).await;
     assert!(detail["meet_url"].is_null());
+    // AF-030: without a pasted link the حلقة is in the Afifa room.
     let (st, body) = h.call("POST", &format!("/api/sessions/{sid}/join-meet"), Some(&stok), None).await;
     assert_eq!(st, StatusCode::CONFLICT);
-    assert_eq!(body["error"], "meet_link_pending");
+    assert_eq!(body["error"], "not_meet_session");
     let ev = h.fake.by_unit(&format!("session:{sid}")).unwrap();
     assert!(!ev["description"].as_str().unwrap_or("").contains("evil"), "foreign link put into the description");
     h.finish().await;

@@ -59,7 +59,11 @@ pub fn display(code: &str) -> String {
 
 /// The link of a series: `{public_base_url}/j/xxxx-xxxx`.
 pub fn url(public_base_url: &str, code: &str) -> String {
-    format!("{}/j/{}", public_base_url.trim_end_matches('/'), display(code))
+    format!(
+        "{}/j/{}",
+        public_base_url.trim_end_matches('/'),
+        display(code)
+    )
 }
 
 /// How a حلقة is held at this moment.
@@ -121,7 +125,8 @@ pub const HAS_MEET_LINK_SQL: &str =
 
 /// SQL (on `sessions s` joined to `rooms r`): the Meet link in force for the
 /// حلقة (its own, else the series').
-pub const MEET_LINK_SQL: &str = "COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), ''))";
+pub const MEET_LINK_SQL: &str =
+    "COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), ''))";
 
 /// The admin switch [`MEET_DELIVERY_KEY`] (default on).
 pub async fn meet_delivery_enabled<'e, E>(db: E) -> Result<bool, sqlx::Error>
@@ -134,7 +139,35 @@ where
 /// [`meet_delivery_enabled`] for the answers that only show a mode: a
 /// database error reads as the default.
 pub async fn meet_delivery_enabled_or_default(db: &sqlx::PgPool) -> bool {
-    meet_delivery_enabled(db).await.unwrap_or(MEET_DELIVERY_DEFAULT)
+    meet_delivery_enabled(db)
+        .await
+        .unwrap_or(MEET_DELIVERY_DEFAULT)
+}
+
+/// The mode in effect of one حلقة now ([`mode_in_effect`] with its own
+/// override and link, else the series'), or `None` when it does not exist.
+/// For the gates of phase B2 (WebSocket join, LiveKit token).
+pub async fn session_mode(
+    db: &sqlx::PgPool,
+    session_id: Uuid,
+) -> Result<Option<Mode>, sqlx::Error> {
+    let row: Option<(String, String, bool)> = sqlx::query_as(&format!(
+        "SELECT r.delivery_mode, COALESCE(s.venue, r.venue), {HAS_MEET_LINK_SQL} \
+         FROM sessions s JOIN rooms r ON r.id = s.room_id WHERE s.id = $1"
+    ))
+    .bind(session_id)
+    .fetch_optional(db)
+    .await?;
+    let Some((delivery_mode, venue, has_link)) = row else {
+        return Ok(None);
+    };
+    let enabled = meet_delivery_enabled(db).await?;
+    Ok(Some(mode_in_effect(
+        Some(delivery_mode.as_str()),
+        Some(venue.as_str()),
+        has_link,
+        enabled,
+    )))
 }
 
 /// The join codes (display form) of `room_ids` that the actor may see: the
@@ -154,7 +187,10 @@ pub async fn visible_codes(
     qb.push(")");
     crate::authz::push_room_scope(&mut qb, actor, "r");
     let rows: Vec<(Uuid, String)> = qb.build_query_as().fetch_all(db).await?;
-    Ok(rows.into_iter().map(|(id, code)| (id, display(&code))).collect())
+    Ok(rows
+        .into_iter()
+        .map(|(id, code)| (id, display(&code)))
+        .collect())
 }
 
 /// Fills `join_code` on session answers (contract 2.2.1), for the actor.
@@ -199,8 +235,14 @@ mod tests {
     #[test]
     fn display_and_link_use_the_dashed_form() {
         assert_eq!(display("k7m2p9xd"), "k7m2-p9xd");
-        assert_eq!(url("https://afifa.example/", "k7m2p9xd"), "https://afifa.example/j/k7m2-p9xd");
-        assert_eq!(url("http://localhost:8080", "k7m2p9xd"), "http://localhost:8080/j/k7m2-p9xd");
+        assert_eq!(
+            url("https://afifa.example/", "k7m2p9xd"),
+            "https://afifa.example/j/k7m2-p9xd"
+        );
+        assert_eq!(
+            url("http://localhost:8080", "k7m2p9xd"),
+            "http://localhost:8080/j/k7m2-p9xd"
+        );
     }
 
     #[test]
@@ -220,10 +262,22 @@ mod tests {
 
     #[test]
     fn mode_in_effect_puts_in_person_first() {
-        assert_eq!(mode_in_effect(Some("in_person"), Some(VENUE_MEET), true, true), Mode::InPerson);
-        assert_eq!(mode_in_effect(Some("online"), Some(VENUE_MEET), true, true), Mode::GoogleMeet);
-        assert_eq!(mode_in_effect(Some("online"), Some(VENUE_MEET), false, true), Mode::Livekit);
-        assert_eq!(mode_in_effect(None, Some(VENUE_LIVEKIT), true, true), Mode::Livekit);
+        assert_eq!(
+            mode_in_effect(Some("in_person"), Some(VENUE_MEET), true, true),
+            Mode::InPerson
+        );
+        assert_eq!(
+            mode_in_effect(Some("online"), Some(VENUE_MEET), true, true),
+            Mode::GoogleMeet
+        );
+        assert_eq!(
+            mode_in_effect(Some("online"), Some(VENUE_MEET), false, true),
+            Mode::Livekit
+        );
+        assert_eq!(
+            mode_in_effect(None, Some(VENUE_LIVEKIT), true, true),
+            Mode::Livekit
+        );
         assert_eq!(Mode::GoogleMeet.key(), "google_meet");
         assert_eq!(Mode::InPerson.key(), "in_person");
         assert_eq!(Mode::Livekit.key(), "livekit");

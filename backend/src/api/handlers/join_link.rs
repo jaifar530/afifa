@@ -51,7 +51,10 @@ pub fn routes() -> Router<AppState> {
         .route("/api/join/{code}", post(join))
         .route("/api/join/{code}/status", get(join_status))
         .route("/api/rooms/{id}/join-link", get(get_join_link))
-        .route("/api/rooms/{id}/join-link/regenerate", post(regenerate_join_link))
+        .route(
+            "/api/rooms/{id}/join-link/regenerate",
+            post(regenerate_join_link),
+        )
 }
 
 /// A bare refusal: `{"error": code, "code": code}` and nothing else.
@@ -199,6 +202,7 @@ fn state_of(pick: Pick, mode: Option<Mode>) -> &'static str {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn log_hit<'e, E>(
     db: E,
     room_id: Uuid,
@@ -265,9 +269,18 @@ pub async fn open_link(
     let relation = relation_key(role);
     let Some(role) = role else {
         if write {
-            log_hit(&state.db, room.id, None, actor.id, relation, None, "not_enrolled", now)
-                .await
-                .map_err(server)?;
+            log_hit(
+                &state.db,
+                room.id,
+                None,
+                actor.id,
+                relation,
+                None,
+                "not_enrolled",
+                now,
+            )
+            .await
+            .map_err(server)?;
         }
         return Err(Refusal::NotEnrolled);
     };
@@ -291,17 +304,28 @@ pub async fn open_link(
     let resolution = if room.is_active {
         resolver::resolve(&slots, now, tz, &live)
     } else {
-        resolver::Resolution { pick: Pick::Nothing, session: None, next: None }
+        resolver::Resolution {
+            pick: Pick::Nothing,
+            session: None,
+            next: None,
+        }
     };
     let picked: Option<&SessionRow> = resolution
         .session
         .and_then(|slot| sessions.iter().find(|s| s.id == slot.id));
 
-    let delivery_enabled = join_link::meet_delivery_enabled(&state.db).await.map_err(server)?;
+    let delivery_enabled = join_link::meet_delivery_enabled(&state.db)
+        .await
+        .map_err(server)?;
     let mode: Option<Mode> = picked.map(|s| {
         let venue = s.venue.as_deref().unwrap_or(room.venue.as_str());
         let has_link = s.meet_link.is_some() || room.meet_link.is_some();
-        join_link::mode_in_effect(Some(room.delivery_mode.as_str()), Some(venue), has_link, delivery_enabled)
+        join_link::mode_in_effect(
+            Some(room.delivery_mode.as_str()),
+            Some(venue),
+            has_link,
+            delivery_enabled,
+        )
     });
     let answer_state = state_of(resolution.pick, mode);
     let mut status = picked.map(|s| s.status.clone());
@@ -324,9 +348,10 @@ pub async fn open_link(
         let mut tx = state.db.begin().await.map_err(server)?;
         if start_now {
             if let Some(s) = picked {
-                started = crate::google::handlers::start_meet_session(&mut *tx, s.id, access.teacher_id)
-                    .await
-                    .map_err(server)?;
+                started =
+                    crate::google::handlers::start_meet_session(&mut *tx, s.id, access.teacher_id)
+                        .await
+                        .map_err(server)?;
                 if started {
                     status = Some("in_progress".to_string());
                 }
@@ -337,12 +362,16 @@ pub async fn open_link(
         if role == LiveRole::Student && matches!(answer_state, "enter" | "wait_start") {
             if let Some(s) = picked {
                 match mode {
-                    Some(Mode::GoogleMeet) => crate::google::handlers::record_meet_opening(&mut *tx, s.id, actor.id, now)
-                        .await
-                        .map_err(server)?,
-                    Some(Mode::Livekit) => crate::google::handlers::record_room_opening(&mut *tx, s.id, actor.id)
-                        .await
-                        .map_err(server)?,
+                    Some(Mode::GoogleMeet) => {
+                        crate::google::handlers::record_meet_opening(&mut *tx, s.id, actor.id, now)
+                            .await
+                            .map_err(server)?
+                    }
+                    Some(Mode::Livekit) => {
+                        crate::google::handlers::record_room_opening(&mut *tx, s.id, actor.id)
+                            .await
+                            .map_err(server)?
+                    }
                     Some(Mode::InPerson) | None => {}
                 }
             }
@@ -386,21 +415,30 @@ pub async fn open_link(
             status: status.clone().unwrap_or_else(|| s.status.clone()),
             timezone: room.timezone.clone(),
         }),
-        opens_at: (answer_state == "not_open").then(|| resolution.session.map(|s| s.opens_at())).flatten(),
+        opens_at: (answer_state == "not_open")
+            .then(|| resolution.session.map(|s| s.opens_at()))
+            .flatten(),
         next: if matches!(answer_state, "ended" | "cancelled") {
-            resolution.next.map(|n| JoinNext { id: n.id, scheduled_at: n.scheduled_at, timezone: room.timezone.clone() })
+            resolution.next.map(|n| JoinNext {
+                id: n.id,
+                scheduled_at: n.scheduled_at,
+                timezone: room.timezone.clone(),
+            })
         } else {
             None
         },
         place_name: if answer_state == "in_person" {
-            picked.and_then(|s| s.place_name.clone()).or(room.place_name.clone())
+            picked
+                .and_then(|s| s.place_name.clone())
+                .or(room.place_name.clone())
         } else {
             None
         },
         url,
         needs_start,
         room_id: staff.then_some(room.id),
-        can_manage: staff.then(|| access.may(Permission::RoomEdit) || access.may(Permission::SessionsManage)),
+        can_manage: staff
+            .then(|| access.may(Permission::RoomEdit) || access.may(Permission::SessionsManage)),
     })
 }
 
@@ -425,7 +463,17 @@ pub async fn join(
             Err(_) => return bare(StatusCode::BAD_REQUEST, "invalid_body"),
         }
     };
-    match open_link(&state, auth.actor(), auth.role.key(), &code, true, body.start, Utc::now()).await {
+    match open_link(
+        &state,
+        auth.actor(),
+        auth.role.key(),
+        &code,
+        true,
+        body.start,
+        Utc::now(),
+    )
+    .await
+    {
         Ok(answer) => Json(answer).into_response(),
         Err(r) => r.into_response(),
     }
@@ -437,7 +485,17 @@ pub async fn join_status(
     auth: AuthenticatedUser,
     Path(code): Path<String>,
 ) -> Response {
-    match open_link(&state, auth.actor(), auth.role.key(), &code, false, false, Utc::now()).await {
+    match open_link(
+        &state,
+        auth.actor(),
+        auth.role.key(),
+        &code,
+        false,
+        false,
+        Utc::now(),
+    )
+    .await
+    {
         Ok(answer) => Json(answer).into_response(),
         Err(r) => r.into_response(),
     }
@@ -464,7 +522,9 @@ fn link_answer(state: &AppState, code: &str) -> JoinLinkAnswer {
 fn refused_status(status: StatusCode) -> Response {
     match status {
         StatusCode::NOT_FOUND => bare(StatusCode::NOT_FOUND, "not_found"),
-        StatusCode::INTERNAL_SERVER_ERROR => bare(StatusCode::INTERNAL_SERVER_ERROR, "server_error"),
+        StatusCode::INTERNAL_SERVER_ERROR => {
+            bare(StatusCode::INTERNAL_SERVER_ERROR, "server_error")
+        }
         _ => bare(StatusCode::FORBIDDEN, "forbidden"),
     }
 }
@@ -526,10 +586,11 @@ pub async fn regenerate_join_link(
             let candidate: String = sqlx::query_scalar("SELECT afifa_new_join_code()")
                 .fetch_one(&mut *tx)
                 .await?;
-            let taken: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM rooms WHERE join_code = $1)")
-                .bind(&candidate)
-                .fetch_one(&mut *tx)
-                .await?;
+            let taken: bool =
+                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM rooms WHERE join_code = $1)")
+                    .bind(&candidate)
+                    .fetch_one(&mut *tx)
+                    .await?;
             if !taken {
                 new_code = Some(candidate);
                 break;

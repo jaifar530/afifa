@@ -29,7 +29,10 @@ pub fn valid_meeting_code(code: &str) -> bool {
         return false;
     }
     let parts: Vec<&str> = code.split('-').collect();
-    parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_lowercase()))
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_lowercase()))
 }
 
 /// The canonical link (`https://meet.google.com/abc-defg-hij`) of a pasted
@@ -51,8 +54,12 @@ pub fn normalize(input: &str) -> Result<String, InvalidMeetLink> {
 /// [`normalize`] for one word.
 fn normalize_word(word: &str) -> Result<String, InvalidMeetLink> {
     // Brackets, quotes and the punctuation of a sentence around the link.
-    let word =
-        word.trim_matches(|c: char| matches!(c, '<' | '>' | '(' | ')' | '[' | ']' | '"' | '\'' | ',' | ';' | '.' | '!'));
+    let word = word.trim_matches(|c: char| {
+        matches!(
+            c,
+            '<' | '>' | '(' | ')' | '[' | ']' | '"' | '\'' | ',' | ';' | '.' | '!'
+        )
+    });
     let lower = word.to_ascii_lowercase();
 
     let rest = match lower.split_once("://") {
@@ -169,6 +176,10 @@ mod tests {
         ] {
             assert_eq!(normalize(input), Err(InvalidMeetLink), "{input:?}");
         }
-        assert!(normalize(&format!("meet.google.com/abc-defg-hij {}", "x".repeat(MAX_INPUT_LEN))).is_err());
+        assert!(normalize(&format!(
+            "meet.google.com/abc-defg-hij {}",
+            "x".repeat(MAX_INPUT_LEN)
+        ))
+        .is_err());
     }
 }

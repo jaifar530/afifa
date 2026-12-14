@@ -67,7 +67,11 @@ fn role(w: Who) -> &'static str {
 
 /// Muscat wall clock → UTC.
 fn mct(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Utc> {
-    MUSCAT.with_ymd_and_hms(y, m, d, h, min, 0).single().unwrap().with_timezone(&Utc)
+    MUSCAT
+        .with_ymd_and_hms(y, m, d, h, min, 0)
+        .single()
+        .unwrap()
+        .with_timezone(&Utc)
 }
 
 fn code_of(r: &Reply) -> &str {
@@ -118,18 +122,26 @@ impl Fx {
             .execute(&pool)
             .await
             .unwrap();
-        let place: Uuid =
-            sqlx::query_scalar("INSERT INTO places (institution_code, name_ar) VALUES ($1, 'قاعة النور') RETURNING id")
-                .bind(&inst)
-                .fetch_one(&pool)
-                .await
-                .unwrap();
+        let place: Uuid = sqlx::query_scalar(
+            "INSERT INTO places (institution_code, name_ar) VALUES ($1, 'قاعة النور') RETURNING id",
+        )
+        .bind(&inst)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
         // Every test starts with Meet delivery on (its default).
         sqlx::query("DELETE FROM app_settings WHERE key = 'meet_delivery_enabled' OR starts_with(key, 'role.')")
             .execute(&pool)
             .await
             .unwrap();
-        Some(Fx { pool, cfg, state, app, ids, place })
+        Some(Fx {
+            pool,
+            cfg,
+            state,
+            app,
+            ids,
+            place,
+        })
     }
 
     fn id(&self, w: Who) -> Uuid {
@@ -142,7 +154,14 @@ impl Fx {
 
     async fn req(&self, method: Method, uri: &str, body: Option<Value>, w: Who) -> Reply {
         let bearer = format!("Bearer {}", self.token(w));
-        call(&self.app, method, uri, body, &[("authorization", &bearer), ("x-real-ip", "10.30.0.1")]).await
+        call(
+            &self.app,
+            method,
+            uri,
+            body,
+            &[("authorization", &bearer), ("x-real-ip", "10.30.0.1")],
+        )
+        .await
     }
 
     async fn get(&self, uri: &str, w: Who) -> Reply {
@@ -182,14 +201,21 @@ impl Fx {
         .execute(&self.pool)
         .await
         .unwrap();
-        for (w, status) in [(St1, "approved"), (St5, "approved"), (St2, "pending"), (St3, "rejected")] {
-            sqlx::query("INSERT INTO enrollments (room_id, student_id, status) VALUES ($1, $2, $3)")
-                .bind(id)
-                .bind(self.id(w))
-                .bind(status)
-                .execute(&self.pool)
-                .await
-                .unwrap();
+        for (w, status) in [
+            (St1, "approved"),
+            (St5, "approved"),
+            (St2, "pending"),
+            (St3, "rejected"),
+        ] {
+            sqlx::query(
+                "INSERT INTO enrollments (room_id, student_id, status) VALUES ($1, $2, $3)",
+            )
+            .bind(id)
+            .bind(self.id(w))
+            .bind(status)
+            .execute(&self.pool)
+            .await
+            .unwrap();
         }
         id
     }
@@ -234,13 +260,32 @@ impl Fx {
 
     async fn actor(&self, w: Who) -> Actor {
         let r = Role::parse(role(w)).unwrap();
-        Actor { id: self.id(w), role: r, settings: RoleSettings::for_role(&self.pool, r).await.unwrap() }
+        Actor {
+            id: self.id(w),
+            role: r,
+            settings: RoleSettings::for_role(&self.pool, r).await.unwrap(),
+        }
     }
 
     /// The join decision at a moved clock.
-    async fn open(&self, room: Uuid, w: Who, write: bool, now: DateTime<Utc>) -> Result<JoinAnswer, Refusal> {
+    async fn open(
+        &self,
+        room: Uuid,
+        w: Who,
+        write: bool,
+        now: DateTime<Utc>,
+    ) -> Result<JoinAnswer, Refusal> {
         let code = self.code(room).await;
-        open_link(&self.state, self.actor(w).await, role(w), &code, write, false, now).await
+        open_link(
+            &self.state,
+            self.actor(w).await,
+            role(w),
+            &code,
+            write,
+            false,
+            now,
+        )
+        .await
     }
 
     async fn hits(&self, room: Uuid) -> Vec<(Uuid, Option<Uuid>, String, Option<String>, String)> {
@@ -258,7 +303,13 @@ impl Fx {
         &self,
         session: Uuid,
         w: Who,
-    ) -> Option<(bool, Option<DateTime<Utc>>, i32, Option<String>, Option<String>)> {
+    ) -> Option<(
+        bool,
+        Option<DateTime<Utc>>,
+        i32,
+        Option<String>,
+        Option<String>,
+    )> {
         sqlx::query_as(
             "SELECT attended, joined_at, join_clicks, attendance_source, status FROM session_attendance \
              WHERE session_id = $1 AND student_id = $2",
@@ -279,7 +330,13 @@ impl Fx {
     }
 
     async fn set_meet_delivery(&self, on: bool) {
-        let r = self.put("/api/admin/settings", json!({ "meet_delivery_enabled": on }), A).await;
+        let r = self
+            .put(
+                "/api/admin/settings",
+                json!({ "meet_delivery_enabled": on }),
+                A,
+            )
+            .await;
         assert_eq!(r.status, StatusCode::OK, "{}", r.text);
         assert_eq!(r.json["meet_delivery_enabled"], json!(on));
     }
@@ -316,9 +373,23 @@ async fn t_signed_out_is_401() {
     let Some(f) = Fx::new().await else { return };
     let room = f.room(T1, "afifa").await;
     let link = f.link(room).await;
-    let r = call(&f.app, Method::POST, &format!("/api/join/{link}"), Some(json!({})), &[]).await;
+    let r = call(
+        &f.app,
+        Method::POST,
+        &format!("/api/join/{link}"),
+        Some(json!({})),
+        &[],
+    )
+    .await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
-    let r = call(&f.app, Method::GET, &format!("/api/join/{link}/status"), None, &[]).await;
+    let r = call(
+        &f.app,
+        Method::GET,
+        &format!("/api/join/{link}/status"),
+        None,
+        &[],
+    )
+    .await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
     let r = call(
         &f.app,
@@ -336,7 +407,13 @@ async fn t_signed_out_is_401() {
 async fn t_unknown_code_is_404_with_a_bare_body() {
     let _g = lock().lock().await;
     let Some(f) = Fx::new().await else { return };
-    for link in ["zzzz-zzzz", "k7m2-p9x", "not-a-code", "abcd-efgi", "ABCD-1234"] {
+    for link in [
+        "zzzz-zzzz",
+        "k7m2-p9x",
+        "not-a-code",
+        "abcd-efgi",
+        "ABCD-1234",
+    ] {
         let r = f.post(&format!("/api/join/{link}"), json!({}), St1).await;
         assert_eq!(r.status, StatusCode::NOT_FOUND, "{link}");
         assert_bare(&r, "unknown_link");
@@ -347,7 +424,13 @@ async fn t_unknown_code_is_404_with_a_bare_body() {
     // The dash, spaces and capitals are ignored.
     let room = f.room(T1, "afifa").await;
     let code = f.code(room).await.to_uppercase();
-    let r = f.post(&format!("/api/join/{}%20{}", &code[..4], &code[4..]), json!({}), St1).await;
+    let r = f
+        .post(
+            &format!("/api/join/{}%20{}", &code[..4], &code[4..]),
+            json!({}),
+            St1,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     let r = f.post(&format!("/api/join/{code}"), json!({}), St1).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
@@ -360,21 +443,30 @@ async fn t_strangers_get_a_bare_403_and_one_log_row() {
     let _g = lock().lock().await;
     let Some(f) = Fx::new().await else { return };
     let room = f.room(T1, "meet").await;
-    let s = f.session(room, Utc::now() - Duration::minutes(5), "in_progress").await;
+    let s = f
+        .session(room, Utc::now() - Duration::minutes(5), "in_progress")
+        .await;
     for w in [St4, St2, St3, T2, S2] {
         let r = f.join(room, w).await;
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{w:?} {}", r.text);
         assert_bare(&r, "not_enrolled");
-        assert!(!r.text.contains("meet.google.com") && !r.text.contains("سلسلة"), "{w:?}");
+        assert!(
+            !r.text.contains("meet.google.com") && !r.text.contains("سلسلة"),
+            "{w:?}"
+        );
         let r = f.status(room, w).await;
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{w:?}");
         assert_bare(&r, "not_enrolled");
     }
     let hits = f.hits(room).await;
     assert_eq!(hits.len(), 5, "one row per POST, none for the status calls");
-    for (who, (user, session, relation, mode, outcome)) in [St4, St2, St3, T2, S2].iter().zip(hits) {
+    for (who, (user, session, relation, mode, outcome)) in [St4, St2, St3, T2, S2].iter().zip(hits)
+    {
         assert_eq!(user, f.id(*who));
-        assert_eq!((session, relation.as_str(), mode, outcome.as_str()), (None, "none", None, "not_enrolled"));
+        assert_eq!(
+            (session, relation.as_str(), mode, outcome.as_str()),
+            (None, "none", None, "not_enrolled")
+        );
     }
     // Nothing written to the sheet for them.
     for w in [St4, St2, St3] {
@@ -391,7 +483,9 @@ async fn t_student_afifa_room_waits_then_enters() {
     let _g = lock().lock().await;
     let Some(f) = Fx::new().await else { return };
     let room = f.room(T1, "afifa").await;
-    let s = f.session(room, Utc::now() - Duration::minutes(5), "scheduled").await;
+    let s = f
+        .session(room, Utc::now() - Duration::minutes(5), "scheduled")
+        .await;
     let r = f.join(room, St1).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["state"], "wait_start");
@@ -402,10 +496,21 @@ async fn t_student_afifa_room_waits_then_enters() {
     assert_eq!(r.json["session"]["timezone"], "Asia/Muscat");
     assert_eq!(r.json["needs_start"], false);
     assert!(r.json["url"].is_null());
-    assert!(r.json.get("room_id").is_none() && r.json.get("can_manage").is_none(), "staff fields: {}", r.text);
-    assert!(r.json["series_title"].as_str().unwrap().starts_with("سلسلة الانضمام"));
+    assert!(
+        r.json.get("room_id").is_none() && r.json.get("can_manage").is_none(),
+        "staff fields: {}",
+        r.text
+    );
+    assert!(r.json["series_title"]
+        .as_str()
+        .unwrap()
+        .starts_with("سلسلة الانضمام"));
     let row = f.row(s, St1).await.unwrap();
-    assert_eq!((row.0, row.1, row.2, row.3.as_deref()), (false, None, 1, None), "a click only");
+    assert_eq!(
+        (row.0, row.1, row.2, row.3.as_deref()),
+        (false, None, 1, None),
+        "a click only"
+    );
 
     // The waiting screen polls: twenty status calls, no row, no click.
     for _ in 0..20 {
@@ -417,19 +522,35 @@ async fn t_student_afifa_room_waits_then_enters() {
     assert_eq!(f.row(s, St1).await.unwrap().2, 1);
 
     // The أميرة starts it: the page enters the live room.
-    sqlx::query("UPDATE sessions SET status = 'in_progress' WHERE id = $1").bind(s).execute(&f.pool).await.unwrap();
+    sqlx::query("UPDATE sessions SET status = 'in_progress' WHERE id = $1")
+        .bind(s)
+        .execute(&f.pool)
+        .await
+        .unwrap();
     let r = f.status(room, St1).await;
-    assert_eq!((r.json["state"].as_str(), r.json["mode"].as_str()), (Some("enter"), Some("livekit")));
+    assert_eq!(
+        (r.json["state"].as_str(), r.json["mode"].as_str()),
+        (Some("enter"), Some("livekit"))
+    );
     assert!(r.json["url"].is_null());
     let r = f.join(room, St1).await;
     assert_eq!(r.json["state"], "enter");
     assert_eq!(r.json["session"]["status"], "in_progress");
     let row = f.row(s, St1).await.unwrap();
-    assert_eq!((row.0, row.2), (false, 2), "the arrival is the live room's, not the link's");
+    assert_eq!(
+        (row.0, row.2),
+        (false, 2),
+        "the arrival is the live room's, not the link's"
+    );
     let hits = f.hits(room).await;
     assert_eq!(hits.len(), 2);
     assert_eq!(
-        (hits[1].1, hits[1].2.as_str(), hits[1].3.as_deref(), hits[1].4.as_str()),
+        (
+            hits[1].1,
+            hits[1].2.as_str(),
+            hits[1].3.as_deref(),
+            hits[1].4.as_str()
+        ),
         (Some(s), "student", Some("livekit"), "enter")
     );
 }
@@ -441,10 +562,15 @@ async fn t_student_meet_is_recorded_and_sent_to_meet() {
     let _g = lock().lock().await;
     let Some(f) = Fx::new().await else { return };
     let room = f.room(T1, "meet").await;
-    let s = f.session(room, Utc::now() + Duration::minutes(10), "scheduled").await;
+    let s = f
+        .session(room, Utc::now() + Duration::minutes(10), "scheduled")
+        .await;
     let r = f.join(room, St1).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert_eq!(r.json["state"], "enter", "a scheduled Meet حلقة in its window: enter");
+    assert_eq!(
+        r.json["state"], "enter",
+        "a scheduled Meet حلقة in its window: enter"
+    );
     assert_eq!(r.json["mode"], "google_meet");
     assert_eq!(r.json["url"], LINK);
     let (attended, joined, clicks, source, _) = f.row(s, St1).await.unwrap();
@@ -455,17 +581,26 @@ async fn t_student_meet_is_recorded_and_sent_to_meet() {
     let r = f.join(room, St1).await;
     assert_eq!(r.json["url"], LINK);
     let (_, joined, clicks, source, _) = f.row(s, St1).await.unwrap();
-    assert_eq!((joined, clicks, source.as_deref()), (Some(first), 2, Some("meet_click")), "joined_at never moves");
+    assert_eq!(
+        (joined, clicks, source.as_deref()),
+        (Some(first), 2, Some("meet_click")),
+        "joined_at never moves"
+    );
 
     // The status call never carries the address.
     let r = f.status(room, St1).await;
-    assert_eq!((r.json["state"].as_str(), r.json["mode"].as_str()), (Some("enter"), Some("google_meet")));
+    assert_eq!(
+        (r.json["state"].as_str(), r.json["mode"].as_str()),
+        (Some("enter"), Some("google_meet"))
+    );
     assert!(r.json["url"].is_null());
     assert!(!r.text.contains("meet.google.com"), "{}", r.text);
     assert_eq!(f.row(s, St1).await.unwrap().2, 2);
     let hits = f.hits(room).await;
     assert_eq!(hits.len(), 2);
-    assert!(hits.iter().all(|h| h.3.as_deref() == Some("google_meet") && h.4 == "enter"));
+    assert!(hits
+        .iter()
+        .all(|h| h.3.as_deref() == Some("google_meet") && h.4 == "enter"));
 }
 
 /// Too early: not open, the opening time, nothing on the sheet; nothing
@@ -481,10 +616,16 @@ async fn t_too_early_and_nothing_scheduled() {
     assert_eq!(r.json["state"], "not_open", "{}", r.text);
     assert_eq!(r.json["mode"], "google_meet");
     let opens: DateTime<Utc> = serde_json::from_value(r.json["opens_at"].clone()).unwrap();
-    assert_eq!(opens.timestamp_micros(), (at - Duration::minutes(15)).timestamp_micros());
+    assert_eq!(
+        opens.timestamp_micros(),
+        (at - Duration::minutes(15)).timestamp_micros()
+    );
     assert!(r.json["url"].is_null());
     assert!(r.json["next"].is_null());
-    assert!(f.row(s, St1).await.is_none(), "nothing written before the window");
+    assert!(
+        f.row(s, St1).await.is_none(),
+        "nothing written before the window"
+    );
     assert_eq!(f.hits(room).await[0].4, "not_open");
 
     let empty = f.room(T1, "afifa").await;
@@ -493,7 +634,10 @@ async fn t_too_early_and_nothing_scheduled() {
     assert_eq!(r.json["state"], "none");
     assert!(r.json["mode"].is_null() && r.json["session"].is_null() && r.json["next"].is_null());
     let h = f.hits(empty).await;
-    assert_eq!((h[0].1, h[0].3.as_deref(), h[0].4.as_str()), (None, None, "none"));
+    assert_eq!(
+        (h[0].1, h[0].3.as_deref(), h[0].4.as_str()),
+        (None, None, "none")
+    );
 }
 
 /// Ended, cancelled today, two a day and the window edges, at a moved clock.
@@ -507,38 +651,95 @@ async fn t_ended_cancelled_and_edges_at_a_moved_clock() {
     let afternoon = f.session(room, mct(2030, 1, 7, 16, 0), "scheduled").await;
     let next = f.session(room, mct(2030, 1, 14, 16, 0), "scheduled").await;
 
-    let a = f.open(room, St1, true, mct(2030, 1, 7, 12, 0)).await.unwrap();
-    assert_eq!((a.state, a.session.as_ref().map(|s| s.id)), ("ended", Some(morning)));
+    let a = f
+        .open(room, St1, true, mct(2030, 1, 7, 12, 0))
+        .await
+        .unwrap();
+    assert_eq!(
+        (a.state, a.session.as_ref().map(|s| s.id)),
+        ("ended", Some(morning))
+    );
     assert_eq!(a.next.as_ref().map(|n| n.id), Some(afternoon));
     assert!(a.url.is_none());
     // 15 minutes before: still closed; at the minute: open.
-    let a = f.open(room, St1, true, mct(2030, 1, 7, 15, 44)).await.unwrap();
+    let a = f
+        .open(room, St1, true, mct(2030, 1, 7, 15, 44))
+        .await
+        .unwrap();
     assert_eq!(a.state, "ended", "15:44 is before the window");
-    assert!(f.row(afternoon, St1).await.is_none(), "nothing outside the window");
-    let a = f.open(room, St1, true, mct(2030, 1, 7, 15, 45)).await.unwrap();
+    assert!(
+        f.row(afternoon, St1).await.is_none(),
+        "nothing outside the window"
+    );
+    let a = f
+        .open(room, St1, true, mct(2030, 1, 7, 15, 45))
+        .await
+        .unwrap();
     assert_eq!((a.state, a.url.as_deref()), ("enter", Some(LINK)));
-    assert_eq!(f.row(afternoon, St1).await.unwrap().1, Some(mct(2030, 1, 7, 15, 45)));
+    assert_eq!(
+        f.row(afternoon, St1).await.unwrap().1,
+        Some(mct(2030, 1, 7, 15, 45))
+    );
     // End + 30 included; a minute later it has ended.
-    let a = f.open(room, St5, true, mct(2030, 1, 7, 17, 30)).await.unwrap();
+    let a = f
+        .open(room, St5, true, mct(2030, 1, 7, 17, 30))
+        .await
+        .unwrap();
     assert_eq!(a.state, "enter");
-    let a = f.open(room, St5, false, mct(2030, 1, 7, 17, 31)).await.unwrap();
-    assert_eq!((a.state, a.session.map(|s| s.id), a.next.map(|n| n.id)), ("ended", Some(afternoon), Some(next)));
+    let a = f
+        .open(room, St5, false, mct(2030, 1, 7, 17, 31))
+        .await
+        .unwrap();
+    assert_eq!(
+        (a.state, a.session.map(|s| s.id), a.next.map(|n| n.id)),
+        ("ended", Some(afternoon), Some(next))
+    );
     // Before the week's one: not open, with its opening.
-    let a = f.open(room, St1, false, mct(2030, 1, 10, 9, 0)).await.unwrap();
-    assert_eq!((a.state, a.opens_at), ("not_open", Some(mct(2030, 1, 14, 15, 45))));
+    let a = f
+        .open(room, St1, false, mct(2030, 1, 10, 9, 0))
+        .await
+        .unwrap();
+    assert_eq!(
+        (a.state, a.opens_at),
+        ("not_open", Some(mct(2030, 1, 14, 15, 45)))
+    );
 
     // Cancelled today (from its window on), with the next one; nothing written.
-    sqlx::query("UPDATE sessions SET status = 'cancelled' WHERE id = $1").bind(next).execute(&f.pool).await.unwrap();
+    sqlx::query("UPDATE sessions SET status = 'cancelled' WHERE id = $1")
+        .bind(next)
+        .execute(&f.pool)
+        .await
+        .unwrap();
     let later = f.session(room, mct(2030, 1, 21, 16, 0), "scheduled").await;
-    let a = f.open(room, St1, false, mct(2030, 1, 14, 15, 0)).await.unwrap();
-    assert_eq!((a.state, a.session.map(|s| s.id)), ("not_open", Some(later)), "before its time");
-    let a = f.open(room, St1, true, mct(2030, 1, 14, 16, 5)).await.unwrap();
-    assert_eq!((a.state, a.session.map(|s| s.id), a.next.map(|n| n.id)), ("cancelled", Some(next), Some(later)));
+    let a = f
+        .open(room, St1, false, mct(2030, 1, 14, 15, 0))
+        .await
+        .unwrap();
+    assert_eq!(
+        (a.state, a.session.map(|s| s.id)),
+        ("not_open", Some(later)),
+        "before its time"
+    );
+    let a = f
+        .open(room, St1, true, mct(2030, 1, 14, 16, 5))
+        .await
+        .unwrap();
+    assert_eq!(
+        (a.state, a.session.map(|s| s.id), a.next.map(|n| n.id)),
+        ("cancelled", Some(next), Some(later))
+    );
     assert_eq!(a.mode, Some("google_meet"));
     assert!(a.url.is_none());
-    assert!(f.row(next, St1).await.is_none(), "nothing for a cancelled حلقة");
+    assert!(
+        f.row(next, St1).await.is_none(),
+        "nothing for a cancelled حلقة"
+    );
     let outcomes: Vec<String> = f.hits(room).await.into_iter().map(|h| h.4).collect();
-    assert_eq!(outcomes, ["ended", "ended", "enter", "enter", "cancelled"], "the status-only opens wrote nothing");
+    assert_eq!(
+        outcomes,
+        ["ended", "ended", "enter", "enter", "cancelled"],
+        "the status-only opens wrote nothing"
+    );
 }
 
 /// حضوري: the place and the time; nothing recorded.
@@ -547,7 +748,9 @@ async fn t_in_person_shows_the_place() {
     let _g = lock().lock().await;
     let Some(f) = Fx::new().await else { return };
     let room = f.room(T1, "in_person").await;
-    let s = f.session(room, Utc::now() - Duration::minutes(5), "scheduled").await;
+    let s = f
+        .session(room, Utc::now() - Duration::minutes(5), "scheduled")
+        .await;
     let r = f.join(room, St1).await;
     assert_eq!(r.json["state"], "in_person", "{}", r.text);
     assert_eq!(r.json["mode"], "in_person");
@@ -555,7 +758,10 @@ async fn t_in_person_shows_the_place() {
     assert_eq!(r.json["session"]["id"], json!(s));
     assert!(f.row(s, St1).await.is_none(), "حضوري: nothing recorded");
     let h = f.hits(room).await;
-    assert_eq!((h[0].2.as_str(), h[0].3.as_deref(), h[0].4.as_str()), ("student", Some("in_person"), "in_person"));
+    assert_eq!(
+        (h[0].2.as_str(), h[0].3.as_deref(), h[0].4.as_str()),
+        ("student", Some("in_person"), "in_person")
+    );
 }
 
 // ───────────────────────── staff ─────────────────────────
@@ -566,21 +772,32 @@ async fn t_teacher_afifa_room_and_meet_start() {
     let Some(f) = Fx::new().await else { return };
     // Afifa room, not started: wait_start (the page sends her to the حلقة's page).
     let room = f.room(T1, "afifa").await;
-    let s = f.session(room, Utc::now() - Duration::minutes(2), "scheduled").await;
+    let s = f
+        .session(room, Utc::now() - Duration::minutes(2), "scheduled")
+        .await;
     let r = f.join(room, T1).await;
     assert_eq!(r.json["state"], "wait_start", "{}", r.text);
     assert_eq!(r.json["relation"], "teacher");
     assert_eq!(r.json["room_id"], json!(room));
     assert_eq!(r.json["can_manage"], true);
     assert_eq!(r.json["needs_start"], false);
-    assert_eq!(f.session_status(s).await, "scheduled", "opening the link never starts a حلقة");
+    assert_eq!(
+        f.session_status(s).await,
+        "scheduled",
+        "opening the link never starts a حلقة"
+    );
     assert!(f.row(s, T1).await.is_none());
 
     // Meet, scheduled: enter, needs_start, no address until she asks.
     let meet = f.room(T1, "meet").await;
-    let m = f.session(meet, Utc::now() + Duration::minutes(5), "scheduled").await;
+    let m = f
+        .session(meet, Utc::now() + Duration::minutes(5), "scheduled")
+        .await;
     let r = f.join(meet, T1).await;
-    assert_eq!((r.json["state"].as_str(), r.json["mode"].as_str()), (Some("enter"), Some("google_meet")));
+    assert_eq!(
+        (r.json["state"].as_str(), r.json["mode"].as_str()),
+        (Some("enter"), Some("google_meet"))
+    );
     assert_eq!(r.json["needs_start"], true);
     assert!(r.json["url"].is_null());
     assert_eq!(f.session_status(m).await, "scheduled");
@@ -589,7 +806,9 @@ async fn t_teacher_afifa_room_and_meet_start() {
     assert_eq!(r.json["needs_start"], true);
     // {"start": true}: started, the address given.
     let link = f.link(meet).await;
-    let r = f.post(&format!("/api/join/{link}"), json!({ "start": true }), T1).await;
+    let r = f
+        .post(&format!("/api/join/{link}"), json!({ "start": true }), T1)
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["url"], LINK);
     assert_eq!(r.json["needs_start"], false);
@@ -597,10 +816,15 @@ async fn t_teacher_afifa_room_and_meet_start() {
     assert_eq!(f.session_status(m).await, "in_progress");
     // Started: the next opening goes straight to Meet.
     let r = f.join(meet, T1).await;
-    assert_eq!((r.json["url"].as_str(), r.json["needs_start"].as_bool()), (Some(LINK), Some(false)));
+    assert_eq!(
+        (r.json["url"].as_str(), r.json["needs_start"].as_bool()),
+        (Some(LINK), Some(false))
+    );
     assert!(f.row(m, T1).await.is_none(), "no attendance for staff");
     // A student's body `start` is ignored.
-    let r = f.post(&format!("/api/join/{link}"), json!({ "start": true }), St1).await;
+    let r = f
+        .post(&format!("/api/join/{link}"), json!({ "start": true }), St1)
+        .await;
     assert_eq!(r.json["relation"], "student");
     // A body that is not JSON.
     let r = call(
@@ -611,7 +835,12 @@ async fn t_teacher_afifa_room_and_meet_start() {
         &[("authorization", &format!("Bearer {}", f.token(St5)))],
     )
     .await;
-    assert_eq!(r.status, StatusCode::OK, "no body at all is fine: {}", r.text);
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "no body at all is fine: {}",
+        r.text
+    );
 }
 
 #[tokio::test]
@@ -619,7 +848,9 @@ async fn t_observers_admin_and_supervisor_in_scope() {
     let _g = lock().lock().await;
     let Some(f) = Fx::new().await else { return };
     let room = f.room(T1, "meet").await;
-    let s = f.session(room, Utc::now() - Duration::minutes(5), "in_progress").await;
+    let s = f
+        .session(room, Utc::now() - Duration::minutes(5), "in_progress")
+        .await;
     for w in [A, S1] {
         let r = f.join(room, w).await;
         assert_eq!(r.status, StatusCode::OK, "{w:?} {}", r.text);
@@ -631,15 +862,28 @@ async fn t_observers_admin_and_supervisor_in_scope() {
         assert!(f.row(s, w).await.is_none(), "{w:?}: no attendance row");
     }
     // Her switch off: she still observes, without managing.
-    let r = f.put("/api/admin/role-settings", json!({ "key": "supervisor_manage", "enabled": false }), A).await;
+    let r = f
+        .put(
+            "/api/admin/role-settings",
+            json!({ "key": "supervisor_manage", "enabled": false }),
+            A,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     let r = f.join(room, S1).await;
-    assert_eq!((r.json["relation"].as_str(), r.json["can_manage"].as_bool()), (Some("observer"), Some(false)));
+    assert_eq!(
+        (r.json["relation"].as_str(), r.json["can_manage"].as_bool()),
+        (Some("observer"), Some(false))
+    );
     // Afifa room in progress: the observer enters the live page.
     let afifa = f.room(T1, "afifa").await;
-    f.session(afifa, Utc::now() - Duration::minutes(5), "in_progress").await;
+    f.session(afifa, Utc::now() - Duration::minutes(5), "in_progress")
+        .await;
     let r = f.join(afifa, A).await;
-    assert_eq!((r.json["state"].as_str(), r.json["mode"].as_str()), (Some("enter"), Some("livekit")));
+    assert_eq!(
+        (r.json["state"].as_str(), r.json["mode"].as_str()),
+        (Some("enter"), Some("livekit"))
+    );
     let rel: Vec<String> = f.hits(room).await.into_iter().map(|h| h.2).collect();
     assert_eq!(rel, ["observer", "observer", "observer"]);
 }
@@ -674,7 +918,9 @@ async fn t_meet_opening_never_downgrades_the_source() {
     let _g = lock().lock().await;
     let Some(f) = Fx::new().await else { return };
     let room = f.room(T1, "meet").await;
-    let s = f.session(room, Utc::now() - Duration::minutes(5), "in_progress").await;
+    let s = f
+        .session(room, Utc::now() - Duration::minutes(5), "in_progress")
+        .await;
     let earlier = Utc::now() - Duration::minutes(4);
     for (w, source) in [(St1, "livekit"), (St5, "teacher")] {
         sqlx::query(
@@ -692,7 +938,11 @@ async fn t_meet_opening_never_downgrades_the_source() {
         assert_eq!(r.json["url"], LINK);
         let (attended, joined, clicks, src, _) = f.row(s, w).await.unwrap();
         assert!(attended);
-        assert_eq!(joined.map(|j| j.timestamp_micros()), Some(earlier.timestamp_micros()), "{w:?}");
+        assert_eq!(
+            joined.map(|j| j.timestamp_micros()),
+            Some(earlier.timestamp_micros()),
+            "{w:?}"
+        );
         assert_eq!((clicks, src.as_deref()), (1, Some(source)), "{w:?}");
     }
 }
@@ -705,7 +955,9 @@ async fn t_meet_opening_and_the_077_triggers() {
     let Some(f) = Fx::new().await else { return };
     // Undecided row (placeholder): arrival written, still undecided.
     let room = f.room(T1, "meet").await;
-    let s = f.session(room, Utc::now() - Duration::minutes(5), "in_progress").await;
+    let s = f
+        .session(room, Utc::now() - Duration::minutes(5), "in_progress")
+        .await;
     sqlx::query("INSERT INTO session_attendance (session_id, student_id, attended) VALUES ($1, $2, false), ($1, $3, false)")
         .bind(s)
         .bind(f.id(St1))
@@ -715,22 +967,33 @@ async fn t_meet_opening_and_the_077_triggers() {
         .unwrap();
     f.join(room, St1).await;
     let (attended, joined, clicks, _, status) = f.row(s, St1).await.unwrap();
-    assert_eq!((attended, joined.is_some(), clicks, status), (true, true, 1, None));
+    assert_eq!(
+        (attended, joined.is_some(), clicks, status),
+        (true, true, 1, None)
+    );
 
     // Decided absent, sheet not confirmed: the first arrival makes it undecided.
-    sqlx::query("UPDATE session_attendance SET status = 'absent' WHERE session_id = $1 AND student_id = $2")
-        .bind(s)
-        .bind(f.id(St5))
-        .execute(&f.pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE session_attendance SET status = 'absent' WHERE session_id = $1 AND student_id = $2",
+    )
+    .bind(s)
+    .bind(f.id(St5))
+    .execute(&f.pool)
+    .await
+    .unwrap();
     f.join(room, St5).await;
     let (attended, joined, _, _, status) = f.row(s, St5).await.unwrap();
-    assert_eq!((attended, joined.is_some(), status), (true, true, None), "back to undecided");
+    assert_eq!(
+        (attended, joined.is_some(), status),
+        (true, true, None),
+        "back to undecided"
+    );
 
     // Confirmed sheet: what was taken stays.
     let room2 = f.room(T1, "meet").await;
-    let c = f.session(room2, Utc::now() - Duration::minutes(5), "in_progress").await;
+    let c = f
+        .session(room2, Utc::now() - Duration::minutes(5), "in_progress")
+        .await;
     sqlx::query(
         "INSERT INTO session_attendance (session_id, student_id, attended, status) VALUES ($1, $2, false, 'absent')",
     )
@@ -748,7 +1011,11 @@ async fn t_meet_opening_and_the_077_triggers() {
     let r = f.join(room2, St1).await;
     assert_eq!(r.json["url"], LINK);
     let (attended, _, clicks, _, status) = f.row(c, St1).await.unwrap();
-    assert_eq!((attended, clicks, status.as_deref()), (false, 1, Some("absent")), "a confirmed sheet keeps its mark");
+    assert_eq!(
+        (attended, clicks, status.as_deref()),
+        (false, 1, Some("absent")),
+        "a confirmed sheet keeps its mark"
+    );
 }
 
 // ───────────────────────── Meet in effect ─────────────────────────
@@ -759,22 +1026,46 @@ async fn t_meet_without_a_link_or_with_the_switch_off_is_the_afifa_room() {
     let Some(f) = Fx::new().await else { return };
     // Mode Meet without a link.
     let nolink = f.room(T1, "meet_nolink").await;
-    let s = f.session(nolink, Utc::now() - Duration::minutes(5), "scheduled").await;
+    let s = f
+        .session(nolink, Utc::now() - Duration::minutes(5), "scheduled")
+        .await;
     let r = f.join(nolink, St1).await;
-    assert_eq!((r.json["state"].as_str(), r.json["mode"].as_str()), (Some("wait_start"), Some("livekit")));
+    assert_eq!(
+        (r.json["state"].as_str(), r.json["mode"].as_str()),
+        (Some("wait_start"), Some("livekit"))
+    );
     let r = f.get(&format!("/api/sessions/{s}"), St1).await;
     assert_eq!(r.json["venue"], "livekit", "{}", r.text);
     assert_eq!(r.json["has_meet_link"], false);
-    let r = f.get(&format!("/api/sessions/{s}/attendance-sheet"), T1).await;
+    let r = f
+        .get(&format!("/api/sessions/{s}/attendance-sheet"), T1)
+        .await;
     assert_eq!(r.json["kind"], "live", "{}", r.text);
+    use maqraa::join_link::{session_mode, Mode};
+    assert_eq!(session_mode(&f.pool, s).await.unwrap(), Some(Mode::Livekit));
+    assert_eq!(session_mode(&f.pool, Uuid::new_v4()).await.unwrap(), None);
 
     // With a link: Meet everywhere.
     let meet = f.room(T1, "meet").await;
-    let m = f.session(meet, Utc::now() - Duration::minutes(5), "scheduled").await;
+    let m = f
+        .session(meet, Utc::now() - Duration::minutes(5), "scheduled")
+        .await;
     assert_eq!(f.join(meet, St1).await.json["mode"], "google_meet");
     let r = f.get(&format!("/api/sessions/{m}"), St1).await;
-    assert_eq!((r.json["venue"].as_str(), r.json["has_meet_link"].as_bool()), (Some("google_meet"), Some(true)));
-    assert_eq!(f.get(&format!("/api/sessions/{m}/attendance-sheet"), T1).await.json["kind"], "meet");
+    assert_eq!(
+        (r.json["venue"].as_str(), r.json["has_meet_link"].as_bool()),
+        (Some("google_meet"), Some(true))
+    );
+    assert_eq!(
+        f.get(&format!("/api/sessions/{m}/attendance-sheet"), T1)
+            .await
+            .json["kind"],
+        "meet"
+    );
+    assert_eq!(
+        session_mode(&f.pool, m).await.unwrap(),
+        Some(Mode::GoogleMeet)
+    );
 
     // The admin switch off: every حلقة is the Afifa room; Meet is refused.
     let r = f.get("/api/config", St1).await;
@@ -783,15 +1074,40 @@ async fn t_meet_without_a_link_or_with_the_switch_off_is_the_afifa_room() {
     f.set_meet_delivery(false).await;
     let r = f.get("/api/admin/settings", A).await;
     assert_eq!(r.json["meet_delivery_enabled"], false);
-    assert_eq!(f.get("/api/config", St1).await.json["meet_delivery_enabled"], false);
+    assert_eq!(
+        f.get("/api/config", St1).await.json["meet_delivery_enabled"],
+        false
+    );
     let r = f.join(meet, St5).await;
-    assert_eq!((r.json["state"].as_str(), r.json["mode"].as_str()), (Some("wait_start"), Some("livekit")));
+    assert_eq!(
+        (r.json["state"].as_str(), r.json["mode"].as_str()),
+        (Some("wait_start"), Some("livekit"))
+    );
     assert!(r.json["url"].is_null());
     let row = f.row(m, St5).await.unwrap();
-    assert_eq!((row.0, row.2, row.3), (false, 1, None), "a room click, not a Meet arrival");
-    assert_eq!(f.get(&format!("/api/sessions/{m}"), St1).await.json["venue"], "livekit");
-    assert_eq!(f.get(&format!("/api/sessions/{m}/attendance-sheet"), T1).await.json["kind"], "live");
-    let r = f.put(&format!("/api/rooms/{meet}/venue"), json!({ "venue": "google_meet" }), T1).await;
+    assert_eq!(
+        (row.0, row.2, row.3),
+        (false, 1, None),
+        "a room click, not a Meet arrival"
+    );
+    assert_eq!(
+        f.get(&format!("/api/sessions/{m}"), St1).await.json["venue"],
+        "livekit"
+    );
+    assert_eq!(
+        f.get(&format!("/api/sessions/{m}/attendance-sheet"), T1)
+            .await
+            .json["kind"],
+        "live"
+    );
+    assert_eq!(session_mode(&f.pool, m).await.unwrap(), Some(Mode::Livekit));
+    let r = f
+        .put(
+            &format!("/api/rooms/{meet}/venue"),
+            json!({ "venue": "google_meet" }),
+            T1,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::CONFLICT);
     assert_eq!(code_of(&r), "meet_delivery_disabled");
     let r = f.get(&format!("/api/rooms/{meet}/venue"), T1).await;
@@ -807,7 +1123,13 @@ async fn t_meet_without_a_link_or_with_the_switch_off_is_the_afifa_room() {
     f.set_meet_delivery(true).await;
     assert_eq!(f.join(meet, St5).await.json["mode"], "google_meet");
     // Only the admin changes it.
-    let r = f.put("/api/admin/settings", json!({ "meet_delivery_enabled": false }), T1).await;
+    let r = f
+        .put(
+            "/api/admin/settings",
+            json!({ "meet_delivery_enabled": false }),
+            T1,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
 }
 
@@ -819,7 +1141,14 @@ async fn t_room_venue_get_and_put() {
     let Some(f) = Fx::new().await else { return };
     let room = f.room(T1, "afifa").await;
     // Who reads it.
-    for (w, want) in [(T1, 200), (A, 200), (S1, 200), (T2, 403), (S2, 404), (St1, 403)] {
+    for (w, want) in [
+        (T1, 200),
+        (A, 200),
+        (S1, 200),
+        (T2, 403),
+        (S2, 404),
+        (St1, 403),
+    ] {
         let r = f.get(&format!("/api/rooms/{room}/venue"), w).await;
         assert_eq!(r.status.as_u16(), want, "{w:?} {}", r.text);
     }
@@ -830,20 +1159,52 @@ async fn t_room_venue_get_and_put() {
                 "meet_delivery_enabled": true })
     );
     // Meet without a link.
-    let r = f.put(&format!("/api/rooms/{room}/venue"), json!({ "venue": "google_meet" }), T1).await;
-    assert_eq!((r.status, code_of(&r)), (StatusCode::BAD_REQUEST, "meet_link_required"));
+    let r = f
+        .put(
+            &format!("/api/rooms/{room}/venue"),
+            json!({ "venue": "google_meet" }),
+            T1,
+        )
+        .await;
+    assert_eq!(
+        (r.status, code_of(&r)),
+        (StatusCode::BAD_REQUEST, "meet_link_required")
+    );
     // An invalid link.
-    for bad in ["http://meet.google.com/abc-defg-hij", "https://meet.google.com.evil.example/abc-defg-hij",
-        "https://meet.google.com/new", "https://zoom.us/j/1"]
-    {
-        let r = f.put(&format!("/api/rooms/{room}/venue"), json!({ "venue": "google_meet", "meet_link": bad }), T1).await;
-        assert_eq!((r.status, code_of(&r)), (StatusCode::BAD_REQUEST, "invalid_meet_link"), "{bad}");
+    for bad in [
+        "http://meet.google.com/abc-defg-hij",
+        "https://meet.google.com.evil.example/abc-defg-hij",
+        "https://meet.google.com/new",
+        "https://zoom.us/j/1",
+    ] {
+        let r = f
+            .put(
+                &format!("/api/rooms/{room}/venue"),
+                json!({ "venue": "google_meet", "meet_link": bad }),
+                T1,
+            )
+            .await;
+        assert_eq!(
+            (r.status, code_of(&r)),
+            (StatusCode::BAD_REQUEST, "invalid_meet_link"),
+            "{bad}"
+        );
     }
     // A pasted joining-info text: stored canonical.
-    let text = "Video call link: https://meet.google.com/ABC-DEFG-HIJ?authuser=0\nOr dial: +1 555 0100";
-    let r = f.put(&format!("/api/rooms/{room}/venue"), json!({ "venue": "google_meet", "meet_link": text }), T1).await;
+    let text =
+        "Video call link: https://meet.google.com/ABC-DEFG-HIJ?authuser=0\nOr dial: +1 555 0100";
+    let r = f
+        .put(
+            &format!("/api/rooms/{room}/venue"),
+            json!({ "venue": "google_meet", "meet_link": text }),
+            T1,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert_eq!((r.json["venue"].as_str(), r.json["meet_link"].as_str()), (Some("google_meet"), Some(LINK)));
+    assert_eq!(
+        (r.json["venue"].as_str(), r.json["meet_link"].as_str()),
+        (Some("google_meet"), Some(LINK))
+    );
     let by: Option<Uuid> = sqlx::query_scalar("SELECT meet_link_set_by FROM rooms WHERE id = $1")
         .bind(room)
         .fetch_one(&f.pool)
@@ -851,25 +1212,72 @@ async fn t_room_venue_get_and_put() {
         .unwrap();
     assert_eq!(by, Some(f.id(T1)));
     // Absent link: kept. Back to the Afifa room keeps the link.
-    let r = f.put(&format!("/api/rooms/{room}/venue"), json!({ "venue": "livekit" }), T1).await;
-    assert_eq!((r.json["venue"].as_str(), r.json["meet_link"].as_str()), (Some("livekit"), Some(LINK)));
-    let r = f.put(&format!("/api/rooms/{room}/venue"), json!({ "venue": "google_meet" }), T1).await;
-    assert_eq!(r.status, StatusCode::OK, "stored link is enough: {}", r.text);
+    let r = f
+        .put(
+            &format!("/api/rooms/{room}/venue"),
+            json!({ "venue": "livekit" }),
+            T1,
+        )
+        .await;
+    assert_eq!(
+        (r.json["venue"].as_str(), r.json["meet_link"].as_str()),
+        (Some("livekit"), Some(LINK))
+    );
+    let r = f
+        .put(
+            &format!("/api/rooms/{room}/venue"),
+            json!({ "venue": "google_meet" }),
+            T1,
+        )
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "stored link is enough: {}",
+        r.text
+    );
     // Clearing the link while on Meet: refused; on the Afifa room: cleared.
-    let r = f.put(&format!("/api/rooms/{room}/venue"), json!({ "venue": "google_meet", "meet_link": null }), T1).await;
+    let r = f
+        .put(
+            &format!("/api/rooms/{room}/venue"),
+            json!({ "venue": "google_meet", "meet_link": null }),
+            T1,
+        )
+        .await;
     assert_eq!(code_of(&r), "meet_link_required");
-    let r = f.put(&format!("/api/rooms/{room}/venue"), json!({ "venue": "livekit", "meet_link": "" }), T1).await;
+    let r = f
+        .put(
+            &format!("/api/rooms/{room}/venue"),
+            json!({ "venue": "livekit", "meet_link": "" }),
+            T1,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK);
     assert!(r.json["meet_link"].is_null());
     // Who may set it.
     for (w, want) in [(T2, 403), (S2, 404), (St1, 403), (A, 200), (S1, 200)] {
-        let r = f.put(&format!("/api/rooms/{room}/venue"), json!({ "venue": "livekit" }), w).await;
+        let r = f
+            .put(
+                &format!("/api/rooms/{room}/venue"),
+                json!({ "venue": "livekit" }),
+                w,
+            )
+            .await;
         assert_eq!(r.status.as_u16(), want, "{w:?} {}", r.text);
     }
     // حضوري: no Meet.
     let hall = f.room(T1, "in_person").await;
-    let r = f.put(&format!("/api/rooms/{hall}/venue"), json!({ "venue": "google_meet", "meet_link": LINK }), T1).await;
-    assert_eq!((r.status, code_of(&r)), (StatusCode::CONFLICT, "in_person_session"));
+    let r = f
+        .put(
+            &format!("/api/rooms/{hall}/venue"),
+            json!({ "venue": "google_meet", "meet_link": LINK }),
+            T1,
+        )
+        .await;
+    assert_eq!(
+        (r.status, code_of(&r)),
+        (StatusCode::CONFLICT, "in_person_session")
+    );
     // No calendar connection is needed (T1 never connected one), and the
     // audit rows never hold the link.
     let details: Vec<Value> = sqlx::query_scalar(
@@ -880,7 +1288,12 @@ async fn t_room_venue_get_and_put() {
     .await
     .unwrap();
     assert!(details.len() >= 3, "{details:?}");
-    assert!(details.iter().all(|d| !d.to_string().contains("meet.google.com")), "{details:?}");
+    assert!(
+        details
+            .iter()
+            .all(|d| !d.to_string().contains("meet.google.com")),
+        "{details:?}"
+    );
     assert_eq!(details[0]["link_changed"], true);
 }
 
@@ -889,9 +1302,18 @@ async fn t_session_venue_get_put_switch_and_series() {
     let _g = lock().lock().await;
     let Some(f) = Fx::new().await else { return };
     let room = f.room(T1, "afifa").await;
-    let s = f.session(room, Utc::now() + Duration::days(2), "scheduled").await;
+    let s = f
+        .session(room, Utc::now() + Duration::days(2), "scheduled")
+        .await;
     let link = f.link(room).await;
-    for (w, want) in [(T1, 200), (A, 200), (S1, 200), (T2, 403), (S2, 404), (St1, 403)] {
+    for (w, want) in [
+        (T1, 200),
+        (A, 200),
+        (S1, 200),
+        (T2, 403),
+        (S2, 404),
+        (St1, 403),
+    ] {
         let r = f.get(&format!("/api/sessions/{s}/venue"), w).await;
         assert_eq!(r.status.as_u16(), want, "{w:?} {}", r.text);
     }
@@ -902,10 +1324,20 @@ async fn t_session_venue_get_put_switch_and_series() {
                 "meet_link": null, "room_meet_link": null, "venue_changed_at": null, "join_code": link })
     );
     // This حلقة on Meet, with its own link.
-    let r = f.put(&format!("/api/sessions/{s}/venue"), json!({ "venue": "google_meet" }), T1).await;
+    let r = f
+        .put(
+            &format!("/api/sessions/{s}/venue"),
+            json!({ "venue": "google_meet" }),
+            T1,
+        )
+        .await;
     assert_eq!(code_of(&r), "meet_link_required");
     let r = f
-        .put(&format!("/api/sessions/{s}/venue"), json!({ "venue": "google_meet", "meet_link": "meet.google.com/xyz-abcd-efg" }), T1)
+        .put(
+            &format!("/api/sessions/{s}/venue"),
+            json!({ "venue": "google_meet", "meet_link": "meet.google.com/xyz-abcd-efg" }),
+            T1,
+        )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["venue"], "google_meet");
@@ -918,28 +1350,67 @@ async fn t_session_venue_get_put_switch_and_series() {
         .execute(&f.pool)
         .await
         .unwrap();
-    assert_eq!(f.join(room, St1).await.json["url"], "https://meet.google.com/xyz-abcd-efg");
+    assert_eq!(
+        f.join(room, St1).await.json["url"],
+        "https://meet.google.com/xyz-abcd-efg"
+    );
     // Absent venue keeps the override; null follows the series.
-    let r = f.put(&format!("/api/sessions/{s}/venue"), json!({ "meet_link": "meet.google.com/xyz-abcd-efg" }), T1).await;
+    let r = f
+        .put(
+            &format!("/api/sessions/{s}/venue"),
+            json!({ "meet_link": "meet.google.com/xyz-abcd-efg" }),
+            T1,
+        )
+        .await;
     assert_eq!(r.json["venue_override"], "google_meet");
     // In progress: a change of the mode in effect is a switch.
-    sqlx::query("UPDATE sessions SET status = 'in_progress' WHERE id = $1").bind(s).execute(&f.pool).await.unwrap();
-    let r = f.put(&format!("/api/sessions/{s}/venue"), json!({ "venue": null }), T1).await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert_eq!((r.json["venue"].as_str(), r.json["switched"].as_bool()), (Some("livekit"), Some(true)));
-    assert!(r.json["venue_changed_at"].is_string());
-    let by: Option<Uuid> = sqlx::query_scalar("SELECT venue_changed_by FROM sessions WHERE id = $1")
+    sqlx::query("UPDATE sessions SET status = 'in_progress' WHERE id = $1")
         .bind(s)
-        .fetch_one(&f.pool)
+        .execute(&f.pool)
         .await
         .unwrap();
+    let r = f
+        .put(
+            &format!("/api/sessions/{s}/venue"),
+            json!({ "venue": null }),
+            T1,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(
+        (r.json["venue"].as_str(), r.json["switched"].as_bool()),
+        (Some("livekit"), Some(true))
+    );
+    assert!(r.json["venue_changed_at"].is_string());
+    let by: Option<Uuid> =
+        sqlx::query_scalar("SELECT venue_changed_by FROM sessions WHERE id = $1")
+            .bind(s)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
     assert_eq!(by, Some(f.id(T1)));
-    assert_eq!(f.session_status(s).await, "in_progress", "a switch never ends the حلقة");
-    let r = f.put(&format!("/api/sessions/{s}/venue"), json!({ "venue": null }), T1).await;
+    assert_eq!(
+        f.session_status(s).await,
+        "in_progress",
+        "a switch never ends the حلقة"
+    );
+    let r = f
+        .put(
+            &format!("/api/sessions/{s}/venue"),
+            json!({ "venue": null }),
+            T1,
+        )
+        .await;
     assert_eq!(r.json["switched"], false, "no change, no switch");
     // Who may set it.
     for (w, want) in [(T2, 403), (S2, 404), (St1, 403)] {
-        let r = f.put(&format!("/api/sessions/{s}/venue"), json!({ "venue": null }), w).await;
+        let r = f
+            .put(
+                &format!("/api/sessions/{s}/venue"),
+                json!({ "venue": null }),
+                w,
+            )
+            .await;
         assert_eq!(r.status.as_u16(), want, "{w:?}");
     }
     // apply_to_series: the series takes the choice and the link.
@@ -952,20 +1423,56 @@ async fn t_session_venue_get_put_switch_and_series() {
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["venue_override"], Value::Null);
-    assert_eq!((r.json["room_meet_link"].as_str(), r.json["meet_link"].as_str()), (Some(LINK), None));
+    assert_eq!(
+        (
+            r.json["room_meet_link"].as_str(),
+            r.json["meet_link"].as_str()
+        ),
+        (Some(LINK), None)
+    );
     assert_eq!(r.json["venue"], "google_meet");
     let r = f.get(&format!("/api/rooms/{room}/venue"), T1).await;
-    assert_eq!((r.json["venue"].as_str(), r.json["meet_link"].as_str()), (Some("google_meet"), Some(LINK)));
+    assert_eq!(
+        (r.json["venue"].as_str(), r.json["meet_link"].as_str()),
+        (Some("google_meet"), Some(LINK))
+    );
     // A completed حلقة is not changed.
-    sqlx::query("UPDATE sessions SET status = 'completed' WHERE id = $1").bind(s).execute(&f.pool).await.unwrap();
-    let r = f.put(&format!("/api/sessions/{s}/venue"), json!({ "venue": "livekit" }), T1).await;
+    sqlx::query("UPDATE sessions SET status = 'completed' WHERE id = $1")
+        .bind(s)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let r = f
+        .put(
+            &format!("/api/sessions/{s}/venue"),
+            json!({ "venue": "livekit" }),
+            T1,
+        )
+        .await;
     assert_eq!(code_of(&r), "session_completed");
     // حضوري: no Meet for one حلقة either.
     let hall = f.room(T1, "in_person").await;
-    let h = f.session(hall, Utc::now() + Duration::days(2), "scheduled").await;
-    let r = f.put(&format!("/api/sessions/{h}/venue"), json!({ "venue": "google_meet", "meet_link": LINK }), T1).await;
-    assert_eq!((r.status, code_of(&r)), (StatusCode::CONFLICT, "in_person_session"));
-    let r = f.put(&format!("/api/sessions/{h}/venue"), json!({ "venue": "google_meet", "meet_link": "nope" }), T1).await;
+    let h = f
+        .session(hall, Utc::now() + Duration::days(2), "scheduled")
+        .await;
+    let r = f
+        .put(
+            &format!("/api/sessions/{h}/venue"),
+            json!({ "venue": "google_meet", "meet_link": LINK }),
+            T1,
+        )
+        .await;
+    assert_eq!(
+        (r.status, code_of(&r)),
+        (StatusCode::CONFLICT, "in_person_session")
+    );
+    let r = f
+        .put(
+            &format!("/api/sessions/{h}/venue"),
+            json!({ "venue": "google_meet", "meet_link": "nope" }),
+            T1,
+        )
+        .await;
     assert_eq!(code_of(&r), "invalid_meet_link");
     // Audit rows without the link.
     let details: Vec<Value> =
@@ -976,7 +1483,12 @@ async fn t_session_venue_get_put_switch_and_series() {
             .await
             .unwrap();
     assert!(!details.is_empty());
-    assert!(details.iter().all(|d| !d.to_string().contains("meet.google.com")), "{details:?}");
+    assert!(
+        details
+            .iter()
+            .all(|d| !d.to_string().contains("meet.google.com")),
+        "{details:?}"
+    );
 }
 
 // ───────────────────────── stuck حلقة ─────────────────────────
@@ -992,7 +1504,9 @@ async fn t_stuck_sessions_are_completed_in_both_modes_unless_live() {
     let a = f.session(afifa, old, "in_progress").await;
     let m = f.session(meet, old, "in_progress").await;
     let b = f.session(busy, old, "in_progress").await;
-    let fresh = f.session(afifa, Utc::now() + Duration::days(1), "scheduled").await;
+    let fresh = f
+        .session(afifa, Utc::now() + Duration::days(1), "scheduled")
+        .await;
     f.live(b, busy, T2, St1).await;
 
     // Rule 1 does not pick a stuck one (today's, it is "ended"; near
@@ -1001,24 +1515,43 @@ async fn t_stuck_sessions_are_completed_in_both_modes_unless_live() {
     let r = f.status(afifa, St1).await;
     assert_ne!(r.json["state"], "enter", "{}", r.text);
     if r.json["state"] == "ended" {
-        assert_eq!((r.json["session"]["id"].clone(), r.json["next"]["id"].clone()), (json!(a), json!(fresh)));
+        assert_eq!(
+            (
+                r.json["session"]["id"].clone(),
+                r.json["next"]["id"].clone()
+            ),
+            (json!(a), json!(fresh))
+        );
     } else {
-        assert_eq!((r.json["state"].as_str(), r.json["session"]["id"].clone()), (Some("not_open"), json!(fresh)));
+        assert_eq!(
+            (r.json["state"].as_str(), r.json["session"]["id"].clone()),
+            (Some("not_open"), json!(fresh))
+        );
     }
     let r = f.status(busy, St1).await;
-    assert_eq!((r.json["state"].as_str(), r.json["session"]["id"].clone()), (Some("enter"), json!(b)));
+    assert_eq!(
+        (r.json["state"].as_str(), r.json["session"]["id"].clone()),
+        (Some("enter"), json!(b))
+    );
 
     let done = maqraa::google::handlers::complete_stale_sessions(&f.state, Utc::now()).await;
     assert!(done.contains(&a) && done.contains(&m), "{done:?}");
     assert!(!done.contains(&b));
     assert_eq!(f.session_status(a).await, "completed");
     assert_eq!(f.session_status(m).await, "completed");
-    assert_eq!(f.session_status(b).await, "in_progress", "a room in memory with people is left alone");
+    assert_eq!(
+        f.session_status(b).await,
+        "in_progress",
+        "a room in memory with people is left alone"
+    );
     // Not yet past end + 30: left alone.
-    let recent = f.session(meet, Utc::now() - Duration::minutes(80), "in_progress").await;
+    let recent = f
+        .session(meet, Utc::now() - Duration::minutes(80), "in_progress")
+        .await;
     maqraa::google::handlers::complete_stale_sessions(&f.state, Utc::now()).await;
     assert_eq!(f.session_status(recent).await, "in_progress");
-    maqraa::google::handlers::complete_stale_sessions(&f.state, Utc::now() + Duration::minutes(11)).await;
+    maqraa::google::handlers::complete_stale_sessions(&f.state, Utc::now() + Duration::minutes(11))
+        .await;
     assert_eq!(f.session_status(recent).await, "completed");
 }
 
@@ -1030,21 +1563,49 @@ async fn t_join_link_get_and_regenerate() {
     let Some(f) = Fx::new().await else { return };
     let room = f.room(T1, "afifa").await;
     let link = f.link(room).await;
-    for (w, want) in [(T1, 200), (A, 200), (S1, 200), (St1, 200), (St2, 403), (St3, 403), (St4, 403), (T2, 403), (S2, 404)] {
+    for (w, want) in [
+        (T1, 200),
+        (A, 200),
+        (S1, 200),
+        (St1, 200),
+        (St2, 403),
+        (St3, 403),
+        (St4, 403),
+        (T2, 403),
+        (S2, 404),
+    ] {
         let r = f.get(&format!("/api/rooms/{room}/join-link"), w).await;
         assert_eq!(r.status.as_u16(), want, "{w:?} {}", r.text);
     }
     let r = f.get(&format!("/api/rooms/{room}/join-link"), St1).await;
     assert_eq!(r.json["display"], json!(link));
     assert_eq!(r.json["code"], json!(link.replace('-', "")));
-    assert_eq!(r.json["url"], json!(format!("{}/j/{link}", f.cfg.public_base_url.trim_end_matches('/'))));
+    assert_eq!(
+        r.json["url"],
+        json!(format!(
+            "{}/j/{link}",
+            f.cfg.public_base_url.trim_end_matches('/')
+        ))
+    );
 
     // Only the admin replaces it.
     for w in [T1, S1, St1] {
-        let r = f.post(&format!("/api/rooms/{room}/join-link/regenerate"), json!({}), w).await;
+        let r = f
+            .post(
+                &format!("/api/rooms/{room}/join-link/regenerate"),
+                json!({}),
+                w,
+            )
+            .await;
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{w:?}");
     }
-    let r = f.post(&format!("/api/rooms/{}/join-link/regenerate", Uuid::new_v4()), json!({}), A).await;
+    let r = f
+        .post(
+            &format!("/api/rooms/{}/join-link/regenerate", Uuid::new_v4()),
+            json!({}),
+            A,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     // Calendar re-sync is queued when the أميرة is connected.
     sqlx::query(
@@ -1054,7 +1615,13 @@ async fn t_join_link_get_and_regenerate() {
     .execute(&f.pool)
     .await
     .unwrap();
-    let r = f.post(&format!("/api/rooms/{room}/join-link/regenerate"), json!({}), A).await;
+    let r = f
+        .post(
+            &format!("/api/rooms/{room}/join-link/regenerate"),
+            json!({}),
+            A,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     let new = r.json["display"].as_str().unwrap().to_string();
     assert_ne!(new, link);
@@ -1090,19 +1657,41 @@ async fn t_join_code_in_payloads_only_for_staff_and_approved_students() {
     let Some(f) = Fx::new().await else { return };
     let room = f.room(T1, "afifa").await;
     let link = f.link(room).await;
-    let s = f.session(room, Utc::now() - Duration::minutes(5), "in_progress").await;
+    let s = f
+        .session(room, Utc::now() - Duration::minutes(5), "in_progress")
+        .await;
     // The room detail.
-    for (w, sees) in [(T1, true), (A, true), (S1, true), (St1, true), (St2, false), (St4, false)] {
+    for (w, sees) in [
+        (T1, true),
+        (A, true),
+        (S1, true),
+        (St1, true),
+        (St2, false),
+        (St4, false),
+    ] {
         let r = f.get(&format!("/api/rooms/{room}"), w).await;
         assert_eq!(r.status, StatusCode::OK, "{w:?} {}", r.text);
-        assert_eq!(r.json["join_code"], if sees { json!(link) } else { Value::Null }, "{w:?}");
+        assert_eq!(
+            r.json["join_code"],
+            if sees { json!(link) } else { Value::Null },
+            "{w:?}"
+        );
     }
     // The rooms list (a public room: St4 sees it without the code).
     for (w, sees) in [(T1, true), (St1, true), (St4, false), (St2, false)] {
         let r = f.get("/api/rooms?limit=100", w).await;
-        let item = r.json["items"].as_array().unwrap().iter().find(|i| i["id"] == json!(room)).cloned();
+        let item = r.json["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"] == json!(room))
+            .cloned();
         let item = item.unwrap_or_else(|| panic!("{w:?} does not list the room: {}", r.text));
-        assert_eq!(item["join_code"], if sees { json!(link) } else { Value::Null }, "{w:?}");
+        assert_eq!(
+            item["join_code"],
+            if sees { json!(link) } else { Value::Null },
+            "{w:?}"
+        );
     }
     // Session detail and lists.
     for w in [T1, A, S1, St1] {
@@ -1114,9 +1703,19 @@ async fn t_join_code_in_payloads_only_for_staff_and_approved_students() {
     // The live hub lists every public room's live حلقة: the code only to members.
     for (w, sees) in [(St1, true), (St4, false), (T2, false), (T1, true)] {
         let r = f.get("/api/sessions/live-public", w).await;
-        let item = r.json.as_array().unwrap().iter().find(|i| i["id"] == json!(s)).cloned();
+        let item = r
+            .json
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"] == json!(s))
+            .cloned();
         let item = item.unwrap_or_else(|| panic!("{w:?}: {}", r.text));
-        assert_eq!(item["join_code"], if sees { json!(link) } else { Value::Null }, "{w:?}");
+        assert_eq!(
+            item["join_code"],
+            if sees { json!(link) } else { Value::Null },
+            "{w:?}"
+        );
     }
 }
 
@@ -1125,8 +1724,14 @@ async fn t_join_code_in_payloads_only_for_staff_and_approved_students() {
 async fn t_join_code_in_series_rows_and_her_own_seat() {
     let _g = lock().lock().await;
     let Some(f) = Fx::new().await else { return };
-    sqlx::query("DELETE FROM rooms WHERE course_id IS NOT NULL").execute(&f.pool).await.unwrap();
-    sqlx::query("DELETE FROM courses").execute(&f.pool).await.unwrap();
+    sqlx::query("DELETE FROM rooms WHERE course_id IS NOT NULL")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM courses")
+        .execute(&f.pool)
+        .await
+        .unwrap();
     let now = Utc::now();
     let course: Uuid = sqlx::query_scalar(
         "INSERT INTO courses (name_ar, academic_year, timezone, registration_opens_at, registration_closes_at, \
@@ -1170,7 +1775,14 @@ async fn t_join_code_in_series_rows_and_her_own_seat() {
     for w in [T1, A, S1] {
         let r = f.get(&format!("/api/courses/{course}/series"), w).await;
         assert_eq!(r.status, StatusCode::OK, "{w:?} {}", r.text);
-        let row = r.json.as_array().unwrap().iter().find(|x| x["id"] == json!(mine)).cloned().unwrap();
+        let row = r
+            .json
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["id"] == json!(mine))
+            .cloned()
+            .unwrap();
         assert_eq!(row["join_code"], json!(mine_link), "{w:?}");
     }
     // Her own approved seat carries it; the list of series never does.
@@ -1178,7 +1790,11 @@ async fn t_join_code_in_series_rows_and_her_own_seat() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["mine"]["id"], json!(mine), "{}", r.text);
     assert_eq!(r.json["mine"]["join_code"], json!(mine_link));
-    assert!(r.json["series"].as_array().unwrap().iter().all(|s| s["join_code"].is_null()));
+    assert!(r.json["series"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|s| s["join_code"].is_null()));
     assert!(!r.text.contains(&f.link(other).await));
     // A pending seat: not yet.
     let r = f.get("/api/courses/current/series-choice", St2).await;
@@ -1188,6 +1804,12 @@ async fn t_join_code_in_series_rows_and_her_own_seat() {
     // A student without a seat: nothing.
     let r = f.get("/api/courses/current/series-choice", St4).await;
     assert!(!r.text.contains(&mine_link) && !r.text.contains(&f.link(other).await));
-    sqlx::query("DELETE FROM rooms WHERE course_id IS NOT NULL").execute(&f.pool).await.unwrap();
-    sqlx::query("DELETE FROM courses").execute(&f.pool).await.unwrap();
+    sqlx::query("DELETE FROM rooms WHERE course_id IS NOT NULL")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM courses")
+        .execute(&f.pool)
+        .await
+        .unwrap();
 }

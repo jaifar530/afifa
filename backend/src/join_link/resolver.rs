@@ -66,7 +66,8 @@ impl Slot {
 
     /// Scheduled end plus 30 minutes.
     pub fn closes_at(&self) -> DateTime<Utc> {
-        self.scheduled_at + Duration::minutes(self.duration_minutes.max(0) as i64 + CLOSES_AFTER_END_MIN)
+        self.scheduled_at
+            + Duration::minutes(self.duration_minutes.max(0) as i64 + CLOSES_AFTER_END_MIN)
     }
 
     fn in_window(&self, now: DateTime<Utc>) -> bool {
@@ -124,15 +125,29 @@ pub fn resolve(slots: &[Slot], now: DateTime<Utc>, tz: Tz, live: &HashSet<Uuid>)
         .filter(|s| in_progress_is_current(s, now, live))
         .max_by_key(|s| (s.scheduled_at, s.id))
     {
-        return Resolution { pick: Pick::InProgress, session: Some(*s), next: None };
+        return Resolution {
+            pick: Pick::InProgress,
+            session: Some(*s),
+            next: None,
+        };
     }
     // 2. A scheduled حلقة inside its window; the nearest start.
     if let Some(s) = slots
         .iter()
         .filter(|s| s.status == Status::Scheduled && s.in_window(now))
-        .min_by_key(|s| ((s.scheduled_at - now).num_seconds().abs(), s.scheduled_at, s.id))
+        .min_by_key(|s| {
+            (
+                (s.scheduled_at - now).num_seconds().abs(),
+                s.scheduled_at,
+                s.id,
+            )
+        })
     {
-        return Resolution { pick: Pick::InWindow, session: Some(*s), next: None };
+        return Resolution {
+            pick: Pick::InWindow,
+            session: Some(*s),
+            next: None,
+        };
     }
     // 3. Today's last حلقة that is over or cancelled (D4: today in the
     // series' zone).
@@ -148,15 +163,31 @@ pub fn resolve(slots: &[Slot], now: DateTime<Utc>, tz: Tz, live: &HashSet<Uuid>)
         })
         .max_by_key(|s| (s.scheduled_at, s.id));
     if let Some(s) = over_today {
-        let pick = if s.status == Status::Cancelled { Pick::Cancelled } else { Pick::Ended };
-        return Resolution { pick, session: Some(*s), next: next_scheduled(slots, now) };
+        let pick = if s.status == Status::Cancelled {
+            Pick::Cancelled
+        } else {
+            Pick::Ended
+        };
+        return Resolution {
+            pick,
+            session: Some(*s),
+            next: next_scheduled(slots, now),
+        };
     }
     // 4. The next scheduled حلقة.
     if let Some(s) = next_scheduled(slots, now) {
-        return Resolution { pick: Pick::NotOpen, session: Some(s), next: None };
+        return Resolution {
+            pick: Pick::NotOpen,
+            session: Some(s),
+            next: None,
+        };
     }
     // 5. Nothing.
-    Resolution { pick: Pick::Nothing, session: None, next: None }
+    Resolution {
+        pick: Pick::Nothing,
+        session: None,
+        next: None,
+    }
 }
 
 #[cfg(test)]
@@ -172,11 +203,20 @@ mod tests {
     }
 
     fn day_at(d: u32, h: u32, m: u32) -> DateTime<Utc> {
-        MUSCAT.with_ymd_and_hms(2030, 1, d, h, m, 0).single().unwrap().with_timezone(&Utc)
+        MUSCAT
+            .with_ymd_and_hms(2030, 1, d, h, m, 0)
+            .single()
+            .unwrap()
+            .with_timezone(&Utc)
     }
 
     fn slot(n: u128, start: DateTime<Utc>, status: Status) -> Slot {
-        Slot { id: Uuid::from_u128(n), scheduled_at: start, duration_minutes: 60, status }
+        Slot {
+            id: Uuid::from_u128(n),
+            scheduled_at: start,
+            duration_minutes: 60,
+            status,
+        }
     }
 
     fn none() -> HashSet<Uuid> {
@@ -187,21 +227,38 @@ mod tests {
         pick_live(slots, now, &none())
     }
 
-    fn pick_live(slots: &[Slot], now: DateTime<Utc>, live: &HashSet<Uuid>) -> (Pick, Option<u128>, Option<u128>) {
+    fn pick_live(
+        slots: &[Slot],
+        now: DateTime<Utc>,
+        live: &HashSet<Uuid>,
+    ) -> (Pick, Option<u128>, Option<u128>) {
         let r = resolve(slots, now, MUSCAT, live);
-        (r.pick, r.session.map(|s| s.id.as_u128()), r.next.map(|s| s.id.as_u128()))
+        (
+            r.pick,
+            r.session.map(|s| s.id.as_u128()),
+            r.next.map(|s| s.id.as_u128()),
+        )
     }
 
     #[test]
     fn the_window_opens_15_minutes_before_and_closes_30_after_the_end() {
-        let s = [slot(1, at(16, 0), Status::Scheduled), slot(2, day_at(14, 16, 0), Status::Scheduled)];
+        let s = [
+            slot(1, at(16, 0), Status::Scheduled),
+            slot(2, day_at(14, 16, 0), Status::Scheduled),
+        ];
         assert_eq!(pick(&s, at(15, 44)), (Pick::NotOpen, Some(1), None));
-        assert_eq!(pick(&s, at(15, 44) + Duration::seconds(59)), (Pick::NotOpen, Some(1), None));
+        assert_eq!(
+            pick(&s, at(15, 44) + Duration::seconds(59)),
+            (Pick::NotOpen, Some(1), None)
+        );
         assert_eq!(pick(&s, at(15, 45)), (Pick::InWindow, Some(1), None));
         assert_eq!(pick(&s, at(16, 59)), (Pick::InWindow, Some(1), None));
         assert_eq!(pick(&s, at(17, 30)), (Pick::InWindow, Some(1), None));
         // One second after end + 30: today's حلقة has ended, the next is next week.
-        assert_eq!(pick(&s, at(17, 30) + Duration::seconds(1)), (Pick::Ended, Some(1), Some(2)));
+        assert_eq!(
+            pick(&s, at(17, 30) + Duration::seconds(1)),
+            (Pick::Ended, Some(1), Some(2))
+        );
         assert_eq!(pick(&s, at(23, 59)), (Pick::Ended, Some(1), Some(2)));
         // The next day the ended one is no longer "today".
         assert_eq!(pick(&s, day_at(8, 0, 1)), (Pick::NotOpen, Some(2), None));
@@ -209,7 +266,10 @@ mod tests {
 
     #[test]
     fn in_progress_beats_the_window_and_ends_at_end_plus_30() {
-        let s = [slot(1, at(16, 0), Status::InProgress), slot(2, day_at(14, 16, 0), Status::Scheduled)];
+        let s = [
+            slot(1, at(16, 0), Status::InProgress),
+            slot(2, day_at(14, 16, 0), Status::Scheduled),
+        ];
         // Started early: before the start it is already the one.
         assert_eq!(pick(&s, at(15, 50)), (Pick::InProgress, Some(1), None));
         assert_eq!(pick(&s, at(17, 30)), (Pick::InProgress, Some(1), None));
@@ -217,9 +277,15 @@ mod tests {
         assert_eq!(pick(&s, at(17, 31)), (Pick::Ended, Some(1), Some(2)));
         // Running over time with its room in memory: still the one.
         let live: HashSet<Uuid> = [Uuid::from_u128(1)].into();
-        assert_eq!(pick_live(&s, at(18, 30), &live), (Pick::InProgress, Some(1), None));
+        assert_eq!(
+            pick_live(&s, at(18, 30), &live),
+            (Pick::InProgress, Some(1), None)
+        );
         // A حلقة left in progress last week does not capture the link.
-        let stuck = [slot(3, day_at(1, 16, 0), Status::InProgress), slot(1, at(16, 0), Status::Scheduled)];
+        let stuck = [
+            slot(3, day_at(1, 16, 0), Status::InProgress),
+            slot(1, at(16, 0), Status::Scheduled),
+        ];
         assert_eq!(pick(&stuck, at(15, 50)), (Pick::InWindow, Some(1), None));
         assert_eq!(pick(&stuck, at(10, 0)), (Pick::NotOpen, Some(1), None));
     }
@@ -227,16 +293,25 @@ mod tests {
     #[test]
     fn in_progress_and_in_window_together_the_running_one_wins() {
         // A 10:00 حلقة running late and an 11:15 one whose window opened.
-        let s = [slot(1, at(10, 0), Status::InProgress), slot(2, at(11, 15), Status::Scheduled)];
+        let s = [
+            slot(1, at(10, 0), Status::InProgress),
+            slot(2, at(11, 15), Status::Scheduled),
+        ];
         assert_eq!(pick(&s, at(11, 5)), (Pick::InProgress, Some(1), None));
         // Several running (not possible today): the latest start.
-        let s = [slot(1, at(10, 0), Status::InProgress), slot(2, at(11, 15), Status::InProgress)];
+        let s = [
+            slot(1, at(10, 0), Status::InProgress),
+            slot(2, at(11, 15), Status::InProgress),
+        ];
         assert_eq!(pick(&s, at(11, 20)), (Pick::InProgress, Some(2), None));
     }
 
     #[test]
     fn two_windows_open_the_nearest_start_wins() {
-        let s = [slot(1, at(10, 0), Status::Scheduled), slot(2, at(11, 15), Status::Scheduled)];
+        let s = [
+            slot(1, at(10, 0), Status::Scheduled),
+            slot(2, at(11, 15), Status::Scheduled),
+        ];
         // 11:05: both windows are open (10:00's closes 11:30); 11:15 is nearer.
         assert_eq!(pick(&s, at(11, 5)), (Pick::InWindow, Some(2), None));
         assert_eq!(pick(&s, at(10, 20)), (Pick::InWindow, Some(1), None));
@@ -257,13 +332,19 @@ mod tests {
         // The afternoon one never started: past its window it is today's last.
         assert_eq!(pick(&s, at(17, 31)), (Pick::Ended, Some(2), Some(3)));
         // Before the first of the day: the morning one (not yet open).
-        let s = [slot(1, at(10, 0), Status::Scheduled), slot(2, at(16, 0), Status::Scheduled)];
+        let s = [
+            slot(1, at(10, 0), Status::Scheduled),
+            slot(2, at(16, 0), Status::Scheduled),
+        ];
         assert_eq!(pick(&s, at(8, 0)), (Pick::NotOpen, Some(1), None));
     }
 
     #[test]
     fn cancelled_today_is_reported_with_the_next_one() {
-        let s = [slot(1, at(16, 0), Status::Cancelled), slot(2, day_at(14, 16, 0), Status::Scheduled)];
+        let s = [
+            slot(1, at(16, 0), Status::Cancelled),
+            slot(2, day_at(14, 16, 0), Status::Scheduled),
+        ];
         // Before its time: the next one (not open yet).
         assert_eq!(pick(&s, at(15, 44)), (Pick::NotOpen, Some(2), None));
         // From its window on, for the rest of the day: cancelled, with the next.
@@ -273,7 +354,10 @@ mod tests {
         let s = [slot(1, at(16, 0), Status::Cancelled)];
         assert_eq!(pick(&s, at(16, 10)), (Pick::Cancelled, Some(1), None));
         // A cancelled one does not hide a scheduled one in its window.
-        let s = [slot(1, at(10, 0), Status::Cancelled), slot(2, at(16, 0), Status::Scheduled)];
+        let s = [
+            slot(1, at(10, 0), Status::Cancelled),
+            slot(2, at(16, 0), Status::Scheduled),
+        ];
         assert_eq!(pick(&s, at(15, 50)), (Pick::InWindow, Some(2), None));
         assert_eq!(pick(&s, at(12, 0)), (Pick::Cancelled, Some(1), Some(2)));
     }
@@ -282,7 +366,10 @@ mod tests {
     fn nothing_scheduled() {
         assert_eq!(pick(&[], at(12, 0)), (Pick::Nothing, None, None));
         // Only old حلقات.
-        let s = [slot(1, day_at(1, 16, 0), Status::Completed), slot(2, day_at(2, 16, 0), Status::Cancelled)];
+        let s = [
+            slot(1, day_at(1, 16, 0), Status::Completed),
+            slot(2, day_at(2, 16, 0), Status::Cancelled),
+        ];
         assert_eq!(pick(&s, at(12, 0)), (Pick::Nothing, None, None));
         // Ended today and nothing after it.
         let s = [slot(1, at(10, 0), Status::Completed)];
