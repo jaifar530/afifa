@@ -290,6 +290,11 @@ pub struct ChoiceRow {
     /// The next حلقة still to come (for her own time when her zone differs).
     pub next_session_at: Option<DateTime<Utc>>,
     pub first_session_at: Option<DateTime<Utc>>,
+    /// AF-030: the stored join code, never sent as it is
+    /// ([`ChoiceItem::join_code`] carries it for her own approved seat only).
+    #[serde(skip)]
+    #[sqlx(default)]
+    pub join_code_raw: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -299,12 +304,15 @@ pub struct ChoiceItem {
     pub seats_left: i64,
     /// Shown greyed «مكتملة» (D14).
     pub full: bool,
+    /// AF-030 (contract 2.2): the join code `xxxx-xxxx` of her own series once
+    /// her seat is approved (`mine`); null in the list of series to choose.
+    pub join_code: Option<String>,
 }
 
 impl From<ChoiceRow> for ChoiceItem {
     fn from(row: ChoiceRow) -> Self {
         let seats_left = (i64::from(row.max_students) - row.enrolled_count).max(0);
-        ChoiceItem { full: seats_left == 0, seats_left, row }
+        ChoiceItem { full: seats_left == 0, seats_left, row, join_code: None }
     }
 }
 
@@ -331,7 +339,8 @@ fn choice_select() -> &'static str {
      (SELECT MIN(s.scheduled_at) FROM sessions s WHERE s.room_id = r.id \
         AND s.status = 'scheduled'::session_status AND s.scheduled_at >= $2) AS next_session_at, \
      (SELECT MIN(s.scheduled_at) FROM sessions s WHERE s.room_id = r.id AND s.status <> 'cancelled') \
-        AS first_session_at \
+        AS first_session_at, \
+     r.join_code AS join_code_raw \
      FROM rooms r JOIN users u ON u.id = r.teacher_id \
      LEFT JOIN institutions i ON i.code = r.institution_code \
      LEFT JOIN places p ON p.id = r.place_id"
@@ -450,12 +459,19 @@ pub async fn choice(
         None
     };
     let mine: Option<ChoiceItem> = match &my {
-        Some((room_id, _)) => sqlx::query_as::<_, ChoiceRow>(&format!("{} WHERE r.id = $1", choice_select()))
+        Some((room_id, status)) => sqlx::query_as::<_, ChoiceRow>(&format!("{} WHERE r.id = $1", choice_select()))
             .bind(room_id)
             .bind(now)
             .fetch_optional(db)
             .await?
-            .map(ChoiceItem::from),
+            .map(ChoiceItem::from)
+            .map(|mut item| {
+                // AF-030: the join link once her seat is approved.
+                if status == "approved" {
+                    item.join_code = item.row.join_code_raw.as_deref().map(crate::join_link::display);
+                }
+                item
+            }),
         None => None,
     };
     let listable: Vec<ChoiceItem> = if window == Window::Closed {
@@ -620,6 +636,7 @@ mod tests {
             enrolled_count: n,
             next_session_at: None,
             first_session_at: None,
+            join_code_raw: None,
         })
     }
 

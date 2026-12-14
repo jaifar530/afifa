@@ -130,7 +130,8 @@ const SCOPE_ALLOWED: &[(&str, &str, &str)] = &[
     // No answer to the caller: e-mails and background jobs.
     ("api/handlers/enrollments.rs", "notify_pending_enrollment_request", "e-mail to the halaqah's teacher"),
     ("api/handlers/sessions.rs", "notify_session_update", "e-mails to the halaqah's students"),
-    ("google/handlers.rs", "complete_stale_meet_sessions", "background job, no actor"),
+    // AF-030: reads one room's venue after the caller checked the relation.
+    ("google/handlers.rs", "room_venue_answer", "helper; get_room_venue and set_room_venue check the room relation first"),
     // Public by design (a valid link, or the public website feed).
     // (Phase 5: accept_share now calls authz::observes for the live route.)
     ("api/handlers/share.rs", "fetch_halaqah_teaser", "public teaser of a valid link"),

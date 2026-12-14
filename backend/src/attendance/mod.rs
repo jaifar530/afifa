@@ -61,6 +61,8 @@ pub struct SessionFacts {
     pub status: String,
     pub venue: String,
     pub delivery_mode: String,
+    /// AF-030: the حلقة or its series has a pasted Meet link.
+    pub has_meet_link: bool,
     pub course_id: Option<Uuid>,
     pub series_state: Option<String>,
     pub room_active: bool,
@@ -73,19 +75,23 @@ pub struct SessionFacts {
 
 const FACTS_SELECT: &str = "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, tu.name AS teacher_name, \
      s.title, s.sequence_no, s.scheduled_at, s.duration_minutes, s.status::text AS status, \
-     COALESCE(s.venue, r.venue, 'livekit') AS venue, r.delivery_mode, r.course_id, r.series_state, \
+     COALESCE(s.venue, r.venue, 'livekit') AS venue, r.delivery_mode, \
+     (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, \
+     r.course_id, r.series_state, \
      r.is_active AS room_active, r.timezone AS room_timezone, \
      s.attendance_confirmed_at, s.attendance_confirmed_by, cu.name AS confirmed_by_name, s.not_held_reason \
      FROM sessions s JOIN rooms r ON r.id = s.room_id JOIN users tu ON tu.id = r.teacher_id \
      LEFT JOIN users cu ON cu.id = s.attendance_confirmed_by";
 
 impl SessionFacts {
-    /// The kind of حلقة (study 12.2). A Meet حلقة counts as one only while
-    /// Meet is set up (`meet_ready`); otherwise it runs in the live room.
-    pub fn kind(&self, meet_ready: bool) -> SheetKind {
+    /// The kind of حلقة (study 12.2). AF-030: a Meet حلقة counts as one only
+    /// while Meet is in effect ([`crate::join_link::meet_in_effect`]: a
+    /// pasted link and the admin switch `meet_delivery_enabled`); otherwise
+    /// it runs in the live room.
+    pub fn kind(&self, meet_delivery_enabled: bool) -> SheetKind {
         if self.delivery_mode == courses::DELIVERY_IN_PERSON {
             SheetKind::InPerson
-        } else if self.venue == "google_meet" && meet_ready {
+        } else if crate::join_link::meet_in_effect(Some(self.venue.as_str()), self.has_meet_link, meet_delivery_enabled) {
             SheetKind::Meet
         } else {
             SheetKind::Live

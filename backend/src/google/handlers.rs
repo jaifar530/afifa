@@ -18,7 +18,7 @@ use super::config::TOKEN_KEY_VERSION;
 use super::oauth::{self, OAuthError};
 use super::sync::{self, VENUE_LIVEKIT, VENUE_MEET};
 use super::{crypto, http_client};
-use crate::api::extractors::AuthenticatedUser;
+use crate::api::extractors::{AuthenticatedUser, ClientIp};
 use crate::api::AppState;
 use crate::authz::{self, Permission};
 
@@ -66,7 +66,8 @@ struct CredentialStatusRow {
 pub struct CalendarStatusResponse {
     /// Calendar sync is configured and switched on.
     pub enabled: bool,
-    /// Google Meet can be chosen as a venue.
+    /// Google Meet can be chosen as a venue (AF-030: the admin switch
+    /// `meet_delivery_enabled`; the calendar is not needed).
     pub meet_enabled: bool,
     pub connected: bool,
     /// `active` | `error` (reconnect needed); null when not connected.
@@ -105,7 +106,8 @@ async fn status_for(state: &AppState, user_id: Uuid) -> ApiResult<CalendarStatus
     let connected = row.as_ref().map(|r| r.status != "revoked").unwrap_or(false);
     Ok(CalendarStatusResponse {
         enabled: cfg.calendar_ready(),
-        meet_enabled: cfg.meet_ready(),
+        // AF-030: Meet no longer needs the calendar; the admin switch decides.
+        meet_enabled: crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)?,
         connected,
         status: row.as_ref().map(|r| r.status.clone()),
         google_email: row.as_ref().and_then(|r| r.google_email.clone()),
@@ -253,23 +255,127 @@ pub async fn disconnect_calendar(
     Ok(StatusCode::NO_CONTENT)
 }
 
-// ───────────────────────── venue ─────────────────────────
+// ───────────────────────── venue (AF-030: delivery mode and pasted Meet link) ─────────────────────────
+
+/// `absent` → `None` (keep), `null` → `Some(None)` (clear), a value →
+/// `Some(Some(v))`.
+fn double_option<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
+}
+
+/// The Meet link of a body: `None` keep, `Some(None)` clear (null or ""),
+/// `Some(Some(canonical))`, or `400 invalid_meet_link`.
+fn link_change(raw: Option<Option<String>>) -> ApiResult<Option<Option<String>>> {
+    match raw {
+        None => Ok(None),
+        Some(None) => Ok(Some(None)),
+        Some(Some(v)) if v.trim().is_empty() => Ok(Some(None)),
+        Some(Some(v)) => crate::join_link::meet_link::normalize(&v)
+            .map(|l| Some(Some(l)))
+            .map_err(|_| err(StatusCode::BAD_REQUEST, "invalid_meet_link")),
+    }
+}
+
+/// A refusal of the room relation as an error body.
+fn relation_refusal(status: StatusCode) -> (StatusCode, Json<Value>) {
+    match status {
+        StatusCode::NOT_FOUND => err(StatusCode::NOT_FOUND, "not_found"),
+        StatusCode::INTERNAL_SERVER_ERROR => err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"),
+        _ => err(StatusCode::FORBIDDEN, "forbidden"),
+    }
+}
+
+fn refused(refused: authz::Refused) -> (StatusCode, Json<Value>) {
+    match refused {
+        authz::Refused::Disabled => (StatusCode::FORBIDDEN, Json(authz::refusal::disabled_body())),
+        authz::Refused::Status(s) => relation_refusal(s),
+    }
+}
+
+/// Reads the venue of a halaqah: whoever may edit it (`RoomEdit`) or listens
+/// to it (the admin, her مشرفة in scope even with `supervisor_manage` off).
+async fn require_venue_reader(state: &AppState, auth: &AuthenticatedUser, room_id: Uuid, p: Permission) -> ApiResult<()> {
+    let access = authz::room_relation(&state.db, auth.actor(), room_id)
+        .await
+        .map_err(relation_refusal)?
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
+    if access.may(p) || access.may(Permission::LiveObserve) {
+        Ok(())
+    } else {
+        Err(relation_refusal(access.refusal()))
+    }
+}
 
 #[derive(Deserialize)]
 pub struct VenueRequest {
     pub venue: String,
+    /// Absent: keep; null or "": clear; else the pasted link or text.
+    #[serde(default, deserialize_with = "double_option")]
+    pub meet_link: Option<Option<String>>,
 }
 
+/// `GET`/`PUT /api/rooms/{id}/venue` answer (contract 2.3).
 #[derive(Serialize)]
 pub struct VenueResponse {
     pub room_id: Uuid,
+    /// The series' chosen mode (stored), `livekit` | `google_meet`.
     pub venue: String,
+    pub delivery_mode: String,
+    /// The pasted link (staff only: this answer and the join endpoint).
+    pub meet_link: Option<String>,
+    pub meet_delivery_enabled: bool,
 }
 
-/// `PUT /api/rooms/{id}/venue` with `{"venue": "livekit" | "google_meet"}`.
+async fn room_venue_answer(state: &AppState, room_id: Uuid) -> ApiResult<VenueResponse> {
+    let row: Option<(String, String, Option<String>)> =
+        sqlx::query_as("SELECT venue, delivery_mode, NULLIF(btrim(meet_link), '') FROM rooms WHERE id = $1")
+            .bind(room_id)
+            .fetch_optional(&state.db)
+            .await
+            .map_err(server_error)?;
+    let (venue, delivery_mode, meet_link) = row.ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
+    let enabled = crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)?;
+    Ok(VenueResponse { room_id, venue, delivery_mode, meet_link, meet_delivery_enabled: enabled })
+}
+
+/// `GET /api/rooms/{id}/venue` (D3): the series' mode and its pasted link,
+/// for whoever may edit the halaqah or listens to it.
+pub async fn get_room_venue(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Path(room_id): Path<Uuid>,
+) -> ApiResult<Json<VenueResponse>> {
+    require_venue_reader(&state, &auth, room_id, Permission::RoomEdit).await?;
+    Ok(Json(room_venue_answer(&state, room_id).await?))
+}
+
+/// Refusals shared by the room and the session: Meet needs an online
+/// series, the admin switch, and a link.
+async fn check_meet_allowed(state: &AppState, delivery_mode: &str, has_link: bool) -> ApiResult<()> {
+    // AF-024 (B9): a حضوري series has no Meet.
+    if delivery_mode == crate::courses::DELIVERY_IN_PERSON {
+        return Err(err(StatusCode::CONFLICT, crate::courses::CODE_IN_PERSON));
+    }
+    if !crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)? {
+        return Err(err(StatusCode::CONFLICT, "meet_delivery_disabled"));
+    }
+    if !has_link {
+        return Err(err(StatusCode::BAD_REQUEST, "meet_link_required"));
+    }
+    Ok(())
+}
+
+/// `PUT /api/rooms/{id}/venue` with `{"venue": "livekit" | "google_meet",
+/// "meet_link"?: "…" | null}`. AF-030: Meet needs a valid pasted link (in the
+/// body or stored) and the admin switch; the calendar is no longer needed.
 pub async fn set_room_venue(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
     Path(room_id): Path<Uuid>,
     Json(req): Json<VenueRequest>,
 ) -> ApiResult<Json<VenueResponse>> {
@@ -277,49 +383,31 @@ pub async fn set_room_venue(
     if venue != VENUE_LIVEKIT && venue != VENUE_MEET {
         return Err(err(StatusCode::BAD_REQUEST, "invalid_venue"));
     }
-    let row: Option<(Uuid, String)> = sqlx::query_as("SELECT teacher_id, delivery_mode FROM rooms WHERE id = $1")
-        .bind(room_id)
-        .fetch_optional(&state.db)
-        .await
-        .map_err(server_error)?;
-    let Some((teacher_id, delivery_mode)) = row else {
+    let row: Option<(Uuid, String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT teacher_id, name, delivery_mode, venue, NULLIF(btrim(meet_link), '') FROM rooms WHERE id = $1",
+    )
+    .bind(room_id)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(server_error)?;
+    let Some((teacher_id, room_name, delivery_mode, old_venue, old_link)) = row else {
         return Err(err(StatusCode::NOT_FOUND, "not_found"));
     };
     // 403 (no teacher switch refuses an edit), 404 outside a supervisor's
     // scope, `permission_disabled` for a supervisor on her teacher's halaqah
     // with `supervisor_manage` off (phase 5).
-    if let Err(refused) =
-        authz::check_room(&state.db, auth.actor(), Permission::RoomEdit, teacher_id).await
-    {
-        return Err(match refused {
-            authz::Refused::Status(StatusCode::NOT_FOUND) => err(StatusCode::NOT_FOUND, "not_found"),
-            authz::Refused::Status(StatusCode::INTERNAL_SERVER_ERROR) => {
-                err(StatusCode::INTERNAL_SERVER_ERROR, "server_error")
-            }
-            authz::Refused::Disabled => (StatusCode::FORBIDDEN, Json(authz::refusal::disabled_body())),
-            authz::Refused::Status(_) => err(StatusCode::FORBIDDEN, "forbidden"),
-        });
-    }
-    if venue == VENUE_MEET {
-        // AF-024 (B9): a حضوري series has no Meet (nor a Meet link in the
-        // calendar invite).
-        if delivery_mode == crate::courses::DELIVERY_IN_PERSON {
-            return Err(err(StatusCode::CONFLICT, crate::courses::CODE_IN_PERSON));
-        }
-        if !state.config.google.meet_ready() {
-            return Err(err(StatusCode::CONFLICT, "google_meet_disabled"));
-        }
-        let connected: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM google_credentials WHERE user_id = $1 AND status = 'active')",
-        )
-        .bind(teacher_id)
-        .fetch_one(&state.db)
+    authz::check_room(&state.db, auth.actor(), Permission::RoomEdit, teacher_id)
         .await
-        .map_err(server_error)?;
-        if !connected {
-            return Err(err(StatusCode::CONFLICT, "calendar_not_connected"));
-        }
+        .map_err(refused)?;
+    let link = link_change(req.meet_link)?;
+    let new_link: Option<String> = match &link {
+        Some(l) => l.clone(),
+        None => old_link.clone(),
+    };
+    if venue == VENUE_MEET {
+        check_meet_allowed(&state, &delivery_mode, new_link.is_some()).await?;
     }
+    let link_changed = new_link != old_link;
     let mut tx = state.db.begin().await.map_err(server_error)?;
     sqlx::query("UPDATE rooms SET venue = $2 WHERE id = $1")
         .bind(room_id)
@@ -327,106 +415,282 @@ pub async fn set_room_venue(
         .execute(&mut *tx)
         .await
         .map_err(server_error)?;
+    if link_changed {
+        sqlx::query("UPDATE rooms SET meet_link = $2, meet_link_set_by = $3, meet_link_set_at = now() WHERE id = $1")
+            .bind(room_id)
+            .bind(&new_link)
+            .bind(auth.id)
+            .execute(&mut *tx)
+            .await
+            .map_err(server_error)?;
+    }
+    if link_changed || old_venue != venue {
+        crate::audit::record(
+            &mut tx,
+            crate::audit::Who::from(&auth),
+            crate::audit::Action::VenueChanged,
+            crate::audit::Target::room(room_id, &room_name),
+            json!({ "scope": "room", "from": old_venue, "to": venue, "link_changed": link_changed }),
+            crate::audit::known_ip(ip),
+        )
+        .await
+        .map_err(server_error)?;
+    }
     sync::enqueue_room_sync(&mut *tx, room_id).await.map_err(server_error)?;
     tx.commit().await.map_err(server_error)?;
-    Ok(Json(VenueResponse {
-        room_id,
-        venue: venue.to_string(),
-    }))
+    Ok(Json(room_venue_answer(&state, room_id).await?))
 }
 
 #[derive(Deserialize)]
 pub struct SessionVenueRequest {
-    /// `livekit` | `google_meet`; `null` = follow the room's venue.
-    pub venue: Option<String>,
+    /// Absent: keep; `null`: follow the series; `livekit` | `google_meet`.
+    #[serde(default, deserialize_with = "double_option")]
+    pub venue: Option<Option<String>>,
+    /// The حلقة's own link. Absent: keep; null or "": clear.
+    #[serde(default, deserialize_with = "double_option")]
+    pub meet_link: Option<Option<String>>,
+    /// Also for the coming حلقات: the choice (and a link given) becomes the
+    /// series' (needs `RoomEdit` too).
+    #[serde(default)]
+    pub apply_to_series: bool,
 }
 
+/// `GET`/`PUT /api/sessions/{id}/venue` answer (contract 2.3).
 #[derive(Serialize)]
 pub struct SessionVenueResponse {
     pub session_id: Uuid,
-    /// The override stored on the session (null = room's venue).
+    pub status: String,
+    /// The override stored on the حلقة (null = the series' mode).
     pub venue_override: Option<String>,
-    /// The venue that applies now.
+    /// The mode in effect now (AF-030 rule: Meet needs a link and the switch).
     pub venue: String,
+    /// The حلقة's own pasted link.
+    pub meet_link: Option<String>,
+    /// The series' pasted link.
+    pub room_meet_link: Option<String>,
+    pub venue_changed_at: Option<DateTime<Utc>>,
+    pub join_code: String,
+    /// `PUT` only: the effective mode of a حلقة in progress changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub switched: Option<bool>,
 }
 
-/// `PUT /api/sessions/{id}/venue`: per-session override of the room's venue (D11).
-pub async fn set_session_venue(
+#[derive(sqlx::FromRow)]
+struct SessionVenueRow {
+    room_id: Uuid,
+    teacher_id: Uuid,
+    room_name: String,
+    status: String,
+    session_venue: Option<String>,
+    room_venue: String,
+    delivery_mode: String,
+    session_link: Option<String>,
+    room_link: Option<String>,
+    venue_changed_at: Option<DateTime<Utc>>,
+    join_code: String,
+}
+
+async fn session_venue_row(db: &sqlx::PgPool, session_id: Uuid) -> ApiResult<Option<SessionVenueRow>> {
+    sqlx::query_as(
+        "SELECT s.room_id, r.teacher_id, r.name AS room_name, s.status::text AS status, s.venue AS session_venue, \
+                r.venue AS room_venue, r.delivery_mode, NULLIF(btrim(s.meet_link), '') AS session_link, \
+                NULLIF(btrim(r.meet_link), '') AS room_link, s.venue_changed_at, r.join_code \
+         FROM sessions s JOIN rooms r ON r.id = s.room_id WHERE s.id = $1",
+    )
+    .bind(session_id)
+    .fetch_optional(db)
+    .await
+    .map_err(server_error)
+}
+
+impl SessionVenueRow {
+    fn effective(&self, enabled: bool) -> &'static str {
+        let venue = self.session_venue.as_deref().unwrap_or(self.room_venue.as_str());
+        super::effective_venue(Some(venue), self.session_link.is_some() || self.room_link.is_some(), enabled)
+    }
+
+    fn answer(self, session_id: Uuid, enabled: bool, switched: Option<bool>) -> SessionVenueResponse {
+        SessionVenueResponse {
+            session_id,
+            venue: self.effective(enabled).to_string(),
+            status: self.status,
+            venue_override: self.session_venue,
+            meet_link: self.session_link,
+            room_meet_link: self.room_link,
+            venue_changed_at: self.venue_changed_at,
+            join_code: crate::join_link::display(&self.join_code),
+            switched,
+        }
+    }
+}
+
+/// `GET /api/sessions/{id}/venue` (D3): the حلقة's override, its mode in
+/// effect and both pasted links, for whoever manages its sessions or listens.
+pub async fn get_session_venue(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Path(session_id): Path<Uuid>,
+) -> ApiResult<Json<SessionVenueResponse>> {
+    let row = session_venue_row(&state.db, session_id)
+        .await?
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
+    require_venue_reader(&state, &auth, row.room_id, Permission::SessionsManage).await?;
+    let enabled = crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)?;
+    Ok(Json(row.answer(session_id, enabled, None)))
+}
+
+/// `PUT /api/sessions/{id}/venue`: the حلقة's own mode (D11) and link.
+/// `apply_to_series` makes the choice the series' as well. A change of the
+/// mode in effect while the حلقة is in progress is a switch (plan 4.3):
+/// `venue_changed_at/by` are set and `switched` is true (the live-room side
+/// of the switch is phase B2).
+pub async fn set_session_venue(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
+    Path(session_id): Path<Uuid>,
     Json(req): Json<SessionVenueRequest>,
 ) -> ApiResult<Json<SessionVenueResponse>> {
-    let venue = req.venue.as_deref().map(str::trim).filter(|v| !v.is_empty());
-    if let Some(v) = venue {
-        if v != VENUE_LIVEKIT && v != VENUE_MEET {
-            return Err(err(StatusCode::BAD_REQUEST, "invalid_venue"));
+    let venue_change: Option<Option<String>> = match req.venue {
+        None => None,
+        Some(v) => {
+            let v = v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+            if let Some(v) = v.as_deref() {
+                if v != VENUE_LIVEKIT && v != VENUE_MEET {
+                    return Err(err(StatusCode::BAD_REQUEST, "invalid_venue"));
+                }
+            }
+            Some(v)
         }
-    }
-    let row: Option<(Uuid, Uuid, String, String, String)> = sqlx::query_as(
-        "SELECT s.room_id, r.teacher_id, s.status::text, r.venue, r.delivery_mode FROM sessions s JOIN rooms r ON r.id = s.room_id WHERE s.id = $1",
-    )
-    .bind(session_id)
-    .fetch_optional(&state.db)
-    .await
-    .map_err(server_error)?;
-    let Some((room_id, teacher_id, status, room_venue, delivery_mode)) = row else {
-        return Err(err(StatusCode::NOT_FOUND, "not_found"));
     };
+    let row = session_venue_row(&state.db, session_id)
+        .await?
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
     // AF-019 phase 2: `permission_disabled` when her switch is off.
-    match authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, teacher_id).await {
-        Ok(()) => {}
-        Err(authz::Refused::Disabled) => {
-            return Err((StatusCode::FORBIDDEN, Json(authz::refusal::disabled_body())))
-        }
-        Err(authz::Refused::Status(StatusCode::NOT_FOUND)) => {
-            return Err(err(StatusCode::NOT_FOUND, "not_found"))
-        }
-        Err(authz::Refused::Status(StatusCode::INTERNAL_SERVER_ERROR)) => {
-            return Err(err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))
-        }
-        Err(authz::Refused::Status(_)) => return Err(err(StatusCode::FORBIDDEN, "forbidden")),
+    authz::check_room(&state.db, auth.actor(), Permission::SessionsManage, row.teacher_id)
+        .await
+        .map_err(refused)?;
+    let to_series = req.apply_to_series && matches!(venue_change, Some(Some(_)));
+    if to_series {
+        authz::check_room(&state.db, auth.actor(), Permission::RoomEdit, row.teacher_id)
+            .await
+            .map_err(refused)?;
     }
-    if status == "completed" {
+    if row.status == "completed" {
         return Err(err(StatusCode::BAD_REQUEST, "session_completed"));
     }
-    let effective = venue.unwrap_or(room_venue.as_str()).to_string();
-    if effective == VENUE_MEET && venue == Some(VENUE_MEET) {
-        // AF-024 (B9): no Meet for a حلقة of a حضوري series.
-        if delivery_mode == crate::courses::DELIVERY_IN_PERSON {
-            return Err(err(StatusCode::CONFLICT, crate::courses::CODE_IN_PERSON));
-        }
-        if !state.config.google.meet_ready() {
-            return Err(err(StatusCode::CONFLICT, "google_meet_disabled"));
-        }
-        let connected: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM google_credentials WHERE user_id = $1 AND status = 'active')",
-        )
-        .bind(teacher_id)
-        .fetch_one(&state.db)
-        .await
-        .map_err(server_error)?;
-        if !connected {
-            return Err(err(StatusCode::CONFLICT, "calendar_not_connected"));
-        }
+    let link = link_change(req.meet_link)?;
+    let enabled = crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)?;
+
+    // What is stored after this request.
+    let (new_session_venue, new_room_venue, new_session_link, new_room_link) = if to_series {
+        let v = venue_change.clone().flatten();
+        // The series takes the choice; the حلقة follows it, and a link
+        // given becomes the series' (the حلقة's own one would win over it).
+        let (s_link, r_link) = match &link {
+            Some(l) => (None, l.clone()),
+            None => (row.session_link.clone(), row.room_link.clone()),
+        };
+        (None, v.unwrap_or_else(|| row.room_venue.clone()), s_link, r_link)
+    } else {
+        let s_venue = match &venue_change {
+            Some(v) => v.clone(),
+            None => row.session_venue.clone(),
+        };
+        let s_link = match &link {
+            Some(l) => l.clone(),
+            None => row.session_link.clone(),
+        };
+        (s_venue, row.room_venue.clone(), s_link, row.room_link.clone())
+    };
+    let chosen = new_session_venue.as_deref().unwrap_or(new_room_venue.as_str());
+    let chose_meet = matches!(venue_change, Some(Some(ref v)) if v == VENUE_MEET);
+    if chose_meet && chosen == VENUE_MEET {
+        check_meet_allowed(&state, &row.delivery_mode, new_session_link.is_some() || new_room_link.is_some()).await?;
     }
+    let before = row.effective(enabled);
+    let after = super::effective_venue(
+        Some(chosen),
+        new_session_link.is_some() || new_room_link.is_some(),
+        enabled,
+    );
+    let switched = row.status == "in_progress" && before != after;
+
     let mut tx = state.db.begin().await.map_err(server_error)?;
-    sqlx::query("UPDATE sessions SET venue = $2 WHERE id = $1")
+    sqlx::query("UPDATE sessions SET venue = $2, meet_link = $3 WHERE id = $1")
         .bind(session_id)
-        .bind(venue)
+        .bind(&new_session_venue)
+        .bind(&new_session_link)
         .execute(&mut *tx)
         .await
         .map_err(server_error)?;
-    sync::enqueue_room_sync(&mut *tx, room_id).await.map_err(server_error)?;
+    if switched {
+        sqlx::query("UPDATE sessions SET venue_changed_at = now(), venue_changed_by = $2 WHERE id = $1")
+            .bind(session_id)
+            .bind(auth.id)
+            .execute(&mut *tx)
+            .await
+            .map_err(server_error)?;
+    }
+    let who = crate::audit::Who::from(&auth);
+    let label = format!("{} / {}", row.room_name, session_id);
+    let session_link_changed = new_session_link != row.session_link;
+    if new_session_venue != row.session_venue || session_link_changed {
+        crate::audit::record(
+            &mut tx,
+            who,
+            crate::audit::Action::VenueChanged,
+            crate::audit::Target::session(session_id, &label),
+            json!({ "scope": "session", "from": row.session_venue, "to": new_session_venue,
+                    "link_changed": session_link_changed }),
+            crate::audit::known_ip(ip),
+        )
+        .await
+        .map_err(server_error)?;
+    }
+    if to_series {
+        let room_link_changed = new_room_link != row.room_link;
+        sqlx::query("UPDATE rooms SET venue = $2 WHERE id = $1")
+            .bind(row.room_id)
+            .bind(&new_room_venue)
+            .execute(&mut *tx)
+            .await
+            .map_err(server_error)?;
+        if room_link_changed {
+            sqlx::query(
+                "UPDATE rooms SET meet_link = $2, meet_link_set_by = $3, meet_link_set_at = now() WHERE id = $1",
+            )
+            .bind(row.room_id)
+            .bind(&new_room_link)
+            .bind(auth.id)
+            .execute(&mut *tx)
+            .await
+            .map_err(server_error)?;
+        }
+        if new_room_venue != row.room_venue || room_link_changed {
+            crate::audit::record(
+                &mut tx,
+                who,
+                crate::audit::Action::VenueChanged,
+                crate::audit::Target::room(row.room_id, &row.room_name),
+                json!({ "scope": "room", "from": row.room_venue, "to": new_room_venue,
+                        "link_changed": room_link_changed }),
+                crate::audit::known_ip(ip),
+            )
+            .await
+            .map_err(server_error)?;
+        }
+    }
+    sync::enqueue_room_sync(&mut *tx, row.room_id).await.map_err(server_error)?;
     tx.commit().await.map_err(server_error)?;
-    Ok(Json(SessionVenueResponse {
-        session_id,
-        venue_override: venue.map(str::to_string),
-        venue: effective,
-    }))
+
+    let row = session_venue_row(&state.db, session_id)
+        .await?
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
+    Ok(Json(row.answer(session_id, enabled, Some(switched))))
 }
 
-// ───────────────────────── join-meet ─────────────────────────
+// ───────────────────────── join window, Meet start, attendance ─────────────────────────
 
 /// Minutes before the start when joining opens. Same as the teacher's
 /// "start session" button in the frontend (`canStartScheduledSession`).
@@ -450,6 +714,79 @@ pub fn join_window_open(now: DateTime<Utc>, scheduled_at: DateTime<Utc>, duratio
     }
 }
 
+/// The teacher opening Meet starts the حلقة in Afifa (as `join-meet` did),
+/// unless another of her sessions is still in progress. True when it started.
+pub async fn start_meet_session<'e, E>(
+    db: E,
+    session_id: Uuid,
+    teacher_id: Uuid,
+) -> Result<bool, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let started = sqlx::query(
+        "UPDATE sessions SET status = 'in_progress'::session_status \
+         WHERE id = $1 AND status::text = 'scheduled' \
+           AND NOT EXISTS (SELECT 1 FROM sessions s2 JOIN rooms r2 ON r2.id = s2.room_id \
+                           WHERE r2.teacher_id = $2 AND s2.status::text = 'in_progress' AND s2.id <> $1)",
+    )
+    .bind(session_id)
+    .bind(teacher_id)
+    .execute(db)
+    .await?
+    .rows_affected();
+    Ok(started > 0)
+}
+
+/// AF-030 (plan 6.1): a student's opening of the link on a Meet حلقة inside
+/// its window. `join_clicks + 1`; the first one sets `attended`, `joined_at`
+/// and the source `meet_click`; later ones never move `joined_at` and never
+/// replace a source already there (`livekit`, a teacher's). The triggers of
+/// migration 077 decide what a decided or confirmed sheet keeps.
+pub async fn record_meet_opening<'e, E>(
+    db: E,
+    session_id: Uuid,
+    student_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    sqlx::query(
+        "INSERT INTO session_attendance (session_id, student_id, attended, joined_at, join_clicks, attendance_source) \
+         VALUES ($1, $2, true, $3, 1, 'meet_click') \
+         ON CONFLICT (session_id, student_id) DO UPDATE SET \
+           attended = CASE WHEN session_attendance.joined_at IS NULL THEN true ELSE session_attendance.attended END, \
+           joined_at = COALESCE(session_attendance.joined_at, EXCLUDED.joined_at), \
+           join_clicks = session_attendance.join_clicks + 1, \
+           attendance_source = COALESCE(session_attendance.attendance_source, 'meet_click')",
+    )
+    .bind(session_id)
+    .bind(student_id)
+    .bind(now)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// AF-030 (plan 6.1): a student's opening of the link on an Afifa-room
+/// حلقة inside its window: `join_clicks + 1` only (her arrival is written
+/// when she really enters the room).
+pub async fn record_room_opening<'e, E>(db: E, session_id: Uuid, student_id: Uuid) -> Result<(), sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    sqlx::query(
+        "INSERT INTO session_attendance (session_id, student_id, attended, join_clicks) VALUES ($1, $2, false, 1) \
+         ON CONFLICT (session_id, student_id) DO UPDATE SET join_clicks = session_attendance.join_clicks + 1",
+    )
+    .bind(session_id)
+    .bind(student_id)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 #[derive(sqlx::FromRow)]
 struct JoinRow {
     room_id: Uuid,
@@ -458,7 +795,7 @@ struct JoinRow {
     scheduled_at: DateTime<Utc>,
     duration_minutes: i32,
     venue: String,
-    meet_url: Option<String>,
+    meet_link: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -467,17 +804,20 @@ pub struct JoinMeetResponse {
 }
 
 /// `POST /api/sessions/{id}/join-meet`: records the click as attendance
-/// (`attendance_source = 'meet_click'`) and returns the Meet link.
+/// (`attendance_source = 'meet_click'`) and returns the Meet link. AF-030:
+/// the pasted link and the new rule; replaced by `/api/join/{code}` (410 in
+/// phase B2).
 pub async fn join_meet(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Path(session_id): Path<Uuid>,
 ) -> ApiResult<Json<JoinMeetResponse>> {
-    let row: Option<JoinRow> = sqlx::query_as(
+    let row: Option<JoinRow> = sqlx::query_as(&format!(
         "SELECT s.room_id, r.teacher_id, s.status::text AS status, s.scheduled_at, s.duration_minutes, \
-                COALESCE(s.venue, r.venue) AS venue, s.meet_url \
+                COALESCE(s.venue, r.venue) AS venue, {} AS meet_link \
          FROM sessions s JOIN rooms r ON r.id = s.room_id WHERE s.id = $1",
-    )
+        crate::join_link::MEET_LINK_SQL
+    ))
     .bind(session_id)
     .fetch_optional(&state.db)
     .await
@@ -526,10 +866,10 @@ pub async fn join_meet(
         true
     };
 
-    // Same rule as the session payloads: a Meet session without a link while
-    // Meet is off is an audio-room session.
-    let meet_ready = state.config.google.meet_ready();
-    if super::effective_venue(Some(row.venue.as_str()), row.meet_url.as_deref(), meet_ready) != VENUE_MEET {
+    let enabled = crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)?;
+    if super::effective_venue(Some(row.venue.as_str()), crate::join_link::has_link(row.meet_link.as_deref()), enabled)
+        != VENUE_MEET
+    {
         return Err(err(StatusCode::CONFLICT, "not_meet_session"));
     }
     match row.status.as_str() {
@@ -537,7 +877,8 @@ pub async fn join_meet(
         "completed" => return Err(err(StatusCode::CONFLICT, "session_ended")),
         _ => {}
     }
-    if !join_window_open(Utc::now(), row.scheduled_at, row.duration_minutes, &row.status) {
+    let now = Utc::now();
+    if !join_window_open(now, row.scheduled_at, row.duration_minutes, &row.status) {
         let opens_at = row.scheduled_at - Duration::minutes(JOIN_OPENS_BEFORE_MIN);
         return Err((
             StatusCode::CONFLICT,
@@ -546,40 +887,14 @@ pub async fn join_meet(
     }
     // Only a Google Meet address is handed out (stored ones are checked when
     // written; this guards rows written before that check).
-    let Some(url) = row.meet_url.as_deref().and_then(super::calendar::valid_meet_url) else {
+    let Some(url) = row.meet_link.as_deref().and_then(|l| crate::join_link::meet_link::normalize(l).ok()) else {
         return Err(err(StatusCode::CONFLICT, "meet_link_pending"));
     };
 
     if is_student {
-        sqlx::query(
-            "INSERT INTO session_attendance (session_id, student_id, attended, joined_at, join_clicks, attendance_source) \
-             VALUES ($1, $2, true, now(), 1, 'meet_click') \
-             ON CONFLICT (session_id, student_id) DO UPDATE SET attended = true, \
-               joined_at = COALESCE(session_attendance.joined_at, now()), \
-               join_clicks = session_attendance.join_clicks + 1, \
-               attendance_source = 'meet_click'",
-        )
-        .bind(session_id)
-        .bind(auth.id)
-        .execute(&state.db)
-        .await
-        .map_err(server_error)?;
+        record_meet_opening(&state.db, session_id, auth.id, now).await.map_err(server_error)?;
     } else if is_teacher && row.status == "scheduled" {
-        // The teacher opening Meet starts the session in Afifa, unless another
-        // of their sessions is still in progress.
-        let started = sqlx::query(
-            "UPDATE sessions SET status = 'in_progress'::session_status \
-             WHERE id = $1 AND status::text = 'scheduled' \
-               AND NOT EXISTS (SELECT 1 FROM sessions s2 JOIN rooms r2 ON r2.id = s2.room_id \
-                               WHERE r2.teacher_id = $2 AND s2.status::text = 'in_progress' AND s2.id <> $1)",
-        )
-        .bind(session_id)
-        .bind(row.teacher_id)
-        .execute(&state.db)
-        .await
-        .map_err(server_error)?
-        .rows_affected();
-        if started > 0 {
+        if start_meet_session(&state.db, session_id, row.teacher_id).await.map_err(server_error)? {
             crate::services::product_events::track(
                 &state.db,
                 "session_started",
@@ -593,35 +908,37 @@ pub async fn join_meet(
     Ok(Json(JoinMeetResponse { url }))
 }
 
-/// D10: Meet sessions are never seen by the LiveKit idle job, so complete them
-/// 30 minutes after their scheduled end if they are still in progress. A Meet
-/// session without a link while Meet is off runs in the audio room
-/// ([`super::effective_venue`]) and is left to the LiveKit idle job.
-pub async fn complete_stale_meet_sessions(state: &AppState) {
+/// AF-030 (plan 3.2, D7): a حلقة left `in_progress` must not capture the
+/// join link. Any `in_progress` حلقة, in either mode, whose scheduled end
+/// plus 30 minutes has passed at `now` and whose room is not held in the
+/// server's memory is completed (a حلقة running over time with its room in
+/// memory is left to the idle job). Returns the completed ids.
+pub async fn complete_stale_sessions(state: &AppState, now: DateTime<Utc>) -> Vec<Uuid> {
+    let live: Vec<Uuid> = state.rooms.session_ids().await;
     let ids: Vec<Uuid> = match sqlx::query_scalar(
         "UPDATE sessions s SET status = 'completed'::session_status \
-         FROM rooms r \
-         WHERE r.id = s.room_id AND s.status::text = 'in_progress' \
-           AND COALESCE(s.venue, r.venue) = 'google_meet' \
-           AND ($2 OR NULLIF(trim(s.meet_url), '') IS NOT NULL) \
-           AND s.scheduled_at + make_interval(mins => s.duration_minutes + $1) < now() \
+         WHERE s.status::text = 'in_progress' \
+           AND s.scheduled_at + make_interval(mins => GREATEST(s.duration_minutes, 0) + $1) < $2 \
+           AND NOT (s.id = ANY($3)) \
          RETURNING s.id",
     )
     .bind(JOIN_CLOSES_AFTER_END_MIN as i32)
-    .bind(state.config.google.meet_ready())
+    .bind(now)
+    .bind(&live)
     .fetch_all(&state.db)
     .await
     {
         Ok(ids) => ids,
         Err(e) => {
-            tracing::warn!(error = %e, "Meet idle completion failed");
-            return;
+            tracing::warn!(error = %e, "stale session completion failed");
+            return Vec::new();
         }
     };
-    for sid in ids {
-        tracing::info!(session_id = %sid, "Meet session auto-completed after its end");
-        crate::api::ws::signaling::on_session_ended(state, sid).await;
+    for sid in &ids {
+        tracing::info!(session_id = %sid, "session auto-completed 30 minutes after its end (no live room)");
+        crate::api::ws::signaling::on_session_ended(state, *sid).await;
     }
+    ids
 }
 
 // ───────────────────────── admin ─────────────────────────
@@ -707,7 +1024,8 @@ pub async fn admin_google(
     Ok(Json(AdminGoogleResponse {
         sign_in_enabled: state.config.google_client_id.is_some(),
         calendar_enabled: cfg.calendar_ready(),
-        meet_enabled: cfg.meet_ready(),
+        // AF-030: the Meet line reads the admin switch `meet_delivery_enabled`.
+        meet_enabled: crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)?,
         missing_settings: missing,
         queue_length,
         failed_jobs,

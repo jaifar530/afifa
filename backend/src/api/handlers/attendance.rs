@@ -86,7 +86,7 @@ async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: D
     let rel = relation(state, auth, &facts).await?;
     let course = attendance::course_of(&state.db, &facts).await?;
     let rules_of = course.as_ref().map(CourseRules::from_course);
-    let kind = facts.kind(state.config.google.meet_ready());
+    let kind = facts.kind(crate::join_link::meet_delivery_enabled_or_default(&state.db).await);
     let late_after = rules_of
         .as_ref()
         .map(|r| r.late_after_minutes)

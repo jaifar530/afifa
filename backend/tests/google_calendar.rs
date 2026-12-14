@@ -1570,7 +1570,7 @@ async fn admin_can_retry_a_failed_job_and_meet_sessions_auto_complete() {
         Arc::new(RoomManager::new()),
         livekit,
     );
-    maqraa::google::handlers::complete_stale_meet_sessions(&state).await;
+    maqraa::google::handlers::complete_stale_sessions(&state, chrono::Utc::now()).await;
     let s1: String = sqlx::query_scalar("SELECT status::text FROM sessions WHERE id = $1").bind(stale).fetch_one(&h.pool).await.unwrap();
     let s2: String = sqlx::query_scalar("SELECT status::text FROM sessions WHERE id = $1").bind(fresh).fetch_one(&h.pool).await.unwrap();
     assert_eq!(s1, "completed");

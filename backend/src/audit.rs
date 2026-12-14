@@ -77,10 +77,17 @@ pub enum Action {
     /// AF-024 fix pass 1 (finding 4): the admin changed a user's institution:
     /// `{from, to}` (codes).
     InstitutionChanged,
+    /// AF-030: the mode of a series or a حلقة, or its pasted Meet link,
+    /// changed: `{scope: "room" | "session", from, to, link_changed}` (venue
+    /// values; the link itself is never written).
+    VenueChanged,
+    /// AF-030: the admin replaced a series' join code («رابط جديد»):
+    /// `{from, to}` (display form; a code is not a secret).
+    JoinCodeRegenerated,
 }
 
 impl Action {
-    pub const ALL: [Action; 21] = [
+    pub const ALL: [Action; 23] = [
         Action::RoleChanged,
         Action::StaffInvited,
         Action::SettingChanged,
@@ -102,6 +109,8 @@ impl Action {
         Action::CourseUnarchived,
         Action::EnrollmentRemoved,
         Action::InstitutionChanged,
+        Action::VenueChanged,
+        Action::JoinCodeRegenerated,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -127,6 +136,8 @@ impl Action {
             Action::CourseUnarchived => "course_unarchived",
             Action::EnrollmentRemoved => "enrollment_removed",
             Action::InstitutionChanged => "institution_changed",
+            Action::VenueChanged => "venue_changed",
+            Action::JoinCodeRegenerated => "join_code_regenerated",
         }
     }
 

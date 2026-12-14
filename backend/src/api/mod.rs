@@ -52,6 +52,9 @@ pub struct AppState {
     /// AF-007/008: the recorder (LiveKit Egress) and the recordings bucket.
     /// Fields so tests can put fakes in.
     pub recording: crate::recording::RecordingDeps,
+    /// AF-030: `POST /api/join/{code}` calls per user over the last minute
+    /// (20 allowed).
+    pub join_limiter: Arc<crate::login_limiter::FailureCounter>,
 }
 
 impl AppState {
@@ -92,6 +95,10 @@ impl AppState {
             turnstile_verify_url: TURNSTILE_VERIFY_URL.to_string(),
             certificates,
             recording,
+            join_limiter: Arc::new(crate::login_limiter::FailureCounter::new(
+                crate::api::handlers::join_link::POSTS_PER_MINUTE,
+                std::time::Duration::from_secs(60),
+            )),
         }
     }
 

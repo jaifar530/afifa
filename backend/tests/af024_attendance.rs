@@ -226,6 +226,14 @@ impl Fx {
         .execute(&self.pool)
         .await
         .unwrap();
+        // AF-030: Meet is in effect only with a pasted link.
+        if mode == "meet" {
+            sqlx::query("UPDATE rooms SET meet_link = 'https://meet.google.com/abc-defg-hij' WHERE id = $1")
+                .bind(id)
+                .execute(&self.pool)
+                .await
+                .unwrap();
+        }
         id
     }
 

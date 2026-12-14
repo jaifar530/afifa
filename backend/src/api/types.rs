@@ -219,6 +219,11 @@ pub struct RoomPublic {
     pub series_state: Option<String>,
     #[sqlx(default)]
     pub place_name: Option<String>,
+    /// AF-030 (contract 2.2): the series' join code `xxxx-xxxx`, on the detail
+    /// and list answers, only for the room's staff and its approved students
+    /// (`authz::RoomAccess::sees_join_code`); null otherwise.
+    #[sqlx(default)]
+    pub join_code: Option<String>,
     /// Next (or latest) scheduled session — populated on GET detail.
     #[sqlx(skip)]
     pub first_session: Option<RoomFirstSession>,

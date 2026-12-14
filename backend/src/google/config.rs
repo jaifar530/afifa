@@ -187,6 +187,10 @@ impl fmt::Debug for GoogleConfig {
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct PublicGoogleFeatures {
     pub google_calendar_enabled: bool,
+    /// AF-030: always false. Calendar-made Meet links are no longer requested
+    /// (`GOOGLE_MEET_ENABLED` is not read for delivery); the key stays until
+    /// the website no longer reads it. Meet delivery is
+    /// `meet_delivery_enabled` (the admin switch).
     pub google_meet_enabled: bool,
 }
 
@@ -194,7 +198,7 @@ impl PublicGoogleFeatures {
     pub fn from_config(cfg: &GoogleConfig) -> Self {
         Self {
             google_calendar_enabled: cfg.calendar_ready(),
-            google_meet_enabled: cfg.meet_ready(),
+            google_meet_enabled: false,
         }
     }
 }

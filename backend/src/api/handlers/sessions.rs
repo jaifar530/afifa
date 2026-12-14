@@ -210,7 +210,7 @@ pub(crate) async fn fetch_session_public(
     let row: Option<SessionPublic> = sqlx::query_as::<Postgres, SessionPublic>(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE s.id = $1",
@@ -219,19 +219,27 @@ pub(crate) async fn fetch_session_public(
     .fetch_optional(&state.db)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let meet_ready = state.config.google.meet_ready();
+    let enabled = crate::join_link::meet_delivery_enabled_or_default(&state.db).await;
     Ok(row.map(|mut session| {
-        crate::google::apply_session_venue(&mut session, meet_ready);
+        crate::google::apply_session_venue(&mut session, enabled);
         session
     }))
 }
 
-/// [`crate::google::apply_session_venue`] on every session of a list.
-fn apply_venue_rules(state: &AppState, sessions: &mut [SessionPublic]) {
-    let meet_ready = state.config.google.meet_ready();
-    for session in sessions {
-        crate::google::apply_session_venue(session, meet_ready);
+/// [`crate::google::apply_session_venue`] on every session of a list, and
+/// (AF-030, contract 2.2) the join code where the actor may see it.
+async fn apply_venue_rules(
+    state: &AppState,
+    actor: authz::Actor,
+    sessions: &mut [SessionPublic],
+) -> Result<(), StatusCode> {
+    let enabled = crate::join_link::meet_delivery_enabled_or_default(&state.db).await;
+    for session in sessions.iter_mut() {
+        crate::google::apply_session_venue(session, enabled);
     }
+    crate::join_link::fill_session_codes(&state.db, actor, sessions)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 pub async fn list_sessions(
@@ -256,7 +264,7 @@ pub async fn list_sessions(
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE 1=1",
@@ -273,7 +281,7 @@ pub async fn list_sessions(
         .fetch_all(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    apply_venue_rules(&state, &mut rows);
+    apply_venue_rules(&state, auth.actor(), &mut rows).await?;
     Ok(Json(Paginated {
         items: rows,
         total,
@@ -415,7 +423,7 @@ pub async fn list_for_room(
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE s.room_id = ",
@@ -429,7 +437,7 @@ pub async fn list_for_room(
         .fetch_all(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    apply_venue_rules(&state, &mut rows);
+    apply_venue_rules(&state, auth.actor(), &mut rows).await?;
     Ok(Json(rows))
 }
 
@@ -440,7 +448,7 @@ pub async fn upcoming(
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE s.status::text = 'scheduled' \
@@ -454,7 +462,7 @@ pub async fn upcoming(
         .fetch_all(&state.db)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    apply_venue_rules(&state, &mut rows);
+    apply_venue_rules(&state, auth.actor(), &mut rows).await?;
     Ok(Json(rows))
 }
 
@@ -468,6 +476,7 @@ pub async fn list_live_public_sessions(
         r#"SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes,
                   s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at,
                   r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue,
+                  (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link,
                   (r.teacher_id = $1) AS is_room_teacher,
                   (SELECT e.status::text FROM enrollments e WHERE e.room_id = s.room_id AND e.student_id = $1 LIMIT 1) AS my_enrollment_status,
                   r.requires_approval,
@@ -482,11 +491,20 @@ pub async fn list_live_public_sessions(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    let meet_ready = state.config.google.meet_ready();
+    let enabled = crate::join_link::meet_delivery_enabled_or_default(&state.db).await;
+    let mut room_ids: Vec<Uuid> = rows.iter().map(|r| r.session.room_id).collect();
+    room_ids.sort();
+    room_ids.dedup();
+    // AF-030 (contract 2.2): the join code only where the caller is staff or
+    // holds an approved seat (the list itself is every public room's).
+    let codes = crate::join_link::visible_codes(&state.db, auth.actor(), &room_ids)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let out: Vec<SessionLivePublicItem> = rows
         .into_iter()
         .map(|mut row| {
-            crate::google::apply_session_venue(&mut row.session, meet_ready);
+            crate::google::apply_session_venue(&mut row.session, enabled);
+            row.session.join_code = codes.get(&row.session.room_id).cloned();
             row
         })
         .map(|row| SessionLivePublicItem {
@@ -513,6 +531,11 @@ pub async fn get_session(
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
     access.require_member()?;
+    // AF-030 (contract 2.2): a member is staff or holds an approved seat.
+    let mut session = session;
+    crate::join_link::fill_session_codes(&state.db, auth.actor(), std::slice::from_mut(&mut session))
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let attendance: Vec<SessionAttendanceRow> = sqlx::query_as::<Postgres, SessionAttendanceRow>(&attendance_sql())
     .bind(id)
     .fetch_all(&state.db)

@@ -187,23 +187,30 @@ pub async fn enqueue_room_release<'e, E: PgExecutor<'e>>(ex: E, room_id: Uuid) -
 /// table; the API stops offering them once the session's venue is the audio
 /// room. Returns the number of rooms switched.
 pub async fn revert_meet_venues(conn: &mut PgConnection, teacher_id: Uuid) -> Result<u64, sqlx::Error> {
+    // AF-030: a series or حلقة with a pasted Meet link does not depend on the
+    // calendar and keeps its mode; only the calendar-made Meet goes back.
     sqlx::query(
         "UPDATE sessions s SET venue = 'google_meet' FROM rooms r \
          WHERE r.id = s.room_id AND r.teacher_id = $1 AND r.venue = 'google_meet' \
+           AND NULLIF(btrim(r.meet_link), '') IS NULL \
            AND s.venue IS NULL AND s.status::text = 'in_progress'",
     )
     .bind(teacher_id)
     .execute(&mut *conn)
     .await?;
-    let rooms = sqlx::query("UPDATE rooms SET venue = 'livekit' WHERE teacher_id = $1 AND venue = 'google_meet'")
-        .bind(teacher_id)
-        .execute(&mut *conn)
-        .await?
-        .rows_affected();
+    let rooms = sqlx::query(
+        "UPDATE rooms SET venue = 'livekit' WHERE teacher_id = $1 AND venue = 'google_meet' \
+         AND NULLIF(btrim(meet_link), '') IS NULL",
+    )
+    .bind(teacher_id)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected();
     sqlx::query(
         "UPDATE sessions s SET venue = NULL FROM rooms r \
          WHERE r.id = s.room_id AND r.teacher_id = $1 \
-           AND s.venue = 'google_meet' AND s.status::text = 'scheduled'",
+           AND s.venue = 'google_meet' AND s.status::text = 'scheduled' \
+           AND NULLIF(btrim(s.meet_link), '') IS NULL AND NULLIF(btrim(r.meet_link), '') IS NULL",
     )
     .bind(teacher_id)
     .execute(&mut *conn)

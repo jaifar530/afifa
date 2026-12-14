@@ -163,6 +163,9 @@ pub struct PublicConfigResponse {
     pub male_registration_open: bool,
     /// AF-007: live sessions can be recorded (switch on and bucket configured).
     pub recording_enabled: bool,
+    /// AF-030: حلقات may be held on Google Meet through a pasted link (admin
+    /// switch, on by default).
+    pub meet_delivery_enabled: bool,
 }
 
 pub async fn public_config(State(state): State<AppState>) -> Json<PublicConfigResponse> {
@@ -176,6 +179,7 @@ pub async fn public_config(State(state): State<AppState>) -> Json<PublicConfigRe
             .await
             .unwrap_or(false),
         recording_enabled: crate::recording::available(&state),
+        meet_delivery_enabled: crate::join_link::meet_delivery_enabled_or_default(&state.db).await,
     })
 }
 

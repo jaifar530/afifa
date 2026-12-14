@@ -273,6 +273,13 @@ impl RoomManager {
             .collect()
     }
 
+    /// AF-030: the sessions whose live room is held in memory (people may
+    /// be connected). The stuck-حلقة job and the join link's rule 1 leave
+    /// these alone (D7).
+    pub async fn session_ids(&self) -> Vec<Uuid> {
+        self.sessions.read().await.keys().copied().collect()
+    }
+
     /// Active reciter after any room mutation (e.g. sync SFU after leave).
     pub async fn get_active_reciter(&self, session_id: Uuid) -> Option<Uuid> {
         let guard = self.sessions.read().await;
