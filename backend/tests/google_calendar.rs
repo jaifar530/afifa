@@ -52,6 +52,9 @@ struct FakeState {
     /// When set, the "created" Meet link has this address (to test that
     /// anything but https://meet.google.com/... is ignored).
     meet_uri: Option<String>,
+    /// AF-035: Google adds a Meet conference to every event it creates
+    /// (the user's or her admin's "add Meet automatically"), whatever was asked.
+    auto_meet: bool,
 }
 
 #[derive(Clone, Default)]
@@ -97,6 +100,7 @@ impl FakeCalendar {
         match body.get("conferenceData") {
             Some(Value::Null) => {
                 event.as_object_mut().unwrap().remove("conferenceData");
+                event.as_object_mut().unwrap().remove("hangoutLink");
             }
             Some(cd) if cd.get("createRequest").is_some() => {
                 let (immediate, uri) = {
@@ -224,6 +228,11 @@ impl Respond for FakeCalendar {
                 ev["etag"] = json!(format!("\"{id}-1\""));
                 ev.as_object_mut().unwrap().remove("conferenceData");
                 self.with_conference(&mut ev, &body, req);
+                if self.state.lock().unwrap().auto_meet {
+                    ev["hangoutLink"] = json!(format!("https://meet.google.com/{id}-auto"));
+                    ev["conferenceData"] =
+                        meet_success(&id, Some(&format!("https://meet.google.com/{id}-auto")));
+                }
                 self.state.lock().unwrap().events.insert(id, ev.clone());
                 ResponseTemplate::new(200).set_body_json(ev)
             }
@@ -371,6 +380,12 @@ async fn harness_with(tweak: impl FnOnce(&mut GoogleConfig)) -> Option<Harness> 
     let db_url = with_db(&admin_url, &db_name);
     let pool = PgPool::connect(&db_url).await.expect("connect test database");
     maqraa::run_migrations(&pool).await.expect("migrations");
+    // AF-035 (D3): Calendar is offered to the test accounts only by default;
+    // these tests connect any teacher.
+    sqlx::query("INSERT INTO app_settings (key, value) VALUES ('calendar_sync_mode', '\"on\"')")
+        .execute(&pool)
+        .await
+        .expect("calendar_sync_mode on");
 
     let google = MockServer::start().await;
     let fake = FakeCalendar::default();
@@ -1320,7 +1335,15 @@ async fn meet_venue_asks_google_for_no_conference_and_leaves_the_event_alone() {
     for r in &reqs {
         let body: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
         assert!(body.get("conferenceData").is_none(), "{} asked for a conference: {body}", r.method);
-        assert_ne!(query(r, "conferenceDataVersion").as_deref(), Some("1"), "{}", r.url);
+        // AF-035 (plan 6): every write at version 1, with no conference asked for.
+        if matches!(r.method.as_str(), "POST" | "PATCH") {
+            assert_eq!(
+                query(r, "conferenceDataVersion").as_deref(),
+                Some("1"),
+                "{}",
+                r.url
+            );
+        }
         assert!(!String::from_utf8_lossy(&r.body).contains("meet.google.com"), "{}", r.url);
     }
     let writes_after: Vec<_> = reqs[requests_before..]
@@ -1988,5 +2011,135 @@ async fn af013_series_edit_after_an_opt_out_removes_the_student_silently_first()
     assert_eq!(patches[0].2, json!({ "attendees": guest_list(&[&c_email]) }));
     assert!(patches.iter().all(|(s, att, _)| s == "none" || !att.to_string().contains(&a_email)));
     assert_eq!(h.fake.by_unit(&format!("group:{group}")).unwrap()["attendees"], guest_list(&[&c_email]));
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn af035_a_meet_conference_google_adds_gets_one_clearing_patch_and_is_counted() {
+    // AF-035 (plan 6): every insert and patch goes at version 1 without any
+    // conference asked for; an answer carrying `hangoutLink` gets exactly one
+    // clearing patch (`conferenceData: null`, version 1, no e-mail) and one
+    // more on the admin card's counter.
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (admin, _) = h.user("admin", "Admin").await;
+    let (student, _) = h.user("student", "Student").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.enroll(room, student).await;
+    h.connect(teacher).await;
+    h.fake.state.lock().unwrap().auto_meet = true;
+    let ttok = h.token(teacher, "teacher");
+    let sid = create_session(&h, &ttok, room, Utc::now() + Duration::days(1)).await;
+    h.drain().await;
+
+    let reqs = h.calendar_requests().await;
+    let writes: Vec<&wiremock::Request> = reqs
+        .iter()
+        .filter(|r| matches!(r.method.as_str(), "POST" | "PATCH"))
+        .collect();
+    assert!(!writes.is_empty());
+    let mut clearing = 0;
+    for r in &writes {
+        assert_eq!(
+            query(r, "conferenceDataVersion").as_deref(),
+            Some("1"),
+            "{} {}",
+            r.method,
+            r.url
+        );
+        let body: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
+        assert!(
+            body.pointer("/conferenceData/createRequest").is_none(),
+            "asked for a conference: {body}"
+        );
+        if body.get("conferenceData") == Some(&Value::Null) {
+            clearing += 1;
+            assert_eq!(r.method.as_str(), "PATCH");
+            assert_eq!(
+                sends(r).as_deref(),
+                Some("none"),
+                "no e-mail for the clearing patch"
+            );
+        } else {
+            assert!(body.get("conferenceData").is_none(), "{body}");
+        }
+    }
+    assert_eq!(clearing, 1, "exactly one clearing patch");
+    let ev = h.fake.by_unit(&format!("session:{sid}")).expect("event");
+    assert!(
+        ev.get("hangoutLink").is_none() && ev.get("conferenceData").is_none(),
+        "{ev}"
+    );
+    let counted: i64 = maqraa::app_settings::get_i64(&h.pool, "calendar_meet_cleared", 0)
+        .await
+        .unwrap();
+    assert_eq!(counted, 1);
+    let atok = h.token(admin, "admin");
+    let (st, card) = h.call("GET", "/api/admin/google", Some(&atok), None).await;
+    assert_eq!(st, StatusCode::OK, "{card}");
+    assert_eq!(card["calendar_meet_cleared"], 1);
+
+    // A later change of the event: no conference in the answer, no more clearing.
+    h.fake.state.lock().unwrap().auto_meet = false;
+    let (st, _) = h
+        .call(
+            "PUT",
+            &format!("/api/sessions/{sid}"),
+            Some(&ttok),
+            Some(json!({"title": "عنوان جديد"})),
+        )
+        .await;
+    assert!(st.is_success(), "{st}");
+    h.drain().await;
+    let counted: i64 = maqraa::app_settings::get_i64(&h.pool, "calendar_meet_cleared", 0)
+        .await
+        .unwrap();
+    assert_eq!(counted, 1);
+    h.finish().await;
+}
+
+#[tokio::test]
+async fn af035_a_google_made_link_never_reaches_a_calendar_event() {
+    // AF-035 (plan 6, step 3; AF-030's "no raw link" with a room Afifa
+    // made): the events carry the join link only.
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (student, _) = h.user("student", "Student").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.enroll(room, student).await;
+    h.connect(teacher).await;
+    let made = "https://meet.google.com/gog-made-lnk";
+    sqlx::query("UPDATE rooms SET venue = 'google_meet', meet_link = $2, meet_link_source = 'google' WHERE id = $1")
+        .bind(room)
+        .bind(made)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO meet_spaces (owner_id, room_id, space_name, meeting_uri, access_type) VALUES ($1, $2, $3, $4, 'TRUSTED')",
+    )
+    .bind(teacher)
+    .bind(room)
+    .bind(format!("spaces/cal{}", Uuid::new_v4().simple()))
+    .bind(made)
+    .execute(&h.pool)
+    .await
+    .unwrap();
+    let ttok = h.token(teacher, "teacher");
+    let sid = create_session(&h, &ttok, room, Utc::now() + Duration::days(1)).await;
+    h.drain().await;
+    let join = h.join_link(room).await;
+    let ev = h.fake.by_unit(&format!("session:{sid}")).expect("event");
+    assert_eq!(ev["location"], join.as_str());
+    for r in h.calendar_requests().await {
+        let body = String::from_utf8_lossy(&r.body);
+        assert!(
+            !body.contains("meet.google.com"),
+            "{} {}: {body}",
+            r.method,
+            r.url
+        );
+    }
+    assert!(!ev.to_string().contains("meet.google.com"), "{ev}");
     h.finish().await;
 }

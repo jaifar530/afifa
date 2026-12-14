@@ -127,6 +127,10 @@ pub enum Permission {
     WebsiteListing,
     /// Connect one's own Google Calendar.
     CalendarConnect,
+    /// AF-035 (plan 5.1, build notes 1.3): connect one's own Google account
+    /// with the Meet permission, so Afifa makes Meet rooms in it. Held by
+    /// exactly the roles that hold [`Permission::CalendarConnect`].
+    MeetConnect,
     /// Create a halaqah.
     RoomCreate,
     /// Create a halaqah for a chosen teacher; the teacher picker.
@@ -258,7 +262,7 @@ pub enum Permission {
 }
 
 impl Permission {
-    pub const ALL: [Permission; 50] = [
+    pub const ALL: [Permission; 51] = [
         Permission::ScopeAll,
         Permission::UsersManage,
         Permission::AdminDashboard,
@@ -266,6 +270,7 @@ impl Permission {
         Permission::GoogleAdmin,
         Permission::WebsiteListing,
         Permission::CalendarConnect,
+        Permission::MeetConnect,
         Permission::RoomCreate,
         Permission::RoomAssignTeacher,
         Permission::RoomEdit,
@@ -320,6 +325,7 @@ impl Permission {
             Permission::GoogleAdmin => "google_admin",
             Permission::WebsiteListing => "website_listing",
             Permission::CalendarConnect => "calendar_connect",
+            Permission::MeetConnect => "meet_connect",
             Permission::RoomCreate => "room_create",
             Permission::RoomAssignTeacher => "room_assign_teacher",
             Permission::RoomEdit => "room_edit",
@@ -629,6 +635,7 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::GoogleAdmin
             | Permission::WebsiteListing
             | Permission::CalendarConnect
+            | Permission::MeetConnect
             | Permission::RoomCreate
             | Permission::RoomAssignTeacher
             | Permission::RoomEdit
@@ -687,6 +694,7 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::AdminDashboard
             | Permission::WebsiteListing
             | Permission::CalendarConnect
+            | Permission::MeetConnect
             | Permission::RoomCreate
             | Permission::RoomAssignTeacher
             | Permission::RoomEdit
@@ -748,6 +756,7 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             // Creates a halaqah and a session.
             Permission::SessionAutoRoom => s.teacher_create_rooms && s.teacher_manage_sessions,
             Permission::CalendarConnect
+            | Permission::MeetConnect
             | Permission::RoomEdit
             | Permission::EnrollmentsView
             | Permission::StudentsList
@@ -819,6 +828,7 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             // which); not behind the switch (study 5.1).
             Permission::LiveObserve => true,
             Permission::CalendarConnect
+            | Permission::MeetConnect
             | Permission::RoomEdit
             | Permission::EnrollmentsView
             | Permission::StudentsList
@@ -1009,7 +1019,7 @@ mod tests {
         // room relation decides); on her teachers' halaqat the relation gives
         // her `SupervisionManage`'s actions (phase 5). AF-031: platform staff
         // have the admin's column minus five (plan 3.2).
-        let table: [(Permission, bool, bool, bool, bool, bool); 50] = [
+        let table: [(Permission, bool, bool, bool, bool, bool); 51] = [
             (ScopeAll, true, true, false, false, false),
             (UsersManage, true, true, false, false, false),
             (AdminDashboard, true, true, false, false, false),
@@ -1017,6 +1027,8 @@ mod tests {
             (GoogleAdmin, true, false, false, false, false),
             (WebsiteListing, true, true, false, false, false),
             (CalendarConnect, true, true, true, true, false),
+            // AF-035: exactly the holders of CalendarConnect.
+            (MeetConnect, true, true, true, true, false),
             (RoomCreate, true, true, true, true, false),
             (RoomAssignTeacher, true, true, false, false, false),
             (RoomEdit, true, true, true, true, false),
@@ -1079,10 +1091,11 @@ mod tests {
             assert_eq!(allows(Role::Teacher, p, &s), teacher, "teacher {p:?}");
             assert_eq!(allows(Role::Student, p, &s), student, "student {p:?}");
         }
-        // Plan 3.2: 50 permissions, the admin holds 46, platform staff 41.
-        assert_eq!(Permission::ALL.len(), 50);
-        assert_eq!(permission_names(Role::Admin, &RoleSettings::ALL_ON).len(), 46);
-        assert_eq!(permission_names(Role::PlatformStaff, &RoleSettings::ALL_ON).len(), 41);
+        // Plan 3.2: 50 permissions, the admin holds 46, platform staff 41;
+        // AF-035 adds MeetConnect to both.
+        assert_eq!(Permission::ALL.len(), 51);
+        assert_eq!(permission_names(Role::Admin, &RoleSettings::ALL_ON).len(), 47);
+        assert_eq!(permission_names(Role::PlatformStaff, &RoleSettings::ALL_ON).len(), 42);
     }
 
     /// AF-031 (plan 6.1): platform staff hold a subset of the admin's

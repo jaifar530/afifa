@@ -70,6 +70,9 @@ pub struct AdminSettings {
     /// Read only: e-mails counted since the 1st of the Muscat month, and
     /// `EMAIL_MONTHLY_BUDGET`.
     pub email_month: EmailMonth,
+    /// AF-035 (build notes 1.2): the Google switches, one flattened block.
+    #[serde(flatten)]
+    pub google: crate::google::settings::GoogleSettings,
 }
 
 /// AF-036: `email_month` of `GET /api/admin/settings`.
@@ -105,6 +108,9 @@ pub struct AdminSettingsUpdate {
     pub reminder_b_enabled: Option<serde_json::Value>,
     #[serde(default)]
     pub reminder_b_minutes: Option<serde_json::Value>,
+    /// AF-035: the Google switches (super admin), one flattened block.
+    #[serde(flatten)]
+    pub google: crate::google::settings::GoogleSettingsUpdate,
 }
 
 impl AdminSettingsUpdate {
@@ -143,6 +149,7 @@ async fn load(state: &AppState) -> Result<AdminSettings, StatusError> {
         crate::notifications::reminders::month_count(&state.db, &state.config, chrono::Utc::now())
             .await
             .map_err(server_error)?;
+    let google = crate::google::settings::load(&state.db).await.map_err(server_error)?;
     Ok(AdminSettings {
         male_registration_open: open,
         university_email_check: check,
@@ -158,6 +165,7 @@ async fn load(state: &AppState) -> Result<AdminSettings, StatusError> {
             sent: month_sent,
             budget: month_budget,
         },
+        google,
     })
 }
 
@@ -268,10 +276,16 @@ pub async fn put_settings(
     let touches_switch = req.male_registration_open.is_some()
         || req.university_email_check.is_some()
         || req.meet_delivery_enabled.is_some()
-        || req.touches_reminders();
+        || req.touches_reminders()
+        // AF-035: every Google setting is a platform-wide switch.
+        || req.google.touches();
     if touches_switch && !auth.can(crate::authz::Permission::AppSettings) {
         return Err(CodedError::new(StatusCode::FORBIDDEN, APP_SETTINGS_REQUIRED));
     }
+    // AF-035: out-of-range values refuse the whole body before any write.
+    req.google
+        .validate()
+        .map_err(|code| StatusError::new(StatusCode::BAD_REQUEST, code))?;
     let whatsapp = match req.support_whatsapp.as_deref() {
         Some(v) => Some(normalize_whatsapp(v).map_err(|code| StatusError::new(StatusCode::BAD_REQUEST, code))?),
         None => None,
@@ -302,6 +316,11 @@ pub async fn put_settings(
     }
     if !reminder_changes.is_empty() {
         change_reminders(&state, &auth, ip, &reminder_changes).await?;
+    }
+    if req.google.touches() {
+        crate::google::settings::apply(&state.db, &auth, ip, &req.google)
+            .await
+            .map_err(server_error)?;
     }
     if req.support_enabled.is_some() || whatsapp.is_some() || email.is_some() {
         change_support_contact(&state, &auth, ip, req.support_enabled, whatsapp, email).await?;

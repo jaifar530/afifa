@@ -50,8 +50,13 @@ pub const KIND_REMINDER_FORECAST: &str = "reminder_forecast";
 /// `EMAIL_MONTHLY_BUDGET`: `{month, sent, budget}`.
 pub const KIND_EMAIL_MONTH_80: &str = "email_month_80";
 
+/// AF-035 (plan 5.7): Google grants of أميرات crossed a threshold while
+/// Google has not verified the app, for every super admin:
+/// `{count, threshold: 50 | 80, cap: 100, guard: bool}` (once per threshold).
+pub const KIND_GOOGLE_GRANTS: &str = "google_grants";
+
 /// Every kind the website knows how to draw.
-pub const KINDS: [&str; 11] = [
+pub const KINDS: [&str; 12] = [
     KIND_TITLE_REMINDER,
     KIND_ATTENDANCE_DUE,
     KIND_ATTENDANCE_NOTICE,
@@ -63,6 +68,7 @@ pub const KINDS: [&str; 11] = [
     KIND_SESSION_REMINDER_B,
     KIND_REMINDER_FORECAST,
     KIND_EMAIL_MONTH_80,
+    KIND_GOOGLE_GRANTS,
 ];
 
 /// Adds an entry for `user_id`. With a `dedupe_key` a second call for the

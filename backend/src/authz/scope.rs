@@ -115,6 +115,7 @@ fn supervisor_right(p: Permission) -> SupervisorRight {
         | Permission::GoogleAdmin
         | Permission::WebsiteListing
         | Permission::CalendarConnect
+        | Permission::MeetConnect
         | Permission::RoomAssignTeacher
         | Permission::RoomPurge
         | Permission::RoomJoin

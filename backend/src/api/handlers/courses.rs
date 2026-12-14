@@ -616,7 +616,10 @@ pub async fn archive_course(
         )
         .await?;
     }
+    // AF-035: the series of a finished مقرر keep no Meet room.
+    let retired = crate::google::meet_space::retire_course(&mut tx, id).await?;
     tx.commit().await?;
+    crate::google::meet_space::close_all(&state, &retired).await;
     let c = load_or_404(&state.db, id).await?;
     Ok(Json(view(&state.db, c, true, Utc::now()).await?))
 }

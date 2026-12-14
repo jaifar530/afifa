@@ -898,7 +898,7 @@ async fn t_scope_me_lists_permissions() {
     };
     let admin = owned(&[
         "scope_all", "users_manage", "admin_dashboard", "app_settings", "google_admin", "website_listing",
-        "calendar_connect", "room_create", "room_assign_teacher", "room_edit", "room_make_public",
+        "calendar_connect", "meet_connect", "room_create", "room_assign_teacher", "room_edit", "room_make_public",
         "room_archive", "room_purge", "enrollments_view", "enrollments_manage", "enroll_direct",
         "students_list", "invite", "instance_links", "share_links_all", "sessions_manage",
         "session_instant", "attendance_edit", "session_run", "live_observe", "records_write",
@@ -923,7 +923,7 @@ async fn t_scope_me_lists_permissions() {
         "staff_manage", "users_delete_any", "operations_settings",
     ]);
     let teacher = owned(&[
-        "calendar_connect", "room_create", "room_edit", "room_make_public", "room_archive",
+        "calendar_connect", "meet_connect", "room_create", "room_edit", "room_make_public", "room_archive",
         "enrollments_view", "enrollments_manage", "students_list", "invite", "sessions_manage",
         "session_instant", "session_auto_room", "attendance_edit", "session_run", "records_write",
         // AF-018: in her own halaqat, from templates opened to teachers.

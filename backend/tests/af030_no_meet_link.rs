@@ -12,6 +12,10 @@
 //! Every test holds one lock (the course list and the admin switch are
 //! global). Needs `TEST_DATABASE_URL`; without it the tests pass without
 //! checking.
+//!
+//! AF-035 (phase B1): each test runs twice, the second time with the links
+//! made by Afifa in the أميرة's Google account (`meet_link_source =
+//! 'google'` and their `meet_spaces` rows).
 
 mod common;
 
@@ -73,10 +77,12 @@ struct Fx {
     app: axum::Router,
     ids: HashMap<Who, Uuid>,
     place: Uuid,
+    /// AF-035: the links are Google-made rooms.
+    google: bool,
 }
 
 impl Fx {
-    async fn new() -> Option<Fx> {
+    async fn new(google: bool) -> Option<Fx> {
         let pool = test_pool().await?;
         let mut cfg = default_config();
         cfg.notifications_enabled = true;
@@ -125,7 +131,34 @@ impl Fx {
             app,
             ids,
             place,
+            google,
         })
+    }
+
+    /// AF-035: marks a link as made by Afifa in T1's Google account.
+    async fn google_made(&self, room: Uuid, session: Option<Uuid>, link: &str) {
+        if !self.google {
+            return;
+        }
+        match session {
+            None => sqlx::query("UPDATE rooms SET meet_link_source = 'google' WHERE id = $1").bind(room),
+            Some(s) => sqlx::query("UPDATE sessions SET meet_link_source = 'google' WHERE id = $1").bind(s),
+        }
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO meet_spaces (owner_id, room_id, session_id, space_name, meeting_uri, access_type) \
+             VALUES ($1, $2, $3, $4, $5, 'TRUSTED')",
+        )
+        .bind(self.id(T1))
+        .bind(room)
+        .bind(session)
+        .bind(format!("spaces/af30n{}", Uuid::new_v4().simple()))
+        .bind(link)
+        .execute(&self.pool)
+        .await
+        .unwrap();
     }
 
     fn id(&self, w: Who) -> Uuid {
@@ -170,6 +203,7 @@ impl Fx {
         .execute(&self.pool)
         .await
         .unwrap();
+        self.google_made(id, None, ROOM_LINK).await;
         id
     }
 
@@ -191,7 +225,7 @@ impl Fx {
         status: &str,
         own_link: Option<&str>,
     ) -> Uuid {
-        sqlx::query_scalar(
+        let id: Uuid = sqlx::query_scalar(
             "INSERT INTO sessions (room_id, scheduled_at, duration_minutes, status, meet_link, meet_url) \
              VALUES ($1, $2, 60, $3::session_status, $4, $5) RETURNING id",
         )
@@ -202,7 +236,11 @@ impl Fx {
         .bind(CAL_URL)
         .fetch_one(&self.pool)
         .await
-        .unwrap()
+        .unwrap();
+        if let Some(link) = own_link {
+            self.google_made(room, Some(id), link).await;
+        }
+        id
     }
 
     async fn join_url(&self, room: Uuid) -> String {
@@ -233,8 +271,18 @@ impl Fx {
 /// window) do.
 #[tokio::test]
 async fn t_no_raw_meet_link_in_payloads_feeds_share_ics_status_and_audit() {
+    no_raw_link_in_payloads(false).await;
+}
+
+/// AF-035: the same with links made by Afifa in the أميرة's Google account.
+#[tokio::test]
+async fn t_af035_no_raw_google_made_link_in_payloads_feeds_share_ics_status_and_audit() {
+    no_raw_link_in_payloads(true).await;
+}
+
+async fn no_raw_link_in_payloads(google: bool) {
     let _g = lock().lock().await;
-    let Some(f) = Fx::new().await else { return };
+    let Some(f) = Fx::new(google).await else { return };
     let room = f.meet_room(None).await;
     f.enroll(room, St1, "approved", None).await;
     f.enroll(room, St2, "pending", None).await;
@@ -380,8 +428,18 @@ async fn t_no_raw_meet_link_in_payloads_feeds_share_ics_status_and_audit() {
 /// series-choice list carries none either.
 #[tokio::test]
 async fn t_every_mail_carries_the_join_link_and_never_a_meet_link() {
+    every_mail_without_a_meet_link(false).await;
+}
+
+/// AF-035: the same with links made by Afifa in the أميرة's Google account.
+#[tokio::test]
+async fn t_af035_every_mail_without_a_google_made_link() {
+    every_mail_without_a_meet_link(true).await;
+}
+
+async fn every_mail_without_a_meet_link(google: bool) {
     let _g = lock().lock().await;
-    let Some(f) = Fx::new().await else { return };
+    let Some(f) = Fx::new(google).await else { return };
     sqlx::query("DELETE FROM rooms WHERE course_id IS NOT NULL")
         .execute(&f.pool)
         .await

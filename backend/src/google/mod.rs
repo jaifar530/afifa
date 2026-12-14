@@ -11,12 +11,17 @@
 
 pub mod calendar;
 pub mod config;
+pub mod connection;
 pub mod crypto;
 pub mod events;
+pub mod grants;
 pub mod handlers;
 pub mod limiter;
+pub mod meet;
+pub mod meet_space;
 pub mod oauth;
 pub mod rrule;
+pub mod settings;
 pub mod sync;
 
 use std::sync::{Arc, OnceLock};
@@ -84,6 +89,22 @@ pub fn routes() -> Router<AppState> {
         .route("/api/sessions/{id}/join-meet", post(handlers::join_meet))
         .route("/api/admin/google", get(handlers::admin_google))
         .route("/api/admin/google/jobs/{id}/retry", post(handlers::admin_retry_job))
+        // AF-035 (build notes 1.4).
+        .route("/api/google/status", get(connection::google_status))
+        .route("/api/google/connect", post(connection::connect))
+        .route("/api/google", axum::routing::delete(connection::disconnect))
+        .route(
+            "/api/admin/google/testers",
+            axum::routing::put(handlers::admin_set_testers),
+        )
+        .route(
+            "/api/rooms/{id}/meet-space",
+            post(meet_space::create_room_space),
+        )
+        .route(
+            "/api/sessions/{id}/meet-space",
+            post(meet_space::create_session_space),
+        )
 }
 
 /// Start the calendar worker (when the calendar is configured) and the
@@ -99,10 +120,28 @@ pub fn spawn_background(state: AppState) {
             &state.config.public_base_url,
         ));
         sync::spawn_worker(worker);
-    } else if cfg.calendar_enabled {
-        tracing::warn!(
-            "GOOGLE_CALENDAR_ENABLED is on but GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET or GOOGLE_TOKEN_KEY is missing; calendar sync stays off"
-        );
+    } else {
+        if cfg.calendar_enabled {
+            tracing::warn!(
+                "GOOGLE_CALENDAR_ENABLED is on but GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET or GOOGLE_TOKEN_KEY is missing; calendar sync stays off"
+            );
+        }
+        // AF-035: without the calendar worker, tokens queued by a disconnect
+        // (Meet-only connections) are still revoked at Google.
+        if cfg.meet_api_ready() {
+            let db = state.db.clone();
+            let cfg = cfg.clone();
+            tokio::spawn(async move {
+                let mut interval = tokio::time::interval(Duration::from_secs(60));
+                loop {
+                    interval.tick().await;
+                    if let Err(e) = sync::process_revocations(&db, &cfg, http_client(), None).await
+                    {
+                        tracing::warn!(error = %e, "Google token revocation pass failed");
+                    }
+                }
+            });
+        }
     }
 
     tokio::spawn(async move {
