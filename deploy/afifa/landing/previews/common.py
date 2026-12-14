@@ -11,7 +11,7 @@ LANDING = HERE.parent
 SITE = LANDING / "site"
 P = "/landing/p"  # served by the existing /landing/* route (cached for a day)
 V = "3"  # bump after changing any css/js under site/landing/p that /2 or /3 load
-V1 = "4"  # the same for the files only /1 loads (d1.css, d1.js): /2 and /3 stay byte-identical
+V1 = "6"  # the same for the files only /1 loads (d1.css, d1.js): /2 and /3 stay byte-identical
 AR_DIGITS = "٠١٢٣٤٥٦٧٨٩"
 SECTIONS = ("home", "about", "services", "harvest", "contact", "faq")
 

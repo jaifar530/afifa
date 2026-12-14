@@ -12,7 +12,10 @@ FACES = "".join([
 def where(X: dict) -> str:
     """Where the circles meet: six places in a row. d1.js turns the row into a pinned stage in which the
     same circle of four stays put while the places travel past behind it. The places are the founder's
-    list (extra*.json, "where"); the pictures carry no lettering, every name is text."""
+    list (extra*.json, "where"); the pictures carry no lettering, every name is text.
+    The first place is a desk scene with an empty laptop screen; the video call on that screen is drawn
+    here (the four students' tiles and plain icon shapes), so the students are the same pictures that
+    take their seats in the circle."""
     w, m = X["where"], f"{P}/media"
 
     def plate(name: str, alt: str) -> str:
@@ -23,23 +26,35 @@ def where(X: dict) -> str:
             f'<img class="jr-grp" src="{m}/where-circle-800.webp" width="800" height="437" alt="" loading="lazy" decoding="async">'
         )
 
-    def place(name: str, pic: str, indent: str) -> str:
+    def place(name: str, pic: str, indent: str, cls: str = "") -> str:
         return (
-            f'{indent}<li class="jr-place">\n{indent}  <div class="jr-pic">{pic}</div>\n'
+            f'{indent}<li class="jr-place{cls}">\n{indent}  <div class="jr-pic">{pic}</div>\n'
             f'{indent}  <p class="jr-name">{e(name)}</p>\n{indent}</li>'
         )
 
+    mic = (
+        '<svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z" fill="currentColor"/>'
+        '<path d="M6 11a6 6 0 0 0 12 0M12 17v4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>'
+    )
+    cam = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="7" width="12" height="10" rx="2.5"/><path d="m16.5 11 4.5-3v8l-4.5-3Z"/></svg>'
+    end = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.5 14.2c5.2-5.6 13.8-5.6 19 0l-2.3 2.8-3.9-1.9v-2.5c-2.2-.7-4.4-.7-6.6 0v2.5l-3.9 1.9Z"/></svg>'
     tiles = "".join(
         f'<span class="jr-tile jr-tile-{k}"><img src="{m}/where-s{k}-320.webp" width="320" height="400" alt="" '
-        f'loading="lazy" decoding="async"></span>' for k in (1, 2, 3, 4)
+        f'loading="lazy" decoding="async"><i class="jr-mic">{mic}</i></span>' for k in (1, 2, 3, 4)
     )
-    call = f'<div class="jr-call" role="img" aria-label="{e(w["alt_online"])}">{tiles}</div>'
+    call = (
+        f'<div class="jr-desk"><img class="jr-desk-img" src="{m}/where-desk-1600.webp" srcset="{m}/where-desk-960.webp 960w, '
+        f'{m}/where-desk-1600.webp 1600w" sizes="(max-width: 860px) 160vw, 1140px" width="1600" height="1600" '
+        f'alt="{e(w["alt_online"])}" loading="lazy" decoding="async">'
+        f'<div class="jr-screen" aria-hidden="true"><div class="jr-ui"><span class="jr-bar"><i>{mic}</i><i>{cam}</i>'
+        f'<i class="jr-end">{end}</i></span></div><div class="jr-grid">{tiles}</div></div></div>'
+    )
     campus = "\n".join(
         place(n, plate(k, a), "                  ")
         for n, k, a in zip(w["campus_places"], ("lounge", "musalla", "garden", "library"), w["alt_campus"])
     )
     stops = "".join(f'<span class="jr-stop"><i></i><b>{e(s)}</b></span>' for s in (w["online"], w["residence"], *w["campus_places"]))
-    return f"""      <script>if(window.innerHeight>=560&&!matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("jr-on");</script>
+    return f"""      <script>if(window.innerHeight>=560&&!matchMedia("(prefers-reduced-motion: reduce)").matches&&window.CSS&&CSS.supports("width","1cqw"))document.documentElement.classList.add("jr-on");</script>
       <div class="jr" id="where" data-jr>
         <div class="jr-pin">
           <div class="wrap jr-in">
@@ -49,7 +64,7 @@ def where(X: dict) -> str:
             </div>
             <div class="jr-frame">
               <ol class="jr-list" role="list" aria-label="{e(w["list_label"])}">
-{place(w["online"], call, "                ")}
+{place(w["online"], call, "                ", " jr-online")}
 {place(w["residence"], plate("res", w["alt_residence"]), "                ")}
                 <li class="jr-campus">
                   <p class="jr-campus-title" id="t-campus">{e(w["campus"])}</p>
