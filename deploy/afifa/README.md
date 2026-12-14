@@ -20,6 +20,8 @@ Time4VPS, AWS, DigitalOcean or any Ubuntu/Debian machine with a public IP.
 | `scripts/status.sh` | One-screen health check |
 | `scripts/recording-init.sh` | Recording keys into `.env`; `--after-start`: bucket quota and checks |
 | `scripts/check-livekit-restart.sh` | Used by `deploy.sh config`: refuses a change that would recreate `afifa-livekit` |
+| `scripts/email-quota.sh` | AF-037: e-mails the owner at 80% and 100% of the Resend daily/monthly limits (cron every 15 min); settings in the server-only `email-quota.env` (template `scripts/email-quota.env.example`); `--dry-run`, `--status`, `--test` |
+| `scripts/install-cron.sh` | Writes the cron files (backup, e-mail quota); run by `deploy.sh config` and `restore-bundle.sh` |
 | `monitoring/` | Grafana Alloy config (metrics and logs to Grafana Cloud) |
 
 On the server everything lives in `/opt/afifa`. State is in three places only:

@@ -13,12 +13,17 @@
 #   - the e-mails this script sent itself (its state folder, sent.log);
 #   - day: the UTC calendar day (Resend's daily quota resets at 00:00 UTC,
 #     04:00 in Muscat); month: from day EMAIL_QUOTA_MONTH_START_DAY (UTC).
-# Two corrections from Resend itself:
+# Corrections from Resend itself:
 #   - the x-resend-daily-quota / x-resend-monthly-quota headers that Resend
-#     returns when this script sends; the higher number wins for that window;
-#   - a Resend "daily_quota_exceeded" / "monthly_quota_exceeded" error in the
-#     backend's log or in notifications.last_error since the window began
-#     counts as the limit reached, whatever the count says.
+#     returns when this script sends (usage before that e-mail), plus what was
+#     sent after it; the higher of that and the table count wins;
+#   - a "daily_quota_exceeded" / "monthly_quota_exceeded" in the backend's log
+#     or on a failed notification counts as the limit reached. The backend's
+#     resend-rs 0.25 does not keep that name (every HTTP 429 becomes "Too many
+#     requests. Limit is ..."), so today this fires only if that changes;
+#   - the backend's "Too many requests" refusals of the UTC day are shown by
+#     --status and written to the journal once a day. They are not a trigger:
+#     a 429 can also be Resend's per-second rate limit.
 # Not seen: e-mails sent through the same Resend account by anything else
 # (another app, a curl by hand) until this script's next send brings the
 # headers; received e-mails, which Resend also counts.
@@ -41,7 +46,7 @@ case "${1:-}" in
   --dry-run) mode=dry ;;
   --status) mode=status ;;
   --test) mode=test ;;
-  -h|--help) sed -n '2,35p' "$0"; exit 0 ;;
+  -h|--help) sed -n '2,39p' "$0"; exit 0 ;;
   *) echo "unknown option: $1 (use --dry-run, --status, --test)" >&2; exit 2 ;;
 esac
 
@@ -64,10 +69,11 @@ if [ -f "$EMAIL_QUOTA_CONFIG" ]; then set -a; . "$EMAIL_QUOTA_CONFIG"; set +a; f
 : "${EMAIL_QUOTA_FAKE_DAILY:=}"
 : "${EMAIL_QUOTA_FAKE_MONTHLY:=}"
 : "${EMAIL_QUOTA_FAKE_EXHAUSTED:=}"           # daily, monthly or daily,monthly
+: "${EMAIL_QUOTA_FAKE_REFUSED:=}"             # backend 429 refusals today
 : "${EMAIL_QUOTA_FAKE_SEND:=}"
 
 fake_counts=no
-if [ -n "$EMAIL_QUOTA_FAKE_DAILY$EMAIL_QUOTA_FAKE_MONTHLY$EMAIL_QUOTA_FAKE_EXHAUSTED" ]; then fake_counts=yes; fi
+if [ -n "$EMAIL_QUOTA_FAKE_DAILY$EMAIL_QUOTA_FAKE_MONTHLY$EMAIL_QUOTA_FAKE_EXHAUSTED$EMAIL_QUOTA_FAKE_REFUSED" ]; then fake_counts=yes; fi
 if [ "$fake_counts" = yes ] && [ -z "$EMAIL_QUOTA_FAKE_SEND" ] && [ "$mode" != status ]; then mode=dry; fi
 
 int() { case "$2" in ''|*[!0-9]*) echo "email-quota: $1 must be a whole number, got '$2'" >&2; exit 2 ;; esac; }
@@ -106,7 +112,7 @@ db_sent_since() {  # $1: UTC ISO start
   psql_q "SELECT count(*) FROM notifications WHERE status = 'sent' AND sent_at >= '$1'::timestamptz"
 }
 
-own_sent_since() {  # $1: epoch. sent.log: epoch iso kind key http daily_hdr monthly_hdr
+own_sent_since() {  # $1: epoch (inclusive). sent.log: epoch iso kind key http daily_hdr monthly_hdr
   if [ -f "$state/sent.log" ]; then
     awk -v s="$1" '$1 >= s && $5 == 200 { n++ } END { print n + 0 }' "$state/sent.log"
   else
@@ -126,11 +132,17 @@ last_headers() {
 }
 
 quota_error_since() {  # $1 daily|monthly, $2 UTC ISO start
+  # Failed rows only: a queued row keeps its last_error and gets a scheduled_at
+  # after the backoff, which can fall in the next day or month.
   local n=0 m=0
   n=$(docker logs --since "$2" afifa-backend 2>&1 | grep -ciE "$1[_ ]quota[_ ]exceeded|your $1 email quota" || true)
-  m=$(psql_q "SELECT count(*) FROM notifications WHERE status IN ('queued','failed')
+  m=$(psql_q "SELECT count(*) FROM notifications WHERE status = 'failed'
               AND last_error ILIKE '%${1}_quota_exceeded%' AND scheduled_at >= '$2'::timestamptz" 2>/dev/null || echo 0)
   echo $(( ${n:-0} + ${m:-0} ))
+}
+
+refused_since() {  # $1 UTC ISO start: backend sends Resend answered with HTTP 429
+  docker logs --since "$1" afifa-backend 2>&1 | grep -c "email send failed: Too many requests" || true
 }
 
 if [ "$fake_counts" = yes ]; then
@@ -140,6 +152,7 @@ if [ "$fake_counts" = yes ]; then
   daily_ex=0; monthly_ex=0
   case ",$EMAIL_QUOTA_FAKE_EXHAUSTED," in *,daily,*) daily_ex=1 ;; esac
   case ",$EMAIL_QUOTA_FAKE_EXHAUSTED," in *,monthly,*) monthly_ex=1 ;; esac
+  refused=${EMAIL_QUOTA_FAKE_REFUSED:-0}; int EMAIL_QUOTA_FAKE_REFUSED "$refused"
   hdr=$(last_headers)
 else
   if ! daily_db=$(db_sent_since "$day_start") || ! monthly_db=$(db_sent_since "$month_start"); then
@@ -150,14 +163,24 @@ else
   daily_own=$(own_sent_since "$day_start_epoch"); monthly_own=$(own_sent_since "$month_start_epoch")
   daily=$(( daily_db + daily_own )); monthly=$(( monthly_db + monthly_own ))
   daily_ex=$(quota_error_since daily "$day_start"); monthly_ex=$(quota_error_since monthly "$month_start")
+  refused=$(refused_since "$day_start")
   hdr=$(last_headers)
 fi
 hdr_note=""
 if [ -n "$hdr" ]; then
   read -r h_epoch h_daily h_monthly <<<"$hdr"
+  # Add what went out after Resend's answer: the table rows sent since then and
+  # this script's later sends. That keeps e-mails Resend saw and the table did
+  # not (another sender) in the count.
+  after=0
+  if [ "$fake_counts" = no ]; then
+    after=$(( $(db_sent_since "$(date -u -d "@$h_epoch" +%FT%TZ)") + $(own_sent_since $(( h_epoch + 1 ))) ))
+  fi
+  [ "$h_daily" != "-" ] && h_daily=$(( h_daily + after ))
+  [ "$h_monthly" != "-" ] && h_monthly=$(( h_monthly + after ))
   if [ "$h_epoch" -ge "$day_start_epoch" ] && [ "$h_daily" != "-" ] && [ "$h_daily" -gt "$daily" ]; then daily=$h_daily; fi
   if [ "$h_epoch" -ge "$month_start_epoch" ] && [ "$h_monthly" != "-" ] && [ "$h_monthly" -gt "$monthly" ]; then monthly=$h_monthly; fi
-  hdr_note="Resend said at $(date -u -d "@$h_epoch" '+%F %H:%M') UTC: day $h_daily, month $h_monthly"
+  hdr_note="Resend said at $(date -u -d "@$h_epoch" '+%F %H:%M') UTC, plus $after sent since: day $h_daily, month $h_monthly"
 fi
 
 warn_at() { echo $(( ($1 * $2 + 99) / 100 )); }   # limit, percent -> count, rounded up
@@ -332,6 +355,7 @@ if [ "$mode" = status ]; then
   if [ -d "$state/pending" ]; then
     for f in "$state"/pending/*; do [ -e "$f" ] && notes+=("NOT DELIVERED: $(basename "$f")"); done
   fi
+  if [ "$refused" -gt 0 ]; then notes+=("Resend refused $refused backend e-mails today with HTTP 429 (quota or rate limit; see docker logs afifa-backend)"); fi
   [ -z "$EMAIL_QUOTA_ALERT_TO" ] && notes+=("no EMAIL_QUOTA_ALERT_TO: warnings go to the log only")
   if [ ${#notes[@]} -gt 0 ]; then
     printf 'email warnings  : %s\n' "$(IFS=';'; echo "${notes[*]}" | sed 's/;/; /g')"
@@ -377,6 +401,7 @@ if [ "$mode" = dry ]; then
   echo "  day   $day_key (UTC): $daily sent (notifications $daily_db + this script $daily_own), limit $EMAIL_QUOTA_DAILY_LIMIT, warn at $(warn_at "$EMAIL_QUOTA_DAILY_LIMIT" "$EMAIL_QUOTA_DAILY_WARN_PERCENT"), Resend quota errors $daily_ex"
   echo "  month since $month_key (UTC): $monthly sent (notifications $monthly_db + this script $monthly_own), limit $EMAIL_QUOTA_MONTHLY_LIMIT, warn at $(warn_at "$EMAIL_QUOTA_MONTHLY_LIMIT" "$EMAIL_QUOTA_MONTHLY_WARN_PERCENT"), Resend quota errors $monthly_ex"
   [ -n "$hdr_note" ] && echo "  $hdr_note"
+  echo "  backend e-mails Resend refused today with HTTP 429: $refused"
   echo "  recipient: ${EMAIL_QUOTA_ALERT_TO:-<none set: journal and log only>}"
   todo=("${new[@]}")
   if [ -d "$state/pending" ]; then
@@ -393,6 +418,12 @@ if [ "$mode" = dry ]; then
     if [ -n "${EMAIL_QUOTA_HTML_OUT:-}" ]; then printf '%s' "$HTML" > "$EMAIL_QUOTA_HTML_OUT"; fi
   done
   exit 0
+fi
+
+if [ "$refused" -gt 0 ] && [ ! -e "$state/done/refused-$day_key" ]; then
+  touch "$state/done/refused-$day_key"
+  log "Resend refused $refused backend e-mails today with HTTP 429 (quota or rate limit)"
+  journal warning "AF-037: Resend refused $refused backend e-mails on $day_key with HTTP 429 (quota or rate limit)"
 fi
 
 for item in ${new[@]+"${new[@]}"}; do

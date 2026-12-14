@@ -113,7 +113,7 @@ mkdir -p "$tmp/state-hdr"
 echo "$(date -u -d 2026-12-14T09:00:00Z +%s) 2026-12-14T09:00:00Z test 2026-12-14 200 78 2398" > "$tmp/state-hdr/sent.log"
 out=$(q hdr EMAIL_QUOTA_FAKE_DAILY=5 EMAIL_QUOTA_FAKE_MONTHLY=5 -- --dry-run)
 has "header day 78 (+1): 79, below the warning" "$out" "would send: nothing"
-has "header shown" "$out" "Resend said at 2026-12-14 09:00 UTC: day 79, month 2399"
+has "header shown" "$out" "Resend said at 2026-12-14 09:00 UTC, plus 0 sent since: day 79, month 2399"
 echo "$(date -u -d 2026-12-14T09:30:00Z +%s) 2026-12-14T09:30:00Z test 2026-12-14 200 79 2399" >> "$tmp/state-hdr/sent.log"
 out=$(q hdr EMAIL_QUOTA_FAKE_DAILY=5 EMAIL_QUOTA_FAKE_MONTHLY=5 -- --dry-run)
 has "header day 79 (+1) beats a lower table count: day warning" "$out" "would send: daily-warn 2026-12-14 80 100"
@@ -122,7 +122,19 @@ out=$(NOW=2026-12-15T09:00:00Z q hdr EMAIL_QUOTA_FAKE_DAILY=5 EMAIL_QUOTA_FAKE_M
 hasnt "yesterday's header does not count for today" "$out" "would send: daily-warn"
 has "but still counts for the month" "$out" "would send: monthly-warn 2026-12-01 2400 3000"
 out=$(q hdr EMAIL_QUOTA_FAKE_DAILY=5 -- --status)
-has "status shows Resend's count on its own line" "$out" "resend's count  : at 2026-12-14 09:30 UTC: day 80, month 2400"
+has "status shows Resend's count on its own line" "$out" "resend's count  : at 2026-12-14 09:30 UTC, plus 0 sent since: day 80, month 2400"
+
+echo "# backend e-mails Resend refused with HTTP 429 (resend-rs keeps no quota name)"
+out=$(q ref EMAIL_QUOTA_FAKE_DAILY=30 EMAIL_QUOTA_FAKE_REFUSED=4 -- --dry-run)
+has "dry run shows the refusals" "$out" "refused today with HTTP 429: 4"
+has "refusals alone send no e-mail" "$out" "would send: nothing"
+out=$(q ref EMAIL_QUOTA_FAKE_DAILY=30 EMAIL_QUOTA_FAKE_REFUSED=4 -- --status)
+has "status shows the refusals" "$out" "Resend refused 4 backend e-mails today with HTTP 429"
+out=$(q ref EMAIL_QUOTA_FAKE_DAILY=30 EMAIL_QUOTA_FAKE_REFUSED=4 EMAIL_QUOTA_FAKE_SEND=200 --)
+has "run: logged once" "$out" "Resend refused 4 backend e-mails today"
+hasnt "run: no e-mail" "$out" "sent "
+out=$(q ref EMAIL_QUOTA_FAKE_DAILY=30 EMAIL_QUOTA_FAKE_REFUSED=6 EMAIL_QUOTA_FAKE_SEND=200 --)
+[ -z "$out" ] && ok "run again the same day: not logged twice" || bad "logged twice" "$out"
 
 echo "# settings"
 out=$(q set EMAIL_QUOTA_FAKE_DAILY=500 EMAIL_QUOTA_DAILY_LIMIT=0 EMAIL_QUOTA_MONTHLY_LIMIT=50000 -- --dry-run)
