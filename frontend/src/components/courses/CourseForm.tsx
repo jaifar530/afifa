@@ -5,6 +5,8 @@
 // server refuses a zone change once the مقرر has series); teaching dates and
 // breaks change through «تغيير مواعيد التدريس» (a preview first), so they
 // are read-only here. Registration times are typed in the مقرر's zone.
+// AF-035: the minimum stay in Google Meet (`meet_min_presence_percent`, 0..100,
+// default 50) sits with the other defaults.
 
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -85,6 +87,17 @@ export function cleanBreaks(breaks: CourseBreak[]): CourseBreak[] {
     .map((b) => ({ starts_on: b.starts_on, ends_on: b.ends_on, label: b.label?.trim() || null }));
 }
 
+/** AF-035 (plan 5.9.3): a student counts as attended in Google Meet from this share of the held time. */
+export const DEFAULT_MIN_PRESENCE = 50;
+
+/** A whole number 0..100, else null (the server's own bounds). */
+export function parseMinPresence(raw: string): number | null {
+  const v = raw.trim();
+  if (!/^\d{1,3}$/.test(v)) return null;
+  const n = Number(v);
+  return n >= 0 && n <= 100 ? n : null;
+}
+
 export interface CourseFormProps {
   course?: Course;
   /** Phase E «نسخ إلى سنة جديدة»: a new مقرر from this one (names, zone and
@@ -109,6 +122,7 @@ export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel }: Co
   const [teachTo, setTeachTo] = useState(course?.teaching_ends_on ?? "");
   const [capacity, setCapacity] = useState(base?.default_capacity ?? 15);
   const [duration, setDuration] = useState(base?.default_duration_minutes ?? 60);
+  const [minPresence, setMinPresence] = useState(String(base?.meet_min_presence_percent ?? DEFAULT_MIN_PRESENCE));
   const [breaks, setBreaks] = useState<CourseBreak[]>(course?.breaks ?? []);
   const [error, setError] = useState<string | null>(null);
 
@@ -130,6 +144,11 @@ export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel }: Co
       setError(t("courses.errors.missing_dates"));
       return;
     }
+    const presence = parseMinPresence(minPresence);
+    if (presence === null) {
+      setError(t("course.minPresenceInvalid"));
+      return;
+    }
     const common = {
       name_ar: nameAr.trim(),
       name_en: nameEn.trim() || null,
@@ -139,6 +158,7 @@ export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel }: Co
       registration_closes_at: closes.toISOString(),
       default_capacity: capacity,
       default_duration_minutes: duration,
+      meet_min_presence_percent: presence,
     };
     const dated = { ...common, teaching_starts_on: teachFrom, teaching_ends_on: teachTo, breaks: cleanBreaks(breaks) };
     if (course) update.mutate(common);
@@ -223,6 +243,20 @@ export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel }: Co
         <label className={labelClass}>
           {t("courses.fields.duration")}
           <input type="number" min={10} max={300} step={5} className={`${courseInputClass} mt-1`} value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
+        </label>
+        <label className={`${labelClass} sm:col-span-2`}>
+          {t("course.minPresence")}
+          <input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={100}
+            step={1}
+            className={`${courseInputClass} mt-1 sm:max-w-40`}
+            value={minPresence}
+            onChange={(e) => setMinPresence(e.target.value)}
+            data-testid="course-min-presence"
+          />
         </label>
       </div>
       {error ? (
