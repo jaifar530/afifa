@@ -1122,7 +1122,7 @@ async fn t_rest_access_none_never_patches() {
     // The check finds it open: nothing to do.
     f.uncheck(sp.id).await;
     meet_life::run_prechecks(&f.state, now()).await;
-    assert_eq!(f.fake.count("get_space") > 0, true);
+    assert!(f.fake.count("get_space") > 0, "the room was checked");
     // Start: already open.
     let s = f.start(room).await;
     assert_eq!(s.json["meet_open"], "ok");
