@@ -213,11 +213,16 @@ pub fn after_empty(end: DateTime<Utc>, tries: i16, now: DateTime<Utc>) -> Next {
         .map_or(Next::Done, |s| Next::At(*s))
 }
 
-/// After a try that found a meeting: the last reading at end + 35 min, or
-/// `Done` once it has been made.
+/// After a try that found a meeting: the first reading at end + 5 min when
+/// this one came earlier (an early end; the sheet may confirm itself only
+/// once its scheduled end has passed), then the last at end + 35 min, then
+/// `Done`.
 pub fn after_found(end: DateTime<Utc>, now: DateTime<Utc>) -> Next {
+    let first = end + Duration::minutes(FIRST_READING_MINUTES);
     let last = end + Duration::minutes(LAST_READING_MINUTES);
-    if now < last {
+    if now < first {
+        Next::At(first)
+    } else if now < last {
         Next::At(last)
     } else {
         Next::Done
@@ -519,6 +524,11 @@ mod tests {
             Next::At(utc("2030-01-06T17:35:00Z"))
         );
         assert_eq!(after_empty(end, 5, utc("2030-01-07T17:00:00Z")), Next::Done);
+        // Read at an early end: the first reading still comes at +5.
+        assert_eq!(
+            after_found(end, utc("2030-01-06T16:41:00Z")),
+            Next::At(utc("2030-01-06T17:05:00Z"))
+        );
         // Found at +5: the last reading at +35; found at +35: done.
         assert_eq!(
             after_found(end, utc("2030-01-06T17:05:00Z")),

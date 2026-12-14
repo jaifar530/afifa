@@ -176,10 +176,14 @@ impl MeetFacts {
     /// moves it to the switch (the minimum is measured on the Meet part).
     fn held_from(&self) -> DateTime<Utc> {
         let start = self.started_at.unwrap_or(self.scheduled_at);
-        match self.venue_changed_at {
-            Some(v) if v > start && v < self.end() => v,
-            _ => start,
-        }
+        self.switched_at().filter(|v| *v > start).unwrap_or(start)
+    }
+
+    /// AF-030: the حلقة was switched (to Meet, the mode it is read in) inside
+    /// its scheduled time.
+    fn switched_at(&self) -> Option<DateTime<Utc>> {
+        self.venue_changed_at
+            .filter(|v| *v > self.scheduled_at && *v < self.end())
     }
 
     /// Records are gone at Google (the stored expiry, or 30 days after the
@@ -760,12 +764,20 @@ impl Eval {
         mr::meets_minimum(stay.seconds, self.held, self.facts.min_percent)
     }
 
-    /// The status the numbers give a student who stayed the minimum.
-    fn status_of(&self, stay: &Stay) -> Option<Status> {
+    /// The status the numbers give a student who stayed the minimum. Her
+    /// arrival is her first joining in Meet; on a حلقة switched to Meet midway
+    /// it is the earliest of that and her entry into the Afifa room before
+    /// the switch (AF-030: one arrival, whichever way it came).
+    fn status_of(&self, stay: &Stay, seat: &SeatRow) -> Option<Status> {
         if !self.meets(stay) {
             return None;
         }
-        let first = stay.first?;
+        let mut first = stay.first?;
+        if self.facts.switched_at().is_some() {
+            if let Some(j) = seat.joined_at {
+                first = first.min(j);
+            }
+        }
         Some(mr::arrival_status(
             first,
             self.facts.scheduled_at,
@@ -845,7 +857,11 @@ pub async fn apply(
         let by = stay.by.unwrap_or(BY_GOOGLE_ID);
         let last = if stay.open { None } else { stay.last };
         let by_system = seat.marked_by.is_none();
-        let new = if by_system { ev.status_of(stay) } else { None };
+        let new = if by_system {
+            ev.status_of(stay, seat)
+        } else {
+            None
+        };
         match new {
             Some(st) if rank(Some(st.as_str())) > rank(seat.status.as_deref()) => {
                 // present / late, final at once. `joined_at` keeps an earlier
@@ -1172,14 +1188,19 @@ pub async fn run_reader(state: &AppState, now: DateTime<Utc>) -> Result<ReaderCo
     .fetch_all(&state.db)
     .await?;
     for id in ids {
-        match read_session(state, id, ReadMode::Scheduled, now).await? {
-            ReadOutcome::Found { confirmed, .. } => {
+        // One حلقة's database error does not stop the others.
+        match read_session(state, id, ReadMode::Scheduled, now).await {
+            Ok(ReadOutcome::Found { confirmed, .. }) => {
                 counts.read += 1;
                 counts.confirmed += usize::from(confirmed);
             }
-            ReadOutcome::Empty => counts.empty += 1,
-            ReadOutcome::Failed => counts.failed += 1,
-            ReadOutcome::Skipped => {}
+            Ok(ReadOutcome::Empty) => counts.empty += 1,
+            Ok(ReadOutcome::Failed) => counts.failed += 1,
+            Ok(ReadOutcome::Skipped) => {}
+            Err(e) => {
+                tracing::warn!(session = %id, error = %e, "Meet attendance reading failed (database)");
+                counts.failed += 1;
+            }
         }
     }
     Ok(counts)

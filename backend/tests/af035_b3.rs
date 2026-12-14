@@ -216,6 +216,12 @@ impl Fx {
             .execute(&pool)
             .await
             .unwrap();
+        // Each test connects a new أميرة: keep Google's 100-user guard (80) out
+        // of the way, as B1's suite does.
+        sqlx::query("DELETE FROM google_grants")
+            .execute(&pool)
+            .await
+            .unwrap();
         let fake = FakeGoogleApi::start().await;
         let mut cfg = default_config();
         cfg.public_base_url = "https://afifa.test".into();
@@ -622,6 +628,14 @@ async fn t_migration_094_runs_twice_and_accepts_waiting() {
     for v in ["pending", "waiting", "read", "none"] {
         assert!(def.contains(v), "{def}");
     }
+    // 092's unique key (record, participant) is gone; the per-حلقة index replaces it.
+    let uniques: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM pg_constraint WHERE conrelid = 'meet_participants'::regclass AND contype = 'u'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(uniques, 0);
     let idx: bool = sqlx::query_scalar(
         "SELECT to_regclass('public.meet_participants_session_record_participant') IS NOT NULL",
     )
@@ -2206,8 +2220,221 @@ async fn t_an_early_end_marked_by_b2_is_read_at_once() {
         .unwrap();
     let c = m::run_reader(&f.state, at("16:41")).await.unwrap();
     assert_eq!(c.read, 1);
-    let (state, next, _, _, _) = f.reading(s.session).await;
-    assert_eq!((state.as_deref(), next), (Some("read"), Some(s.r2())));
+    let (state, next, _, _, confirmed) = f.reading(s.session).await;
+    assert_eq!((state.as_deref(), next), (Some("read"), Some(s.r1())));
+    assert_eq!(
+        f.status(s.session, s.st(0).id).await.as_deref(),
+        Some("present"),
+        "written at once"
+    );
+    assert!(
+        confirmed.is_none(),
+        "AF-024's sheet is due only from the scheduled end"
+    );
+    // The first reading at end + 5: everything known, it confirms itself.
+    let c = m::run_reader(&f.state, s.r1()).await.unwrap();
+    assert_eq!((c.read, c.confirmed), (1, 1));
+    let (_, next, _, how, confirmed) = f.reading(s.session).await;
+    assert_eq!(
+        (next, how.as_deref(), confirmed),
+        (Some(s.r2()), Some("auto_matched"), Some(s.r1()))
+    );
+}
+
+/// A حلقة switched from the Afifa room to Meet at 16:25 (AF-030): the
+/// minimum is measured on the Meet part, and her arrival is the earliest of
+/// her room entry and her Meet joining (not every student late).
+#[tokio::test]
+async fn t_a_switch_to_meet_midway() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    let s = f.series(3).await;
+    sqlx::query("UPDATE sessions SET started_at = $2, venue_changed_at = $3 WHERE id = $1")
+        .bind(s.session)
+        .bind(at("16:00"))
+        .bind(at("16:25"))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    // The live room's writer: A in at 16:02, B at 16:20, C never.
+    for (i, hm) in [(0, "16:02"), (1, "16:20")] {
+        sqlx::query(
+            "UPDATE session_attendance SET attended = true, joined_at = $3, attendance_source = 'livekit' \
+             WHERE session_id = $1 AND student_id = $2",
+        )
+        .bind(s.session)
+        .bind(s.st(i).id)
+        .bind(at(hm))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+    f.conf(
+        &s,
+        "16:25",
+        Some("17:00"),
+        &[
+            f.teacher(&[("16:25", Some("17:00"))]),
+            signed(&s.st(0).sub, "a", &[("16:26", Some("17:00"))]),
+            signed(&s.st(1).sub, "b", &[("16:26", Some("17:00"))]),
+            signed(&s.st(2).sub, "c", &[("16:26", Some("17:00"))]),
+        ],
+    );
+    f.read(s.session, s.r1()).await;
+    assert_eq!(
+        f.meet(s.session).await["held_seconds"],
+        35 * 60,
+        "from the switch"
+    );
+    assert_eq!(
+        f.status(s.session, s.st(0).id).await.as_deref(),
+        Some("present"),
+        "in the room at 16:02"
+    );
+    assert_eq!(
+        f.status(s.session, s.st(1).id).await.as_deref(),
+        Some("late"),
+        "in the room at 16:20"
+    );
+    assert_eq!(
+        f.status(s.session, s.st(2).id).await.as_deref(),
+        Some("late"),
+        "first seen in Meet at 16:26"
+    );
+}
+
+/// One meeting in the series' room overlapping the windows of two حلقات
+/// close together: each keeps its own rows, cut to its own window.
+#[tokio::test]
+async fn t_one_meeting_over_two_windows() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    let s = f.series(1).await;
+    let second = f
+        .session_in(s.room, &s.students, s.start + Duration::minutes(75))
+        .await;
+    f.conf(
+        &s,
+        "16:00",
+        Some("18:15"),
+        &[
+            f.teacher(&[("16:00", Some("18:15"))]),
+            signed(&s.st(0).sub, "a", &[("16:00", Some("18:15"))]),
+        ],
+    );
+    f.read(s.session, s.r1()).await;
+    f.read(second, s.r1() + Duration::minutes(75)).await;
+    // Cut to each window: 16:00-17:30 and 17:00-18:15.
+    for (sid, want) in [(s.session, 90 * 60), (second, 75 * 60)] {
+        assert_eq!(f.row(sid, s.st(0).id).await.3, Some(want));
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*)::bigint FROM meet_participants WHERE session_id = $1",
+        )
+        .bind(sid)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(n, 2);
+    }
+    // The first حلقة's rows were not taken over by the second.
+    let (first_from,): (Option<DateTime<Utc>>,) = sqlx::query_as(
+        "SELECT meet_first_joined_at FROM session_attendance WHERE session_id = $1 AND student_id = $2",
+    )
+    .bind(second)
+    .bind(s.st(0).id)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        first_from,
+        Some(at("17:00")),
+        "cut to the second window (17:00)"
+    );
+}
+
+/// A room replaced mid-حلقة («رابط جديد»): both rooms are read and her
+/// times add up; time under a remembered account is added to her own.
+#[tokio::test]
+async fn t_a_replaced_room_and_a_remembered_account_add_up() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    let s = f.series(2).await;
+    // Made long ago (the press below is a new one, not a second press at once).
+    sqlx::query("UPDATE meet_spaces SET created_at = '2025-01-01T00:00:00Z' WHERE room_id = $1")
+        .bind(s.room)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let r = f
+        .req(
+            Method::POST,
+            &format!("/api/rooms/{}/meet-space", s.room),
+            Some(json!({})),
+            T1,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let new_space: String = sqlx::query_scalar(
+        "SELECT space_name FROM meet_spaces WHERE room_id = $1 AND state = 'active'",
+    )
+    .bind(s.room)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_ne!(new_space, s.space);
+    sqlx::query("UPDATE meet_spaces SET retired_at = $2 WHERE space_name = $1")
+        .bind(&s.space)
+        .bind(at("16:30"))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE meet_spaces SET created_at = $2 WHERE space_name = $1")
+        .bind(&new_space)
+        .bind(at("16:29"))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let x = sub21();
+    sqlx::query(
+        "INSERT INTO meet_identities (room_id, google_user_id, user_id) VALUES ($1, $2, $3)",
+    )
+    .bind(s.room)
+    .bind(&x)
+    .bind(s.st(1).id)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    f.conf(
+        &s,
+        "16:00",
+        Some("16:30"),
+        &[
+            f.teacher(&[("16:00", Some("16:30"))]),
+            signed(&s.st(0).sub, "a", &[("16:00", Some("16:30"))]),
+            signed(&s.st(1).sub, "b own", &[("16:00", Some("16:20"))]),
+        ],
+    );
+    f.fake.add_conference(
+        &new_space,
+        &t("16:31"),
+        Some(&t("17:00")),
+        &[
+            f.teacher(&[("16:31", Some("17:00"))]),
+            signed(&s.st(0).sub, "a", &[("16:31", Some("17:00"))]),
+            signed(&x, "b other", &[("16:31", Some("16:50"))]),
+        ],
+    );
+    f.read(s.session, s.r1()).await;
+    assert_eq!(
+        f.row(s.session, s.st(0).id).await.3,
+        Some(59 * 60),
+        "both rooms"
+    );
+    let b = f.row(s.session, s.st(1).id).await;
+    assert_eq!(
+        (b.0.as_deref(), b.3, b.4.as_deref()),
+        (Some("present"), Some(39 * 60), Some("google_id"))
+    );
 }
 
 // ───────────────────────── the sheet's save, refetch ─────────────────────────
