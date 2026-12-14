@@ -38,4 +38,8 @@ pub enum UserRole {
     /// AF-019 phase 4.
     Supervisor,
     Admin,
+    /// AF-031 (`lowercase` would read `platformstaff`).
+    #[sqlx(rename = "platform_staff")]
+    #[serde(rename = "platform_staff")]
+    PlatformStaff,
 }

@@ -4,6 +4,10 @@
 // AF-024, the university e-mail check at sign-up (on by default; it only asks
 // students whose institution has e-mail domains).
 // AF-026: support contact (switch, WhatsApp number, e-mail) for the floating button and the home page.
+// AF-031: the page opens with `operations_settings` (platform staff too). The
+// two platform switches and the recordings usage need `app_settings` (the
+// super admin); without it the switches show their value, disabled, with the
+// line «يغيّرها مدير النظام».
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,6 +21,8 @@ import { InstitutionsCard } from "../../components/admin/InstitutionsCard";
 import { PlacesCard } from "../../components/courses/PlacesCard";
 import { RecordingUsageCard } from "../../components/admin/RecordingUsageCard";
 import { usePublicConfig } from "../../lib/publicConfig";
+import { can } from "../../lib/permissions";
+import { useAuthStore } from "../../stores/authStore";
 
 function SwitchRow({
   id,
@@ -26,6 +32,7 @@ function SwitchRow({
   disabled,
   onToggle,
   testId,
+  note,
 }: {
   id: string;
   label: string;
@@ -34,6 +41,8 @@ function SwitchRow({
   disabled: boolean;
   onToggle: () => void;
   testId: string;
+  /** AF-031: why the switch cannot be changed here. */
+  note?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -43,12 +52,18 @@ function SwitchRow({
           {label}
         </h2>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">{help}</p>
+        {note ? (
+          <p id={`${id}-note`} className="mt-1 text-xs font-medium text-[var(--color-text-muted)]" role="note">
+            {note}
+          </p>
+        ) : null}
       </div>
       <button
         type="button"
         role="switch"
         aria-checked={on}
         aria-labelledby={id}
+        aria-describedby={note ? `${id}-note` : undefined}
         data-testid={testId}
         disabled={disabled}
         onClick={onToggle}
@@ -71,6 +86,8 @@ export function AdminSettingsPage() {
   const query = useAdminSettings();
   // AF-027: the recordings space only matters while recording is switched on.
   const recordingOn = usePublicConfig()?.recording_enabled === true;
+  const mayChangePlatform = can(useAuthStore((s) => s.user), "app_settings");
+  const lockedNote = mayChangePlatform ? undefined : t("adminSettings.superAdminOnly");
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const update = useUpdateAdminSettings(
     () => setMessage({ kind: "ok", text: t("adminSettings.saved") }),
@@ -82,7 +99,7 @@ export function AdminSettingsPage() {
   const universityCheck = query.data?.university_email_check ?? true;
 
   function toggle(patch: Partial<AdminSettings>) {
-    if (!query.data || update.isPending) return;
+    if (!mayChangePlatform || !query.data || update.isPending) return;
     setMessage(null);
     update.mutate(patch);
   }
@@ -110,9 +127,10 @@ export function AdminSettingsPage() {
               label={t("adminSettings.maleSwitch")}
               help={t("adminSettings.maleSwitchHelp")}
               on={open}
-              disabled={!query.data || update.isPending}
+              disabled={!mayChangePlatform || !query.data || update.isPending}
               onToggle={() => toggle({ male_registration_open: !open })}
               testId="male-registration-switch"
+              note={lockedNote}
             />
             <div className="border-t border-gray-100 pt-6">
               <SwitchRow
@@ -120,9 +138,15 @@ export function AdminSettingsPage() {
                 label={t("adminSettings.universitySwitch")}
                 help={t("adminSettings.universitySwitchHelp")}
                 on={universityCheck}
-                disabled={!query.data || update.isPending || query.data.university_email_check === undefined}
+                disabled={
+                  !mayChangePlatform ||
+                  !query.data ||
+                  update.isPending ||
+                  query.data.university_email_check === undefined
+                }
                 onToggle={() => toggle({ university_email_check: !universityCheck })}
                 testId="university-email-switch"
+                note={lockedNote}
               />
             </div>
           </div>
@@ -139,7 +163,7 @@ export function AdminSettingsPage() {
       {query.data ? <SupportContactCard settings={query.data} /> : null}
       <InstitutionsCard />
       <PlacesCard />
-      {recordingOn ? <RecordingUsageCard /> : null}
+      {recordingOn && mayChangePlatform ? <RecordingUsageCard /> : null}
     </PageShell>
   );
 }

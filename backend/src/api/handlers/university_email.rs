@@ -108,6 +108,16 @@ pub async fn admin_verify(
     body: Option<Json<ManualVerifyRequest>>,
 ) -> Result<Json<UserAdminDetail>, CodedError> {
     crate::authz::require(auth.actor(), Permission::UniversityEmailVerifyManual)?;
+    // AF-031: the rank rule on the account (only a student is verified, so
+    // this refuses nothing that was allowed; an admin or platform-staff
+    // target gets `403 account_locked` before `not_student`).
+    if let Some(role) = sqlx::query_scalar::<_, String>("SELECT role::text FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(&state.db)
+        .await?
+    {
+        crate::api::handlers::users::require_rank(&auth, crate::authz::Role::parse(&role))?;
+    }
     let req = body.map(|Json(b)| b).unwrap_or_default();
     ue::verify_manually(
         &state.db,
@@ -142,6 +152,10 @@ pub async fn admin_set_institution(
     Json(req): Json<InstitutionRequest>,
 ) -> Result<Json<UserAdminDetail>, CodedError> {
     crate::authz::require(auth.actor(), Permission::UniversityEmailVerifyManual)?;
+    // AF-031: the rank rule before the request is checked (again on the
+    // locked row below).
+    let role = crate::api::handlers::users::account_role(&state.db, user_id).await?;
+    crate::api::handlers::users::require_rank(&auth, role)?;
     let code = req.university_code.trim().to_string();
     let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM institutions WHERE code = $1)")
         .bind(&code)
@@ -151,14 +165,16 @@ pub async fn admin_set_institution(
         return Err(CodedError::new(StatusCode::BAD_REQUEST, "invalid_university"));
     }
     let mut tx = state.db.begin().await?;
-    let row: Option<(Option<String>, String)> =
-        sqlx::query_as("SELECT university_code, email FROM users WHERE id = $1 FOR UPDATE")
+    let row: Option<(Option<String>, String, String)> =
+        sqlx::query_as("SELECT university_code, email, role::text FROM users WHERE id = $1 FOR UPDATE")
             .bind(user_id)
             .fetch_optional(&mut *tx)
             .await?;
-    let Some((from, email)) = row else {
+    let Some((from, email, role)) = row else {
         return Err(CodedError::new(StatusCode::NOT_FOUND, "not_found"));
     };
+    // AF-031 (plan 3.3): the rank rule on the account.
+    crate::api::handlers::users::require_rank(&auth, crate::authz::Role::parse(&role))?;
     if from.as_deref() != Some(code.as_str()) {
         sqlx::query(
             "UPDATE users SET university_code = $2, university_email_verified_at = NULL, \

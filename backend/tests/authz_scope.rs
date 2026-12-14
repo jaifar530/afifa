@@ -918,6 +918,8 @@ async fn t_scope_me_lists_permissions() {
         "change_request_decide",
         // AF-007 (AF-027): recording any session.
         "recordings_manage",
+        // AF-031: platform staff, deleting any account, operations settings.
+        "staff_manage", "users_delete_any", "operations_settings",
     ]);
     let teacher = owned(&[
         "calendar_connect", "room_create", "room_edit", "room_make_public", "room_archive",

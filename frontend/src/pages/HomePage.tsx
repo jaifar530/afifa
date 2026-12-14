@@ -88,7 +88,8 @@ export function HomePage() {
   if (!user) {
     return null;
   }
-  if (user.role === "admin") return <AdminDashboard homeGreeting={homeGreeting} />;
+  // AF-031: platform staff run the daily operations: the admin dashboard home.
+  if (user.role === "admin" || user.role === "platform_staff") return <AdminDashboard homeGreeting={homeGreeting} />;
   if (user.role === "teacher") return <TeacherDashboard user={user} homeGreeting={homeGreeting} />;
   // AF-019 phase 4: her teachers first; her own halaqat follow on the same page.
   if (user.role === "supervisor") return <SupervisorHome user={user} homeGreeting={homeGreeting} />;
@@ -118,12 +119,13 @@ function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-[var(--color-primary)] border-t-transparent" />
           </div>
         ) : stats ? (
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
             {[
               { label: t("home.totalUsers"), value: stats.total },
               { label: t("home.students"), value: stats.students },
               { label: t("home.teachers"), value: stats.teachers },
               { label: t("home.supervisors"), value: stats.supervisors ?? 0 },
+              { label: t("home.platformStaff"), value: stats.platform_staff ?? 0 },
               { label: t("home.admins"), value: stats.admins },
             ].map((s) => (
               <div

@@ -28,6 +28,46 @@ pub const ERR_LAST_ENABLED: &str = "last_enabled_institution";
 /// Serialises the writes that could leave no institution enabled.
 const WRITE_LOCK_KEY: i64 = 0x4146_3032_3301;
 
+/// AF-031 (B4): who writes an institution, for the `institution_changed`
+/// audit row each write leaves in its own transaction (target type
+/// `institution`, label the code). More people than the super admin can now
+/// change them (platform staff hold `operations_settings`).
+#[derive(Clone, Copy, Debug)]
+pub struct Audited<'a> {
+    pub who: crate::audit::Who<'a>,
+    pub ip: Option<std::net::IpAddr>,
+}
+
+impl Audited<'_> {
+    async fn record(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        code: &str,
+        details: serde_json::Value,
+    ) -> Result<(), sqlx::Error> {
+        crate::audit::record(
+            conn,
+            self.who,
+            crate::audit::Action::InstitutionChanged,
+            crate::audit::Target::institution(code),
+            details,
+            self.ip,
+        )
+        .await
+    }
+}
+
+/// The fields of an institution an audit row shows.
+fn audit_view(i: &AdminInstitution) -> serde_json::Value {
+    serde_json::json!({
+        "name_ar": i.name_ar,
+        "name_en": i.name_en,
+        "kind": i.kind,
+        "enabled": i.enabled,
+        "email_domains": i.email_domains,
+    })
+}
+
 /// What the public list and the profile form see.
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq, Eq)]
 pub struct Institution {
@@ -180,14 +220,17 @@ fn unique_violation(err: &sqlx::Error) -> Option<String> {
 }
 
 /// Adds an institution with a new code. Same Arabic name → `duplicate_institution`.
+/// AF-031: one `institution_changed` row `{op: "created", code, to}` with it.
 pub async fn create(
     db: &sqlx::PgPool,
     input: &NewInstitution,
     by: Uuid,
+    audited: Audited<'_>,
 ) -> Result<AdminInstitution, InstitutionError> {
     // A code clash is very unlikely (2^32 codes); try a few times.
     for _ in 0..5 {
         let code = new_code();
+        let mut tx = db.begin().await?;
         let res = sqlx::query(
             "INSERT INTO institutions (code, name_ar, name_en, kind, enabled, updated_by, email_domains) \
              VALUES ($1, $2, $3, $4, $5, $6, $7)",
@@ -199,11 +242,16 @@ pub async fn create(
         .bind(input.enabled)
         .bind(by)
         .bind(&input.email_domains)
-        .execute(db)
+        .execute(&mut *tx)
         .await;
         match res {
             Ok(_) => {
-                return get_admin(db, &code).await?.ok_or(InstitutionError::NotFound);
+                let row = get_admin(&mut *tx, &code).await?.ok_or(InstitutionError::NotFound)?;
+                audited
+                    .record(&mut tx, &code, serde_json::json!({ "op": "created", "code": code, "to": audit_view(&row) }))
+                    .await?;
+                tx.commit().await?;
+                return Ok(row);
             }
             Err(e) => match unique_violation(&e) {
                 Some(c) if c == "institutions_pkey" => continue,
@@ -226,14 +274,17 @@ async fn lock_writes(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> Result<(
 /// Changes the fields present in `patch`. Disabling the last enabled
 /// institution → `last_enabled_institution`; same Arabic name as another →
 /// `duplicate_institution`; unknown code → not found.
+/// AF-031: one `institution_changed` row `{op: "updated", code, from, to}`.
 pub async fn update(
     db: &sqlx::PgPool,
     code: &str,
     patch: &InstitutionPatch,
     by: Uuid,
+    audited: Audited<'_>,
 ) -> Result<AdminInstitution, InstitutionError> {
     let mut tx = db.begin().await?;
     lock_writes(&mut tx).await?;
+    let before = get_admin(&mut *tx, code).await?;
     let res = sqlx::query_scalar::<_, String>(
         "UPDATE institutions SET \
            name_ar = COALESCE($2, name_ar), \
@@ -274,15 +325,29 @@ pub async fn update(
         });
     }
     let row = get_admin(&mut *tx, code).await?.ok_or(InstitutionError::NotFound)?;
+    audited
+        .record(
+            &mut tx,
+            code,
+            serde_json::json!({
+                "op": "updated",
+                "code": code,
+                "from": before.as_ref().map(audit_view),
+                "to": audit_view(&row),
+            }),
+        )
+        .await?;
     tx.commit().await?;
     Ok(row)
 }
 
 /// Deletes an institution no user stores. In use → `institution_in_use`; the
 /// last enabled one → `last_enabled_institution`; unknown → not found.
-pub async fn delete(db: &sqlx::PgPool, code: &str) -> Result<(), InstitutionError> {
+/// AF-031: one `institution_changed` row `{op: "deleted", code, from}`.
+pub async fn delete(db: &sqlx::PgPool, code: &str, audited: Audited<'_>) -> Result<(), InstitutionError> {
     let mut tx = db.begin().await?;
     lock_writes(&mut tx).await?;
+    let before = get_admin(&mut *tx, code).await?;
     let deleted = sqlx::query(
         "DELETE FROM institutions i WHERE i.code = $1 \
            AND NOT EXISTS (SELECT 1 FROM users u WHERE u.university_code = $1) \
@@ -306,6 +371,13 @@ pub async fn delete(db: &sqlx::PgPool, code: &str) -> Result<(), InstitutionErro
             .await?;
         return Err(InstitutionError::Conflict(if in_use { ERR_IN_USE } else { ERR_LAST_ENABLED }));
     }
+    audited
+        .record(
+            &mut tx,
+            code,
+            serde_json::json!({ "op": "deleted", "code": code, "from": before.as_ref().map(audit_view) }),
+        )
+        .await?;
     tx.commit().await?;
     Ok(())
 }

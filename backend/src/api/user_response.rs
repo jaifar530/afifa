@@ -119,7 +119,7 @@ async fn teacher_supervisor(
         Some(Role::Teacher) => Ok(Some(
             crate::api::handlers::supervision::supervisor_of(db, user_id).await?,
         )),
-        Some(Role::Admin | Role::Supervisor | Role::Student) | None => Ok(None),
+        Some(Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Student) | None => Ok(None),
     }
 }
 

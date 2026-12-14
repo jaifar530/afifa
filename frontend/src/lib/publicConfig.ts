@@ -82,10 +82,26 @@ export function usePublicConfig(): PublicConfig | null {
 }
 
 /**
- * May this role use a password? Admins always may; other roles only when the
- * backend allows password sign-in for every role (local development).
+ * May this role use a password? The super admin (`admin`) always may; other
+ * roles, AF-031 platform staff included, only when the backend allows password
+ * sign-in for every role (local development and demo stacks).
  */
 export function passwordLoginAllowed(config: PublicConfig | null, role: string | undefined): boolean {
   if (role === "admin") return true;
   return config?.password_login === "all";
+}
+
+/**
+ * AF-031: the profile's password section. By role list as above, and only for
+ * an account that has a password: the backend refuses to add a first password
+ * to any account without one (`403 password_not_set`, plan 3.3), whatever its
+ * role, so the form would only ever be refused.
+ */
+export function passwordSectionShown(
+  config: PublicConfig | null,
+  user: { role: string; has_password: boolean } | null | undefined,
+): boolean {
+  if (!user) return false;
+  if (!user.has_password) return false;
+  return passwordLoginAllowed(config, user.role);
 }

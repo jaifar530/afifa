@@ -298,9 +298,11 @@ async fn admins_come_only_from_the_command_line() {
     let r = call(&app, Method::PUT, &format!("/api/users/{teacher_id}"), Some(json!({"role": "admin"})), &[("authorization", &admin)]).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
 
-    // Editing an existing admin (role unchanged) still works.
+    // AF-031 (B6): an admin account is locked on the user endpoints, also
+    // for the admin herself (her own profile goes through /api/auth/me).
     let r = call(&app, Method::PUT, &format!("/api/users/{admin_id}"), Some(json!({"name": "Admin Renamed", "role": "admin"})), &[("authorization", &admin)]).await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
+    assert_eq!(r.json, json!({"error": "account_locked"}));
 
     // Teachers and students can still be created by an admin.
     let body = json!({"name": "New Teacher", "email": unique_email("t"), "password": PW, "role": "teacher"});
@@ -311,7 +313,7 @@ async fn admins_come_only_from_the_command_line() {
 // ---- Google sign-in ----------------------------------------------------------------
 
 #[tokio::test]
-async fn google_never_signs_in_or_links_an_admin() {
+async fn google_never_links_an_admin_and_signs_her_in_by_subject_only() {
     let Some(pool) = test_pool().await else { return };
     let app = app(state_with_google(pool.clone(), default_config()));
     let (admin_id, admin) = insert_password_user(&pool, "admin", PW).await;
@@ -326,15 +328,32 @@ async fn google_never_signs_in_or_links_an_admin() {
         .unwrap();
     assert!(linked.is_none(), "admin got linked to a Google account");
 
-    // An admin that was linked earlier (before this rule) is refused too.
-    let sub = new_sub();
-    sqlx::query("UPDATE users SET google_sub = $1 WHERE id = $2").bind(&sub).bind(admin_id).execute(&pool).await.unwrap();
-    let r = post(&app, "/api/auth/google", google(&sub, "someone-else@example.com", None), "203.0.113.90").await;
-    assert_eq!(r.json, json!({"error": "admin_password_only"}));
-
-    // The admin's password still works.
+    // The refused attempt changed nothing: the password still works.
     let r = post(&app, "/api/auth/login", login_body(&admin, PW), "203.0.113.90").await;
     assert_eq!(r.status, StatusCode::OK);
+
+    // AF-031 (B7, plan 3.5): an admin linked to Google (by `promote-admin`)
+    // signs in by her Google subject; her address with another subject is
+    // still refused and links nothing.
+    let sub = new_sub();
+    sqlx::query("UPDATE users SET google_sub = $1 WHERE id = $2").bind(&sub).bind(admin_id).execute(&pool).await.unwrap();
+    let r = post(&app, "/api/auth/google", google(&sub, &admin, None), "203.0.113.90").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["user"]["id"], json!(admin_id.to_string()));
+    assert_eq!(r.json["user"]["role"], json!("admin"));
+    let r = post(&app, "/api/auth/google", google(&new_sub(), &admin, None), "203.0.113.90").await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(r.json, json!({"error": "admin_password_only"}));
+    let linked: Option<String> = sqlx::query_scalar("SELECT google_sub FROM users WHERE id = $1")
+        .bind(admin_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(linked.as_deref(), Some(sub.as_str()), "the other subject was not linked");
+
+    // Her Google sign-in ended a leftover password, as for every account.
+    let r = post(&app, "/api/auth/login", login_body(&admin, PW), "203.0.113.90").await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
@@ -511,17 +530,28 @@ async fn changing_ones_own_e_mail_clears_its_verification() {
     // A link sent to the old address no longer verifies the new one.
     assert_eq!(maqraa::auth::consume_verification_token(&pool, &pending).await.unwrap(), None);
 
-    // Admins may change their own address even if a Google subject is set.
+    // A password admin (no Google link) changes her own address.
     let (admin_id, _) = insert_password_user(&pool, "admin", PW).await;
-    sqlx::query("UPDATE users SET email_verified_at = NOW(), google_sub = $2 WHERE id = $1")
+    sqlx::query("UPDATE users SET email_verified_at = NOW() WHERE id = $1")
         .bind(admin_id)
-        .bind(new_sub())
         .execute(&pool)
         .await
         .unwrap();
     let r = call(&app, Method::PUT, "/api/auth/me", Some(json!({"name": "Pw User", "email": unique_email("admin-moved")})), &[("authorization", &bearer(admin_id, "admin"))]).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["email_verified"], false);
+
+    // AF-031 (plan 3.3): with a Google subject set, an admin's address is
+    // Google's too, as for every other role.
+    sqlx::query("UPDATE users SET email_verified_at = NOW(), google_sub = $2 WHERE id = $1")
+        .bind(admin_id)
+        .bind(new_sub())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = call(&app, Method::PUT, "/api/auth/me", Some(json!({"name": "Pw User", "email": unique_email("admin-moved2")})), &[("authorization", &bearer(admin_id, "admin"))]).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.text);
+    assert_eq!(r.json, json!({"error": "email_managed_by_google"}));
 
     // A Google-linked teacher cannot, in any password mode.
     let teacher = google_user(&pool, "teacher", &new_sub(), &unique_email("gt")).await;

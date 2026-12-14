@@ -58,6 +58,8 @@ vi.mock("../../components/admin/InstitutionsCard", () => ({ InstitutionsCard: ()
 vi.mock("../../components/courses/PlacesCard", () => ({ PlacesCard: () => null }));
 
 import { AdminSettingsPage } from "./AdminSettingsPage";
+import { useAuthStore } from "../../stores/authStore";
+import { superAdmin } from "../../test/af031Users";
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -72,6 +74,8 @@ function renderPage() {
 
 describe("AdminSettingsPage", () => {
   beforeEach(() => {
+    // AF-031: the platform switches and the recordings usage need `app_settings`.
+    useAuthStore.setState({ user: superAdmin(), isLoading: false });
     stored = { ...EMPTY };
     recordingEnabled = true;
     get.mockImplementation(defaultGet);

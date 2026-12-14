@@ -5,6 +5,7 @@
 //! RULE: no `_ =>` arm on `Role` here either (see `authz/mod.rs`).
 //!
 //! - **Admin:** any published template, any student, any halaqah; revoke and re-issue any.
+//!   AF-031: platform staff the same (they hold the admin's certificate permissions).
 //! - **Teacher:** published templates with `teachers_can_issue`; students approved in a halaqah
 //!   she teaches (`room_id` required); revoke and re-issue what she issued.
 //! - **Supervisor:** any published template; students approved in her own halaqat or her
@@ -22,7 +23,7 @@ use super::{allows, push_teacher_in_scope, Actor, Denial, Permission, Role};
 /// May this role issue from a published template with this `teachers_can_issue`?
 pub fn issues_from_template(role: Role, teachers_can_issue: bool) -> bool {
     match role {
-        Role::Admin | Role::Supervisor => true,
+        Role::Admin | Role::PlatformStaff | Role::Supervisor => true,
         Role::Teacher => teachers_can_issue,
         Role::Student => false,
     }
@@ -32,7 +33,7 @@ pub fn issues_from_template(role: Role, teachers_can_issue: bool) -> bool {
 pub fn receives_certificates(role: Role) -> bool {
     match role {
         Role::Student => true,
-        Role::Admin | Role::Supervisor | Role::Teacher => false,
+        Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Teacher => false,
     }
 }
 
@@ -43,7 +44,7 @@ pub const CERTIFICATE_RECIPIENT_ROLES_SQL: &str = "('student')";
 /// An issuer other than the admin names the halaqah (`room_id` is required).
 pub fn issuer_needs_room(role: Role) -> bool {
     match role {
-        Role::Admin => false,
+        Role::Admin | Role::PlatformStaff => false,
         Role::Supervisor | Role::Teacher | Role::Student => true,
     }
 }
@@ -59,7 +60,7 @@ pub fn push_template_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor, al
         return;
     }
     match actor.role {
-        Role::Admin | Role::Supervisor => {
+        Role::Admin | Role::PlatformStaff | Role::Supervisor => {
             qb.push(format!(" AND {alias}.status = 'published'"));
         }
         Role::Teacher => {
@@ -81,7 +82,7 @@ pub fn push_certificate_scope(qb: &mut QueryBuilder<'_, Postgres>, actor: Actor,
         return;
     }
     match actor.role {
-        Role::Teacher | Role::Supervisor | Role::Admin => {
+        Role::Teacher | Role::Supervisor | Role::Admin | Role::PlatformStaff => {
             qb.push(format!(" AND ({alias}.issued_by = "));
             qb.push_bind(actor.id);
             qb.push(format!(
@@ -154,6 +155,9 @@ mod tests {
         assert!(issues_from_template(Role::Teacher, true));
         assert!(!issues_from_template(Role::Student, true));
         assert!(!issuer_needs_room(Role::Admin));
+        // AF-031: platform staff issue as the admin does.
+        assert!(issues_from_template(Role::PlatformStaff, false));
+        assert!(!issuer_needs_room(Role::PlatformStaff));
         assert!(receives_certificates(Role::Student));
         for r in [Role::Admin, Role::Supervisor, Role::Teacher] {
             assert!(!receives_certificates(r));

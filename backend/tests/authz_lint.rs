@@ -38,8 +38,9 @@ fn rel(path: &Path) -> String {
 }
 
 /// Sign-in code that still compares role names as strings: the request's
-/// role at sign-up and the "admins never sign in with Google" rule. The
-/// number is how many lines with exactly this text may exist.
+/// role at sign-up. (AF-031: the "admins never sign in with Google" rule
+/// asks `authz::google_link_by_email` now.) The number is how many lines
+/// with exactly this text may exist.
 #[rustfmt::skip]
 const SIGN_IN_ALLOWED: &[(&str, &str, usize)] = &[
     (
@@ -48,8 +49,6 @@ const SIGN_IN_ALLOWED: &[(&str, &str, usize)] = &[
         1,
     ),
     ("api/handlers/auth.rs", "let role = match req.role.as_str() {", 1),
-    ("api/handlers/auth.rs", "(Some(acc), _) if acc.role == \"admin\" => Err(\"admin_password_only\"),", 1),
-    ("api/handlers/auth.rs", "(None, Some(acc)) if acc.role == \"admin\" => Err(\"admin_password_only\"),", 1),
     ("api/handlers/auth.rs", "Some(role.as_str()),", 1),
 ];
 
@@ -139,7 +138,6 @@ const SCOPE_ALLOWED: &[(&str, &str, &str)] = &[
     ("api/handlers/enrollments.rs", "enrollment_count", "open to every signed-in user (counts only), unchanged"),
     // Admin only, checked by the handler's own require (UsersManage / AdminDashboard).
     ("api/handlers/admin/queries.rs", "*", "admin dashboard queries; the handler requires AdminDashboard"),
-    ("api/handlers/users.rs", "delete_user", "counts the target's halaqat; requires UsersManage"),
     // AF-024 phase B.
     ("api/handlers/courses.rs", "totals", "helper of view; every caller requires CoursesManage (authz::require)"),
     // AF-024 phase C.

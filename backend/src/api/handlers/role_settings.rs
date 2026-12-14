@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! AF-019 phase 2: `GET /api/admin/role-settings` and
-//! `PUT /api/admin/role-settings {key, enabled}` (admins only). The only way
+//! `PUT /api/admin/role-settings {key, enabled}` (admins only; AF-031: the
+//! list is read with `users_manage`, a change needs `app_settings`). The only way
 //! to read or change the role switches; they live in `app_settings` as
 //! `role.<key>`, and the AF-020 settings endpoint never touches them. Each
 //! real change writes one `setting_changed` audit row in the same
@@ -41,9 +42,15 @@ pub struct RoleSettingUpdate {
     pub enabled: bool,
 }
 
-/// The switches are platform settings (`AppSettings`, admins only).
+/// Changing a switch is a platform setting (`AppSettings`, the super admin).
 fn require_admin(auth: &AuthenticatedUser) -> Result<(), CodedError> {
     Ok(authz::require(auth.actor(), Permission::AppSettings)?)
+}
+
+/// AF-031 (plan 3.4, P6): reading the switches is for whoever manages users
+/// (`users_manage`: platform staff too), so support can explain a refusal.
+fn require_reader(auth: &AuthenticatedUser) -> Result<(), CodedError> {
+    Ok(authz::require(auth.actor(), Permission::UsersManage)?)
 }
 
 async fn load(state: &AppState) -> Result<RoleSettingsResponse, CodedError> {
@@ -69,7 +76,7 @@ pub async fn get_role_settings(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
 ) -> Result<Json<RoleSettingsResponse>, CodedError> {
-    require_admin(&auth)?;
+    require_reader(&auth)?;
     load(&state).await.map(Json)
 }
 

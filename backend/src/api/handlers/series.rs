@@ -201,7 +201,7 @@ async fn view_of(state: &AppState, actor: Actor, room_id: Uuid, now: DateTime<Ut
 fn no_students(auth: &AuthenticatedUser) -> Result<(), CodedError> {
     match auth.role {
         Role::Student => Err(CodedError::from(StatusCode::FORBIDDEN)),
-        Role::Admin | Role::Supervisor | Role::Teacher => Ok(()),
+        Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Teacher => Ok(()),
     }
 }
 

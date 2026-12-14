@@ -111,7 +111,7 @@ pub async fn list_students(
         let not_in_room = "NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = u.id \
              AND e.room_id = $1 AND e.status IN ('approved', 'pending'))";
         let students = match auth.role {
-            Role::Admin => {
+            Role::Admin | Role::PlatformStaff => {
                 sqlx::query_as::<_, StudentOption>(&format!(
                     "SELECT u.id, u.name FROM users u \
                      WHERE u.role = 'student'::user_role AND {not_in_room} \
@@ -147,7 +147,7 @@ pub async fn list_students(
         Ok(Json(students))
     } else {
         let students = match auth.role {
-            Role::Admin => {
+            Role::Admin | Role::PlatformStaff => {
                 sqlx::query_as::<_, StudentOption>(
                     "SELECT id, name FROM users WHERE role = 'student'::user_role ORDER BY name ASC",
                 )
@@ -618,7 +618,7 @@ pub async fn delete_enrollment(
             return Err(move_error(
                 StatusCode::FORBIDDEN,
                 "use_supervisor",
-                "بعد بدء التسجيل تُخرج المشرفةُ أو الإدارةُ الطالبةَ من السلسلة؛ تواصلي مع مشرفتكِ",
+                "بعد بدء التسجيل تُخرج مشرفةُ الأميرات أو الإدارةُ الطالبةَ من السلسلة؛ تواصلي مع مشرفتكِ",
             ));
         }
     }

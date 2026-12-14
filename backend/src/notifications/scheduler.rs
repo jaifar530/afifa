@@ -458,11 +458,13 @@ async fn run_signup_digest_sweep(pool: &PgPool, config: &AppConfig, now: DateTim
     .fetch_all(pool)
     .await?;
 
-    let admins: Vec<AdminRow> = sqlx::query_as(
+    // AF-031 (P11): super admins and platform staff.
+    let admins: Vec<AdminRow> = sqlx::query_as(&format!(
         "SELECT id, email, preferred_language \
          FROM users \
-         WHERE role = 'admin'",
-    )
+         WHERE role IN {}",
+        crate::authz::ADMIN_ROLES_SQL
+    ))
     .fetch_all(pool)
     .await?;
 

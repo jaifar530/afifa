@@ -5,6 +5,8 @@
 // and asks for confirmation. Phase 5: `supervisor_manage` («إدارة المشرفات
 // لحلقات أميراتهن») in its own group «المشرفات», with a one-line description;
 // off, supervisors keep viewing and listening.
+// AF-031: `readOnly` (no `app_settings`): the switches show their state,
+// disabled, under the line «يغيّرها مدير النظام».
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -47,7 +49,7 @@ function descriptionKey(key: RoleSwitchKey): string {
     : `rolePermissions.switches.${key}.off`;
 }
 
-export function RolePermissionsSection() {
+export function RolePermissionsSection({ readOnly = false }: { readOnly?: boolean } = {}) {
   const { t } = useTranslation();
   const query = useRoleSettings();
   const [pending, setPending] = useState<{ key: RoleSwitchKey; enabled: boolean } | null>(null);
@@ -73,18 +75,28 @@ export function RolePermissionsSection() {
   ].filter((g) => g.switches.length > 0);
 
   function ask(s: RoleSwitchState) {
+    if (readOnly) return;
     setMessage(null);
     setPending({ key: s.key, enabled: !s.enabled });
   }
 
   function confirm() {
-    if (!pending || update.isPending) return;
+    if (readOnly || !pending || update.isPending) return;
     update.mutate(pending);
   }
 
   return (
     <section aria-label={t("rolePermissions.title")} data-testid="role-permissions">
       <p className="text-sm text-[var(--color-text-muted)]">{t("rolePermissions.subtitle")}</p>
+      {readOnly ? (
+        <p
+          className="mt-3 rounded-lg border border-gray-200 bg-[var(--color-bg)] px-3 py-2 text-sm text-[var(--color-text)]"
+          role="note"
+          data-testid="role-permissions-read-only"
+        >
+          {t("rolePermissions.readOnly")}
+        </p>
+      ) : null}
       {query.isError ? (
         <div className="mt-4">
           <p className="text-sm text-red-600" role="alert">
@@ -117,7 +129,7 @@ export function RolePermissionsSection() {
                         aria-checked={s.enabled}
                         aria-labelledby={labelId}
                         data-testid={`role-switch-${s.key}`}
-                        disabled={update.isPending}
+                        disabled={readOnly || update.isPending}
                         onClick={() => ask(s)}
                         className={cn(
                           "inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition disabled:opacity-60",
@@ -130,7 +142,7 @@ export function RolePermissionsSection() {
                         {s.enabled ? t("adminSettings.on") : t("adminSettings.off")}
                       </button>
                     </div>
-                    {asking && pending ? (
+                    {asking && pending && !readOnly ? (
                       <div
                         className="mt-3 space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
                         role="alertdialog"

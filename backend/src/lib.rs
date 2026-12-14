@@ -18,6 +18,7 @@
 //! behavior for a commercial feature, add an extension point in core (a trait, a slot)
 //! that the cloud layer fills — extend, never patch.
 
+pub mod admin_commands;
 pub mod api;
 pub mod app_settings;
 pub mod attendance;

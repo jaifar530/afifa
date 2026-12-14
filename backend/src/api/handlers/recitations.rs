@@ -225,7 +225,7 @@ pub async fn list_recitations(
     if let Some(sid) = params.student_id {
         match auth.role {
             Role::Student if sid != auth.id => return Err(StatusCode::FORBIDDEN),
-            Role::Student | Role::Admin | Role::Supervisor | Role::Teacher => {}
+            Role::Student | Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Teacher => {}
         }
     }
 
@@ -1010,7 +1010,7 @@ pub async fn stats(
 ) -> Result<Json<RecitationStatsResponse>, StatusCode> {
     let (total, excellent, good, needs_work, weak, recent_count): (i64, i64, i64, i64, i64, i64) =
         match auth.role {
-            Role::Admin => sqlx::query_as(
+            Role::Admin | Role::PlatformStaff => sqlx::query_as(
                 "SELECT \
                  COUNT(*)::bigint, \
                  COUNT(*) FILTER (WHERE rec.grade = 'excellent')::bigint, \

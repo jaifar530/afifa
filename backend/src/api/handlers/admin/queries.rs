@@ -20,6 +20,8 @@ struct TotalsUsers {
     teachers: i64,
     supervisors: i64,
     admins: i64,
+    /// AF-031.
+    platform_staff: i64,
 }
 
 #[derive(FromRow)]
@@ -69,7 +71,8 @@ pub async fn load_totals(db: &sqlx::PgPool) -> Result<DashboardTotals, StatusCod
              COUNT(*) FILTER (WHERE role = 'student')::bigint AS students, \
              COUNT(*) FILTER (WHERE role = 'teacher')::bigint AS teachers, \
              COUNT(*) FILTER (WHERE role = 'supervisor')::bigint AS supervisors, \
-             COUNT(*) FILTER (WHERE role = 'admin')::bigint AS admins \
+             COUNT(*) FILTER (WHERE role = 'admin')::bigint AS admins, \
+             COUNT(*) FILTER (WHERE role = 'platform_staff')::bigint AS platform_staff \
              FROM users",
         )
         .fetch_one(db),
@@ -122,6 +125,7 @@ pub async fn load_totals(db: &sqlx::PgPool) -> Result<DashboardTotals, StatusCod
         teachers: users.teachers,
         supervisors: users.supervisors,
         admins: users.admins,
+        platform_staff: users.platform_staff,
         rooms: rooms.rooms,
         rooms_active: rooms.rooms_active,
         rooms_archived: rooms.rooms_archived,

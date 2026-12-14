@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! AF-019 phase 2: `POST /api/admin/staff` (admin only), the staff
-//! invitation of study 9.1.
+//! invitation of study 9.1. AF-031: also by platform staff (`users_manage`);
+//! the role `platform_staff` only with `staff_manage` (`403
+//! staff_manage_required`), never with a `supervisor_id` (`400
+//! invalid_supervisor`).
 //!
 //! Creates the account by e-mail with no password; the first Google sign-in
 //! with that (Google-verified) address links it, as for any account the
@@ -87,11 +90,12 @@ fn email_locale(requested: Option<&str>) -> &'static str {
     }
 }
 
-/// The staff role asked for: `teacher` or `supervisor`.
+/// The staff role asked for: `teacher`, `supervisor` or (AF-031)
+/// `platform_staff`, which the handler checks against `staff_manage`.
 fn staff_role(requested: &str) -> Result<Role, CodedError> {
     match Role::parse(requested.trim()) {
         Some(Role::Admin) => Err(CodedError::new(StatusCode::FORBIDDEN, "admin_role_locked")),
-        Some(r @ (Role::Teacher | Role::Supervisor)) => Ok(r),
+        Some(r @ (Role::Teacher | Role::Supervisor | Role::PlatformStaff)) => Ok(r),
         Some(Role::Student) | None => Err(CodedError::new(StatusCode::BAD_REQUEST, "invalid_role")),
     }
 }
@@ -125,6 +129,10 @@ pub async fn invite_staff(
 ) -> Result<(StatusCode, Json<StaffInviteResponse>), CodedError> {
     authz::require(auth.actor(), Permission::UsersManage)?;
     let role = staff_role(&req.role)?;
+    // AF-031 (P2): only the super admin adds a مشرفة المنصة.
+    if role == Role::PlatformStaff && !auth.can(Permission::StaffManage) {
+        return Err(CodedError::new(StatusCode::FORBIDDEN, authz::STAFF_MANAGE_REQUIRED));
+    }
     let email = req.email.trim().to_lowercase();
     if !plausible_email(&email) {
         return Err(CodedError::new(StatusCode::BAD_REQUEST, "invalid_email"));
@@ -152,7 +160,7 @@ pub async fn invite_staff(
             Role::Teacher => {
                 crate::api::handlers::supervision::lock_role(&mut tx, sup).await? == Some(Role::Supervisor)
             }
-            Role::Admin | Role::Supervisor | Role::Student => false,
+            Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Student => false,
         };
         if !is_supervisor {
             return Err(CodedError::new(StatusCode::BAD_REQUEST, "invalid_supervisor"));
@@ -193,7 +201,8 @@ pub async fn invite_staff(
         save_name_parts(&mut *tx, id, parts).await?;
     }
     if mail_on {
-        // The e-mail names the role (`staff_role`: teacher or supervisor).
+        // The e-mail names the role (`staff_role`: teacher, supervisor or,
+        // AF-031, platform_staff).
         let vars = TemplateVars::new()
             .with("app_url", &link)
             .with("staff_role", role.key());
@@ -266,6 +275,7 @@ mod tests {
     fn roles() {
         assert_eq!(staff_role("teacher").unwrap(), Role::Teacher);
         assert_eq!(staff_role("supervisor").unwrap(), Role::Supervisor);
+        assert_eq!(staff_role("platform_staff").unwrap(), Role::PlatformStaff);
         assert_eq!(staff_role("admin").unwrap_err().code, "admin_role_locked");
         assert_eq!(staff_role("student").unwrap_err().code, "invalid_role");
         assert_eq!(staff_role("owner").unwrap_err().code, "invalid_role");

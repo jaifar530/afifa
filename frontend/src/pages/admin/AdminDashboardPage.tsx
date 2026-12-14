@@ -11,6 +11,8 @@ import { Bars, Donut, Trend, formatLatinNumber, gradeColors, palette, severityCo
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
 import { AdminGoogleCard } from "../../components/google/AdminGoogleCard";
+import { can } from "../../lib/permissions";
+import { useAuthStore } from "../../stores/authStore";
 import { Button } from "../../components/ui/Button";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { Tabs, TabsList, TabsTrigger } from "../../components/ui/tabs";
@@ -45,6 +47,7 @@ export function AdminDashboardPage() {
   const [days, setDays] = useState<DashboardRangeDays>(0);
   const locale = intlLocaleForAppLanguage(i18n.language);
   const isRtl = i18n.dir() === "rtl";
+  const user = useAuthStore((s) => s.user);
   const query = useAdminDashboard(days);
   const data = query.data;
   const loading = query.isPending && !data;
@@ -615,7 +618,8 @@ export function AdminDashboardPage() {
         </div>
       </section>
 
-      <AdminGoogleCard />
+      {/* AF-031: the Google connection is technical: the super admin only. */}
+      {can(user, "google_admin") ? <AdminGoogleCard /> : null}
     </PageShell>
   );
 }

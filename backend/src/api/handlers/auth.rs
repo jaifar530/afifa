@@ -601,13 +601,17 @@ pub enum GoogleSignIn {
 }
 
 /// Decides what a verified Google identity may do, given the account found by
-/// its subject and the one found by its e-mail. Admins never sign in or get
-/// linked through Google: they sign in with a password at `/staff-login`
-/// (`admin_password_only`), so whoever controls a Google account with an
-/// admin's e-mail cannot take the admin over. An account found by e-mail that
-/// is already linked to another Google account is not relinked
-/// (`account_linked_elsewhere`): its address may have been typed in by someone
-/// else, and taking it over would sign this person into that account.
+/// its subject and the one found by its e-mail. An account found by its
+/// Google subject signs in, whatever its role: AF-031 (plan 3.5, P13), an
+/// admin linked to Google by the `promote-admin` command signs in with
+/// Google. An admin found only by e-mail is never linked
+/// (`admin_password_only`, AF-012): whoever controls a Google account with an
+/// admin's e-mail cannot take the admin over, and an admin can use Google only
+/// if a server command made a Google-linked account an admin. An account
+/// found by e-mail that is already linked to another Google account is not
+/// relinked (`account_linked_elsewhere`): its address may have been typed in
+/// by someone else, and taking it over would sign this person into that
+/// account.
 pub fn google_sign_in_decision(
     identity: &crate::auth::GoogleIdentity,
     by_sub: Option<KnownAccount>,
@@ -617,9 +621,11 @@ pub fn google_sign_in_decision(
         return Err("invalid_google_token");
     }
     match (by_sub, by_email) {
-        (Some(acc), _) if acc.role == "admin" => Err("admin_password_only"),
         (Some(acc), _) => Ok(GoogleSignIn::SignIn(acc)),
-        (None, Some(acc)) if acc.role == "admin" => Err("admin_password_only"),
+        // A role this build does not know is refused too (fails closed).
+        (None, Some(acc)) if !Role::parse(&acc.role).is_some_and(crate::authz::google_link_by_email) => {
+            Err("admin_password_only")
+        }
         (None, Some(acc)) if acc.google_linked => Err("account_linked_elsewhere"),
         (None, Some(acc)) => Ok(GoogleSignIn::Link(acc)),
         (None, None) => Ok(GoogleSignIn::SignUp),
@@ -969,7 +975,7 @@ pub async fn whats_new(
             .unwrap_or(0);
             (r, 0, s, 0)
         }
-        Role::Admin => (0, 0, 0, 0),
+        Role::Admin | Role::PlatformStaff => (0, 0, 0, 0),
     };
 
     Ok(Json(WhatsNewResponse {
@@ -1010,10 +1016,11 @@ pub struct UpdateProfileRequest {
 }
 
 /// `PUT /api/auth/me`: name, e-mail and timezone. The e-mail of an account
-/// linked to Google comes from Google, so a non-admin account with a Google
-/// link cannot change it (`400 email_managed_by_google`): otherwise someone
-/// could put another person's address on their own account and receive that
-/// person in it at their first Google sign-in. A changed e-mail is no longer
+/// linked to Google comes from Google, so an account with a Google link cannot
+/// change it (`400 email_managed_by_google`): otherwise someone could put
+/// another person's address on their own account and receive that person in
+/// it at their first Google sign-in. AF-031 (plan 3.3): whatever the role,
+/// also an admin linked to Google by `promote-admin`. A changed e-mail is no longer
 /// verified, and verification links sent to the old address stop working.
 pub async fn update_profile(
     State(state): State<AppState>,
@@ -1038,17 +1045,16 @@ pub async fn update_profile(
     let existing_lower = auth.email.trim().to_lowercase();
     let email_changes = email != existing_lower;
     if email_changes {
-        // A Google-linked account's e-mail comes from Google (not for admins).
-        if crate::authz::profile_rules_apply(auth.role) {
-            let google_linked: bool =
-                sqlx::query_scalar("SELECT google_sub IS NOT NULL FROM users WHERE id = $1")
-                    .bind(auth.id)
-                    .fetch_one(&state.db)
-                    .await
-                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            if google_linked {
-                return Err(StatusError::new(StatusCode::BAD_REQUEST, "email_managed_by_google"));
-            }
+        // A Google-linked account's e-mail comes from Google, whatever the
+        // role (AF-031: the admin's exemption is gone).
+        let google_linked: bool =
+            sqlx::query_scalar("SELECT google_sub IS NOT NULL FROM users WHERE id = $1")
+                .bind(auth.id)
+                .fetch_one(&state.db)
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if google_linked {
+            return Err(StatusError::new(StatusCode::BAD_REQUEST, "email_managed_by_google"));
         }
         let exists: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM users WHERE lower(trim(email)) = $1 AND id <> $2)",
@@ -1185,8 +1191,12 @@ pub struct ChangePasswordRequest {
     pub new_password: String,
 }
 
-/// `PUT /api/auth/password`: set or change one's own password. Only roles in
+/// `PUT /api/auth/password`: change one's own password. Only roles in
 /// `PASSWORD_LOGIN_ROLES` may: for anyone else a password would not work.
+/// AF-031 (plan 3.3): only an account that already has a password, checked
+/// against the current one. An account without one (Google only) gets `403
+/// password_not_set`: a stolen session of a Google-linked admin cannot add
+/// a password and keep the account after the Google session is revoked.
 pub async fn change_password(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
@@ -1226,18 +1236,25 @@ pub async fn change_password(
             )
         })?;
 
-    if let Some(ref existing) = hash {
-        let current = req.current_password.as_deref().unwrap_or("");
-        if !password::verify_password(current, existing).unwrap_or(false) {
-            // Use 400 (not 401) so the client does not clear the session / redirect to login.
-            return Err((
-                StatusCode::BAD_REQUEST,
-                Json(ApiMessage {
-                    message: "كلمة المرور الحالية غير صحيحة",
-                    code: "wrong_password",
-                }),
-            ));
-        }
+    let Some(ref existing) = hash else {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(ApiMessage {
+                message: "Sign in with Google",
+                code: "password_not_set",
+            }),
+        ));
+    };
+    let current = req.current_password.as_deref().unwrap_or("");
+    if !password::verify_password(current, existing).unwrap_or(false) {
+        // Use 400 (not 401) so the client does not clear the session / redirect to login.
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiMessage {
+                message: "كلمة المرور الحالية غير صحيحة",
+                code: "wrong_password",
+            }),
+        ));
     }
 
     let new_hash = password::hash_password(&req.new_password).map_err(|_| {
@@ -1463,8 +1480,9 @@ pub async fn reset_password(
     };
 
     // A link sent before password sign-in was limited to staff does not give
-    // a Google-only role a password.
-    let role: Option<String> = sqlx::query_scalar("SELECT role::text FROM users WHERE id = $1")
+    // a Google-only role a password. AF-031 (plan 3.3): nor an account that
+    // has no password any more (linked to Google since the link was sent).
+    let role: Option<String> = sqlx::query_scalar("SELECT role::text FROM users WHERE id = $1 AND password_hash IS NOT NULL")
         .bind(user_id)
         .fetch_optional(&state.db)
         .await
@@ -1552,15 +1570,44 @@ mod google_sign_in_tests {
         assert_eq!(d, Err("admin_password_only"));
     }
 
+    /// AF-031 (plan 3.5): an admin found by her Google subject (linked by
+    /// `promote-admin`) signs in; this replaces AF-012's refusal.
     #[test]
-    fn admin_already_linked_cannot_sign_in() {
-        let d = google_sign_in_decision(&verified("admin@example.com"), Some(acc("admin")), None);
-        assert_eq!(d, Err("admin_password_only"));
+    fn admin_found_by_subject_signs_in() {
+        let d = google_sign_in_decision(&verified("admin@example.com"), Some(linked("admin")), None);
+        assert_eq!(d, Ok(GoogleSignIn::SignIn(linked("admin"))));
+    }
+
+    /// AF-031: found only by e-mail, an admin is refused whether her account
+    /// has no Google link or one to another Google subject; platform staff
+    /// are linked like any invited account; an unknown role is refused.
+    #[test]
+    fn sign_in_decisions_for_the_new_roles() {
+        assert_eq!(
+            google_sign_in_decision(&verified("admin@example.com"), None, Some(linked("admin"))),
+            Err("admin_password_only")
+        );
+        assert_eq!(
+            google_sign_in_decision(&verified("s@example.com"), None, Some(acc("platform_staff"))),
+            Ok(GoogleSignIn::Link(acc("platform_staff")))
+        );
+        assert_eq!(
+            google_sign_in_decision(&verified("s@example.com"), Some(linked("platform_staff")), None),
+            Ok(GoogleSignIn::SignIn(linked("platform_staff")))
+        );
+        assert_eq!(
+            google_sign_in_decision(&verified("s@example.com"), None, Some(linked("platform_staff"))),
+            Err("account_linked_elsewhere")
+        );
+        assert_eq!(
+            google_sign_in_decision(&verified("x@example.com"), None, Some(acc("owner"))),
+            Err("admin_password_only")
+        );
     }
 
     #[test]
     fn teachers_and_students_sign_in_or_link() {
-        for role in ["teacher", "student"] {
+        for role in ["teacher", "student", "supervisor", "platform_staff"] {
             assert_eq!(
                 google_sign_in_decision(&verified("t@example.com"), Some(acc(role)), None),
                 Ok(GoogleSignIn::SignIn(acc(role)))

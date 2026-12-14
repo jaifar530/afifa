@@ -298,7 +298,7 @@ pub async fn room_stats(
 ) -> Result<Json<RoomStatsResponse>, StatusCode> {
     // Figures per role (study 6.4: a supervisor gets the teacher arm over her scope).
     match auth.role {
-        Role::Admin => {
+        Role::Admin | Role::PlatformStaff => {
             let row: (i64, i64, i64, i64, i64) = sqlx::query_as(
                 "SELECT (SELECT COUNT(*)::bigint FROM rooms) AS total,
                         (SELECT COUNT(*)::bigint FROM rooms WHERE is_active) AS active,
@@ -432,7 +432,7 @@ fn push_room_list_filters(
     // The student's own enrolment filter (`e_my` is joined for students only).
     let student_filter = match auth.role {
         Role::Student => params.my_status.as_ref(),
-        Role::Admin | Role::Supervisor | Role::Teacher => None,
+        Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Teacher => None,
     };
     if let Some(ms) = student_filter {
         match ms.trim() {
@@ -483,7 +483,7 @@ pub async fn list_rooms(
             b.push(" WHERE 1=1");
             b
         }
-        Role::Admin | Role::Supervisor | Role::Teacher => QueryBuilder::new(
+        Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Teacher => QueryBuilder::new(
             "SELECT COUNT(r.id)::bigint FROM rooms r INNER JOIN users u ON u.id = r.teacher_id WHERE 1=1",
         ),
     };
@@ -515,7 +515,7 @@ pub async fn list_rooms(
             b.push(" WHERE 1=1");
             b
         }
-        Role::Admin | Role::Supervisor | Role::Teacher => QueryBuilder::new(
+        Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Teacher => QueryBuilder::new(
             "SELECT r.id, r.name, r.teacher_id, u.name AS teacher_name, r.max_students, r.is_active, r.created_at, \
              r.riwaya::text AS riwaya, r.halaqah_type::text AS halaqah_type, \
              COALESCE((SELECT COUNT(*)::bigint FROM enrollments e WHERE e.room_id = r.id AND e.status = 'approved'), 0) AS enrolled_count, \
@@ -589,7 +589,7 @@ pub async fn get_room(
         .bind(auth.id)
         .fetch_optional(&state.db)
         .await,
-        Role::Admin | Role::Supervisor | Role::Teacher => sqlx::query_as::<_, RoomPublic>(
+        Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Teacher => sqlx::query_as::<_, RoomPublic>(
             "SELECT r.id, r.name, r.teacher_id, u.name AS teacher_name, r.max_students, r.is_active, r.created_at, \
              r.riwaya::text AS riwaya, r.halaqah_type::text AS halaqah_type, \
              COALESCE((SELECT COUNT(*)::bigint FROM enrollments e WHERE e.room_id = r.id AND e.status = 'approved'), 0) AS enrolled_count, \

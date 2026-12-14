@@ -287,7 +287,7 @@ pub async fn session_stats(
     auth: AuthenticatedUser,
 ) -> Result<Json<SessionStatsResponse>, StatusCode> {
     let (total, completed, scheduled, cancelled): (i64, i64, i64, i64) = match auth.role {
-        Role::Admin => sqlx::query_as(
+        Role::Admin | Role::PlatformStaff => sqlx::query_as(
             "SELECT COUNT(*)::bigint, \
              COUNT(*) FILTER (WHERE s.status::text = 'completed')::bigint, \
              COUNT(*) FILTER (WHERE s.status::text = 'scheduled')::bigint, \
@@ -347,7 +347,7 @@ pub async fn session_stats(
         0.0
     } else {
         let avg: Option<f64> = match auth.role {
-            Role::Admin => sqlx::query_scalar(
+            Role::Admin | Role::PlatformStaff => sqlx::query_scalar(
                 "SELECT AVG(sub.pct)::float8 FROM ( \
                     SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE \
                     (COUNT(*) FILTER (WHERE sa.attended))::float8 / COUNT(*)::float8 * 100 END AS pct \
@@ -553,7 +553,7 @@ fn attendance_for_viewer(mut rows: Vec<SessionAttendanceRow>, auth: &Authenticat
         }
         // The supervisor reads the whole sheet of a halaqah in her scope
         // (study 6.2; AF-017 full names: "a supervisor in scope").
-        Role::Admin | Role::Supervisor | Role::Teacher => {}
+        Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Teacher => {}
     }
     rows
 }

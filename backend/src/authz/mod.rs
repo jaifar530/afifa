@@ -45,8 +45,15 @@ use uuid::Uuid;
 /// for a decision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Role {
+    /// مدير النظام (AF-031: the super admin). Every permission but those an
+    /// admin never needs ([`allows`]); admins come only from the server
+    /// commands (`create-admin`, `promote-admin`).
     Admin,
-    /// المشرفة (phase 4): sees the teachers the admin assigned to her
+    /// مشرفة المنصة (AF-031): runs the platform's daily operations. Every
+    /// permission of the admin except five ([`allows`]); no switch narrows
+    /// her; her scope is the admin's (room relation `Admin`).
+    PlatformStaff,
+    /// مشرفة الأميرات (phase 4): sees the teachers the admin assigned to her
     /// (`teacher_supervision`) and everything of theirs; may teach halaqat of
     /// her own, where she acts as a teacher (study D3).
     Supervisor,
@@ -56,12 +63,19 @@ pub enum Role {
 
 impl Role {
     /// Every role, in a fixed order (tests, the permission list).
-    pub const ALL: [Role; 4] = [Role::Admin, Role::Supervisor, Role::Teacher, Role::Student];
+    pub const ALL: [Role; 5] = [
+        Role::Admin,
+        Role::PlatformStaff,
+        Role::Supervisor,
+        Role::Teacher,
+        Role::Student,
+    ];
 
     /// The database value (`user_role`), or None for anything else.
     pub fn parse(s: &str) -> Option<Role> {
         match s {
             "admin" => Some(Role::Admin),
+            "platform_staff" => Some(Role::PlatformStaff),
             "supervisor" => Some(Role::Supervisor),
             "teacher" => Some(Role::Teacher),
             "student" => Some(Role::Student),
@@ -74,6 +88,7 @@ impl Role {
     pub fn key(self) -> &'static str {
         match self {
             Role::Admin => "admin",
+            Role::PlatformStaff => "platform_staff",
             Role::Supervisor => "supervisor",
             Role::Teacher => "teacher",
             Role::Student => "student",
@@ -228,10 +243,22 @@ pub enum Permission {
     /// delete its files (own halaqat for a teacher). Watching is for every
     /// member of the halaqah ([`scope::RoomAccess::is_member`]).
     RecordingsManage,
+    /// AF-031: invite, change the role of, edit and delete مشرفات المنصة.
+    /// The super admin only: staff never enlarge or shrink their own rank.
+    StaffManage,
+    /// AF-031: delete an account that has a history (enrolments,
+    /// recitations, attendance, certificates, حلقات, supervision; see
+    /// `users::has_history`). Without it only an account with no history is
+    /// deleted (`409 user_has_history`).
+    UsersDeleteAny,
+    /// AF-031: the daily-operations part of `/admin/settings`: read the
+    /// page, the support contact, institutions and their e-mail domains.
+    /// The two platform-wide switches stay behind [`Permission::AppSettings`].
+    OperationsSettings,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 47] = [
+    pub const ALL: [Permission; 50] = [
         Permission::ScopeAll,
         Permission::UsersManage,
         Permission::AdminDashboard,
@@ -279,6 +306,9 @@ impl Permission {
         Permission::ChangeRequestSeries,
         Permission::ChangeRequestDecide,
         Permission::RecordingsManage,
+        Permission::StaffManage,
+        Permission::UsersDeleteAny,
+        Permission::OperationsSettings,
     ];
 
     pub fn name(self) -> &'static str {
@@ -330,6 +360,9 @@ impl Permission {
             Permission::ChangeRequestSeries => "change_request_series",
             Permission::ChangeRequestDecide => "change_request_decide",
             Permission::RecordingsManage => "recordings_manage",
+            Permission::StaffManage => "staff_manage",
+            Permission::UsersDeleteAny => "users_delete_any",
+            Permission::OperationsSettings => "operations_settings",
         }
     }
 
@@ -576,7 +609,8 @@ impl RoleSettings {
     {
         match role {
             Role::Teacher | Role::Supervisor => RoleSettings::load(db).await,
-            Role::Admin | Role::Student => Ok(RoleSettings::ALL_ON),
+            // AF-031: no switch narrows platform staff (plan 3.2).
+            Role::Admin | Role::PlatformStaff | Role::Student => Ok(RoleSettings::ALL_ON),
         }
     }
 }
@@ -630,10 +664,75 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::SeriesPlaceChange
             | Permission::AttendanceSupervise
             | Permission::ChangeRequestDecide
-            | Permission::RecordingsManage => true,
+            | Permission::RecordingsManage
+            // AF-031: the super admin manages platform staff, deletes any
+            // account and holds the operations settings.
+            | Permission::StaffManage
+            | Permission::UsersDeleteAny
+            | Permission::OperationsSettings => true,
             // An admin is not enrolled, and a session without a halaqah
             // needs one: she picks the halaqah (400 room_required). AF-024
             // phase E: she decides change requests; she does not ask.
+            Permission::RoomJoin
+            | Permission::SessionAutoRoom
+            | Permission::ChangeRequestCreate
+            | Permission::ChangeRequestSeries => false,
+        },
+        // AF-031 (plan 3.2): the admin's daily operations, every permission
+        // listed by name (no shortcut through the admin arm), so a permission
+        // added later needs a decision here. No switch binds her.
+        Role::PlatformStaff => match p {
+            Permission::ScopeAll
+            | Permission::UsersManage
+            | Permission::AdminDashboard
+            | Permission::WebsiteListing
+            | Permission::CalendarConnect
+            | Permission::RoomCreate
+            | Permission::RoomAssignTeacher
+            | Permission::RoomEdit
+            | Permission::RoomMakePublic
+            | Permission::RoomArchive
+            | Permission::EnrollmentsView
+            | Permission::EnrollmentsManage
+            | Permission::EnrollDirect
+            | Permission::StudentsList
+            | Permission::Invite
+            | Permission::InstanceLinks
+            | Permission::ShareLinksAll
+            | Permission::SessionsManage
+            | Permission::SessionInstant
+            | Permission::AttendanceEdit
+            | Permission::SessionRun
+            | Permission::LiveObserve
+            | Permission::RecordsWrite
+            | Permission::SupervisionView
+            | Permission::SupervisionManage
+            | Permission::EnrollmentMove
+            | Permission::CertificateTemplates
+            | Permission::CertificatesIssue
+            | Permission::CertificatesAll
+            | Permission::UniversityEmailVerifyManual
+            | Permission::CoursesManage
+            | Permission::SeriesManage
+            | Permission::SeriesAddForTeacher
+            | Permission::SeriesCapacityEdit
+            | Permission::PlacesManage
+            | Permission::SessionTitles
+            | Permission::SeriesPlaceChange
+            | Permission::AttendanceSupervise
+            | Permission::ChangeRequestDecide
+            | Permission::RecordingsManage
+            | Permission::OperationsSettings => true,
+            // The super admin's five (plan 3.2): platform-wide switches and
+            // recording usage, the Google card, deleting a حلقة for good,
+            // platform staff themselves, deleting an account with history.
+            Permission::AppSettings
+            | Permission::GoogleAdmin
+            | Permission::RoomPurge
+            | Permission::StaffManage
+            | Permission::UsersDeleteAny => false,
+            // As the admin: not enrolled, picks the halaqah, decides
+            // change requests rather than asking.
             Permission::RoomJoin
             | Permission::SessionAutoRoom
             | Permission::ChangeRequestCreate
@@ -693,7 +792,10 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::SeriesCapacityEdit
             | Permission::PlacesManage
             | Permission::AttendanceSupervise
-            | Permission::ChangeRequestDecide => false,
+            | Permission::ChangeRequestDecide
+            | Permission::StaffManage
+            | Permission::UsersDeleteAny
+            | Permission::OperationsSettings => false,
         },
         // Phase 4 (study D3): on the halaqat she teaches herself she has the
         // teacher's rights, under the teacher switches; she also sees her
@@ -761,7 +863,10 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::CertificateTemplates
             | Permission::CertificatesAll
             | Permission::UniversityEmailVerifyManual
-            | Permission::CoursesManage => false,
+            | Permission::CoursesManage
+            | Permission::StaffManage
+            | Permission::UsersDeleteAny
+            | Permission::OperationsSettings => false,
         },
         Role::Student => matches!(p, Permission::RoomJoin),
     }
@@ -802,12 +907,14 @@ pub fn check_role(role: Role, p: Permission, s: &RoleSettings) -> Result<(), Den
 }
 
 /// End-user profile rules apply to this role: the four-part name (AF-017),
-/// Oman only and women only (AF-020), and an e-mail managed by Google for a
-/// linked account. Admins are exempt.
+/// Oman only and women only (AF-020). Admins are exempt; platform staff are
+/// not (AF-031 P15: women staff in Oman, a profile step like a مشرفة). The
+/// e-mail of a Google-linked account is managed by Google whatever the role
+/// (AF-031 plan 3.3; `auth::update_profile`).
 pub fn profile_rules_apply(role: Role) -> bool {
     match role {
         Role::Admin => false,
-        Role::Supervisor | Role::Teacher | Role::Student => true,
+        Role::PlatformStaff | Role::Supervisor | Role::Teacher | Role::Student => true,
     }
 }
 
@@ -817,7 +924,9 @@ pub fn profile_rules_apply(role: Role) -> bool {
 pub fn is_teaching_role(role: Role) -> bool {
     match role {
         Role::Teacher | Role::Supervisor => true,
-        Role::Admin | Role::Student => false,
+        // AF-031: platform staff run or listen to any حلقة through scope, as
+        // the admin does; they are not offered in the teacher picker.
+        Role::Admin | Role::PlatformStaff | Role::Student => false,
     }
 }
 
@@ -826,90 +935,257 @@ pub fn is_teaching_role(role: Role) -> bool {
 pub fn university_email_applies(role: Role) -> bool {
     match role {
         Role::Student => true,
-        Role::Admin | Role::Supervisor | Role::Teacher => false,
+        Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Teacher => false,
     }
 }
 
 /// `users.role` values that teach, for SQL: `role IN {TEACHING_ROLES_SQL}`.
 pub const TEACHING_ROLES_SQL: &str = "('teacher', 'supervisor')";
 
+/// AF-031 (plan 3.4, P11): the operational notices of "the admins" (the
+/// daily sign-ups digest, change requests and attendance notices with no
+/// مشرفة الأميرات) go to super admins and platform staff alike: staff are the
+/// ones who act. Each can switch them off in her notification settings.
+pub fn receives_admin_notices(role: Role) -> bool {
+    match role {
+        Role::Admin | Role::PlatformStaff => true,
+        Role::Supervisor | Role::Teacher | Role::Student => false,
+    }
+}
+
+/// `users.role` values of [`receives_admin_notices`], for SQL:
+/// `role IN {ADMIN_ROLES_SQL}` (tested against the function).
+pub const ADMIN_ROLES_SQL: &str = "('admin', 'platform_staff')";
+
+/// `403` code of the rank rule ([`may_manage_account`]).
+pub const ACCOUNT_LOCKED: &str = "account_locked";
+
+/// `403` code when inviting, creating or changing a role to or from
+/// `platform_staff` without [`Permission::StaffManage`].
+pub const STAFF_MANAGE_REQUIRED: &str = "staff_manage_required";
+
+/// AF-031 (plan 3.3): may an actor of role `actor` write the account of
+/// someone whose role is `target` (edit, e-mail, reset, delete, change the
+/// role)? An admin every role below her, never another admin: admin accounts
+/// are locked for everyone in the API (P17; the server commands change
+/// them). Platform staff the three roles below them. Nobody else. Reading is
+/// not restricted by this rule.
+pub fn may_manage_account(actor: Role, target: Role) -> bool {
+    match actor {
+        Role::Admin => match target {
+            Role::PlatformStaff | Role::Supervisor | Role::Teacher | Role::Student => true,
+            Role::Admin => false,
+        },
+        Role::PlatformStaff => match target {
+            Role::Supervisor | Role::Teacher | Role::Student => true,
+            Role::Admin | Role::PlatformStaff => false,
+        },
+        Role::Supervisor | Role::Teacher | Role::Student => false,
+    }
+}
+
+/// AF-031 (plan 3.5): may an account of this role be linked to a Google
+/// account found only by its e-mail address? Never an admin (AF-012): owning
+/// an address equal to an admin's gives nothing. An admin already linked by
+/// a server command signs in by her Google subject.
+pub fn google_link_by_email(role: Role) -> bool {
+    match role {
+        Role::Admin => false,
+        Role::PlatformStaff | Role::Supervisor | Role::Teacher | Role::Student => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The full (role, permission) table with every switch on (today).
+    /// The full (role, permission) table with the default switches.
     #[test]
     #[rustfmt::skip]
     fn allows_table_with_default_switches() {
         use Permission::*;
-        // (permission, admin, supervisor, teacher, student). The supervisor's
-        // room-scoped cells are "on her own halaqat" (the room relation
-        // decides); on her teachers' halaqat the relation gives her
-        // `SupervisionManage`'s actions (phase 5).
-        let table: [(Permission, bool, bool, bool, bool); 47] = [
-            (ScopeAll, true, false, false, false),
-            (UsersManage, true, false, false, false),
-            (AdminDashboard, true, false, false, false),
-            (AppSettings, true, false, false, false),
-            (GoogleAdmin, true, false, false, false),
-            (WebsiteListing, true, false, false, false),
-            (CalendarConnect, true, true, true, false),
-            (RoomCreate, true, true, true, false),
-            (RoomAssignTeacher, true, false, false, false),
-            (RoomEdit, true, true, true, false),
-            (RoomMakePublic, true, true, true, false),
-            (RoomArchive, true, true, true, false),
-            (RoomPurge, true, false, false, false),
-            (EnrollmentsView, true, true, true, false),
-            (EnrollmentsManage, true, true, true, false),
-            (EnrollDirect, true, true, false, false),
-            (RoomJoin, false, false, false, true),
-            (StudentsList, true, true, true, false),
-            (Invite, true, true, true, false),
-            (InstanceLinks, true, false, false, false),
-            (ShareLinksAll, true, false, false, false),
-            (SessionsManage, true, true, true, false),
-            (SessionInstant, true, true, true, false),
-            (SessionAutoRoom, false, true, true, false),
-            (AttendanceEdit, true, true, true, false),
-            (SessionRun, true, true, true, false),
-            (LiveObserve, true, true, false, false),
-            (RecordsWrite, true, true, true, false),
-            (SupervisionView, true, true, false, false),
-            (SupervisionManage, true, true, false, false),
-            (EnrollmentMove, true, true, false, false),
+        // (permission, admin, platform staff, supervisor, teacher, student).
+        // The supervisor's room-scoped cells are "on her own halaqat" (the
+        // room relation decides); on her teachers' halaqat the relation gives
+        // her `SupervisionManage`'s actions (phase 5). AF-031: platform staff
+        // have the admin's column minus five (plan 3.2).
+        let table: [(Permission, bool, bool, bool, bool, bool); 50] = [
+            (ScopeAll, true, true, false, false, false),
+            (UsersManage, true, true, false, false, false),
+            (AdminDashboard, true, true, false, false, false),
+            (AppSettings, true, false, false, false, false),
+            (GoogleAdmin, true, false, false, false, false),
+            (WebsiteListing, true, true, false, false, false),
+            (CalendarConnect, true, true, true, true, false),
+            (RoomCreate, true, true, true, true, false),
+            (RoomAssignTeacher, true, true, false, false, false),
+            (RoomEdit, true, true, true, true, false),
+            (RoomMakePublic, true, true, true, true, false),
+            (RoomArchive, true, true, true, true, false),
+            (RoomPurge, true, false, false, false, false),
+            (EnrollmentsView, true, true, true, true, false),
+            (EnrollmentsManage, true, true, true, true, false),
+            (EnrollDirect, true, true, true, false, false),
+            (RoomJoin, false, false, false, false, true),
+            (StudentsList, true, true, true, true, false),
+            (Invite, true, true, true, true, false),
+            (InstanceLinks, true, true, false, false, false),
+            (ShareLinksAll, true, true, false, false, false),
+            (SessionsManage, true, true, true, true, false),
+            (SessionInstant, true, true, true, true, false),
+            (SessionAutoRoom, false, false, true, true, false),
+            (AttendanceEdit, true, true, true, true, false),
+            (SessionRun, true, true, true, true, false),
+            (LiveObserve, true, true, true, false, false),
+            (RecordsWrite, true, true, true, true, false),
+            (SupervisionView, true, true, true, false, false),
+            (SupervisionManage, true, true, true, false, false),
+            (EnrollmentMove, true, true, true, false, false),
             // AF-018.
-            (CertificateTemplates, true, false, false, false),
-            (CertificatesIssue, true, true, true, false),
-            (CertificatesAll, true, false, false, false),
+            (CertificateTemplates, true, true, false, false, false),
+            (CertificatesIssue, true, true, true, true, false),
+            (CertificatesAll, true, true, false, false, false),
             // AF-024.
-            (UniversityEmailVerifyManual, true, false, false, false),
-            (CoursesManage, true, false, false, false),
-            (SeriesManage, true, true, true, false),
-            (SeriesAddForTeacher, true, true, false, false),
-            (SeriesCapacityEdit, true, true, false, false),
-            (PlacesManage, true, true, false, false),
-            (SessionTitles, true, true, true, false),
-            (SeriesPlaceChange, true, true, true, false),
+            (UniversityEmailVerifyManual, true, true, false, false, false),
+            (CoursesManage, true, true, false, false, false),
+            (SeriesManage, true, true, true, true, false),
+            (SeriesAddForTeacher, true, true, true, false, false),
+            (SeriesCapacityEdit, true, true, true, false, false),
+            (PlacesManage, true, true, true, false, false),
+            (SessionTitles, true, true, true, true, false),
+            (SeriesPlaceChange, true, true, true, true, false),
             // AF-024 phase D (D34): attendance in place of her أميرات.
-            (AttendanceSupervise, true, true, false, false),
+            (AttendanceSupervise, true, true, true, false, false),
             // AF-024 phase E: the series kind is off by default (its switch).
-            (ChangeRequestCreate, false, true, true, false),
-            (ChangeRequestSeries, false, false, false, false),
-            (ChangeRequestDecide, true, true, false, false),
+            (ChangeRequestCreate, false, false, true, true, false),
+            (ChangeRequestSeries, false, false, false, false, false),
+            (ChangeRequestDecide, true, true, true, false, false),
             // AF-007.
-            (RecordingsManage, true, true, true, false),
+            (RecordingsManage, true, true, true, true, false),
+            // AF-031.
+            (StaffManage, true, false, false, false, false),
+            (UsersDeleteAny, true, false, false, false, false),
+            (OperationsSettings, true, true, false, false, false),
         ];
         let s = RoleSettings::default();
         // Every permission is in the table exactly once.
         for p in Permission::ALL {
             assert_eq!(table.iter().filter(|row| row.0 == p).count(), 1, "{p:?}");
         }
-        for (p, admin, supervisor, teacher, student) in table {
+        for (p, admin, staff, supervisor, teacher, student) in table {
             assert_eq!(allows(Role::Admin, p, &s), admin, "admin {p:?}");
+            assert_eq!(allows(Role::PlatformStaff, p, &s), staff, "platform staff {p:?}");
             assert_eq!(allows(Role::Supervisor, p, &s), supervisor, "supervisor {p:?}");
             assert_eq!(allows(Role::Teacher, p, &s), teacher, "teacher {p:?}");
             assert_eq!(allows(Role::Student, p, &s), student, "student {p:?}");
+        }
+        // Plan 3.2: 50 permissions, the admin holds 46, platform staff 41.
+        assert_eq!(Permission::ALL.len(), 50);
+        assert_eq!(permission_names(Role::Admin, &RoleSettings::ALL_ON).len(), 46);
+        assert_eq!(permission_names(Role::PlatformStaff, &RoleSettings::ALL_ON).len(), 41);
+    }
+
+    /// AF-031 (plan 6.1): platform staff hold a subset of the admin's
+    /// permissions, and the admin's surplus is exactly the five of plan 3.2.
+    #[test]
+    fn platform_staff_is_the_admin_minus_five() {
+        for s in [RoleSettings::ALL_ON, RoleSettings::DEFAULTS] {
+            let mut missing: Vec<Permission> = Vec::new();
+            for p in Permission::ALL {
+                if allows(Role::PlatformStaff, p, &s) {
+                    assert!(allows(Role::Admin, p, &s), "staff hold {p:?}, the admin does not");
+                } else if allows(Role::Admin, p, &s) {
+                    missing.push(p);
+                }
+            }
+            assert_eq!(
+                missing,
+                vec![
+                    Permission::AppSettings,
+                    Permission::GoogleAdmin,
+                    Permission::RoomPurge,
+                    Permission::StaffManage,
+                    Permission::UsersDeleteAny,
+                ]
+            );
+        }
+    }
+
+    /// AF-031: no switch, alone or all together, changes what platform
+    /// staff may do; their settings are the admin's (`ALL_ON`).
+    #[test]
+    fn switches_never_change_platform_staff() {
+        let mut all_off = RoleSettings::ALL_ON;
+        for sw in RoleSwitch::ALL {
+            all_off.set(sw, false);
+        }
+        let mut cases = vec![RoleSettings::DEFAULTS, all_off];
+        for sw in RoleSwitch::ALL {
+            let mut s = RoleSettings::ALL_ON;
+            s.set(sw, false);
+            cases.push(s);
+        }
+        for s in cases {
+            for p in Permission::ALL {
+                assert_eq!(
+                    allows(Role::PlatformStaff, p, &s),
+                    allows(Role::PlatformStaff, p, &RoleSettings::ALL_ON),
+                    "{p:?} {s:?}"
+                );
+            }
+        }
+    }
+
+    /// AF-031 (plan 3.3, 6.1): the rank rule as a full 5 × 5 table.
+    #[test]
+    #[rustfmt::skip]
+    fn may_manage_account_table() {
+        use Role::*;
+        // (actor, [target admin, platform staff, supervisor, teacher, student])
+        let table: [(Role, [bool; 5]); 5] = [
+            (Admin,         [false, true,  true,  true,  true]),
+            (PlatformStaff, [false, false, true,  true,  true]),
+            (Supervisor,    [false, false, false, false, false]),
+            (Teacher,       [false, false, false, false, false]),
+            (Student,       [false, false, false, false, false]),
+        ];
+        assert_eq!(table.map(|r| r.0), Role::ALL);
+        for (actor, row) in table {
+            for (target, want) in Role::ALL.into_iter().zip(row) {
+                assert_eq!(may_manage_account(actor, target), want, "{actor:?} -> {target:?}");
+            }
+        }
+        // Whoever manages accounts holds `users_manage`; whoever manages
+        // platform staff holds `staff_manage`.
+        for actor in Role::ALL {
+            let any = Role::ALL.into_iter().any(|t| may_manage_account(actor, t));
+            assert_eq!(any, allows(actor, Permission::UsersManage, &RoleSettings::ALL_ON), "{actor:?}");
+            assert_eq!(
+                may_manage_account(actor, PlatformStaff),
+                allows(actor, Permission::StaffManage, &RoleSettings::ALL_ON),
+                "{actor:?}"
+            );
+        }
+    }
+
+    /// AF-031: "the admins" of the operational notices, in Rust and in SQL.
+    #[test]
+    fn admin_notice_roles() {
+        for r in Role::ALL {
+            assert_eq!(
+                ADMIN_ROLES_SQL.contains(&format!("'{}'", r.key())),
+                receives_admin_notices(r),
+                "{r:?}"
+            );
+        }
+        assert!(receives_admin_notices(Role::PlatformStaff));
+    }
+
+    /// AF-031 (plan 3.5): only the admin is never linked by e-mail.
+    #[test]
+    fn google_link_by_email_except_admins() {
+        for r in Role::ALL {
+            assert_eq!(google_link_by_email(r), r != Role::Admin, "{r:?}");
         }
     }
 
@@ -1007,6 +1283,11 @@ mod tests {
                     allows(Role::Student, p, &on),
                     "{name} student {p:?}"
                 );
+                assert_eq!(
+                    allows(Role::PlatformStaff, p, &s),
+                    allows(Role::PlatformStaff, p, &on),
+                    "{name} platform staff {p:?}"
+                );
             }
         }
     }
@@ -1070,6 +1351,8 @@ mod tests {
             assert_eq!(Role::parse(r.key()), Some(r));
         }
         assert_eq!(Role::parse("supervisor"), Some(Role::Supervisor));
+        assert_eq!(Role::parse("platform_staff"), Some(Role::PlatformStaff));
+        assert_eq!(Role::parse("platformstaff"), None);
         assert_eq!(Role::parse("Admin"), None);
         assert_eq!(Role::parse("Supervisor"), None);
         let keys: Vec<&str> = Role::ALL.iter().map(|r| r.key()).collect();
@@ -1085,6 +1368,12 @@ mod tests {
         let admin = permission_names(Role::Admin, &s);
         assert!(admin.contains(&"users_manage") && !admin.contains(&"room_join"));
         assert!(admin.contains(&"supervision_view"));
+        // AF-031: the admin's list without the five (plan 3.2).
+        let staff = permission_names(Role::PlatformStaff, &s);
+        let five = ["app_settings", "google_admin", "room_purge", "staff_manage", "users_delete_any"];
+        let want: Vec<&str> = admin.iter().copied().filter(|n| !five.contains(n)).collect();
+        assert_eq!(staff, want);
+        assert!(staff.contains(&"operations_settings"));
         // The supervisor: the teacher's list, the supervision screens and
         // (phase 5) organising her teachers' halaqat.
         let mut supervisor = permission_names(Role::Supervisor, &s);
@@ -1135,6 +1424,11 @@ mod tests {
             );
         }
         assert!(profile_rules_apply(Role::Supervisor));
+        // AF-031 (P15): platform staff follow the profile rules; the admin
+        // alone is exempt.
+        for r in Role::ALL {
+            assert_eq!(profile_rules_apply(r), r != Role::Admin, "{r:?}");
+        }
     }
 
     #[test]
@@ -1151,6 +1445,7 @@ mod tests {
             assert!(allows(Role::Teacher, p, &s), "{p:?}");
             assert!(allows(Role::Supervisor, p, &s), "{p:?}");
             assert!(allows(Role::Admin, p, &s), "{p:?}");
+            assert!(allows(Role::PlatformStaff, p, &s), "{p:?}");
             assert!(!allows(Role::Student, p, &s), "{p:?}");
         }
     }

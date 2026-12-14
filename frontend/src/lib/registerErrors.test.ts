@@ -35,6 +35,11 @@ describe("register errors", () => {
     }
   });
 
+  it("reads the code of a `{ message, code }` refusal (AF-031 user delete)", () => {
+    expect(registerErrorCode(axiosErr(409, { message: "x", code: "user_has_history" }))).toBe("user_has_history");
+    expect(registerErrorCode(axiosErr(403, { error: "account_locked", code: "other" }))).toBe("account_locked");
+  });
+
   it("falls back to the generic message", () => {
     expect(registerErrorKey(registerErrorCode(axiosErr(409, "conflict")))).toBe("auth.registerFailed");
     expect(registerErrorKey(registerErrorCode(new Error("network")))).toBe("auth.registerFailed");

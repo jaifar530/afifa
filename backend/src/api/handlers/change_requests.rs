@@ -85,7 +85,7 @@ fn err(status: StatusCode, code: &'static str) -> CodedError {
 fn no_students(auth: &AuthenticatedUser) -> Result<(), CodedError> {
     match auth.role {
         Role::Student => Err(CodedError::from(StatusCode::FORBIDDEN)),
-        Role::Admin | Role::Supervisor | Role::Teacher => Ok(()),
+        Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Teacher => Ok(()),
     }
 }
 
@@ -283,10 +283,14 @@ async fn deciders(conn: &mut PgConnection, teacher_id: Uuid) -> Result<Vec<Uuid>
     let switches = Switches::load(&mut *conn).await?;
     match decider_target(is_supervisor, supervisor, switches.supervisor_manage) {
         NoticeTarget::Supervisor(id) => Ok(vec![id]),
+        // AF-031 (P11): super admins and platform staff.
         NoticeTarget::Admins => {
-            sqlx::query_scalar("SELECT id FROM users WHERE role = 'admin' ORDER BY created_at")
-                .fetch_all(&mut *conn)
-                .await
+            sqlx::query_scalar(&format!(
+                "SELECT id FROM users WHERE role IN {} ORDER BY created_at",
+                authz::ADMIN_ROLES_SQL
+            ))
+            .fetch_all(&mut *conn)
+            .await
         }
     }
 }

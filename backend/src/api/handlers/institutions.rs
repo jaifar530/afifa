@@ -5,7 +5,9 @@
 //! - `GET /api/institutions` (public): the enabled ones; `?include=<code>` adds
 //!   that one even when disabled (a user's own stored value).
 //! - `GET/POST /api/admin/institutions`, `PUT/DELETE /api/admin/institutions/{code}`
-//!   (admins only, `403` otherwise). Errors: `{"error": code}`.
+//!   (`operations_settings`: AF-031, super admins and platform staff; `403`
+//!   otherwise). Errors: `{"error": code}`. Each write leaves one
+//!   `institution_changed` audit row (target type `institution`).
 //! - AF-024: `email_domains` (array) on the admin rows, create and update.
 
 use axum::{
@@ -16,7 +18,7 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::api::extractors::AuthenticatedUser;
+use crate::api::extractors::{AuthenticatedUser, ClientIp};
 use crate::api::handlers::auth::StatusError;
 use crate::api::AppState;
 use crate::institutions::{
@@ -25,9 +27,16 @@ use crate::institutions::{
 };
 use crate::university_email::ERR_INVALID_DOMAIN;
 
-// Managing institutions is an admin setting (AF-019 `authz`).
+// Managing institutions is an operations setting (AF-031, plan 3.2).
 fn require_admin(auth: &AuthenticatedUser) -> Result<(), StatusError> {
-    Ok(crate::authz::require(auth.actor(), crate::authz::Permission::AppSettings)?)
+    Ok(crate::authz::require(auth.actor(), crate::authz::Permission::OperationsSettings)?)
+}
+
+fn audited(auth: &AuthenticatedUser, ip: std::net::IpAddr) -> institutions::Audited<'_> {
+    institutions::Audited {
+        who: crate::audit::Who::from(auth),
+        ip: crate::audit::known_ip(ip),
+    }
 }
 
 fn bad_request(code: &'static str) -> StatusError {
@@ -150,11 +159,12 @@ pub async fn list_admin(
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
     Json(body): Json<Map<String, Value>>,
 ) -> Result<(StatusCode, Json<AdminInstitution>), StatusError> {
     require_admin(&auth)?;
     let input = parse_new(&body)?;
-    let row = institutions::create(&state.db, &input, auth.id).await?;
+    let row = institutions::create(&state.db, &input, auth.id, audited(&auth, ip)).await?;
     tracing::info!(admin = %auth.id, code = %row.code, "institution added");
     Ok((StatusCode::CREATED, Json(row)))
 }
@@ -163,12 +173,13 @@ pub async fn create(
 pub async fn update(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
     Path(code): Path<String>,
     Json(body): Json<Map<String, Value>>,
 ) -> Result<Json<AdminInstitution>, StatusError> {
     require_admin(&auth)?;
     let patch = parse_patch(&body)?;
-    let row = institutions::update(&state.db, &code, &patch, auth.id).await?;
+    let row = institutions::update(&state.db, &code, &patch, auth.id, audited(&auth, ip)).await?;
     tracing::info!(admin = %auth.id, code = %row.code, enabled = row.enabled, "institution changed");
     Ok(Json(row))
 }
@@ -177,10 +188,11 @@ pub async fn update(
 pub async fn delete(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
     Path(code): Path<String>,
 ) -> Result<StatusCode, StatusError> {
     require_admin(&auth)?;
-    institutions::delete(&state.db, &code).await?;
+    institutions::delete(&state.db, &code, audited(&auth, ip)).await?;
     tracing::info!(admin = %auth.id, code = %code, "institution deleted");
     Ok(StatusCode::NO_CONTENT)
 }

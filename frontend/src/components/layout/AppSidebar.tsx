@@ -171,7 +171,8 @@ export function AppSidebar({
     ...(user && can(user, "series_manage") && !can(user, "courses_manage")
       ? [{ to: "/my-series", label: t("courses.nav.mySeries"), icon: CalendarPlus, active: navActive.mySeries }]
       : []),
-    ...(user && can(user, "places_manage") && !can(user, "app_settings")
+    // AF-031: whoever opens «الإعدادات» (`operations_settings`) has the places there.
+    ...(user && can(user, "places_manage") && !can(user, "operations_settings")
       ? [{ to: "/supervision/places", label: t("courses.nav.places"), icon: MapPin, active: navActive.places }]
       : []),
   ];
@@ -306,7 +307,7 @@ export function AppSidebar({
         },
       },
       {
-        need: "app_settings",
+        need: "operations_settings",
         item: {
           to: "/admin/settings",
           label: t("adminSettings.nav"),
@@ -315,7 +316,8 @@ export function AppSidebar({
         },
       },
       {
-        need: "app_settings",
+        // AF-031: platform staff read the role switches; only the super admin changes them.
+        need: "users_manage",
         item: {
           to: "/admin/roles",
           label: t("rolePermissions.nav"),

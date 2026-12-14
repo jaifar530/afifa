@@ -146,6 +146,8 @@ pub struct UserStatsResponse {
     /// AF-019 phase 4: its own number (study 6.4).
     pub supervisors: i64,
     pub admins: i64,
+    /// AF-031: مشرفات المنصة, their own number next to `admins`.
+    pub platform_staff: i64,
 }
 
 /// Generic paginated response wrapper.

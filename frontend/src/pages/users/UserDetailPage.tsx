@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Pencil, Repeat, Trash2 } from "lucide-react";
+import { Lock, Pencil, Repeat, Trash2 } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { UserFormModal } from "../../components/users/UserFormModal";
@@ -21,6 +21,8 @@ import { roleBadgeVariant, roleTranslationKey } from "../../lib/roleLabels";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { useUser } from "../../data/users";
 import { fullName, shortName } from "../../lib/personName";
+import { accountLockReason, mayManageAccount } from "../../lib/permissions";
+import { useAuthStore } from "../../stores/authStore";
 
 export function UserDetailPage() {
   const { t } = useTranslation();
@@ -33,6 +35,7 @@ export function UserDetailPage() {
   const [roleOpen, setRoleOpen] = useState(false);
 
   const userQuery = useUser(id);
+  const viewer = useAuthStore((s) => s.user);
 
   const user = userQuery.data ?? null;
   const loading = userQuery.isPending;
@@ -63,6 +66,12 @@ export function UserDetailPage() {
     );
   }
 
+  // AF-031: the rank rule. A super admin account is locked for everyone; a
+  // مشرفة المنصة account unless the viewer has `staff_manage`. Locked: no edit,
+  // role change, e-mails or delete, and a short line why.
+  const manageable = mayManageAccount(viewer, user.role);
+  const lockReason = manageable ? null : (accountLockReason(viewer, user.role) ?? "users.locked.admin");
+
   return (
     <PageShell
       backTo={{ to: "/users", label: t("users.backToList") }}
@@ -75,30 +84,40 @@ export function UserDetailPage() {
       titleAside={<Badge variant={roleBadgeVariant(user.role)}>{t(roleTranslationKey(user.role))}</Badge>}
       meta={`${t("users.registrationDate")}: ${full(user.created_at)}`}
       actions={
-        <>
-          <Button type="button" variant="secondary" onClick={() => setFormOpen(true)}>
-            <span className="inline-flex items-center gap-2">
-              <Pencil className="h-4 w-4" />
-              {t("common.edit")}
-            </span>
-          </Button>
-          {user.role !== "admin" ? (
+        manageable ? (
+          <>
+            <Button type="button" variant="secondary" onClick={() => setFormOpen(true)}>
+              <span className="inline-flex items-center gap-2">
+                <Pencil className="h-4 w-4" />
+                {t("common.edit")}
+              </span>
+            </Button>
             <Button type="button" variant="secondary" onClick={() => setRoleOpen(true)}>
               <span className="inline-flex items-center gap-2">
                 <Repeat className="h-4 w-4" />
                 {t("users.roleDialog.title")}
               </span>
             </Button>
-          ) : null}
-          <Button type="button" variant="danger" onClick={() => setDeleteOpen(true)}>
-            <span className="inline-flex items-center gap-2">
-              <Trash2 className="h-4 w-4" />
-              {t("common.delete")}
-            </span>
-          </Button>
-        </>
+            <Button type="button" variant="danger" onClick={() => setDeleteOpen(true)}>
+              <span className="inline-flex items-center gap-2">
+                <Trash2 className="h-4 w-4" />
+                {t("common.delete")}
+              </span>
+            </Button>
+          </>
+        ) : undefined
       }
     >
+      {lockReason ? (
+        <p
+          className="flex items-start gap-2 rounded-xl border border-gray-200 bg-[var(--color-bg)] px-4 py-3 text-sm text-[var(--color-text)]"
+          role="note"
+          data-testid="account-locked"
+        >
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-text-muted)]" aria-hidden />
+          <span>{t(lockReason)}</span>
+        </p>
+      ) : null}
       <PageCard>
         <h2 className="mb-4 text-lg font-semibold text-[var(--color-text)]">{t("users.personalDetails")}</h2>
         <ProfileDetailsSummary user={user} />
@@ -113,7 +132,7 @@ export function UserDetailPage() {
         />
       ) : null}
 
-      {user.role === "teacher" ? (
+      {user.role === "teacher" && manageable ? (
         <PageCard data-testid="teacher-supervisor">
           <h2 className="mb-2 text-lg font-semibold text-[var(--color-text)]">{t("users.supervisor.title")}</h2>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -147,17 +166,19 @@ export function UserDetailPage() {
         />
       ) : null}
 
-      <UserNotificationsSection userId={user.id} />
+      <UserNotificationsSection userId={user.id} readOnly={!manageable} />
 
-      <UserFormModal
-        open={formOpen}
-        mode="edit"
-        user={user}
-        onClose={() => setFormOpen(false)}
-        onSaved={() => void userQuery.refetch()}
-      />
+      {manageable ? (
+        <UserFormModal
+          open={formOpen}
+          mode="edit"
+          user={user}
+          onClose={() => setFormOpen(false)}
+          onSaved={() => void userQuery.refetch()}
+        />
+      ) : null}
 
-      {user.role === "teacher" ? (
+      {user.role === "teacher" && manageable ? (
         <AssignSupervisorModal
           open={supervisorOpen}
           teacher={{ id: user.id, name: fullName(user) }}
@@ -167,20 +188,24 @@ export function UserDetailPage() {
         />
       ) : null}
 
-      <RoleChangeModal
-        open={roleOpen}
-        target={roleOpen ? roleTarget : null}
-        onClose={() => setRoleOpen(false)}
-        onChanged={() => void userQuery.refetch()}
-      />
+      {manageable ? (
+        <>
+          <RoleChangeModal
+            open={roleOpen}
+            target={roleOpen ? roleTarget : null}
+            onClose={() => setRoleOpen(false)}
+            onChanged={() => void userQuery.refetch()}
+          />
 
-      <DeleteConfirmModal
-        open={deleteOpen}
-        userId={user.id}
-        userName={user.name}
-        onClose={() => setDeleteOpen(false)}
-        onDeleted={() => navigate("/users", { replace: true })}
-      />
+          <DeleteConfirmModal
+            open={deleteOpen}
+            userId={user.id}
+            userName={user.name}
+            onClose={() => setDeleteOpen(false)}
+            onDeleted={() => navigate("/users", { replace: true })}
+          />
+        </>
+      ) : null}
     </PageShell>
   );
 }

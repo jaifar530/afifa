@@ -14,6 +14,8 @@ import { Table, type TableColumn } from "../ui/Table";
 
 interface UserNotificationsSectionProps {
   userId: string;
+  /** AF-031: the account is above the viewer's rank: the list without «إعادة الإرسال». */
+  readOnly?: boolean;
 }
 
 function statusBadgeVariant(status: NotificationStatus): "green" | "blue" | "gold" | "gray" {
@@ -31,7 +33,7 @@ function statusBadgeVariant(status: NotificationStatus): "green" | "blue" | "gol
   }
 }
 
-export function UserNotificationsSection({ userId }: UserNotificationsSectionProps) {
+export function UserNotificationsSection({ userId, readOnly = false }: UserNotificationsSectionProps) {
   const { t } = useTranslation();
   const { mediumTime } = useLocaleDate();
   const [resendError, setResendError] = useState<string | null>(null);
@@ -41,7 +43,8 @@ export function UserNotificationsSection({ userId }: UserNotificationsSectionPro
   const resendMutation = useResendUserNotification(userId, (message) => setResendError(message));
 
   const columns: TableColumn<UserNotificationItem>[] = useMemo(
-    () => [
+    () => {
+      const all: TableColumn<UserNotificationItem>[] = [
       {
         key: "template",
         header: t("users.notifications.template"),
@@ -114,8 +117,10 @@ export function UserNotificationsSection({ userId }: UserNotificationsSectionPro
           </div>
         ),
       },
-    ],
-    [t, mediumTime, resendingId, resendMutation],
+      ];
+      return readOnly ? all.filter((c) => c.key !== "actions") : all;
+    },
+    [t, mediumTime, resendingId, resendMutation, readOnly],
   );
 
   return (

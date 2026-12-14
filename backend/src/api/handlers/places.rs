@@ -92,7 +92,7 @@ async fn supervisor_institutions(db: &sqlx::PgPool, supervisor: Uuid) -> Result<
 async fn managed_institutions(db: &sqlx::PgPool, auth: &AuthenticatedUser) -> Result<Option<Vec<String>>, CodedError> {
     authz::require(auth.actor(), Permission::PlacesManage)?;
     match auth.role {
-        Role::Admin => Ok(None),
+        Role::Admin | Role::PlatformStaff => Ok(None),
         Role::Supervisor => Ok(Some(supervisor_institutions(db, auth.id).await?)),
         Role::Teacher | Role::Student => Err(CodedError::from(StatusCode::FORBIDDEN)),
     }
@@ -138,7 +138,7 @@ pub async fn list_places(
 ) -> Result<Json<PlacesResponse>, CodedError> {
     let filter = q.institution_code.as_deref().map(str::trim).filter(|s| !s.is_empty());
     match auth.role {
-        Role::Admin | Role::Supervisor => {
+        Role::Admin | Role::PlatformStaff | Role::Supervisor => {
             let managed = managed_institutions(&state.db, &auth).await?;
             let sql = format!(
                 "{PLACE_SELECT} WHERE ($1::text[] IS NULL OR p.institution_code = ANY($1))                  AND ($2::text IS NULL OR p.institution_code = $2) ORDER BY i.name_ar NULLS LAST, p.name_ar"

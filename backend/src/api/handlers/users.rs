@@ -180,6 +180,82 @@ fn parse_role(role: &str) -> Result<Role, StatusCode> {
     Role::parse(role).ok_or(StatusCode::BAD_REQUEST)
 }
 
+/// AF-031 (plan 3.3), the rank rule: `403 account_locked` unless the actor
+/// may write an account of this role ([`authz::may_manage_account`]): an
+/// admin account for nobody, a platform-staff account for the super admin
+/// only. A role this build does not know is locked as well. Every endpoint
+/// that writes, e-mails or resets another account asks it right after
+/// finding the account, before any other check of the request.
+pub(crate) fn require_rank(auth: &AuthenticatedUser, target: Option<Role>) -> Result<(), CodedError> {
+    if target.is_some_and(|t| authz::may_manage_account(auth.role, t)) {
+        Ok(())
+    } else {
+        Err(CodedError::new(StatusCode::FORBIDDEN, authz::ACCOUNT_LOCKED))
+    }
+}
+
+/// The role of account `id` (`None` for a value this build does not know);
+/// `404` when there is no such account.
+pub(crate) async fn account_role<'e, E>(db: E, id: Uuid) -> Result<Option<Role>, CodedError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let role: Option<String> = sqlx::query_scalar("SELECT role::text FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
+    role.map(|r| Role::parse(&r)).ok_or(CodedError::from(StatusCode::NOT_FOUND))
+}
+
+/// AF-031 (B2): inviting, creating or changing a role to or from
+/// `platform_staff` needs `staff_manage` (`403 staff_manage_required`).
+fn require_staff_manage(auth: &AuthenticatedUser) -> Result<(), CodedError> {
+    if auth.can(Permission::StaffManage) {
+        Ok(())
+    } else {
+        Err(CodedError::new(StatusCode::FORBIDDEN, authz::STAFF_MANAGE_REQUIRED))
+    }
+}
+
+/// AF-031 (plan 3.4): the account has a teaching or learning record, so
+/// deleting it (which cascades through the foreign keys to `users` and cannot
+/// be undone) needs `users_delete_any`. One `EXISTS` per table that holds
+/// such a record about her or done by her: حلقات she teaches, enrolments of
+/// any status, recitations (as student or grader), attendance rows (as
+/// student or the one who marked them), sheets she confirmed, certificates
+/// (received, issued or revoked), supervision rows (either side), seat
+/// changes, change requests (asked or decided), drawings on a live board
+/// (`session_strokes`, whose key has no `ON DELETE`: deleting her would
+/// fail), recordings she started, annotations she resolved. Bookkeeping is
+/// left out: sign-in tokens, notifications and their log, preferences,
+/// in-app notices, reminder claims, product events, the audit log, Google
+/// links and jobs, invitation links, course invitations, university e-mail
+/// codes, and who last changed a setting, a place, an institution, a
+/// template or a course.
+pub(crate) const HISTORY_SQL: &str = "(EXISTS (SELECT 1 FROM rooms WHERE teacher_id = $1) \
+     OR EXISTS (SELECT 1 FROM enrollments WHERE student_id = $1) \
+     OR EXISTS (SELECT 1 FROM recitations WHERE student_id = $1 OR teacher_id = $1) \
+     OR EXISTS (SELECT 1 FROM session_attendance WHERE student_id = $1 OR marked_by = $1) \
+     OR EXISTS (SELECT 1 FROM sessions WHERE attendance_confirmed_by = $1) \
+     OR EXISTS (SELECT 1 FROM certificates WHERE student_id = $1 OR issued_by = $1 OR revoked_by = $1) \
+     OR EXISTS (SELECT 1 FROM teacher_supervision WHERE teacher_id = $1 OR supervisor_id = $1) \
+     OR EXISTS (SELECT 1 FROM seat_changes WHERE student_id = $1) \
+     OR EXISTS (SELECT 1 FROM session_change_requests WHERE requested_by = $1 OR decided_by = $1) \
+     OR EXISTS (SELECT 1 FROM session_strokes WHERE created_by = $1) \
+     OR EXISTS (SELECT 1 FROM session_recordings WHERE started_by = $1) \
+     OR EXISTS (SELECT 1 FROM error_annotations WHERE resolved_by = $1))";
+
+/// [`HISTORY_SQL`] for one account.
+pub(crate) async fn has_history<'e, E>(db: E, id: Uuid) -> Result<bool, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    sqlx::query_scalar(&format!("SELECT {HISTORY_SQL}"))
+        .bind(id)
+        .fetch_one(db)
+        .await
+}
+
 pub async fn stats(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
@@ -220,12 +296,21 @@ pub async fn stats(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
+    // AF-031 (B2): platform staff too, next to `admins`.
+    let platform_staff: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM users WHERE role = 'platform_staff'::user_role",
+    )
+    .fetch_one(&state.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
     Ok(Json(UserStatsResponse {
         total,
         students,
         teachers,
         supervisors,
         admins,
+        platform_staff,
     }))
 }
 
@@ -290,19 +375,20 @@ pub async fn create_user(
     auth: AuthenticatedUser,
     ClientIp(ip): ClientIp,
     Json(req): Json<CreateUserRequest>,
-) -> Result<Json<UserPublic>, StatusCode> {
+) -> Result<Json<UserPublic>, CodedError> {
     require_users_manage(&auth)?;
 
     let role = parse_role(&req.role)?;
-    // Admins are created only with the `create-admin` command (AF-012): they
-    // sign in with a password, never through Google.
+    // Admins are created only with the server commands (AF-012, AF-031).
+    // AF-031: a مشرفة المنصة only by whoever manages them (`staff_manage`).
     match role {
-        Role::Admin => return Err(StatusCode::FORBIDDEN),
+        Role::Admin => return Err(StatusCode::FORBIDDEN.into()),
+        Role::PlatformStaff => require_staff_manage(&auth)?,
         Role::Supervisor | Role::Teacher | Role::Student => {}
     }
     let email = req.email.trim().to_lowercase();
     if email.is_empty() || req.name.trim().is_empty() {
-        return Err(StatusCode::BAD_REQUEST);
+        return Err(StatusCode::BAD_REQUEST.into());
     }
 
     let demo = validate_demographics(&DemographicsInput {
@@ -345,7 +431,7 @@ pub async fn create_user(
     // invitation (`POST /api/admin/staff`) is; it is audited the same way
     // (no e-mail is sent from this form).
     match role {
-        Role::Teacher | Role::Supervisor => audit::record(
+        Role::Teacher | Role::Supervisor | Role::PlatformStaff => audit::record(
             &mut tx,
             audit::Who::from(&auth),
             audit::Action::StaffInvited,
@@ -368,6 +454,28 @@ pub async fn create_user(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(Json(user))
+}
+
+/// The refusals of a role change that depend only on who asks and the two
+/// roles, in this order: `own_role`, `admin_role_locked` (to or from
+/// `admin`), `staff_manage_required` (to or from `platform_staff`),
+/// `account_locked` (the rank rule on the target's current role).
+fn role_change_refusal(actor: authz::Actor, from: Role, to: Role, target: Uuid) -> Option<CodedError> {
+    if target == actor.id {
+        return Some(CodedError::new(StatusCode::FORBIDDEN, "own_role"));
+    }
+    if from == Role::Admin || to == Role::Admin {
+        return Some(CodedError::new(StatusCode::FORBIDDEN, "admin_role_locked"));
+    }
+    if (from == Role::PlatformStaff || to == Role::PlatformStaff)
+        && !authz::allows(actor.role, Permission::StaffManage, &actor.settings)
+    {
+        return Some(CodedError::new(StatusCode::FORBIDDEN, authz::STAFF_MANAGE_REQUIRED));
+    }
+    if !authz::may_manage_account(actor.role, from) {
+        return Some(CodedError::new(StatusCode::FORBIDDEN, authz::ACCOUNT_LOCKED));
+    }
+    None
 }
 
 /// What an accepted role change does.
@@ -401,7 +509,11 @@ enum TeachersPlan {
 /// - nobody changes her own role (`403 own_role`);
 /// - an admin's role is never changed through the API, and nobody becomes an
 ///   admin (`403 admin_role_locked`): admins come from and go through the
-///   `create-admin` command, so the last admin cannot be demoted by mistake;
+///   server commands (`create-admin`, AF-031 `promote-admin` and
+///   `demote-admin`), so the last admin cannot be demoted by mistake;
+/// - AF-031: to or from `platform_staff` only with `staff_manage` (`403
+///   staff_manage_required`), and the target's current role must be one the
+///   actor may manage (the rank rule, `403 account_locked`);
 /// - a teacher (or a supervisor who teaches) who still has halaqat does not
 ///   become a student (`409 teacher_has_rooms`: the admin moves or removes
 ///   them first); teacher → supervisor keeps her halaqat;
@@ -413,7 +525,7 @@ enum TeachersPlan {
 #[allow(clippy::too_many_arguments)]
 async fn check_role_change(
     conn: &mut sqlx::PgConnection,
-    actor_id: Uuid,
+    actor: authz::Actor,
     from: Role,
     to: Role,
     target: Uuid,
@@ -421,11 +533,8 @@ async fn check_role_change(
     reassign_to: Option<Uuid>,
     unassign: bool,
 ) -> Result<RoleChangePlan, CodedError> {
-    if target == actor_id {
-        return Err(CodedError::new(StatusCode::FORBIDDEN, "own_role"));
-    }
-    if from == Role::Admin || to == Role::Admin {
-        return Err(CodedError::new(StatusCode::FORBIDDEN, "admin_role_locked"));
+    if let Some(refused) = role_change_refusal(actor, from, to, target) {
+        return Err(refused);
     }
     if from == to {
         return Ok(RoleChangePlan::Unchanged);
@@ -524,7 +633,7 @@ pub async fn change_role(
     let from = Role::parse(&current).ok_or(CodedError::server())?;
     let plan = check_role_change(
         &mut tx,
-        auth.id,
+        auth.actor(),
         from,
         to,
         id,
@@ -626,6 +735,23 @@ pub async fn update_user(
 ) -> Result<Json<UserPublic>, StatusError> {
     require_users_manage(&auth)?;
 
+    let existing = sqlx::query_as::<_, UserPublic>(
+        &format!("SELECT {USER_PUBLIC_COLUMNS} FROM users WHERE id = $1", USER_PUBLIC_COLUMNS = user_public_columns()),
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+    // AF-031 (plan 3.3, B6): the rank rule first. An admin account is
+    // locked for everyone, also for the admin herself (her own name goes
+    // through the profile endpoints): an e-mail change here would unlink a
+    // Google account and let a reset link go to the new address. (The
+    // answers of this endpoint keep their `{"error"}` shape.)
+    if !Role::parse(&existing.role).is_some_and(|target| authz::may_manage_account(auth.role, target)) {
+        return Err(StatusError::new(StatusCode::FORBIDDEN, authz::ACCOUNT_LOCKED));
+    }
+
     // Same name rules as sign-up (production checks the name first).
     let checked_name = match req.name.as_deref() {
         Some(n) => Some(
@@ -639,15 +765,6 @@ pub async fn update_user(
         Some(input) => Some(validate_parts(input).map_err(StatusError::name_part)?),
         None => None,
     };
-
-    let existing = sqlx::query_as::<_, UserPublic>(
-        &format!("SELECT {USER_PUBLIC_COLUMNS} FROM users WHERE id = $1", USER_PUBLIC_COLUMNS = user_public_columns()),
-    )
-    .bind(id)
-    .fetch_optional(&state.db)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .ok_or(StatusCode::NOT_FOUND)?;
 
     let has_demo = req.gender.is_some() || req.birth_year.is_some() || req.country_code.is_some();
     if req.name.is_none() && req.email.is_none() && req.role.is_none() && !has_demo && name_parts.is_none() {
@@ -785,6 +902,40 @@ pub async fn delete_user(
         ));
     }
 
+    // AF-031 (plan 3.3): the rank rule, as soon as the account is found.
+    let server_err = || {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(DeleteSelfError {
+                message: "خطأ في الخادم",
+                code: "server_error",
+            }),
+        )
+    };
+    let target_role: Option<String> = sqlx::query_scalar("SELECT role::text FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|_| server_err())?;
+    let Some(target_role) = target_role else {
+        return Err((
+            StatusCode::NOT_FOUND,
+            Json(DeleteSelfError {
+                message: "غير موجود",
+                code: "not_found",
+            }),
+        ));
+    };
+    if require_rank(&auth, Role::parse(&target_role)).is_err() {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(DeleteSelfError {
+                message: "لا يمكن تعديل هذا الحساب أو حذفه",
+                code: authz::ACCOUNT_LOCKED,
+            }),
+        ));
+    }
+
     let has_rooms: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM rooms WHERE teacher_id = $1)")
         .bind(id)
         .fetch_one(&state.db)
@@ -835,6 +986,31 @@ pub async fn delete_user(
             }),
         ));
     };
+    // The role may have changed since it was read: the rule again, on the
+    // locked row.
+    if require_rank(&auth, Role::parse(&target_role)).is_err() {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(DeleteSelfError {
+                message: "لا يمكن تعديل هذا الحساب أو حذفه",
+                code: authz::ACCOUNT_LOCKED,
+            }),
+        ));
+    }
+    // AF-031 (plan 3.4, P4): an account with a teaching or learning record
+    // is deleted only by whoever holds `users_delete_any` (the super admin);
+    // mistaken and duplicate sign-ups have none.
+    if !auth.can(Permission::UsersDeleteAny)
+        && has_history(&mut *tx, id).await.map_err(|_| delete_err())?
+    {
+        return Err((
+            StatusCode::CONFLICT,
+            Json(DeleteSelfError {
+                message: "لهذا الحساب سجل في المنصة، ولا يحذفه إلا مدير النظام",
+                code: "user_has_history",
+            }),
+        ));
+    }
     // AF-009: revoke a Google Calendar grant and drop the user from guest lists.
     crate::google::sync::queue_revocation_for_user(&mut tx, id)
         .await
@@ -871,7 +1047,7 @@ pub async fn send_session_guide(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
-) -> Result<Json<SendSessionGuideResponse>, StatusCode> {
+) -> Result<Json<SendSessionGuideResponse>, CodedError> {
     require_users_manage(&auth)?;
 
     let target: Option<(String, String, String, String)> = sqlx::query_as(
@@ -883,12 +1059,14 @@ pub async fn send_session_guide(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let Some((name, email, preferred_language, role)) = target else {
-        return Err(StatusCode::NOT_FOUND);
+        return Err(StatusCode::NOT_FOUND.into());
     };
+    // AF-031: the rank rule before anything else.
+    require_rank(&auth, Role::parse(&role))?;
 
     // The session guide is for those who teach (study 6.4).
     if !Role::parse(&role).is_some_and(authz::is_teaching_role) {
-        return Err(StatusCode::BAD_REQUEST);
+        return Err(StatusCode::BAD_REQUEST.into());
     }
 
     let vars = TemplateVars::new().with("name", name);
@@ -919,7 +1097,7 @@ pub async fn send_profile_reminder(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
-) -> Result<Json<SendProfileReminderResponse>, StatusCode> {
+) -> Result<Json<SendProfileReminderResponse>, CodedError> {
     require_users_manage(&auth)?;
 
     let target: Option<(String, String, String, String, bool)> = sqlx::query_as(
@@ -932,16 +1110,16 @@ pub async fn send_profile_reminder(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let Some((name, email, preferred_language, role, profile_completion_pending)) = target else {
-        return Err(StatusCode::NOT_FOUND);
+        return Err(StatusCode::NOT_FOUND.into());
     };
 
-    match Role::parse(&role) {
-        Some(Role::Supervisor | Role::Teacher | Role::Student) => {}
-        Some(Role::Admin) | None => return Err(StatusCode::BAD_REQUEST),
-    }
+    // AF-031: the rank rule (an admin target was `400` before; it is
+    // `403 account_locked` now, like every write on an admin account). The
+    // super admin may remind platform staff: their profile rules apply.
+    require_rank(&auth, Role::parse(&role))?;
 
     if !profile_completion_pending {
-        return Err(StatusCode::CONFLICT);
+        return Err(StatusCode::CONFLICT.into());
     }
 
     let base = state.config.app_base_url.trim_end_matches('/');
@@ -1004,8 +1182,9 @@ struct CustomEmailTarget {
 
 async fn load_custom_email_target(
     db: &sqlx::PgPool,
+    auth: &AuthenticatedUser,
     id: Uuid,
-) -> Result<CustomEmailTarget, StatusCode> {
+) -> Result<CustomEmailTarget, CodedError> {
     let target: Option<(String, String, String)> = sqlx::query_as(
         "SELECT name, email, role::text FROM users WHERE id = $1",
     )
@@ -1015,13 +1194,15 @@ async fn load_custom_email_target(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let Some((name, email, role)) = target else {
-        return Err(StatusCode::NOT_FOUND);
+        return Err(StatusCode::NOT_FOUND.into());
     };
 
-    let role = match Role::parse(&role) {
-        Some(r @ (Role::Supervisor | Role::Teacher | Role::Student)) => r,
-        Some(Role::Admin) | None => return Err(StatusCode::BAD_REQUEST),
-    };
+    // AF-031 (plan 4.3): the rank rule replaces the old `400` for an admin
+    // target: nobody e-mails an admin from here, platform staff only the
+    // three roles below them, the super admin also platform staff.
+    let role = Role::parse(&role);
+    require_rank(auth, role)?;
+    let role = role.ok_or(CodedError::server())?;
 
     Ok(CustomEmailTarget {
         name,
@@ -1084,7 +1265,7 @@ fn custom_message_template(role: Role) -> &'static str {
     match role {
         Role::Student => "student_custom_message",
         // A supervisor gets the teacher wording (study 6.4).
-        Role::Supervisor | Role::Teacher | Role::Admin => "teacher_custom_message",
+        Role::Supervisor | Role::Teacher | Role::Admin | Role::PlatformStaff => "teacher_custom_message",
     }
 }
 
@@ -1093,10 +1274,10 @@ pub async fn preview_custom_email(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
     Json(body): Json<CustomEmailRequest>,
-) -> Result<Json<CustomEmailPreviewResponse>, StatusCode> {
+) -> Result<Json<CustomEmailPreviewResponse>, CodedError> {
     require_users_manage(&auth)?;
 
-    let target = load_custom_email_target(&state.db, id).await?;
+    let target = load_custom_email_target(&state.db, &auth, id).await?;
     let (subject, message) = validate_custom_email(&body)?;
     let locale = resolve_sender_locale(&state.db, auth.id, body.locale.as_deref()).await?;
     let vars = custom_email_vars(&target.name, &subject, &message);
@@ -1118,10 +1299,10 @@ pub async fn send_custom_email(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
     Json(body): Json<CustomEmailRequest>,
-) -> Result<Json<SendCustomEmailResponse>, StatusCode> {
+) -> Result<Json<SendCustomEmailResponse>, CodedError> {
     require_users_manage(&auth)?;
 
-    let target = load_custom_email_target(&state.db, id).await?;
+    let target = load_custom_email_target(&state.db, &auth, id).await?;
     let (subject, message) = validate_custom_email(&body)?;
     let locale = resolve_sender_locale(&state.db, auth.id, body.locale.as_deref()).await?;
     let vars = custom_email_vars(&target.name, &subject, &message);
@@ -1218,21 +1399,16 @@ pub async fn resend_user_notification(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Path((user_id, notification_id)): Path<(Uuid, Uuid)>,
-) -> Result<Json<ResendNotificationResponse>, StatusCode> {
+) -> Result<Json<ResendNotificationResponse>, CodedError> {
     require_users_manage(&auth)?;
 
+    // AF-031: `404` for no such account, then the rank rule, before the
+    // mail check, so the refusal is the same with mail on or off.
+    let role = account_role(&state.db, user_id).await?;
+    require_rank(&auth, role)?;
+
     if !state.config.notifications_enabled {
-        return Err(StatusCode::SERVICE_UNAVAILABLE);
-    }
-
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)")
-        .bind(user_id)
-        .fetch_one(&state.db)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    if !exists {
-        return Err(StatusCode::NOT_FOUND);
+        return Err(StatusCode::SERVICE_UNAVAILABLE.into());
     }
 
     let status: Option<String> = sqlx::query_scalar(
@@ -1245,11 +1421,11 @@ pub async fn resend_user_notification(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let Some(status) = status else {
-        return Err(StatusCode::NOT_FOUND);
+        return Err(StatusCode::NOT_FOUND.into());
     };
 
     if status == "sending" {
-        return Err(StatusCode::CONFLICT);
+        return Err(StatusCode::CONFLICT.into());
     }
 
     let result = sqlx::query(
@@ -1264,7 +1440,7 @@ pub async fn resend_user_notification(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     if result.rows_affected() == 0 {
-        return Err(StatusCode::CONFLICT);
+        return Err(StatusCode::CONFLICT.into());
     }
 
     Ok(Json(ResendNotificationResponse { queued: true }))

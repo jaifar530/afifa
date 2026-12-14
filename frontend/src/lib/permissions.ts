@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type { Role } from "../types";
+
 /**
  * AF-019: what the signed-in user may do, from `permissions` in
  * `GET /api/auth/me` (the server's `authz::Permission` names). The website
  * shows and hides actions from this list only; the server checks every
  * request anyway. `user.role` is used only to pick the home dashboard and the
- * badges.
+ * badges, and (AF-031) for the rank of a target account.
  */
 
 export const PERMISSIONS = [
@@ -70,6 +72,14 @@ export const PERMISSIONS = [
   "change_request_decide",
   // AF-007: record her own sessions; the admin any (only while recording is on).
   "recordings_manage",
+  // AF-031: the super admin only. Invite, promote, demote, edit and delete
+  // مشرفات المنصة; delete an account that has history.
+  "staff_manage",
+  "users_delete_any",
+  // AF-031: the super admin and platform staff. `/admin/settings`: support
+  // contact, institutions and their e-mail domains (the two platform switches
+  // and the recordings usage stay behind `app_settings`).
+  "operations_settings",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -80,6 +90,39 @@ type Actor = { id: string; permissions?: readonly string[] | null } | null | und
 /** True when the server lists the permission for this user. No list, no permission. */
 export function can(user: WithPermissions, permission: Permission): boolean {
   return Array.isArray(user?.permissions) && user.permissions.includes(permission);
+}
+
+/**
+ * AF-031: the rank rule for accounts (server `authz::may_manage_account`).
+ * A super admin account is locked for everyone (server commands manage it);
+ * a مشرفة المنصة account needs `staff_manage`; the three lower roles need
+ * `users_manage`. Reading is not restricted.
+ */
+export function mayManageAccount(viewer: WithPermissions, targetRole: Role | string | null | undefined): boolean {
+  if (!can(viewer, "users_manage") || !targetRole) return false;
+  if (targetRole === "admin") return false;
+  if (targetRole === "platform_staff") return can(viewer, "staff_manage");
+  return true;
+}
+
+/** AF-031: the short line that says why an account is locked, or null when it is not. */
+export function accountLockReason(
+  viewer: WithPermissions,
+  targetRole: Role | string | null | undefined,
+): "users.locked.admin" | "users.locked.platformStaff" | null {
+  if (targetRole === "admin") return "users.locked.admin";
+  if (targetRole === "platform_staff" && !can(viewer, "staff_manage")) return "users.locked.platformStaff";
+  return null;
+}
+
+/**
+ * AF-031: the roles this viewer may give in the role dialog and the forms.
+ * «مشرفة المنصة» only with `staff_manage`; `admin` never (server command).
+ */
+export function assignableRoles(viewer: WithPermissions): ("student" | "teacher" | "supervisor" | "platform_staff")[] {
+  return can(viewer, "staff_manage")
+    ? ["student", "teacher", "supervisor", "platform_staff"]
+    : ["student", "teacher", "supervisor"];
 }
 
 /**

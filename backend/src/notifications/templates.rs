@@ -469,14 +469,19 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         "staff_invite" => {
             // AF-019 phase 2: the admin added this address as staff. No name
             // in it: the address was typed by the admin and is not verified.
-            // Phase 4: `staff_role` = `supervisor` names that role.
-            let supervisor = vars.values.get("staff_role").map(String::as_str) == Some("supervisor");
+            // Phase 4: `staff_role` = `supervisor` names that role; AF-031:
+            // `platform_staff` too, each by its full name (plan 3.6).
+            let staff_role = vars.values.get("staff_role").map(String::as_str);
+            let supervisor = staff_role == Some("supervisor");
+            let platform_staff = staff_role == Some("platform_staff");
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
                     "أضافتكِ إدارة عفيفة إلى المنصة",
                     "السلام عليكم ورحمة الله",
-                    if supervisor {
-                        "أضافتكِ إدارة عفيفة إلى منصة تعليم القرآن الكريم بصفة مشرفة، تتابعين فيها أميرات سلاسل الحلقات اللاتي تُسندهنّ الإدارة إليكِ وطالباتهنّ."
+                    if platform_staff {
+                        "أضافكِ مدير النظام إلى منصة عفيفة لتعليم القرآن الكريم بصفة مشرفة المنصة، تتابعين فيها العمل اليومي للمنصة: المستخدمات وسلاسل الحلقات والمقررات والشهادات والدعم."
+                    } else if supervisor {
+                        "أضافتكِ إدارة عفيفة إلى منصة تعليم القرآن الكريم بصفة مشرفة الأميرات، تتابعين فيها أميرات سلاسل الحلقات اللاتي تُسندهنّ الإدارة إليكِ وطالباتهنّ."
                     } else {
                         "أضافتكِ إدارة عفيفة إلى منصة تعليم القرآن الكريم بصفة أميرة سلسلة حلقات."
                     },
@@ -486,8 +491,10 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 "fr" => (
                     "Vous avez été ajoutée à Afifa",
                     "Assalamou alaykoum",
-                    if supervisor {
-                        "L'administration d'Afifa vous a ajoutée à la plateforme en tant que superviseure : vous suivez les enseignantes que l'administration vous confie et leurs étudiantes."
+                    if platform_staff {
+                        "Le super administrateur d'Afifa vous a ajoutée à la plateforme en tant que membre de l'équipe de la plateforme : vous assurez son fonctionnement quotidien (utilisatrices, halaqat, cursus, certificats et assistance)."
+                    } else if supervisor {
+                        "L'administration d'Afifa vous a ajoutée à la plateforme en tant que superviseure des enseignantes : vous suivez les enseignantes que l'administration vous confie et leurs étudiantes."
                     } else {
                         "L'administration d'Afifa vous a ajoutée à la plateforme en tant qu'enseignante."
                     },
@@ -497,8 +504,10 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 _ => (
                     "You have been added to Afifa",
                     "Assalamu alaykum",
-                    if supervisor {
-                        "The Afifa administration has added you to the platform as a supervisor: you follow the teachers the administration assigns to you and their students."
+                    if platform_staff {
+                        "The Afifa super admin has added you to the platform as platform staff: you run its daily operations (users, halaqat, courses, certificates and support)."
+                    } else if supervisor {
+                        "The Afifa administration has added you to the platform as a teachers' supervisor: you follow the teachers the administration assigns to you and their students."
                     } else {
                         "The Afifa administration has added you to the platform as a teacher."
                     },
@@ -2131,6 +2140,24 @@ mod tests {
         }
     }
 
+    /// AF-031 (plan 3.6): every e-mail in Arabic, and each staff invitation,
+    /// names a مشرفة's role in full (only the possessive «مشرفتكِ» stands
+    /// alone).
+    #[test]
+    fn every_email_names_the_role_in_full() {
+        let bare = crate::notifications::format::bare_supervisor_words;
+        let mut rendered: Vec<(String, RenderedEmail)> =
+            KEYS.iter().map(|k| (k.to_string(), render(k, "ar", &vars()))).collect();
+        for role in ["teacher", "supervisor", "platform_staff"] {
+            rendered.push((format!("staff_invite/{role}"), render("staff_invite", "ar", &vars().with("staff_role", role))));
+        }
+        for (what, r) in &rendered {
+            for part in [&r.subject, &r.text, &r.html] {
+                assert_eq!(bare(part), Vec::<String>::new(), "{what}");
+            }
+        }
+    }
+
     /// AF-019 phase 4: the staff invitation names the role.
     #[test]
     fn staff_invite_names_the_supervisor() {
@@ -2138,13 +2165,21 @@ mod tests {
         let teacher = render("staff_invite", "ar", &base);
         assert!(teacher.text.contains("بصفة أميرة سلسلة حلقات"), "{}", teacher.text);
         let sup = render("staff_invite", "ar", &base.clone().with("staff_role", "supervisor"));
-        assert!(sup.text.contains("بصفة مشرفة"), "{}", sup.text);
+        assert!(sup.text.contains("بصفة مشرفة الأميرات"), "{}", sup.text);
         assert!(!sup.text.contains("أميرة سلسلة حلقات."), "{}", sup.text);
         assert!(sup.html.contains("dir=\"rtl\""));
         let en = render("staff_invite", "en", &TemplateVars::new().with("staff_role", "supervisor"));
-        assert!(en.text.contains("as a supervisor"), "{}", en.text);
+        assert!(en.text.contains("as a teachers' supervisor"), "{}", en.text);
         let fr = render("staff_invite", "fr", &TemplateVars::new().with("staff_role", "supervisor"));
-        assert!(fr.text.contains("superviseure"), "{}", fr.text);
+        assert!(fr.text.contains("superviseure des enseignantes"), "{}", fr.text);
+        // AF-031: platform staff, by its full name, never the أميرة text.
+        let staff = render("staff_invite", "ar", &base.clone().with("staff_role", "platform_staff"));
+        assert!(staff.text.contains("بصفة مشرفة المنصة"), "{}", staff.text);
+        assert!(!staff.text.contains("أميرة سلسلة حلقات") && !staff.text.contains("مشرفة الأميرات"), "{}", staff.text);
+        let en = render("staff_invite", "en", &TemplateVars::new().with("staff_role", "platform_staff"));
+        assert!(en.text.contains("as platform staff"), "{}", en.text);
+        let fr = render("staff_invite", "fr", &TemplateVars::new().with("staff_role", "platform_staff"));
+        assert!(fr.text.contains("équipe de la plateforme"), "{}", fr.text);
     }
 
     /// AF-018: the certificate e-mail in three languages; the achievement line only when

@@ -10,7 +10,10 @@ import { Modal } from "../ui/Modal";
 import { FormSelect } from "../ui/select";
 import { useChangeUserRole, useCreateUser, useUpdateUser } from "../../data/users";
 import { userFacingApiError } from "../../lib/api";
-import { registerErrorCode } from "../../lib/registerErrors";
+import { ACCOUNT_ERROR_KEYS, registerErrorCode } from "../../lib/registerErrors";
+import { accountLockReason, assignableRoles, mayManageAccount } from "../../lib/permissions";
+import { roleTranslationKey } from "../../lib/roleLabels";
+import { useAuthStore } from "../../stores/authStore";
 import {
   allPartsFilled,
   anyPartFilled,
@@ -38,6 +41,9 @@ export const ROLE_CHANGE_ERROR_KEYS: Record<string, string> = {
   // AF-019 phase 4: her teachers need a decision, which the role dialog asks.
   supervisor_has_teachers: "users.roleChange.supervisorUseDialog",
   invalid_reassign: "users.roleChange.invalidReassign",
+  // AF-031: the rank rule, and to or from مشرفة المنصة without `staff_manage`.
+  account_locked: "users.accountErrors.accountLocked",
+  staff_manage_required: "users.roleChange.staffManageRequired",
 };
 
 interface UserFormModalProps {
@@ -56,6 +62,11 @@ export function UserFormModal({
   onSaved,
 }: UserFormModalProps) {
   const { t } = useTranslation();
+  const viewer = useAuthStore((s) => s.user);
+  // AF-031: the rank rule. The pages do not open the form for a locked
+  // account; if one is ever opened, it says why and saves nothing.
+  const locked = mode === "edit" && !!user && !mayManageAccount(viewer, user.role);
+  const lockReason = locked && user ? accountLockReason(viewer, user.role) : null;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("student");
@@ -82,7 +93,11 @@ export function UserFormModal({
       onSaved();
       onClose();
     },
-    (message) => setError(message),
+    (message, err) => {
+      const code = registerErrorCode(err);
+      const key = code ? ACCOUNT_ERROR_KEYS[code] : undefined;
+      setError(key ? t(key) : message);
+    },
   );
   // AF-019 phase 2: a role change goes through its own endpoint, before the
   // other fields are saved.
@@ -118,7 +133,7 @@ export function UserFormModal({
   }, [open, mode, user]);
 
   async function submit(dropEnrollments: boolean) {
-    if (loading) return;
+    if (loading || locked) return;
     setError(null);
     const demo = demographicsPayload(demographics, { omitEmpty: true });
 
@@ -179,6 +194,15 @@ export function UserFormModal({
       });
     }
   }
+
+  // Admins are made on the server (create-admin, promote-admin), never here;
+  // AF-031: «مشرفة المنصة» by invitation (with the address confirmation) or a
+  // role change, with `staff_manage`, never by «إضافة مستخدم». An account
+  // keeps its own role in the list so the form shows it.
+  const roleOptions: Role[] = [
+    ...(mode === "create" ? assignableRoles(viewer).filter((r) => r !== "platform_staff") : assignableRoles(viewer)),
+  ];
+  if (mode === "edit" && user && !roleOptions.includes(user.role)) roleOptions.push(user.role);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -247,16 +271,7 @@ export function UserFormModal({
               setRole(v as typeof role);
               setConfirmDrop(false);
             }}
-            options={[
-              { value: "student", label: t("auth.student") },
-              { value: "teacher", label: t("auth.teacher") },
-              { value: "supervisor", label: t("auth.supervisor") },
-              // Admins are created on the server (create-admin), not here; an
-              // existing admin keeps the option so the form shows their role.
-              ...(mode === "edit" && user?.role === "admin"
-                ? [{ value: "admin", label: t("auth.admin") }]
-                : []),
-            ]}
+            options={roleOptions.map((value) => ({ value, label: t(roleTranslationKey(value)) }))}
           />
         </div>
         {mode === "create" ? (
@@ -275,6 +290,11 @@ export function UserFormModal({
           </div>
         ) : null}
         <DemographicsFields value={demographics} onChange={setDemographics} />
+        {lockReason ? (
+          <p className="text-sm text-[var(--color-text-muted)]" role="note">
+            {t(lockReason)}
+          </p>
+        ) : null}
         {error ? (
           <p className="text-center text-sm text-red-600" role="alert">
             {error}
@@ -296,7 +316,7 @@ export function UserFormModal({
           <Button type="button" variant="secondary" className="min-w-0 flex-1" onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button type="submit" variant="primary" className="min-w-0 flex-1" loading={loading}>
+          <Button type="submit" variant="primary" className="min-w-0 flex-1" loading={loading} disabled={locked}>
             {t("common.save")}
           </Button>
         </div>

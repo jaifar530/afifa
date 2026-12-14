@@ -33,6 +33,25 @@ enum Commands {
         #[arg(long)]
         password: String,
     },
+    /// AF-031: make the account with this Google account ID a super admin.
+    /// `--email`, if given, must be that account's address. Prints the user
+    /// id, never the address.
+    PromoteAdmin {
+        #[arg(long)]
+        google_sub: Option<String>,
+        #[arg(long)]
+        email: Option<String>,
+    },
+    /// AF-031: make an admin a teacher or a student again (never the last
+    /// admin). Found by `--google-sub`, or by `--email` alone.
+    DemoteAdmin {
+        #[arg(long)]
+        google_sub: Option<String>,
+        #[arg(long)]
+        email: Option<String>,
+        #[arg(long)]
+        to: String,
+    },
     /// AF-024 (B5): run the scheduler jobs once with the clock at `--now`
     /// (RFC 3339; default: the real time) and exit. Queued e-mails are sent
     /// by the running server's worker. Fix pass 1 (finding 15): `--now` only
@@ -93,6 +112,37 @@ async fn create_admin(name: String, email: String, password: String) -> Result<(
     Ok(())
 }
 
+/// AF-031: `promote-admin` and `demote-admin` (`maqraa::admin_commands`).
+/// Never migrates: refuses while migrations are pending, as `run-jobs` does.
+/// One line on success (the user id, on stdout), one line on refusal (on
+/// stderr, exit status 1), nothing else: no log subscriber is installed, so
+/// the startup log lines of the other commands are not printed either.
+async fn role_command(promote: bool, google_sub: Option<String>, email: Option<String>, to: String) -> Result<()> {
+    let config = AppConfig::load()?;
+    let pool = create_pool(&config.database_url).await?;
+    let pending = pending_migrations(&pool)
+        .await
+        .map_err(|e| anyhow::anyhow!("cannot read the migrations of the database: {e}"))?;
+    if !pending.is_empty() {
+        anyhow::bail!("the database is not migrated (pending: {pending:?}); start the server once first");
+    }
+    let (name, outcome) = if promote {
+        ("promote-admin", maqraa::admin_commands::promote_admin(&pool, google_sub.as_deref(), email.as_deref()).await)
+    } else {
+        ("demote-admin", maqraa::admin_commands::demote_admin(&pool, google_sub.as_deref(), email.as_deref(), &to).await)
+    };
+    match outcome {
+        Ok(change) => {
+            println!("{name}: {change}");
+            Ok(())
+        }
+        Err(e) => {
+            eprintln!("{name}: {e}");
+            std::process::exit(1);
+        }
+    }
+}
+
 async fn run_jobs(now: Option<String>) -> Result<()> {
     init_tracing()?;
     let allow = std::env::var(ALLOW_CLOCK_VAR).ok();
@@ -141,6 +191,10 @@ async fn main() -> Result<()> {
             email,
             password,
         }) => create_admin(name, email, password).await,
+        Some(Commands::PromoteAdmin { google_sub, email }) => {
+            role_command(true, google_sub, email, String::new()).await
+        }
+        Some(Commands::DemoteAdmin { google_sub, email, to }) => role_command(false, google_sub, email, to).await,
         Some(Commands::RunJobs { now }) => run_jobs(now).await,
         None => run_server().await,
     }

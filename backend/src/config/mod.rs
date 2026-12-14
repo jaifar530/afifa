@@ -191,7 +191,7 @@ pub fn parse_website_origins(raw: &str) -> Vec<String> {
 
 /// Roles a user can have (`users.role`): the keys of `authz::Role::ALL`
 /// (a unit test in `authz` keeps them equal).
-pub const USER_ROLES: [&str; 4] = ["admin", "supervisor", "teacher", "student"];
+pub const USER_ROLES: [&str; 5] = ["admin", "platform_staff", "supervisor", "teacher", "student"];
 
 /// Password sign-in is for staff only unless `PASSWORD_LOGIN_ROLES` says otherwise.
 pub const DEFAULT_PASSWORD_LOGIN_ROLES: &str = "admin";
@@ -615,7 +615,13 @@ mod registration_config_tests {
         c.password_login_roles = parse_password_login_roles(Some("student,teacher,admin"));
         assert_eq!(c.password_login_mode(), "staff_only");
         c.password_login_roles = parse_password_login_roles(Some("student,teacher,supervisor,admin"));
+        assert_eq!(c.password_login_mode(), "staff_only", "AF-031: platform staff is a role too");
+        c.password_login_roles =
+            parse_password_login_roles(Some("student,teacher,supervisor,platform_staff,admin"));
         assert_eq!(c.password_login_mode(), "all");
+        assert!(c.password_login_allowed("platform_staff"));
+        // The production default keeps platform staff on Google (plan 3.5).
+        assert!(!AppConfig::for_tests().password_login_allowed("platform_staff"));
     }
 
     #[test]
