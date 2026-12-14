@@ -935,9 +935,21 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             };
             // AF-035 (plan 5.9.6, `att.meet.reminderLeft`): a sheet read from
             // Google Meet with students left says how many need her decision.
-            let left = match locale {
-                "ar" => "بقيت {{left_count}} طالبات تحتاج قراركِ في حضور حلقة اليوم.",
-                "fr" => "{{left_count}} étudiantes de la séance d'aujourd'hui attendent encore votre décision.",
+            // The number decides the words, as the website's `reminderLeft`
+            // plural forms do: 1, 2, 3 to 10, and 11 or more.
+            let left_n: usize = vars
+                .values
+                .get("left_count")
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(3);
+            let left = match (locale, left_n) {
+                ("ar", 1) => "بقيت طالبة واحدة تحتاج قراركِ في حضور حلقة اليوم.",
+                ("ar", 2) => "بقيت طالبتان تحتاجان قراركِ في حضور حلقة اليوم.",
+                ("ar", 3..=10) => "بقيت {{left_count}} طالبات يحتجن قراركِ في حضور حلقة اليوم.",
+                ("ar", _) => "بقيت {{left_count}} طالبة تحتاج قراركِ في حضور حلقة اليوم.",
+                ("fr", 1) => "1 étudiante de la séance d'aujourd'hui attend encore votre décision.",
+                ("fr", _) => "{{left_count}} étudiantes de la séance d'aujourd'hui attendent encore votre décision.",
+                (_, 1) => "1 student in today's attendance still needs your decision.",
                 _ => "{{left_count}} students in today's attendance still need your decision.",
             };
             let p2 = if vars.values.contains_key("left_count") { left } else { p2 };
@@ -2302,7 +2314,18 @@ mod tests {
     #[test]
     fn attendance_reminder_left_line() {
         let r = render("attendance_reminder", "ar", &vars().with("left_count", "3"));
-        assert!(r.text.contains("بقيت 3 طالبات تحتاج قراركِ في حضور حلقة اليوم."), "{}", r.text);
+        assert!(r.text.contains("بقيت 3 طالبات يحتجن قراركِ في حضور حلقة اليوم."), "{}", r.text);
+        for (n, line) in [
+            ("1", "بقيت طالبة واحدة تحتاج قراركِ"),
+            ("2", "بقيت طالبتان تحتاجان قراركِ"),
+            ("10", "بقيت 10 طالبات يحتجن قراركِ"),
+            ("11", "بقيت 11 طالبة تحتاج قراركِ"),
+        ] {
+            let r = render("attendance_reminder", "ar", &vars().with("left_count", n));
+            assert!(r.text.contains(line), "{n}: {}", r.text);
+        }
+        let r = render("attendance_reminder", "en", &vars().with("left_count", "1"));
+        assert!(r.text.contains("1 student in today's attendance still needs your decision."), "{}", r.text);
         assert!(!r.text.contains("اعتماد الحضور"), "the left line replaces the instruction");
         let r = render("attendance_reminder", "en", &vars().with("left_count", "3"));
         assert!(r.text.contains("3 students in today's attendance still need your decision."), "{}", r.text);
