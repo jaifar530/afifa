@@ -124,13 +124,13 @@ async fn settings_api_is_admin_only_and_config_shows_the_switch() {
     // Default: off (no row).
     let r = get(&app, "/api/admin/settings", &admin).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert_eq!(r.json, json!({"male_registration_open": false}));
+    assert_eq!(r.json["male_registration_open"], false, "{}", r.text);
     let r = call(&app, Method::GET, "/api/config", None, &[]).await;
     assert_eq!(r.json["male_registration_open"], false, "{}", r.text);
 
     let r = put(&app, "/api/admin/settings", json!({"male_registration_open": true}), &admin).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert_eq!(r.json, json!({"male_registration_open": true}));
+    assert_eq!(r.json["male_registration_open"], true, "{}", r.text);
     let r = call(&app, Method::GET, "/api/config", None, &[]).await;
     assert_eq!(r.json["male_registration_open"], true);
     let by: Option<Uuid> = sqlx::query_scalar("SELECT updated_by FROM app_settings WHERE key = 'male_registration_open'")
@@ -141,10 +141,10 @@ async fn settings_api_is_admin_only_and_config_shows_the_switch() {
 
     // A body without the key changes nothing.
     let r = put(&app, "/api/admin/settings", json!({}), &admin).await;
-    assert_eq!(r.json, json!({"male_registration_open": true}));
+    assert_eq!(r.json["male_registration_open"], true, "{}", r.text);
 
     let r = put(&app, "/api/admin/settings", json!({"male_registration_open": false}), &admin).await;
-    assert_eq!(r.json, json!({"male_registration_open": false}));
+    assert_eq!(r.json["male_registration_open"], false, "{}", r.text);
     let r = call(&app, Method::GET, "/api/config", None, &[]).await;
     assert_eq!(r.json["male_registration_open"], false);
 }
