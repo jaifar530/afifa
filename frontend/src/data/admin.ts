@@ -14,6 +14,8 @@ export interface AdminDashboard {
     users: number;
     students: number;
     teachers: number;
+    /** AF-031: مشرفات المنصة (not shown on this page: its figures are about teaching). Older servers omit it. */
+    platform_staff?: number;
     admins: number;
     rooms: number;
     rooms_active: number;

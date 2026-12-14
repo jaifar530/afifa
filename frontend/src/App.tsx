@@ -231,10 +231,13 @@ const router = createBrowserRouter([
           </RequirePermission>
         ),
       },
+      // AF-031: platform staff open both pages; the platform switches, the
+      // recordings usage and the role switches stay with the super admin
+      // (`app_settings`, checked inside the pages).
       {
         path: "admin/settings",
         element: (
-          <RequirePermission need="app_settings">
+          <RequirePermission need="operations_settings">
             <AdminSettingsPage />
           </RequirePermission>
         ),
@@ -242,7 +245,7 @@ const router = createBrowserRouter([
       {
         path: "admin/roles",
         element: (
-          <RequirePermission need="app_settings">
+          <RequirePermission need="users_manage">
             <RolePermissionsPage />
           </RequirePermission>
         ),
