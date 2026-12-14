@@ -299,6 +299,31 @@ html:has(.panel[open]) { overflow: hidden; }
   @keyframes pm-fade { from { opacity: 0; } }
 }
 
+/* AF-026: floating support button, bottom corner on the inline-end side (left in Arabic). */
+.fab { position: fixed; z-index: 15; inset-inline-end: 1rem; bottom: max(1rem, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: flex-end; gap: .75rem; transition: opacity .2s, transform .2s; }
+.fab[hidden] { display: none; }
+.fab.is-tucked { opacity: 0; transform: translateY(12px); pointer-events: none; }
+.fab-btn { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer;
+  background: var(--blue); color: #fff; box-shadow: 0 8px 24px rgba(0, 29, 82, .3), 0 0 0 4px rgba(255, 255, 255, .8); }
+.fab-btn:hover { background: var(--blue-hover); }
+.fab-btn svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fab-x, .fab.is-open .fab-chat { display: none; }
+.fab.is-open .fab-x { display: block; }
+.fab-card { width: min(18rem, calc(100vw - 2rem)); background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 1rem; box-shadow: 0 16px 40px rgba(0, 29, 82, .18); }
+.fab-card[hidden] { display: none; }
+.fab-title { font-weight: 600; color: var(--navy); }
+.fab-text { color: var(--muted); font-size: .92rem; margin-bottom: .6rem; }
+.fab-link { display: flex; align-items: center; gap: .6rem; min-height: 44px; padding: .45rem .75rem; margin-top: .45rem; border: 1px solid var(--line);
+  border-radius: 12px; color: var(--navy); font-weight: 600; text-decoration: none; }
+.fab-link[hidden] { display: none; }
+.fab-link:hover { border-color: var(--peri); }
+.fab-link .ico { color: var(--blue); }
+.fab-lbl { display: flex; flex-direction: column; min-width: 0; line-height: 1.45; }
+.fab-link small { color: var(--muted); font-weight: 400; font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+@media (prefers-reduced-motion: reduce) { .fab { transition: none; } }
+body:has(.fab:not([hidden])) .foot { padding-bottom: 6rem; }
+
 /* Tablets */
 @media (max-width: 1080px) {
   .hdr-login { display: none; }

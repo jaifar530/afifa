@@ -1908,6 +1908,23 @@
     "off": "Off",
     "saved": "Settings saved",
     "loadError": "Could not load the settings",
-    "saveError": "Could not save the settings"
+    "saveError": "Could not save the settings",
+    "supportTitle": "Contact and support",
+    "supportHelp": "A floating button in the corner of the home page and the platform's pages (not inside a live session room) offers WhatsApp and e-mail, and both values appear in the home page's \"Contact us\" section. An empty value is not shown; with both empty or the switch off, nothing is shown.",
+    "supportSwitch": "Show the support button",
+    "supportWhatsapp": "WhatsApp number",
+    "supportWhatsappHelp": "International format with the country code, e.g. +968 9xxx xxxx",
+    "supportEmail": "Support e-mail",
+    "supportSave": "Save contact details",
+    "invalidWhatsapp": "Invalid WhatsApp number. Use the international format with the country code (8 to 15 digits).",
+    "invalidEmail": "Invalid e-mail address."
+  },
+  "support": {
+    "open": "Contact support",
+    "close": "Close the support window",
+    "title": "Need help?",
+    "text": "Contact the initiative's team:",
+    "whatsapp": "WhatsApp",
+    "email": "E-mail"
   }
 }

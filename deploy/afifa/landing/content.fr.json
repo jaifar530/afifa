@@ -20,6 +20,12 @@
     "menu_close": "Fermer le menu",
     "menu_title": "Menu",
     "lang_label": "Langue",
+    "support_open": "Contacter l'assistance",
+    "support_close": "Fermer la fenêtre d'assistance",
+    "support_title": "Besoin d'aide ?",
+    "support_text": "Contactez l'équipe de l'initiative :",
+    "support_whatsapp": "WhatsApp",
+    "support_email": "E-mail",
     "soon": "Bientôt",
     "menu": {
       "home": "Accueil",

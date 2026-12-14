@@ -1,5 +1,5 @@
 {
-  "_note": "AF-025: every text of the Arabic home page (served at / and /about). English is content.en.json (/en), French content.fr.json (kept in step, not published while French is off). Facts come from the initiative's guide (inputs/AF-025, 2026-12-13); the slogan and the Instagram account from the public profile @al_afifa.7. A null value or href shows «قريبًا». Edit, then run: python deploy/afifa/landing/build.py",
+  "_note": "AF-025: every text of the Arabic home page (served at / and /about). English is content.en.json (/en), French content.fr.json (kept in step, not published while French is off). Facts come from the initiative's guide (inputs/AF-025, 2026-12-13); the slogan and the Instagram account from the public profile @al_afifa.7. A null value or href shows «قريبًا». AF-026: the e-mail and WhatsApp cards and the floating support button take their values from the admin settings (GET /api/support-contact) when the page loads. Edit, then run: python deploy/afifa/landing/build.py",
   "meta": {
     "title": "مبادرة عفيفة بالقرآن — حلقات قرآنية تربوية لطالبات المرحلة الجامعية",
     "description": "مبادرة عفيفة بالقرآن: حلقات قرآنية تربوية تخصصية لطالبات المرحلة الجامعية. لقاء أسبوعي واحد، حضوريًا أو عن بُعد، وسورة واحدة لكل عام دراسي، بالمدرسة القرآنية الوقفية بإبراء.",
@@ -20,6 +20,12 @@
     "menu_close": "إغلاق القائمة",
     "menu_title": "القائمة",
     "lang_label": "اللغة",
+    "support_open": "تواصلي مع الدعم",
+    "support_close": "إغلاق نافذة الدعم",
+    "support_title": "هل تحتاجين مساعدة؟",
+    "support_text": "تواصلي مع إدارة المبادرة:",
+    "support_whatsapp": "واتساب",
+    "support_email": "البريد الإلكتروني",
     "soon": "قريبًا",
     "menu": {
       "home": "الرئيسية",

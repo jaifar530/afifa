@@ -1908,6 +1908,23 @@
     "off": "Désactivé",
     "saved": "Paramètres enregistrés",
     "loadError": "Impossible de charger les paramètres",
-    "saveError": "Impossible d'enregistrer les paramètres"
+    "saveError": "Impossible d'enregistrer les paramètres",
+    "supportTitle": "Contact et assistance",
+    "supportHelp": "Un bouton flottant dans le coin de la page d'accueil et des pages de la plateforme (sauf dans une salle de séance en direct) propose WhatsApp et l'e-mail, et les deux valeurs s'affichent dans la section « Contact » de la page d'accueil. Une valeur vide n'est pas affichée ; si les deux sont vides ou si l'interrupteur est désactivé, rien n'est affiché.",
+    "supportSwitch": "Afficher le bouton d'assistance",
+    "supportWhatsapp": "Numéro WhatsApp",
+    "supportWhatsappHelp": "Format international avec l'indicatif du pays, par ex. +968 9xxx xxxx",
+    "supportEmail": "E-mail d'assistance",
+    "supportSave": "Enregistrer les coordonnées",
+    "invalidWhatsapp": "Numéro WhatsApp invalide. Utilisez le format international avec l'indicatif du pays (8 à 15 chiffres).",
+    "invalidEmail": "Adresse e-mail invalide."
+  },
+  "support": {
+    "open": "Contacter l'assistance",
+    "close": "Fermer la fenêtre d'assistance",
+    "title": "Besoin d'aide ?",
+    "text": "Contactez l'équipe de l'initiative :",
+    "whatsapp": "WhatsApp",
+    "email": "E-mail"
   }
 }

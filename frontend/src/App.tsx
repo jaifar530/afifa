@@ -16,6 +16,7 @@ import { ProfileCompletionGuard } from "./components/auth/ProfileCompletionGuard
 import { NameRequiredGuard } from "./components/auth/NameRequiredGuard";
 import { AdminRoute } from "./components/ui/AdminRoute";
 import { AppLayout } from "./components/layout/AppLayout";
+import { SupportButton } from "./components/support/SupportButton";
 import { HomePage } from "./pages/HomePage";
 import { UsersPage } from "./pages/users/UsersPage";
 import { InstanceInvitesPage } from "./pages/admin/InstanceInvitesPage";
@@ -67,6 +68,8 @@ function AppRootLayout() {
   return (
     <div className="flex min-h-[100dvh] w-full min-w-0 flex-1 flex-col">
       <Outlet />
+      {/* AF-026: floating support button (hidden in live rooms and while no contact is set). */}
+      <SupportButton />
     </div>
   );
 }

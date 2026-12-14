@@ -20,7 +20,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 AR_DIGITS = "٠١٢٣٤٥٦٧٨٩"
-CSS_VERSION = "7"
+CSS_VERSION = "9"
 
 
 def load(name: str) -> dict:
@@ -170,7 +170,10 @@ def render(C: dict, lang: str) -> str:
                 f'          <li><a class="c-card" href="{e(it["href"])}" rel="noopener">{inner}'
                 f'<span class="c-value" dir="ltr">{e(it["value"])}</span></a></li>'
             )
-        return f'          <li><div class="c-card is-soon">{inner}<span class="c-value">{soon_badge()}</span></div></li>'
+        # AF-026: the e-mail and WhatsApp cards are filled from the admin settings when the page loads.
+        kind = {"mail": "email", "whatsapp": "whatsapp"}.get(it["icon"])
+        attr = f' data-support="{kind}"' if kind else ""
+        return f'          <li><div class="c-card is-soon"{attr}>{inner}<span class="c-value">{soon_badge()}</span></div></li>'
 
     contacts = "\n".join(contact_card(it) for it in ct["items"])
 
@@ -455,6 +458,80 @@ def render(C: dict, lang: str) -> str:
       <p class="rights">{e(ft["rights"])}</p>
     </div>
   </footer>
+  <div class="fab" id="support" hidden>
+    <div class="fab-card" id="support-card" role="dialog" aria-labelledby="support-title" hidden>
+      <p class="fab-title" id="support-title">{e(ui["support_title"])}</p>
+      <p class="fab-text">{e(ui["support_text"])}</p>
+      <a class="fab-link" data-kind="whatsapp" target="_blank" rel="noopener noreferrer" hidden>{icon("whatsapp")}<span>{e(ui["support_whatsapp"])}</span></a>
+      <a class="fab-link" data-kind="email" hidden>{icon("mail")}<span class="fab-lbl"><span>{e(ui["support_email"])}</span><small dir="ltr"></small></span></a>
+    </div>
+    <button class="fab-btn" type="button" aria-expanded="false" aria-controls="support-card" aria-label="{e(ui["support_open"])}" data-open="{e(ui["support_open"])}" data-close="{e(ui["support_close"])}">
+      <svg class="fab-chat" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18.5V7a2.5 2.5 0 0 1 2.5-2.5h11A2.5 2.5 0 0 1 20 7v7a2.5 2.5 0 0 1-2.5 2.5H8L4 18.5Z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/></svg>
+      <svg class="fab-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <script>
+    // AF-026: support contact from the admin settings; one source for the contact cards and the floating button.
+    (function () {{
+      var fab = document.getElementById("support");
+      if (!fab || !window.fetch) return;
+      fetch("/api/support-contact", {{ headers: {{ accept: "application/json" }} }})
+        .then(function (r) {{ return r.ok ? r.json() : null; }})
+        .then(function (c) {{
+          if (!c) return;
+          var href = {{
+            whatsapp: c.whatsapp && /^[0-9]{{8,15}}$/.test(c.whatsapp) ? "https://wa.me/" + c.whatsapp : null,
+            email: c.email && c.email.indexOf("@") > 0 ? "mailto:" + c.email : null,
+          }};
+          var shown = {{ whatsapp: c.whatsapp ? "+" + c.whatsapp : "", email: c.email || "" }};
+          // contact cards: the «soon» card becomes a link
+          document.querySelectorAll("[data-support]").forEach(function (card) {{
+            var k = card.getAttribute("data-support");
+            if (!href[k]) return;
+            var a = document.createElement("a");
+            a.className = "c-card"; a.href = href[k];
+            if (k === "whatsapp") {{ a.target = "_blank"; a.rel = "noopener noreferrer"; }}
+            a.appendChild(card.querySelector(".c-ico")); a.appendChild(card.querySelector(".c-title"));
+            var v = document.createElement("span"); v.className = "c-value"; v.dir = "ltr"; v.textContent = shown[k];
+            a.appendChild(v); card.replaceWith(a);
+          }});
+          // floating button
+          var any = false;
+          fab.querySelectorAll(".fab-link").forEach(function (l) {{
+            var k = l.getAttribute("data-kind");
+            if (!href[k]) return;
+            l.href = href[k]; l.hidden = false; any = true;
+            if (k === "email") l.querySelector("small").textContent = c.email;
+          }});
+          if (!any) return;
+          fab.hidden = false;
+          var btn = fab.querySelector(".fab-btn"), card = document.getElementById("support-card");
+          function setOpen(o) {{
+            card.hidden = !o; btn.setAttribute("aria-expanded", String(o));
+            btn.setAttribute("aria-label", btn.getAttribute(o ? "data-close" : "data-open"));
+            fab.classList.toggle("is-open", o);
+          }}
+          btn.addEventListener("click", function () {{ setOpen(card.hidden); }});
+          document.addEventListener("keydown", function (ev) {{ if (ev.key === "Escape" && !card.hidden) {{ setOpen(false); btn.focus(); }} }});
+          document.addEventListener("pointerdown", function (ev) {{ if (!card.hidden && !fab.contains(ev.target)) setOpen(false); }});
+          // tuck the button away while a «انضمي إلينا» button row passes under it
+          if ("IntersectionObserver" in window) {{
+            var io, rows = document.querySelectorAll(".actions"), hits = new Set();
+            var watch = function () {{
+              if (io) io.disconnect();
+              hits.clear(); fab.classList.remove("is-tucked");
+              io = new IntersectionObserver(function (es) {{
+                es.forEach(function (x) {{ if (x.isIntersecting) hits.add(x.target); else hits.delete(x.target); }});
+                fab.classList.toggle("is-tucked", hits.size > 0 && card.hidden);
+              }}, {{ rootMargin: "-" + Math.max(0, innerHeight - 96) + "px 0px 0px 0px" }});
+              rows.forEach(function (r) {{ io.observe(r); }});
+            }};
+            watch(); addEventListener("resize", watch);
+          }}
+        }})
+        .catch(function () {{}});
+    }})();
+  </script>
   <script>
     // AF-025: phone menu. Without this script the section links stay in the header.
     (function () {{

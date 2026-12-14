@@ -7,20 +7,24 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
-let stored = { male_registration_open: false };
+const EMPTY = { male_registration_open: false, support_enabled: false, support_whatsapp: "", support_email: "" };
+let stored = { ...EMPTY };
 const get = vi.fn<(url: string, opts?: unknown) => Promise<{ data: typeof stored }>>(async () => ({
   data: { ...stored },
 }));
-const put = vi.fn(async (_url: string, body: { male_registration_open?: boolean }) => {
-  if (typeof body.male_registration_open === "boolean") {
-    stored = { male_registration_open: body.male_registration_open };
+type Body = Partial<typeof stored>;
+const put = vi.fn(async (_url: string, body: Body) => {
+  if (body.support_whatsapp === "0123") {
+    throw { response: { status: 400, data: { error: "invalid_whatsapp" } } };
   }
+  stored = { ...stored, ...body };
+  if (body.support_whatsapp) stored.support_whatsapp = body.support_whatsapp.replace(/\D/g, "");
   return { data: { ...stored } };
 });
 vi.mock("../../lib/api", () => ({
   api: {
     get: (url: string, opts?: unknown) => get(url, opts),
-    put: (url: string, body: { male_registration_open?: boolean }) => put(url, body),
+    put: (url: string, body: Body) => put(url, body),
   },
   userFacingApiError: () => "generic error",
 }));
@@ -47,7 +51,7 @@ function renderPage() {
 
 describe("AdminSettingsPage", () => {
   beforeEach(() => {
-    stored = { male_registration_open: false };
+    stored = { ...EMPTY };
     get.mockClear();
     put.mockClear();
     clearCache.mockClear();
@@ -72,6 +76,30 @@ describe("AdminSettingsPage", () => {
     fireEvent.click(sw);
     await waitFor(() => expect(sw).toHaveAttribute("aria-checked", "false"));
     expect(put).toHaveBeenLastCalledWith("admin/settings", { male_registration_open: false });
+  });
+
+  it("AF-026: saves the support contact and shows a refused number on its field", async () => {
+    renderPage();
+    const sw = await screen.findByTestId("support-switch");
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(sw);
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    fireEvent.change(screen.getByLabelText("adminSettings.supportWhatsapp"), { target: { value: "0123" } });
+    fireEvent.change(screen.getByLabelText("adminSettings.supportEmail"), { target: { value: "support@example.org" } });
+    fireEvent.click(screen.getByTestId("support-save"));
+    expect(await screen.findByText("adminSettings.invalidWhatsapp")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("adminSettings.supportWhatsapp"), { target: { value: "+968 9000 0000" } });
+    fireEvent.click(screen.getByTestId("support-save"));
+    await waitFor(() =>
+      expect(put).toHaveBeenLastCalledWith("admin/settings", {
+        support_enabled: true,
+        support_whatsapp: "+968 9000 0000",
+        support_email: "support@example.org",
+      }),
+    );
+    await waitFor(() => expect(screen.getByLabelText("adminSettings.supportWhatsapp")).toHaveValue("+96890000000"));
+    expect(screen.queryByText("adminSettings.invalidWhatsapp")).toBeNull();
   });
 
   it("shows an error when the settings cannot be loaded", async () => {

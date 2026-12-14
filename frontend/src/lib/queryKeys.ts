@@ -150,6 +150,12 @@ export const adminKeys = {
   settings: () => ["admin", "settings"] as const,
 };
 
+// ─── Support contact (AF-026) ───────────────────────────────────────────
+
+export const supportKeys = {
+  contact: () => ["support", "contact"] as const,
+};
+
 // ─── Google Calendar / Meet (AF-009) ────────────────────────────────────
 
 export const googleKeys = {
