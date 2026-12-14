@@ -356,7 +356,7 @@ function AnswerView({
                 {t(`join.startRefused.${answer.start_refused}`)}
               </p>
             ) : null}
-            <MeetEnter url={meetUrl} recorded={answer.relation === "student"} />
+            <MeetEnter url={meetUrl} recorded={answer.relation === "student"} noAutoMove={!!answer.start_refused} />
           </>
         ) : answer.needs_start ? (
           <div className="flex flex-col items-center gap-3" data-testid="join-needs-start">
@@ -445,9 +445,9 @@ function AnswerView({
   );
 }
 
-function MeetEnter({ url, recorded }: { url: string; recorded: boolean }) {
+function MeetEnter({ url, recorded, noAutoMove = false }: { url: string; recorded: boolean; noAutoMove?: boolean }) {
   const { t } = useTranslation();
-  const auto = isDesktopPointer();
+  const auto = isDesktopPointer() && !noAutoMove;
   return (
     <div className="flex w-full flex-col items-center gap-3" data-testid="join-meet">
       {recorded ? (

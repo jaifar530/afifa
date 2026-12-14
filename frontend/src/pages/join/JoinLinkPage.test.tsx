@@ -157,6 +157,7 @@ describe("JoinLinkPage: entering", () => {
     renderAt();
     await flush();
     expect(screen.getByTestId("join-start-refused")).toHaveTextContent("حلقة أخرى لكِ ما زالت جارية");
+    expect(screen.queryByText("ستنتقلين إلى Google Meet خلال لحظات…")).toBeNull();
     expect(screen.getByTestId("join-meet-link")).toHaveAttribute("href", MEET);
     await flush(MEET_AUTO_MOVE_MS * 3);
     expect(go).not.toHaveBeenCalled();
