@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/landing/p/fonts/baloo-bhaijaan-2-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <style>@font-face{font-family:"Baloo Bhaijaan 2";font-style:normal;font-weight:400 800;font-display:swap;src:url(/landing/p/fonts/baloo-bhaijaan-2-arabic-wght-normal.woff2) format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}@font-face{font-family:"Baloo Bhaijaan 2";font-style:normal;font-weight:400 800;font-display:swap;src:url(/landing/p/fonts/baloo-bhaijaan-2-latin-wght-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}</style>
-  <link rel="stylesheet" href="/landing/p/d1.css?v=6">
+  <link rel="stylesheet" href="/landing/p/d1.css?v=7">
   <script>document.documentElement.classList.add("js");</script>
 </head>
 <body>
@@ -96,14 +96,14 @@
 
     <section class="sec about" id="about" aria-labelledby="t-about">
       <div class="wrap">
-        <h2 id="t-about">من نحن</h2>
+        <h2 id="t-about" data-rv="head">من نحن</h2>
         <div class="scene">
-          <div class="scene-text" id="about-brief">
+          <div class="scene-text" id="about-brief" data-rv="text">
             <h3>نبذة عن المبادرة</h3>
             <p>مبادرة عفيفة بالقرآن حلقات قرآنية تربوية تخصصية لطالبات المرحلة الجامعية، بالمدرسة القرآنية الوقفية بإبراء، تحت إدارة الأوقاف والشؤون الدينية بمحافظة شمال الشرقية.</p>
             <p>تلتقي الطالبات كل أسبوع على سورة واحدة تُختار لكل عام دراسي، يحفظنها نصف وجه في الأسبوع، ويتدبرن معانيها، ويترجمنها سلوكًا في حياتهن الجامعية واليومية.</p>
           </div>
-          <figure class="scene-film">
+          <figure class="scene-film" data-rv="film">
             <div class="film " data-film>
           <img class="film-poster" src="/landing/p/media/circle-1280.webp" srcset="/landing/p/media/circle-854.webp 854w, /landing/p/media/circle-1280.webp 1280w" sizes="(max-width: 900px) 100vw, 620px" width="1280" height="724" alt="رسم تعبيري: أربع طالبات في حلقة حول طاولة عليها مصحف على حامله" loading="lazy" decoding="async">
           <video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-src="/landing/p/media/circle-720.mp4" data-src-sm="/landing/p/media/circle-480.mp4"></video>
@@ -113,8 +113,8 @@
           </figure>
         </div>
 
-        <article class="plate" id="founder" aria-labelledby="t-founder">
-          <svg class="plate-arch" viewBox="0 0 240 304" aria-hidden="true"><path d="M14 300V150C14 86 64 52 120 8c56 44 106 78 106 142v150Z"/></svg>
+        <article class="plate" id="founder" aria-labelledby="t-founder" data-rv="plate">
+          <svg class="plate-arch" viewBox="0 0 240 304" aria-hidden="true"><path d="M14 300V150C14 86 64 52 120 8c56 44 106 78 106 142v150Z" pathLength="1"/></svg>
           <div>
             <p class="plate-label">صاحبة المبادرة</p>
             <h3 id="t-founder">أ. زينب بنت سعيد بن سيف المصلحية</h3>
@@ -124,67 +124,67 @@
         </article>
 
         <div class="vm">
-          <article class="vm-vision" id="vision">
+          <article class="vm-vision" id="vision" data-rv="card">
             <h3>الرؤية</h3>
             <p>أن تكون حلقة «عفيفة بالقرآن الكريم» بيئة قرآنية راقية تسهم في بناء شخصية الطالبة المسلمة الواعية المتدبرة لكتاب الله المعتزة بقيمها، والمترجمة للقرآن سلوكًا في واقعها الجامعي والحياتي.</p>
           </article>
-          <article class="vm-mission" id="mission">
+          <article class="vm-mission" id="mission" data-rv="card">
             <h3>الرسالة</h3>
             <p>نشر ثقافة التدبر والفهم العميق للقرآن الكريم بين الطالبات الجامعيات من خلال لقاءات أسبوعية تربوية تُعنى بربط معاني القرآن بواقع الحياة، وتعزيز الصحة النفسية والفكرية والإيمانية للطالبة عبر منهج متوازن يجمع بين التلاوة والتدبر والتطبيق العملي.</p>
           </article>
         </div>
 
         <div class="goals" id="goals">
-          <h3>أهداف المبادرة</h3>
+          <h3 data-rv="rise">أهداف المبادرة</h3>
           <ol>
-            <li><span class="goal-num" aria-hidden="true">١</span><p>غرس القيم الإسلامية من خلال المنهجية الربانية في القرآن الكريم.</p></li>
-            <li><span class="goal-num" aria-hidden="true">٢</span><p>احتضان الطالبات وتوجيههن نحو التفكير السليم الخالي من التشوهات المعرفية.</p></li>
-            <li><span class="goal-num" aria-hidden="true">٣</span><p>تخفيف الضغوط النفسية التي تمر بها الطالبة في الأسرة أو الجامعة أو المجتمع.</p></li>
-            <li><span class="goal-num" aria-hidden="true">٤</span><p>تأهيل وتمكين الكفاءات القرآنية والتربوية لتولي أدوار القيادة والإشراف والتوجيه في الحلقات.</p></li>
+            <li data-rv="goal"><span class="goal-num" aria-hidden="true">١</span><p>غرس القيم الإسلامية من خلال المنهجية الربانية في القرآن الكريم.</p></li>
+            <li data-rv="goal"><span class="goal-num" aria-hidden="true">٢</span><p>احتضان الطالبات وتوجيههن نحو التفكير السليم الخالي من التشوهات المعرفية.</p></li>
+            <li data-rv="goal"><span class="goal-num" aria-hidden="true">٣</span><p>تخفيف الضغوط النفسية التي تمر بها الطالبة في الأسرة أو الجامعة أو المجتمع.</p></li>
+            <li data-rv="goal"><span class="goal-num" aria-hidden="true">٤</span><p>تأهيل وتمكين الكفاءات القرآنية والتربوية لتولي أدوار القيادة والإشراف والتوجيه في الحلقات.</p></li>
           </ol>
         </div>
 
         <div class="team" id="team">
-          <h3>الفريق ومسار التمكين القيادي</h3>
-          <p class="team-intro">يقوم العمل في المبادرة على أربعة أدوار، تتدرج فيها الطالبة حتى تقود حلقتها.</p>
+          <h3 data-rv="rise">الفريق ومسار التمكين القيادي</h3>
+          <p class="team-intro" data-rv="soft">يقوم العمل في المبادرة على أربعة أدوار، تتدرج فيها الطالبة حتى تقود حلقتها.</p>
           <ol class="ladder">
-            <li class="step step-1">
+            <li class="step step-1" data-rv="step">
               <p class="step-name">القائدة</p>
               <p class="step-label">صاحبة المبادرة / الموجهة العامة</p>
               <p>ترسم السياسة العامة للمبادرة، وتختار السورة المقررة للعام الدراسي، وتتولى التوجيه والإشراف العام على جودة الأداء.</p>
             </li>
-            <li class="step step-2">
+            <li class="step step-2" data-rv="step">
               <p class="step-name">المشرفة</p>
               <p class="step-label">الكادر الإشرافي ومنسقات المدرسة القرآنية</p>
               <p>يضم المعلمات والمنسقات، والأميرات اللاتي ترقّين بعد ثبوت كفاءتهن والتزامهن المتميز بإدارة الحلقات.</p>
             </li>
-            <li class="step step-3">
+            <li class="step step-3" data-rv="step">
               <p class="step-name">الأميرة</p>
               <p class="step-label">قائدة الحلقة</p>
               <p>الطالبة المتميزة قرآنيًا وأخلاقيًا وانضباطيًا التي أنهت مقرر العام السابق بنجاح، وتخضع لبرنامج توجيه وتدريب قيادي قبل تسلّم إدارة الحلقة.</p>
             </li>
-            <li class="step step-4">
+            <li class="step step-4" data-rv="step">
               <p class="step-name">الطالبة</p>
               <p class="step-label">المستفيدة الجامعية</p>
               <p>الطالبة الملتزمة باللقاء الأسبوعي وتدبر الآيات، والمستهدفة بالارتقاء والترشيح لرتبة «أميرة» في الأعوام القادمة.</p>
             </li>
           </ol>
-          <p class="rule"><strong>معيار الارتقاء القيادي:</strong> تتدرج الطالبة من رتبة «طالبة» إلى «أميرة» بعد تحقيق مستوى متقدم في الأداء القرآني والانضباط الأخلاقي واجتياز الدورة التدريبية، ثم ترتقي الأميرة إلى رتبة «مشرفة» عند ثبات تميزها وقيادتها للحلقة.</p>
+          <p class="rule" data-rv="rule"><strong>معيار الارتقاء القيادي:</strong> تتدرج الطالبة من رتبة «طالبة» إلى «أميرة» بعد تحقيق مستوى متقدم في الأداء القرآني والانضباط الأخلاقي واجتياز الدورة التدريبية، ثم ترتقي الأميرة إلى رتبة «مشرفة» عند ثبات تميزها وقيادتها للحلقة.</p>
         </div>
       </div>
     </section>
 
     <section class="sec services" id="services" aria-labelledby="t-services">
       <div class="wrap">
-        <h2 id="t-services">خدماتنا</h2>
-        <p class="sec-intro">منهج متوازن يجمع بين التلاوة والتدبر والتطبيق العملي، دون إثقال على الطالبة الجامعية.</p>
+        <h2 id="t-services" data-rv="head">خدماتنا</h2>
+        <p class="sec-intro" data-rv="soft">منهج متوازن يجمع بين التلاوة والتدبر والتطبيق العملي، دون إثقال على الطالبة الجامعية.</p>
         <div class="scene scene-flip">
-          <div class="scene-text" id="platform">
+          <div class="scene-text" id="platform" data-rv="text">
             <h3>منصة عفيفة للقاءات عن بُعد</h3>
             <p>تدخل الطالبة حلقتها من الهاتف أو الحاسوب دون تثبيت برامج، فتقرأ وتسمع التصحيح، وتصلها مواعيد اللقاءات قبل موعدها.</p>
             <a class="btn" href="/login">الدخول إلى المنصة</a>
           </div>
-          <figure class="scene-film">
+          <figure class="scene-film" data-rv="film">
             <div class="film " data-film>
           <img class="film-poster" src="/landing/p/media/remote-1280.webp" srcset="/landing/p/media/remote-854.webp 854w, /landing/p/media/remote-1280.webp 1280w" sizes="(max-width: 900px) 100vw, 620px" width="1280" height="724" alt="رسم تعبيري: طالبة تحضر لقاءها عن بُعد من هاتفها وهي على مكتبها" loading="lazy" decoding="async">
           <video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-src="/landing/p/media/remote-720.mp4" data-src-sm="/landing/p/media/remote-480.mp4"></video>
@@ -198,7 +198,7 @@
       <div class="jr" id="where" data-jr>
         <div class="jr-pin">
           <div class="wrap jr-in">
-            <div class="jr-head">
+            <div class="jr-head" data-rv="fade">
               <h3 id="t-where">الأميرة تحدد المكان</h3>
               <p>تلتقي الحلقة عن بُعد، أو حضوريًا في مكان تحدده أميرتها من أماكن محددة: سكنها، أو حرم جامعتها.</p>
             </div>
@@ -246,12 +246,12 @@
       </div>
       <div class="wrap">
         <div class="svc">
-          <article id="audience">
+          <article id="audience" data-rv="line">
             <h3>الفئة المستهدفة</h3>
             <p class="svc-lead">طالبات المرحلة الجامعية</p>
             <p>الطالبة الملتزمة باللقاء الأسبوعي وتدبر الآيات، الراغبة في صحبة قرآنية تعينها في دراستها وحياتها.</p>
           </article>
-          <article id="lessons">
+          <article id="lessons" data-rv="line">
             <h3>الدروس المقدمة</h3>
             <dl>
               <div><dt>المقرر القرآني</dt><dd>سورة قرآنية واحدة لكل عام دراسي، تختارها قائدة المبادرة.</dd></div>
@@ -259,7 +259,7 @@
               <div><dt>درس تجويدي ميسّر</dt><dd>في كل لقاء، مع تصحيح التلاوة.</dd></div>
             </dl>
           </article>
-          <article id="place">
+          <article id="place" data-rv="line">
             <h3>أماكن ووقت التقديم</h3>
             <dl>
               <div><dt>المكان</dt><dd>تتبع المبادرة المدرسة القرآنية الوقفية بإبراء، واللقاء حضوري أو عن بُعد عبر المنصات الافتراضية.</dd></div>
@@ -267,7 +267,7 @@
               <div><dt>اليوم والساعة</dt><dd><span class="soon">قريبًا</span></dd></div>
             </dl>
           </article>
-          <article id="activities">
+          <article id="activities" data-rv="line">
             <h3>الأنشطة المقدمة</h3>
             <ul class="acts">
               <li><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14"/><rect x="5" y="5" width="14" height="14" transform="rotate(45 12 12)"/></svg><span>تصحيح التلاوة</span></li>
@@ -282,22 +282,22 @@
 
     <section class="sec harvest" id="harvest" aria-labelledby="t-harvest">
       <div class="wrap">
-        <h2 id="t-harvest">الحصاد</h2>
-        <p class="sec-intro">ثمار المبادرة بالأرقام، تُنشر حين تعتمدها إدارة المبادرة.</p>
+        <h2 id="t-harvest" data-rv="head">الحصاد</h2>
+        <p class="sec-intro" data-rv="soft">ثمار المبادرة بالأرقام، تُنشر حين تعتمدها إدارة المبادرة.</p>
         <ul class="tiles">
-          <li>
+          <li data-rv="pop">
             <p class="tile-num"><span class="soon">قريبًا</span></p>
             <p class="tile-label">عدد المشرفات</p>
           </li>
-          <li>
+          <li data-rv="pop">
             <p class="tile-num"><span class="soon">قريبًا</span></p>
             <p class="tile-label">عدد الأميرات</p>
           </li>
-          <li>
+          <li data-rv="pop">
             <p class="tile-num"><span class="soon">قريبًا</span></p>
             <p class="tile-label">عدد الحضور في الحفل</p>
           </li>
-          <li>
+          <li data-rv="pop">
             <p class="tile-num"><span class="soon">قريبًا</span></p>
             <p class="tile-label">عدد الخريجات</p>
           </li>
@@ -307,25 +307,25 @@
 
     <section class="sec reel" aria-labelledby="t-hl">
       <div class="wrap">
-        <h2 id="t-hl">في عفيفة</h2>
-        <p class="sec-intro">مساحة لأخبار المبادرة وثمارها، تُضاف إليها المواد تباعًا.</p>
+        <h2 id="t-hl" data-rv="head">في عفيفة</h2>
+        <p class="sec-intro" data-rv="soft">مساحة لأخبار المبادرة وثمارها، تُضاف إليها المواد تباعًا.</p>
         <ul class="frames">
-          <li>
+          <li data-rv="card">
             <div class="frame"><svg class="frame-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10v4h3l6 4.5v-13L6.5 10h-3Z"/><path d="M16 9.2a4 4 0 0 1 0 5.6M18.8 6.6a8 8 0 0 1 0 10.8"/></svg><span class="soon">قريبًا</span></div>
             <h3>الإعلانات</h3>
             <p>مواعيد التسجيل وبدء الحلقات وأخبار المبادرة.</p>
           </li>
-          <li>
+          <li data-rv="card">
             <div class="frame"><svg class="frame-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5.5a4 4 0 0 1-8 0V4Z"/><path d="M8 6H4.5v1.2A3.8 3.8 0 0 0 8 11M16 6h3.5v1.2A3.8 3.8 0 0 1 16 11M12 13.5v3.5M8.5 20.5h7M10 17h4v3.5h-4z"/></svg><span class="soon">قريبًا</span></div>
             <h3>لوحة الصدارة</h3>
             <p>تكريم الطالبات المتميزات في الحلقات.</p>
           </li>
-          <li>
+          <li data-rv="card">
             <div class="frame"><svg class="frame-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5 12 5l9.5 4.5L12 14 2.5 9.5Z"/><path d="M6.5 11.6V16c1.5 1.4 3.5 2.2 5.5 2.2s4-.8 5.5-2.2v-4.4M21.5 9.5v5"/></svg><span class="soon">قريبًا</span></div>
             <h3>فرحة التخرج</h3>
             <p>لحظات حفل التخرج بالصوت والصورة.</p>
           </li>
-          <li>
+          <li data-rv="card">
             <div class="frame"><svg class="frame-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.6v6.8l5.4-3.4L10 8.6Z"/></svg><span class="soon">قريبًا</span></div>
             <h3>مقتطفات من الحلقات</h3>
             <p>وقفات تدبرية ودروس قصيرة من لقاءات الحلقات.</p>
@@ -336,33 +336,33 @@
 
     <section class="sec contact" id="contact" aria-labelledby="t-contact">
       <div class="wrap">
-        <h2 id="t-contact">تواصل معنا</h2>
-        <p class="sec-intro">يسعدنا تواصلكِ مع إدارة المبادرة.</p>
+        <h2 id="t-contact" data-rv="head">تواصل معنا</h2>
+        <p class="sec-intro" data-rv="soft">يسعدنا تواصلكِ مع إدارة المبادرة.</p>
         <ul class="c-grid">
-          <li><a class="c-card" href="https://www.instagram.com/al_afifa.7/" rel="noopener"><span class="c-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".6" fill="currentColor"/></svg></span><span class="c-title">حساب المبادرة</span><span class="c-value" dir="ltr">@al_afifa.7</span></a></li>
-          <li><div class="c-card is-soon" data-support="email" data-cls="c-card"><span class="c-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.6 7 8.4 6 8.4-6"/></svg></span><span class="c-title">البريد الإلكتروني</span><span class="c-value"><span class="soon">قريبًا</span></span></div></li>
-          <li><div class="c-card is-soon" data-support="whatsapp" data-cls="c-card"><span class="c-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.8 5.7 16A8.2 8.2 0 1 1 8.8 19L4.5 19.8Z"/><path d="M9 8.8c.2 3.3 2.9 6 6.2 6.2l.8-1.8-2-1-1 .9a4.4 4.4 0 0 1-2.1-2.1l.9-1-1-2-1.8.8Z"/></svg></span><span class="c-title">واتساب المبادرة</span><span class="c-value"><span class="soon">قريبًا</span></span></div></li>
+          <li data-rv="card"><a class="c-card" href="https://www.instagram.com/al_afifa.7/" rel="noopener"><span class="c-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".6" fill="currentColor"/></svg></span><span class="c-title">حساب المبادرة</span><span class="c-value" dir="ltr">@al_afifa.7</span></a></li>
+          <li data-rv="card"><div class="c-card is-soon" data-support="email" data-cls="c-card"><span class="c-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.6 7 8.4 6 8.4-6"/></svg></span><span class="c-title">البريد الإلكتروني</span><span class="c-value"><span class="soon">قريبًا</span></span></div></li>
+          <li data-rv="card"><div class="c-card is-soon" data-support="whatsapp" data-cls="c-card"><span class="c-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.8 5.7 16A8.2 8.2 0 1 1 8.8 19L4.5 19.8Z"/><path d="M9 8.8c.2 3.3 2.9 6 6.2 6.2l.8-1.8-2-1-1 .9a4.4 4.4 0 0 1-2.1-2.1l.9-1-1-2-1.8.8Z"/></svg></span><span class="c-title">واتساب المبادرة</span><span class="c-value"><span class="soon">قريبًا</span></span></div></li>
         </ul>
       </div>
     </section>
 
     <section class="sec faq" id="faq" aria-labelledby="t-faq">
       <div class="wrap narrow">
-        <h2 id="t-faq">الأسئلة الشائعة</h2>
+        <h2 id="t-faq" data-rv="head">الأسئلة الشائعة</h2>
         <div class="talk">
-          <div class="qa">
+          <div class="qa" data-rv="talk">
             <h3 class="bubble q">لمن هذه المبادرة؟</h3>
             <p class="bubble a">لطالبات المرحلة الجامعية. فهي حلقات قرآنية تربوية تخصصية تُعنى بالطالبة الجامعية حفظًا وتدبرًا وتربية، بمقدار نصف وجه في الأسبوع حتى لا تثقل عليها في دراستها.</p>
           </div>
-          <div class="qa">
+          <div class="qa" data-rv="talk">
             <h3 class="bubble q">كيف أسجل في حلقات عفيفة بالقرآن؟</h3>
             <p class="bubble a">أنشئي حسابك في منصة عفيفة من زر «انضمي إلينا»، ثم تضيفك إدارة المبادرة إلى حلقتك.</p>
           </div>
-          <div class="qa">
+          <div class="qa" data-rv="talk">
             <h3 class="bubble q">من هي المشرفة؟</h3>
             <p class="bubble a">المشرفة من الكادر الإشرافي ومنسقات المدرسة القرآنية: يضم المعلمات والمنسقات، والأميرات اللاتي ترقّين بعد ثبوت كفاءتهن والتزامهن المتميز بإدارة الحلقات.</p>
           </div>
-          <div class="qa">
+          <div class="qa" data-rv="talk">
             <h3 class="bubble q">كيف تُقسَّم الطالبات؟</h3>
             <p class="bubble a">تنتظم الطالبات في حلقات، تقود كل حلقة «أميرة»: طالبة متميزة أنهت مقرر العام السابق بنجاح واجتازت برنامج توجيه وتدريب قيادي، وتشرف على الحلقات مشرفات من معلمات المدرسة القرآنية ومنسقاتها.</p>
           </div>
@@ -372,7 +372,7 @@
 
     <section class="cta" aria-labelledby="t-cta">
       <div class="wrap">
-        <div class="bubble cta-bubble">
+        <div class="bubble cta-bubble" data-rv="cta">
           <h2 id="t-cta">سورة واحدة… وصحبة تعينك على التدبر</h2>
           <p>انضمي إلى حلقات عفيفة بالقرآن، نصف وجه كل أسبوع، مع أميرة حلقتك وأخواتك.</p>
           <div class="actions">
@@ -386,11 +386,11 @@
 
   <footer class="foot">
     <div class="wrap foot-in">
-      <div class="foot-brand">
+      <div class="foot-brand" data-rv="soft">
         <span class="foot-logo"><img src="/landing/logo-240.webp" width="56" height="56" alt="" loading="lazy"></span>
         <p>مبادرة عفيفة بالقرآن: حلقات قرآنية تربوية تخصصية لطالبات المرحلة الجامعية — المدرسة القرآنية الوقفية بإبراء.</p>
       </div>
-      <nav aria-label="أقسام الصفحة">
+      <nav aria-label="أقسام الصفحة" data-rv="soft">
         <a href="#home">الرئيسية</a>
         <a href="#about">من نحن</a>
         <a href="#services">خدماتنا</a>
@@ -398,15 +398,15 @@
         <a href="#contact">تواصل معنا</a>
         <a href="#faq">الأسئلة الشائعة</a>
       </nav>
-      <nav aria-label="روابط">
+      <nav aria-label="روابط" data-rv="soft">
         <a href="/privacy">سياسة الخصوصية</a>
         <a href="/terms">شروط الاستخدام</a>
         <a href="/login">تسجيل الدخول</a>
         <a href="/register">إنشاء حساب</a>
         <a href="https://www.instagram.com/al_afifa.7/" rel="noopener">عفيفة بالقرآن على إنستغرام</a>
       </nav>
-      <p class="rights">© ٢٠٢٦ مبادرة عفيفة بالقرآن</p>
-      <p class="note">الشخصيات والمشاهد رسوم تعبيرية.</p>
+      <p class="rights" data-rv="fade">© ٢٠٢٦ مبادرة عفيفة بالقرآن</p>
+      <p class="note" data-rv="fade">الشخصيات والمشاهد رسوم تعبيرية.</p>
     </div>
   </footer>
   <div class="fab" id="support" hidden>
@@ -425,6 +425,6 @@
     <div><a href="/1" aria-current="page"><b>١</b> المجلس</a><a href="/2"><b>٢</b> الرحلة</a><a href="/3"><b>٣</b> سكينة</a></div>
   </nav>
   <script src="/landing/p/common.js?v=3" defer></script>
-  <script src="/landing/p/d1.js?v=6" defer></script>
+  <script src="/landing/p/d1.js?v=7" defer></script>
 </body>
 </html>

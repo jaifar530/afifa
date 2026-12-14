@@ -1,4 +1,45 @@
-// AF-028 design 1: where the circles meet. With "jr-on" on <html> (set by the inline script beside
+// AF-028 design 1, part one: entrances. Elements marked data-rv (d1.css, "entrances") come in once as they
+// scroll into view. The stylesheet alone hides nothing: this script hides what is still below the fold when
+// it starts (.rv-h) and starts each move (.rv-a) when enough of the element is on screen. What is already
+// on screen, or above it, is left as it is. If the script cannot run, or motion is reduced, the page is simply there.
+(function () {
+  "use strict";
+  if (!("IntersectionObserver" in window) || !window.matchMedia || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var wait = [], io = null;
+  function drop(el) { var i = wait.indexOf(el); if (i >= 0) wait.splice(i, 1); if (io) io.unobserve(el); }
+  function show(el) { drop(el); el.classList.remove("rv-h"); }
+  function showAll() { wait.slice().forEach(show); }
+  function play(el, k) {
+    drop(el);
+    if (k) el.style.setProperty("--rv-d", Math.min(k, 6) * 80 + "ms");
+    el.classList.add("rv-a"); el.classList.remove("rv-h");
+    // when every move in it is over, the element is exactly as the page was written
+    var done = function () { el.classList.remove("rv-a"); el.style.removeProperty("--rv-d"); };
+    var run = el.getAnimations && window.Promise ? el.getAnimations({ subtree: true }) : null;
+    if (run) Promise.all(run.map(function (a) { return a.finished; })).then(done, done);
+    else setTimeout(done, 2600);
+  }
+  try {
+    var vh = window.innerHeight;
+    [].forEach.call(document.querySelectorAll("[data-rv]"), function (el) {
+      if (el.getBoundingClientRect().top < vh) return;
+      el.classList.add("rv-h"); wait.push(el);
+    });
+    io = new IntersectionObserver(function (entries) {
+      try {
+        // several arriving together (a row of cards) follow one another, in reading order
+        var k = 0;
+        entries.forEach(function (e) { if (e.intersectionRatio > 0.1 && wait.indexOf(e.target) >= 0) play(e.target, k++); });
+        // whatever was jumped over and now lies above the screen is simply there when the reader scrolls back up
+        wait.slice().forEach(function (el) { if (el.getBoundingClientRect().bottom < 0) show(el); });
+      } catch (err) { showAll(); }
+    }, { threshold: 0.12 });
+    wait.forEach(function (el) { io.observe(el); });
+    window.addEventListener("beforeprint", showAll);
+  } catch (err) { showAll(); }
+})();
+
+// AF-028 design 1, part two: where the circles meet. With "jr-on" on <html> (set by the inline script beside
 // the section) the row of six places is a pinned stage: the circle of four stays in the middle and
 // the places travel past behind it. Everything is derived from the scroll position alone, so it
 // plays the same forwards, backwards and after a jump. Only transform and opacity change per frame.
