@@ -2051,9 +2051,38 @@ impl<'a> Ctx<'a> {
 
     async fn insert(&mut self, body: &Value, conference: bool) -> Result<Value, SyncError> {
         match self.exec(Op::Insert(body, conference)).await? {
-            OpOut::Event(v) => Ok(v),
+            OpOut::Event(v) => self.without_conference(v, body).await,
             _ => unreachable!(),
         }
+    }
+
+    /// AF-035 (plan 6, step 2): every answer to an insert or a patch is
+    /// checked; an event Google gave a Meet conference (`hangoutLink` or
+    /// `conferenceData`) gets one clearing patch (`conferenceData: null`,
+    /// version 1, no e-mail to the guests), a log line and one more on the
+    /// admin card's counter. The answer of the clearing patch is not checked
+    /// again: exactly one patch per answer. A patch that is itself the
+    /// clearing (AF-030's) is not checked either.
+    async fn without_conference(&mut self, event: Value, sent: &Value) -> Result<Value, SyncError> {
+        let clearing = sent.get("conferenceData").map(Value::is_null).unwrap_or(false);
+        if clearing || !super::calendar::has_conference(&event) {
+            return Ok(event);
+        }
+        let Some(id) = event.get("id").and_then(Value::as_str).map(str::to_string) else {
+            return Ok(event);
+        };
+        tracing::warn!(event = %id, organizer = %self.organizer, "Google added a Meet conference to an Afifa event; clearing it");
+        let body = serde_json::json!({ "conferenceData": null });
+        let cleared = match self.exec(Op::Patch(&id, &body, true, SendUpdates::None)).await? {
+            OpOut::Event(v) => v,
+            _ => unreachable!(),
+        };
+        if let Err(e) =
+            crate::app_settings::increment_i64(&self.sync.db, super::settings::CALENDAR_MEET_CLEARED_KEY, 1).await
+        {
+            tracing::warn!(error = %e, "could not count a cleared Meet conference");
+        }
+        Ok(cleared)
     }
 
     /// Patch with `sendUpdates=all`: guests hear about the change.
@@ -2069,7 +2098,7 @@ impl<'a> Ctx<'a> {
         send_updates: SendUpdates,
     ) -> Result<Value, SyncError> {
         match self.exec(Op::Patch(id, body, conference, send_updates)).await? {
-            OpOut::Event(v) => Ok(v),
+            OpOut::Event(v) => self.without_conference(v, body).await,
             _ => unreachable!(),
         }
     }

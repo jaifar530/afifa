@@ -4,7 +4,9 @@
 //! Only the calls the sync worker needs: insert, patch, delete, get, instances
 //! and a lookup by private extended property (idempotent inserts). Every write
 //! passes `sendUpdates` explicitly (Google's default only emails non-Google
-//! guests) and `conferenceDataVersion=1` when Meet data is involved.
+//! guests) and, AF-035 (plan 6), `conferenceDataVersion=1` on every insert
+//! and patch, with no conference asked for: at version 1 Google ignores the
+//! user's "add Google Meet to events I create" setting.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -175,12 +177,11 @@ impl<'a> CalendarClient<'a> {
             .map_err(|_| ApiError::network("unreadable calendar response"))
     }
 
-    fn write_query(send_updates: SendUpdates, conference: bool) -> Vec<(&'static str, &'static str)> {
-        let mut q = vec![("sendUpdates", send_updates.as_str())];
-        if conference {
-            q.push(("conferenceDataVersion", "1"));
-        }
-        q
+    /// AF-035 (plan 6, step 1): every write is sent at conference data
+    /// version 1, whatever its body (`_conference` is kept for the callers:
+    /// it only told whether the body carried `conferenceData`).
+    fn write_query(send_updates: SendUpdates, _conference: bool) -> Vec<(&'static str, &'static str)> {
+        vec![("sendUpdates", send_updates.as_str()), ("conferenceDataVersion", "1")]
     }
 
     pub async fn insert_event(
@@ -321,6 +322,18 @@ pub fn valid_meet_url(raw: &str) -> Option<String> {
     ok.then(|| url.to_string())
 }
 
+/// AF-035 (plan 6, step 2): Google attached a Meet conference to an event
+/// (a `hangoutLink`, or `conferenceData`).
+pub fn has_conference(event: &Value) -> bool {
+    let link = event
+        .get("hangoutLink")
+        .and_then(Value::as_str)
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
+    let data = event.get("conferenceData").map(|v| !v.is_null()).unwrap_or(false);
+    link || data
+}
+
 pub fn meet_state(event: &Value) -> MeetState {
     let Some(conf) = event.get("conferenceData") else {
         return MeetState::None;
@@ -454,6 +467,23 @@ mod tests {
             "entryPoints": [{"entryPointType": "video", "uri": "https://evil.example/x"}]
         }, "hangoutLink": "https://evil.example/y"});
         assert_eq!(meet_state(&added_later), MeetState::None);
+    }
+
+    #[test]
+    fn every_write_is_sent_at_conference_data_version_1() {
+        for conference in [false, true] {
+            let q = CalendarClient::write_query(SendUpdates::All, conference);
+            assert!(q.contains(&("conferenceDataVersion", "1")), "{q:?}");
+            assert!(q.contains(&("sendUpdates", "all")), "{q:?}");
+        }
+    }
+
+    #[test]
+    fn a_conference_is_seen_in_hangout_link_or_conference_data() {
+        assert!(has_conference(&json!({"hangoutLink": "https://meet.google.com/abc-defg-hij"})));
+        assert!(has_conference(&json!({"conferenceData": {"entryPoints": []}})));
+        assert!(!has_conference(&json!({"conferenceData": null, "hangoutLink": ""})));
+        assert!(!has_conference(&json!({"id": "x"})));
     }
 
     #[test]

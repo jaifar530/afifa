@@ -385,8 +385,10 @@ pub async fn connect(
 /// The disconnect shared by both routes: the token goes to the revocation
 /// queue and the credential is deleted (AF-009), and every `active` Meet room
 /// of hers becomes `unmanaged` (plan 5.4: they stay closed in her account; no
-/// call to Google). The queued token is then revoked at once, best effort; a
-/// failure stays queued for the worker.
+/// call to Google). As in AF-009, Google is never called inside the request:
+/// the calendar worker revokes the queued token, or, with Calendar off and
+/// the Meet API configured, the revocation loop of
+/// [`super::spawn_background`] (within a minute).
 pub async fn perform_disconnect(state: &AppState, user_id: Uuid) -> ApiResult<()> {
     let mut tx = state.db.begin().await.map_err(server_error)?;
     sync::queue_revocation_for_user(&mut tx, user_id)
@@ -400,13 +402,6 @@ pub async fn perform_disconnect(state: &AppState, user_id: Uuid) -> ApiResult<()
         tracing::info!(user = %user_id, unmanaged, "Google disconnected: her Meet rooms are no longer managed");
     }
     super::meet::forget_token(state, user_id);
-    let db = state.db.clone();
-    let cfg = state.config.google.clone();
-    tokio::spawn(async move {
-        if let Err(e) = sync::process_revocations(&db, &cfg, http_client(), Some(user_id)).await {
-            tracing::warn!(error = %e, "token revocation after disconnect failed; it stays queued");
-        }
-    });
     Ok(())
 }
 
