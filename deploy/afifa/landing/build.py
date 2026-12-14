@@ -20,7 +20,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 AR_DIGITS = "٠١٢٣٤٥٦٧٨٩"
-CSS_VERSION = "9"
+CSS_VERSION = "10"
 
 
 def load(name: str) -> dict:

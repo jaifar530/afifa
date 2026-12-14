@@ -349,6 +349,11 @@ body:has(.fab:not([hidden])) .foot { padding-bottom: 6rem; }
   .has-panel .hdr-in { flex-wrap: nowrap; min-height: var(--hdr); padding-top: 0; }
   .has-panel .hdr .menu, .has-panel .hdr .lang { display: none; }
   .has-panel .burger { display: grid; }
+  /* a long brand name (English, French) shrinks and never runs under the buttons */
+  .has-panel .brand { min-width: 0; gap: .45rem; }
+  .has-panel .brand span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html[lang="en"].has-panel .brand { font-size: 1.1rem; }
+  .has-panel .hdr-acts { flex: none; gap: .4rem; }
   .hero { padding: 1.75rem 0 2.5rem; }
   .hero-in { grid-template-columns: 1fr; gap: 1.25rem; }
   .hero-art { order: -1; width: min(190px, 52vw); }
