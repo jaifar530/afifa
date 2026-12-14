@@ -49,6 +49,9 @@ pub struct AppState {
     pub turnstile_verify_url: String,
     /// AF-018: render pool, image caches and the verification limit.
     pub certificates: Arc<crate::certificates::CertificateRuntime>,
+    /// AF-007/008: the recorder (LiveKit Egress) and the recordings bucket.
+    /// Fields so tests can put fakes in.
+    pub recording: crate::recording::RecordingDeps,
 }
 
 impl AppState {
@@ -72,6 +75,7 @@ impl AppState {
         let certificates = Arc::new(crate::certificates::CertificateRuntime::new(
             config.certificates,
         ));
+        let recording = crate::recording::RecordingDeps::from_config(&config.recording, livekit.clone());
         Self {
             db,
             storage,
@@ -87,6 +91,7 @@ impl AppState {
             http,
             turnstile_verify_url: TURNSTILE_VERIFY_URL.to_string(),
             certificates,
+            recording,
         }
     }
 

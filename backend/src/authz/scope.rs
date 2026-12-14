@@ -135,7 +135,10 @@ fn supervisor_right(p: Permission) -> SupervisorRight {
         | Permission::PlacesManage
         // AF-024 phase E: she asks only on a series she teaches (`Owner`).
         | Permission::ChangeRequestCreate
-        | Permission::ChangeRequestSeries => SupervisorRight::No,
+        | Permission::ChangeRequestSeries
+        // AF-007: recording is running a session, which she never does on
+        // her teachers' halaqat; she watches their recordings as a member.
+        | Permission::RecordingsManage => SupervisorRight::No,
     }
 }
 

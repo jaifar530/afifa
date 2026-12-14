@@ -15,12 +15,14 @@ import {
   MicOff,
   MoreHorizontal,
   MousePointer2,
+  Square,
   Users,
   Video,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { recordLabelKey } from "@/lib/recordingFormat";
 import { cn } from "@/lib/utils";
 import { MEET_ICON_BTN_BASE, MENU_ICON_BUTTON_CLASS } from "./sessionMeetButtonStyles";
 
@@ -274,6 +276,15 @@ export interface LiveSessionOverflowSheetProps {
   isTeacher: boolean;
   autoFollow: boolean;
   onAutoFollowToggle: () => void;
+  /** AF-007: recording is available on this server (hides the "coming soon" row). */
+  recordingAvailable?: boolean;
+  /** AF-007: the teacher's record control; shown when set. */
+  recordControl?: {
+    isRecording: boolean;
+    busy: boolean;
+    elapsedLabel: string;
+    onToggle: () => void;
+  } | null;
 }
 
 export function LiveSessionOverflowSheet({
@@ -285,6 +296,8 @@ export function LiveSessionOverflowSheet({
   isTeacher,
   autoFollow,
   onAutoFollowToggle,
+  recordingAvailable = false,
+  recordControl = null,
 }: LiveSessionOverflowSheetProps) {
   const { t } = useTranslation();
 
@@ -320,13 +333,39 @@ export function LiveSessionOverflowSheet({
             tooltip={t("liveSession.tooltip.camera")}
             onClick={showComingSoon}
           />
-          <OverflowActionRow
-            icon={<Circle className="h-5 w-5 shrink-0 fill-rose-500 text-rose-600" aria-hidden />}
-            label={t("liveSession.record")}
-            tooltip={t("liveSession.tooltip.record")}
-            end={<span className="text-xs text-muted-foreground">{t("common.comingSoon")}</span>}
-            disabled
-          />
+          {recordControl ? (
+            <OverflowActionRow
+              icon={
+                recordControl.isRecording ? (
+                  <Square className="h-5 w-5 shrink-0 fill-[#C62828] text-[#C62828]" aria-hidden />
+                ) : (
+                  <Circle className="h-5 w-5 shrink-0 fill-rose-500 text-rose-600" aria-hidden />
+                )
+              }
+              label={t(recordLabelKey(recordControl.isRecording, recordControl.busy))}
+              end={
+                recordControl.isRecording ? (
+                  <span className="text-xs font-semibold tabular-nums text-[#C62828]" dir="ltr">
+                    {recordControl.elapsedLabel}
+                  </span>
+                ) : null
+              }
+              disabled={recordControl.busy}
+              onClick={() => {
+                onOpenChange(false);
+                recordControl.onToggle();
+              }}
+              testId="overflow-record"
+            />
+          ) : recordingAvailable ? null : (
+            <OverflowActionRow
+              icon={<Circle className="h-5 w-5 shrink-0 fill-rose-500 text-rose-600" aria-hidden />}
+              label={t("liveSession.record")}
+              tooltip={t("liveSession.tooltip.record")}
+              end={<span className="text-xs text-muted-foreground">{t("common.comingSoon")}</span>}
+              disabled
+            />
+          )}
           <OverflowActionRow
             icon={<MessageSquare className="h-5 w-5 shrink-0 text-violet-600" aria-hidden />}
             label={t("liveSession.chat")}
@@ -377,6 +416,7 @@ function OverflowActionRow({
   onClick,
   end,
   disabled,
+  testId,
 }: {
   icon: ReactNode;
   label: string;
@@ -385,10 +425,12 @@ function OverflowActionRow({
   onClick?: () => void;
   end?: ReactNode;
   disabled?: boolean;
+  testId?: string;
 }) {
   return (
     <button
       type="button"
+      data-testid={testId}
       disabled={disabled}
       onClick={disabled ? undefined : onClick}
       title={tooltip ?? label}

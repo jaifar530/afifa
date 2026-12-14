@@ -8,19 +8,23 @@ Time4VPS, AWS, DigitalOcean or any Ubuntu/Debian machine with a public IP.
 | File | Purpose |
 |------|---------|
 | `bootstrap-server.sh` | Prepares a fresh server: Docker, key-only SSH, firewall, UDP buffers, swap, auto-updates |
-| `docker-compose.yml` | The stack: `afifa-db` (Postgres 16), `afifa-backend`, `afifa-livekit`, `afifa-web` (Caddy) |
+| `docker-compose.yml` | The stack: `afifa-db` (Postgres 16), `afifa-backend`, `afifa-livekit`, `afifa-web` (Caddy); with the `recording` profile also `afifa-redis`, `afifa-garage`, `afifa-egress` |
 | `Caddyfile` | TLS (automatic), static frontend, proxy to backend and LiveKit |
 | `livekit.yaml` | LiveKit settings (no secrets) |
+| `garage.toml` | Garage (S3 storage for recordings) settings (no secrets) |
 | `.env.example` | Template for `/opt/afifa/.env` |
 | `deploy.sh` | Build on your machine and ship to a server |
 | `scripts/backup.sh` | Database dump, 14 days kept (daily cron) |
 | `scripts/make-bundle.sh` | One file with database, settings, frontend, recordings and backend image |
 | `scripts/restore-bundle.sh` | Restores that file on another server |
 | `scripts/status.sh` | One-screen health check |
+| `scripts/recording-init.sh` | Recording keys into `.env`; `--after-start`: bucket quota and checks |
+| `scripts/check-livekit-restart.sh` | Used by `deploy.sh config`: refuses a change that would recreate `afifa-livekit` |
 | `monitoring/` | Grafana Alloy config (metrics and logs to Grafana Cloud) |
 
 On the server everything lives in `/opt/afifa`. State is in three places only:
-the `afifa_afifa-pgdata` volume (database), `/opt/afifa/data` (recordings) and `/opt/afifa/.env` (secrets).
+the `afifa_afifa-pgdata` volume (database), `/opt/afifa/data` (recordings: `data/garage` holds the
+recordings bucket) and `/opt/afifa/.env` (secrets).
 
 ## Ports
 
@@ -32,6 +36,9 @@ the `afifa_afifa-pgdata` volume (database), `/opt/afifa/data` (recordings) and `
 | 22/tcp | SSH (key only) |
 
 On a cloud provider, open the same ports in the security group or cloud firewall.
+
+With recording on, these are used on 127.0.0.1 only (never open them): 6379 (Redis),
+3900 (Garage S3), 9091 (Egress health), 7979 (Egress templates).
 
 ## Move to another server
 
@@ -68,6 +75,43 @@ AFIFA_ALLOW_APP_DEPLOY=yes deploy/afifa/deploy.sh afifa backend    # publish a b
 `frontend` and `backend` replace the running application with a build of this source tree, so
 they refuse to run without `AFIFA_ALLOW_APP_DEPLOY=yes`. Only use them once the server is meant
 to run exactly what is in this repository.
+
+## Recording (AF-007/008)
+
+Teachers (and admins) can record a live session: one MP4 per recording (720p, 30 fps) with the
+shared screen and every voice in the room (black picture while nobody shares), made by LiveKit Egress and stored in Garage, an S3 server in this stack
+(`data/garage`). Plays and downloads go through short-lived signed links under
+`https://<domain>/afifa-recordings/` (GET and HEAD only). Files are deleted after
+`RECORDING_RETENTION_DAYS` (90) unless kept. The backend speaks plain S3 only: moving the bucket to
+AWS S3, DigitalOcean Spaces, R2 or a storage VPS is `rclone sync` plus new `S3_*` values.
+
+It is off by default and the three extra containers do not run. To turn it on, outside teaching
+hours and with no session in progress (it recreates `afifa-livekit` once):
+
+1. `ssh afifa 'bash -s' < deploy/afifa/scripts/recording-init.sh` adds the missing keys to `.env`
+   (backup first; values never printed). Run from the clone: the first time, the script is not on
+   the server yet.
+2. `ssh afifa 'bash -s' -- --enable-stack < deploy/afifa/scripts/recording-init.sh` sets
+   `COMPOSE_PROFILES=recording`, `COMPOSE_FILE=docker-compose.yml:docker-compose.recording.yml`
+   (LiveKit's Redis link) and `LIVEKIT_REDIS_HOST=127.0.0.1:6379`. Check first that 6379,
+   3900, 3901, 3903, 9091 and 7979 are free: `ss -ltn`.
+3. `AFIFA_ALLOW_LIVEKIT_RESTART=yes deploy/afifa/deploy.sh afifa config` (pulls about 3.9 GB of
+   images the first time, starts the three containers, recreates `afifa-livekit` **once**: steps 1
+   and 2 come first so the new compose file and the new `.env` land in the same restart). While
+   recording is off `afifa-livekit` is unchanged: its Redis keys are only in
+   `docker-compose.recording.yml`, which `.env` adds through `COMPOSE_FILE` (AF-027).
+4. `ssh afifa /opt/afifa/scripts/recording-init.sh --after-start` sets the 45 GiB bucket quota (above
+   the backend's 40 GB limit, so a recording started near the limit can still be saved) and checks
+   the bucket, the key, Redis, LiveKit's Redis link and Egress.
+5. Deploy a backend with AF-007, then set `RECORDING_ENABLED=true` and restart only the backend
+   (`docker compose up -d afifa-backend`). `/api/config` then reports `recording_enabled: true`.
+
+`deploy.sh config` refuses any change that would recreate `afifa-livekit` (a compose or `.env`
+change to that service) unless `AFIFA_ALLOW_LIVEKIT_RESTART=yes` is set; nothing on the server
+changes when it refuses. `RECORDING_MODE=audio` records voices only (OGG), much lighter on CPU and
+disk. `status.sh` shows the bucket size and the recordings in the database. `make-bundle.sh`
+packs `data/garage` and `garage.toml`; it pauses Garage while packing and refuses while a
+recording runs. There is no off-site copy of the bucket yet.
 
 ## Capacity notes
 

@@ -1,0 +1,13 @@
+# AF-007/008: added to docker-compose.yml only while recording is switched on,
+# through COMPOSE_FILE=docker-compose.yml:docker-compose.recording.yml in .env
+# (scripts/recording-init.sh --enable-stack writes it; README, "Recording").
+#
+# Redis links LiveKit and Egress. Adding or changing these values recreates
+# afifa-livekit, which drops everyone in a live session: deploy.sh refuses
+# unless AFIFA_ALLOW_LIVEKIT_RESTART=yes. Kept out of docker-compose.yml so a
+# release with recording off leaves afifa-livekit untouched (AF-027).
+services:
+  afifa-livekit:
+    environment:
+      REDIS_HOST: ${LIVEKIT_REDIS_HOST:-127.0.0.1:6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}

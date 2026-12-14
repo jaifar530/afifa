@@ -584,6 +584,36 @@ pub fn build_router(state: AppState) -> Router {
             "/api/public/certificates/{serial}",
             get(handlers::certificates::public::verify_certificate),
         )
+        // AF-007/008: session recordings (one block, see handlers::recordings).
+        .route(
+            "/api/sessions/{id}/recording/start",
+            post(handlers::recordings::start),
+        )
+        .route(
+            "/api/sessions/{id}/recording/stop",
+            post(handlers::recordings::stop),
+        )
+        .route(
+            "/api/sessions/{id}/recording",
+            get(handlers::recordings::current),
+        )
+        .route(
+            "/api/sessions/{id}/recordings",
+            get(handlers::recordings::list),
+        )
+        .route(
+            "/api/recordings/{id}/link",
+            get(handlers::recordings::link),
+        )
+        .route(
+            "/api/recordings/{id}",
+            axum::routing::patch(handlers::recordings::update)
+                .delete(handlers::recordings::remove),
+        )
+        .route(
+            "/api/admin/recordings/usage",
+            get(handlers::recordings::usage),
+        )
         .merge(crate::google::routes())
         .with_state(state)
         .layer(cors)

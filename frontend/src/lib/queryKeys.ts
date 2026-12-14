@@ -88,6 +88,14 @@ export const sessionKeys = {
     ["sessions", "annotations", recitationId] as const,
 };
 
+/** AF-007: session recordings. */
+export const recordingKeys = {
+  all: ["recordings"] as const,
+  current: (sessionId: string) => ["recordings", "current", sessionId] as const,
+  list: (sessionId: string) => ["recordings", "list", sessionId] as const,
+  usage: () => ["recordings", "usage"] as const,
+};
+
 /** Student/teacher open-annotation lists (not scoped to a single recitation). */
 export const annotationKeys = {
   all: ["annotations"] as const,

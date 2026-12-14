@@ -4,6 +4,21 @@
 	handle @backend {
 		reverse_proxy backend:3000
 	}
+	# AF-008: recordings, through short-lived signed links made by the backend.
+	# Read only. Garage checks the signature against the Host header, so the
+	# browser's Host goes through unchanged.
+	@recordings {
+		path /afifa-recordings/*
+		method GET HEAD
+	}
+	handle @recordings {
+		reverse_proxy garage:3900 {
+			header_up Host {hostport}
+		}
+	}
+	handle /afifa-recordings/* {
+		respond 405
+	}
 	handle {
 		root * /srv
 		try_files {path} /index.html

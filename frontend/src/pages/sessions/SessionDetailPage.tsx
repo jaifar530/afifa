@@ -58,6 +58,8 @@ import {
   useStudentsLastGrades,
 } from "../../data/recitations";
 import { useRoom } from "../../data/rooms";
+import { SessionRecordingsCard } from "../../components/session/SessionRecordingsCard";
+import { usePublicConfig } from "../../lib/publicConfig";
 
 /** Localized “in 3 days” / “in 25 minutes” for the early-start confirmation. */
 function formatScheduledRelativeToNow(iso: string, intlLocale: string): string {
@@ -231,6 +233,10 @@ export function SessionDetailPage() {
   // or the student's.
   const observes = detail && user ? liveEntry(detail, user) === "listen" : false;
   const canShare = runs && can(user, "invite");
+  // AF-007: recordings card (empty state only for those who can record).
+  const recordingAvailable = usePublicConfig()?.recording_enabled === true;
+  // AF-027: the server's `recordings_manage` on this halaqah (admin, its own teacher).
+  const mayRecord = detail && user ? roomCan(user, "recordings_manage", detail) : false;
   const canEditSession = manage && (detail?.status === "scheduled" || detail?.status === "in_progress");
   const canDeleteSession = manage && detail?.status !== "in_progress";
   const attendanceDisabled = runs && detail?.status === "cancelled";
@@ -839,6 +845,9 @@ export function SessionDetailPage() {
           />
         )}
       </PageCard>
+
+      {/* AF-007: recordings of this session */}
+      <SessionRecordingsCard sessionId={detail.id} showWhenEmpty={mayRecord && recordingAvailable} />
 
       {/* AF-024 phase E: «طلب تغيير» on her own future course حلقة. */}
       {detail.course_id ? <SessionChangeRequestCard session={detail} /> : null}

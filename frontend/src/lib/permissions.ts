@@ -68,6 +68,8 @@ export const PERMISSIONS = [
   "change_request_create",
   "change_request_series",
   "change_request_decide",
+  // AF-007: record her own sessions; the admin any (only while recording is on).
+  "recordings_manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -110,6 +112,7 @@ export const ROOM_CAPABILITIES = [
   "session_run",
   "records_write",
   "live_observe",
+  "recordings_manage",
 ] as const satisfies readonly Permission[];
 
 type RoomLike = {

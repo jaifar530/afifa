@@ -45,10 +45,12 @@ pub mod profile_policy;
 pub mod qf;
 pub mod registration;
 pub mod quran_ayah_counts;
+pub mod recording;
 pub mod riwaya;
 pub mod rooms;
 pub mod services;
 pub mod text_policy;
+pub mod storage;
 pub mod timezone;
 pub mod university_email;
 

@@ -1,5 +1,6 @@
 # Local development stack. Runs the whole app on your machine from this source tree.
 #
+#   deploy/dev/recording-init.sh      # once: keys for recording (AF-007/008) into .env.recording
 #   docker compose -f docker-compose.dev.yml up -d --build
 #   open http://localhost:8080
 #   docker compose -f docker-compose.dev.yml exec backend /app/maqraa-backend create-admin \
@@ -7,6 +8,9 @@
 #   docker compose -f docker-compose.dev.yml down        # stop (add -v to wipe the dev database)
 #
 # All values below are throwaway development values, not production secrets.
+# The recording keys (Garage, S3) are random and live in .env.recording, which
+# git ignores. Without that file the stack still starts; garage then exits and
+# recording stays off (no record button).
 name: afifa-dev
 
 services:
@@ -26,11 +30,26 @@ services:
       timeout: 3s
       retries: 30
 
+  # AF-007: the bus between LiveKit and Egress.
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   livekit:
     image: livekit/livekit-server:v1.13.11
     command: ["--dev", "--node-ip", "127.0.0.1"]
+    depends_on:
+      redis:
+        condition: service_healthy
     environment:
       LIVEKIT_KEYS: "devkey: devsecret-devsecret-devsecret-devsecret"
+      # AF-007: Egress finds LiveKit through Redis.
+      REDIS_HOST: redis:6379
       LIVEKIT_CONFIG: |
         port: 7880
         rtc:
@@ -42,6 +61,48 @@ services:
       - "127.0.0.1:7880:7880"
       - "127.0.0.1:7881:7881"
       - "127.0.0.1:50000-50020:50000-50020/udp"
+
+  # AF-008: S3 storage for recordings. Creates its layout, the bucket and the
+  # access key by itself from the GARAGE_* values in .env.recording.
+  garage:
+    image: dxflrs/garage:v2.6.0
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    env_file:
+      - path: .env.recording
+        required: false
+    volumes:
+      - ./deploy/dev/garage.toml:/etc/garage.toml:ro
+      - dev-garage:/var/lib/garage
+
+  # AF-007: the recorder (room composite, no Chrome). It shares LiveKit's
+  # network namespace because the dev LiveKit advertises 127.0.0.1; it still
+  # reaches redis and garage by name. Uploads go to garage over S3 with the
+  # bucket settings the backend sends with each recording.
+  egress:
+    image: livekit/egress:v1.15.0
+    network_mode: "service:livekit"
+    depends_on: [livekit, redis]
+    cpus: 3
+    environment:
+      EGRESS_CONFIG_BODY: |
+        log_level: info
+        api_key: devkey
+        api_secret: devsecret-devsecret-devsecret-devsecret
+        ws_url: ws://127.0.0.1:7880
+        insecure: true
+        redis:
+          address: redis:6379
+        health_port: 9091
+        template_port: 7979
+        enable_template_sdk: true
+        cpu_cost:
+          max_cpu_utilization: 0.8
+          room_composite_cpu_cost: 1
+          audio_room_composite_cpu_cost: 0.5
+          web_cpu_cost: 1
+          participant_cpu_cost: 1
+          track_composite_cpu_cost: 1
+          track_cpu_cost: 0.25
 
   backend:
     build:
@@ -74,6 +135,19 @@ services:
       # student accounts sign in with a password at /staff-login. Production
       # keeps the code default (admin only) and does not set this.
       PASSWORD_LOGIN_ROLES: admin,supervisor,teacher,student
+      # AF-007/008: recording. Available only when .env.recording supplies
+      # S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY (deploy/dev/recording-init.sh).
+      RECORDING_ENABLED: "true"
+      S3_ENDPOINT: http://garage:3900
+      RECORDING_EGRESS_S3_ENDPOINT: http://garage:3900
+      # Browsers open the signed links through the web container's
+      # /afifa-recordings/ route; a link only works through the host it was signed for.
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:8080}
+      S3_REGION: garage
+      S3_BUCKET: afifa-recordings
+    env_file:
+      - path: .env.recording
+        required: false
     volumes:
       - dev-recordings:/app/data/recordings
 
@@ -91,6 +165,7 @@ services:
 volumes:
   dev-pgdata:
   dev-recordings:
+  dev-garage:
 
 # Fixed private range, so this stack starts even when Docker's default
 # address pools are used up by other projects on the machine.

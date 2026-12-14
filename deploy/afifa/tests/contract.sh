@@ -36,7 +36,7 @@ ORACLE=${ORACLE:-http://127.0.0.1:8091}
 FORK=${FORK:-http://127.0.0.1:8094}
 PROJECT=${CONTRACT_PROJECT:-afifa-w1}
 HERE=$(cd "$(dirname "$0")" && pwd)
-ALLOWED_CONFIG_KEYS="password_login password_registration"
+ALLOWED_CONFIG_KEYS="password_login password_registration recording_enabled"
 
 # Throwaway values for a local test stack only.
 ADMIN_EMAIL=contract.admin@example.com

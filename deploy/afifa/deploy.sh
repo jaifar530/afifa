@@ -2,7 +2,8 @@
 # Builds on this machine and ships to a server over SSH. Works with any host
 # that was prepared with bootstrap-server.sh (Time4VPS, AWS, DigitalOcean, ...).
 #
-#   deploy/afifa/deploy.sh <ssh-host> config     # compose file, Caddyfile, livekit.yaml, scripts, landing pages
+#   deploy/afifa/deploy.sh <ssh-host> config     # compose file, Caddyfile, livekit.yaml, garage.toml, scripts, landing pages
+#                                                # (refuses to recreate afifa-livekit unless AFIFA_ALLOW_LIVEKIT_RESTART=yes)
 #   deploy/afifa/deploy.sh <ssh-host> frontend   # build the frontend and publish it
 #   deploy/afifa/deploy.sh <ssh-host> backend    # build the backend image and switch to it
 #   deploy/afifa/deploy.sh <ssh-host> all
@@ -23,12 +24,35 @@ deploy_config() {
   # A change to livekit.yaml needs: docker compose restart afifa-livekit
   # (that drops people who are in a live session, so do it outside teaching hours).
   echo "==> config -> $host:$APP_DIR"
+  # Staged first: nothing on the server changes until the LiveKit check passes.
+  tar -C "$here" -czf - docker-compose.yml docker-compose.recording.yml Caddyfile livekit.yaml garage.toml scripts monitoring \
+    | $SSH "rm -rf $APP_DIR/.deploy-new && mkdir -p $APP_DIR/.deploy-new && tar -C $APP_DIR/.deploy-new --no-same-owner -xzf -"
+  # AF-007: refuse when the new compose file (with the server's .env) would
+  # recreate afifa-livekit, unless AFIFA_ALLOW_LIVEKIT_RESTART=yes. Then install
+  # the staged files in place. $APP_DIR and the switch are filled in here.
+  $SSH 'bash -s' <<REMOTE
+set -euo pipefail
+cd $APP_DIR
+if ! APP_DIR=$APP_DIR AFIFA_ALLOW_LIVEKIT_RESTART=${AFIFA_ALLOW_LIVEKIT_RESTART:-} bash .deploy-new/scripts/check-livekit-restart.sh .deploy-new/docker-compose.yml; then
+  rm -rf .deploy-new
+  exit 1
+fi
+tar -C .deploy-new -cf - . | tar -C $APP_DIR --overwrite --no-same-owner -xf -
+rm -rf .deploy-new
+chmod +x scripts/*.sh monitoring/*.sh
+if [ -d /etc/alloy ]; then
+  install -m 644 monitoring/config.alloy /etc/alloy/config.alloy
+  if systemctl is-active -q alloy; then systemctl reload alloy; fi
+fi
+docker compose config -q
+docker compose up -d
+docker exec afifa-web caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || echo "note: caddy reload did not run (afifa-web just started?)"
+docker compose ps --format 'table {{.Name}}\t{{.Status}}'
+REMOTE
   # Landing, privacy and terms pages (AF-014). Emptied and refilled in place:
   # the directory is bind-mounted into afifa-web, so it must not be replaced.
   tar -C "$here/landing/site" -czf - . \
     | $SSH "mkdir -p $APP_DIR/landing && find $APP_DIR/landing -mindepth 1 -delete && tar -C $APP_DIR/landing --no-same-owner -xzf - && chmod -R a+rX $APP_DIR/landing"
-  tar -C "$here" -czf - docker-compose.yml Caddyfile livekit.yaml scripts monitoring \
-    | $SSH "tar -C $APP_DIR --overwrite --no-same-owner -xzf - && chmod +x $APP_DIR/scripts/*.sh $APP_DIR/monitoring/*.sh && if [ -d /etc/alloy ]; then install -m 644 $APP_DIR/monitoring/config.alloy /etc/alloy/config.alloy; systemctl is-active -q alloy && systemctl reload alloy; fi; cd $APP_DIR && docker compose config -q && docker compose up -d && docker exec afifa-web caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1; docker compose ps --format 'table {{.Name}}\t{{.Status}}'"
 }
 
 deploy_frontend() {

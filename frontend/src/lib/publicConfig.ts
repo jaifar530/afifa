@@ -16,6 +16,8 @@ export interface PublicConfig {
   password_registration: boolean;
   /** AF-020: admin switch; when off the profile forms fix the gender to female. */
   male_registration_open: boolean;
+  /** AF-007: live sessions can be recorded on this server. */
+  recording_enabled?: boolean;
 }
 
 const FALLBACK: PublicConfig = {
@@ -42,6 +44,7 @@ export function loadPublicConfig(): Promise<PublicConfig> {
           password_login?: string;
           password_registration?: boolean;
           male_registration_open?: boolean;
+          recording_enabled?: boolean;
         };
         return {
           google_client_id: data.google_client_id?.trim() || null,
@@ -50,6 +53,7 @@ export function loadPublicConfig(): Promise<PublicConfig> {
           password_login: data.password_login === "all" ? "all" : "staff_only",
           password_registration: data.password_registration === true,
           male_registration_open: data.male_registration_open === true,
+          recording_enabled: data.recording_enabled === true,
         } satisfies PublicConfig;
       })
       .catch(() => FALLBACK);

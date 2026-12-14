@@ -3492,5 +3492,60 @@
         "collides": "another session takes its new time"
       }
     }
+  },
+  "recording": {
+    "start": "Record",
+    "stop": "Stop recording",
+    "starting": "Starting the recording…",
+    "stopping": "Stopping the recording…",
+    "banner": "● This session is being recorded",
+    "confirmTitle": "Record this session",
+    "confirmBody": "Everyone present will see that the session is being recorded.",
+    "confirmStart": "Start recording",
+    "startedToast": "Recording started",
+    "stoppedToast": "Recording stopped",
+    "dismiss": "Dismiss",
+    "title": "Recordings",
+    "empty": "No recordings for this session yet.",
+    "play": "Play",
+    "hide": "Hide",
+    "download": "Download",
+    "keep": "Keep",
+    "keepHelp": "Not deleted automatically",
+    "delete": "Delete recording",
+    "deleteConfirmBody": "The file is deleted for good and cannot be recovered.",
+    "deleteAfter": "Deleted automatically on {{date}}",
+    "kept": "Kept, not deleted automatically",
+    "by": "By {{name}}",
+    "audioOnly": "Audio only",
+    "playError": "The recording could not be played.",
+    "loadError": "The recordings could not be loaded.",
+    "usageTitle": "Recordings storage",
+    "usageLine": "{{used}} of {{limit}}",
+    "usageCounts": "Recordings: {{count}} · recording now: {{running}}",
+    "usageHelp": "At the limit no new recording can start. Recordings are deleted automatically after a while unless kept.",
+    "usageError": "The recordings storage could not be read.",
+    "status": {
+      "starting": "Starting…",
+      "active": "Recording now",
+      "ending": "Finishing…",
+      "ready": "Ready",
+      "failed": "Recording failed"
+    },
+    "errors": {
+      "recording_disabled": "Recording is not enabled on this server.",
+      "session_not_live": "Recording is only possible while the session is live.",
+      "already_recording": "This session is already being recorded.",
+      "recording_finishing": "The previous recording is still being saved. Try again in a few seconds.",
+      "too_many_recordings": "Too many recordings are running on the server. Try again shortly.",
+      "recording_storage_full": "The recordings storage is full. Delete old recordings or contact the administration.",
+      "recorder_unavailable": "The recording service is not available right now. Try again shortly.",
+      "not_recording": "This session is not being recorded.",
+      "download_not_allowed": "Only the halaqah's teacher and admins can download.",
+      "recording_not_ready": "The recording is not ready yet.",
+      "recording_in_progress": "A recording that is still running cannot be deleted.",
+      "storage_unavailable": "The recordings storage cannot be reached.",
+      "storage_error": "The recordings storage cannot be reached."
+    }
   }
 }

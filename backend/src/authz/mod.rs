@@ -224,10 +224,14 @@ pub enum Permission {
     /// decide; she still sees the list); never on her own request (the
     /// handler refuses the `Owner` relation).
     ChangeRequestDecide,
+    /// AF-007: start and stop a session's recording, download, keep and
+    /// delete its files (own halaqat for a teacher). Watching is for every
+    /// member of the halaqah ([`scope::RoomAccess::is_member`]).
+    RecordingsManage,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 46] = [
+    pub const ALL: [Permission; 47] = [
         Permission::ScopeAll,
         Permission::UsersManage,
         Permission::AdminDashboard,
@@ -274,6 +278,7 @@ impl Permission {
         Permission::ChangeRequestCreate,
         Permission::ChangeRequestSeries,
         Permission::ChangeRequestDecide,
+        Permission::RecordingsManage,
     ];
 
     pub fn name(self) -> &'static str {
@@ -324,6 +329,7 @@ impl Permission {
             Permission::ChangeRequestCreate => "change_request_create",
             Permission::ChangeRequestSeries => "change_request_series",
             Permission::ChangeRequestDecide => "change_request_decide",
+            Permission::RecordingsManage => "recordings_manage",
         }
     }
 
@@ -344,13 +350,14 @@ impl Permission {
                 | Permission::SeriesManage
                 | Permission::SessionTitles
                 | Permission::SeriesPlaceChange
+                | Permission::RecordingsManage
         )
     }
 
     /// What the website asks per halaqah (phase 5): the room and session
     /// answers list the ones the caller holds on that halaqah
     /// (`capabilities`, see [`scope::RoomAccess::capabilities`]).
-    pub const ROOM_CAPABILITIES: [Permission; 14] = [
+    pub const ROOM_CAPABILITIES: [Permission; 15] = [
         Permission::RoomEdit,
         Permission::RoomMakePublic,
         Permission::RoomArchive,
@@ -365,6 +372,7 @@ impl Permission {
         Permission::SessionRun,
         Permission::RecordsWrite,
         Permission::LiveObserve,
+        Permission::RecordingsManage,
     ];
 }
 
@@ -621,7 +629,8 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::SessionTitles
             | Permission::SeriesPlaceChange
             | Permission::AttendanceSupervise
-            | Permission::ChangeRequestDecide => true,
+            | Permission::ChangeRequestDecide
+            | Permission::RecordingsManage => true,
             // An admin is not enrolled, and a session without a halaqah
             // needs one: she picks the halaqah (400 room_required). AF-024
             // phase E: she decides change requests; she does not ask.
@@ -646,7 +655,10 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::SessionInstant
             | Permission::AttendanceEdit
             | Permission::SessionRun
-            | Permission::RecordsWrite => true,
+            | Permission::RecordsWrite
+            // AF-007: recording her own sessions (only while recording is
+            // switched on: `RECORDING_ENABLED`).
+            | Permission::RecordingsManage => true,
             // AF-018: in her own halaqat, from templates an admin opened to
             // teachers (`teachers_can_issue`; checked by the handler).
             Permission::CertificatesIssue => true,
@@ -712,7 +724,10 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::AttendanceEdit
             | Permission::SessionRun
             | Permission::RecordsWrite
-            | Permission::SupervisionView => true,
+            | Permission::SupervisionView
+            // AF-007: on the halaqat she teaches herself; never on her
+            // teachers' (`scope::supervisor_right`: she watches those).
+            | Permission::RecordingsManage => true,
             // AF-018 (study 12.1): in her scope, from any published template;
             // not behind `supervisor_manage` (it is not organising).
             Permission::CertificatesIssue => true,
@@ -831,7 +846,7 @@ mod tests {
         // room-scoped cells are "on her own halaqat" (the room relation
         // decides); on her teachers' halaqat the relation gives her
         // `SupervisionManage`'s actions (phase 5).
-        let table: [(Permission, bool, bool, bool, bool); 46] = [
+        let table: [(Permission, bool, bool, bool, bool); 47] = [
             (ScopeAll, true, false, false, false),
             (UsersManage, true, false, false, false),
             (AdminDashboard, true, false, false, false),
@@ -882,6 +897,8 @@ mod tests {
             (ChangeRequestCreate, false, true, true, false),
             (ChangeRequestSeries, false, false, false, false),
             (ChangeRequestDecide, true, true, false, false),
+            // AF-007.
+            (RecordingsManage, true, true, true, false),
         ];
         let s = RoleSettings::default();
         // Every permission is in the table exactly once.

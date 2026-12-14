@@ -161,6 +161,8 @@ pub struct PublicConfigResponse {
     /// AF-020: whether male accounts may register (admin switch, off by
     /// default). The profile forms show the gender fixed to female when off.
     pub male_registration_open: bool,
+    /// AF-007: live sessions can be recorded (switch on and bucket configured).
+    pub recording_enabled: bool,
 }
 
 pub async fn public_config(State(state): State<AppState>) -> Json<PublicConfigResponse> {
@@ -173,6 +175,7 @@ pub async fn public_config(State(state): State<AppState>) -> Json<PublicConfigRe
         male_registration_open: crate::app_settings::male_registration_open(&state.db)
             .await
             .unwrap_or(false),
+        recording_enabled: crate::recording::available(&state),
     })
 }
 

@@ -1,6 +1,12 @@
 # Afifa production stack. Lives in /opt/afifa on the server.
 # Everything the app needs is in this one folder + two docker volumes,
 # so moving to another host is: bootstrap-server.sh -> restore-bundle.sh -> point DNS.
+#
+# AF-007/008 recording: afifa-redis, afifa-garage and afifa-egress belong to the
+# "recording" profile and start only with COMPOSE_PROFILES=recording in .env;
+# COMPOSE_FILE=docker-compose.yml:docker-compose.recording.yml in .env adds
+# LiveKit's Redis link (see README, "Recording"). Their keys come from .env,
+# written by scripts/recording-init.sh.
 name: afifa
 
 services:
@@ -44,8 +50,84 @@ services:
     command: --config /etc/livekit.yaml
     environment:
       LIVEKIT_KEYS: "${APP_LIVEKIT_API_KEY}: ${APP_LIVEKIT_API_SECRET}"
+      # AF-007: LiveKit's Redis link (for Egress) is in docker-compose.recording.yml,
+      # used only once recording is switched on, so this service, and with it
+      # afifa-livekit's config hash, stays as it was while recording is off.
     volumes:
       - ./livekit.yaml:/etc/livekit.yaml:ro
+
+  # AF-007: the bus between LiveKit and Egress (both on the host network).
+  # Published on 127.0.0.1 only, with a password; nothing to keep on disk.
+  afifa-redis:
+    image: redis:7-alpine
+    container_name: afifa-redis
+    restart: unless-stopped
+    profiles: [recording]
+    command:
+      - sh
+      - -c
+      - '[ -n "$$REDIS_PASSWORD" ] || { echo "REDIS_PASSWORD is empty: run scripts/recording-init.sh" >&2; exit 1; }; exec redis-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    ports:
+      - "127.0.0.1:6379:6379"
+    networks: [afifa-net]
+
+  # AF-008: S3 storage for recordings (single node). Creates its layout, the
+  # bucket and the access key by itself from the GARAGE_* values. S3 API on
+  # 127.0.0.1:3900 only (Caddy serves signed links under /afifa-recordings/);
+  # the admin (3903) and RPC (3901) ports are not published.
+  afifa-garage:
+    image: dxflrs/garage:v2.6.0
+    container_name: afifa-garage
+    restart: unless-stopped
+    profiles: [recording]
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:-}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:-}
+      GARAGE_DEFAULT_ACCESS_KEY: ${GARAGE_DEFAULT_ACCESS_KEY:-}
+      GARAGE_DEFAULT_SECRET_KEY: ${GARAGE_DEFAULT_SECRET_KEY:-}
+      GARAGE_DEFAULT_BUCKET: ${GARAGE_DEFAULT_BUCKET:-afifa-recordings}
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - ./data/garage:/var/lib/garage
+    ports:
+      - "127.0.0.1:3900:3900"
+    networks: [afifa-net]
+
+  # AF-007: the recorder. Joins rooms like a hidden participant and uploads the
+  # mixed MP4 straight to Garage (bucket settings come with each request from
+  # the backend). Host network, like LiveKit. Template SDK: no Chrome is used.
+  afifa-egress:
+    image: livekit/egress:v1.15.0
+    container_name: afifa-egress
+    restart: unless-stopped
+    profiles: [recording]
+    network_mode: host
+    cpus: 1.5
+    depends_on: [afifa-redis]
+    environment:
+      EGRESS_CONFIG_BODY: |
+        log_level: info
+        api_key: "${APP_LIVEKIT_API_KEY}"
+        api_secret: "${APP_LIVEKIT_API_SECRET}"
+        ws_url: ws://127.0.0.1:7880
+        insecure: true
+        redis:
+          address: 127.0.0.1:6379
+          password: "${REDIS_PASSWORD:-}"
+        health_port: 9091
+        template_port: 7979
+        enable_template_sdk: true
+        cpu_cost:
+          max_cpu_utilization: 0.8
+          room_composite_cpu_cost: 1
+          audio_room_composite_cpu_cost: 0.5
+          web_cpu_cost: 1
+          participant_cpu_cost: 1
+          track_composite_cpu_cost: 1
+          track_cpu_cost: 0.25
 
   # Caddy: TLS certificates (automatic), static frontend, reverse proxy.
   afifa-web:

@@ -186,6 +186,11 @@ export interface UseLivekitConnectionResult {
   /** Viewer: the screen sound is muted on this device only. */
   remoteScreenShareAudioMuted: boolean;
   setRemoteScreenShareAudioMuted: (muted: boolean) => void;
+  /**
+   * AF-007: the room is being recorded (LiveKit sets the flag while an egress
+   * runs). Read on connect, so people who join late see it too.
+   */
+  isRecording: boolean;
 }
 
 interface TokenResponse {
@@ -242,6 +247,7 @@ export function useLivekitConnection(
   const [isMicEnabled, setIsMicEnabled] = useState(false);
   const [micError, setMicError] = useState<MicError | null>(null);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
   const [screenShareError, setScreenShareError] = useState<ScreenShareError | null>(null);
   const [screenShareInterrupted, setScreenShareInterrupted] = useState(false);
   const [remoteScreenShare, setRemoteScreenShare] = useState<ScreenShareView>(NO_SCREEN_SHARE);
@@ -336,6 +342,8 @@ export function useLivekitConnection(
 
   /** Called when the live room is lost: a share in progress is now over. */
   const noteRoomLost = useCallback(() => {
+    // The flag is read again from the next room.
+    setIsRecording(false);
     remoteScreenSharesRef.current.clear();
     setRemoteScreenShare(NO_SCREEN_SHARE);
     remoteScreenAudioSidsRef.current.clear();
@@ -510,11 +518,17 @@ export function useLivekitConnection(
           // Ignore events from stale rooms.
           if (generationRef.current !== myGen) return;
           if (state === ConnectionState.Connected) {
+            setIsRecording(room.isRecording === true);
             setStatus("connected");
           } else if (state === ConnectionState.Disconnected) {
             noteRoomLost();
             setStatus("disconnected");
           }
+        });
+
+        room.on(RoomEvent.RecordingStatusChanged, (recording: boolean) => {
+          if (generationRef.current !== myGen) return;
+          setIsRecording(recording === true);
         });
 
         room.on(RoomEvent.Disconnected, () => {
@@ -594,6 +608,7 @@ export function useLivekitConnection(
 
         // We are now the live room. Claim the ref.
         roomRef.current = room;
+        setIsRecording(room.isRecording === true);
         setStatus("connected");
         setAudioPlaybackBlocked(!room.canPlaybackAudio);
         syncMicFromRoom(room);
@@ -948,5 +963,6 @@ export function useLivekitConnection(
     remoteScreenShareHasAudio,
     remoteScreenShareAudioMuted,
     setRemoteScreenShareAudioMuted,
+    isRecording,
   };
 }

@@ -52,7 +52,6 @@ sha2 = "0.10"
 reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
 livekit-api = "0.4"
 livekit-protocol = "0.6"
-prost = "0.12"
 
 # Email
 resend-rs = "0.25.1"
@@ -75,6 +74,8 @@ ttf-parser = "0.25"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 # AF-009: refresh tokens encrypted at rest (AES-256-GCM)
 aes-gcm = "0.10"
+# AF-008: S3 request signing (SigV4, path style) for the recordings bucket
+rusty-s3 = { version = "0.12", default-features = false, features = ["rustcrypto"] }
 
 [dev-dependencies]
 rqrr = "0.10"

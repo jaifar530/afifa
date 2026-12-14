@@ -86,6 +86,9 @@ pub struct AppConfig {
     /// AF-018: `CERTIFICATES_BLOCK_IJAZAH_WORDS`, `CERTIFICATE_RENDER_CONCURRENCY`,
     /// `CERTIFICATE_ASSETS_MAX_TOTAL_MB` (each with a default).
     pub certificates: crate::certificates::CertificateSettings,
+    /// AF-007/008: recording of live sessions (`RECORDING_*`) and the S3
+    /// bucket that holds the files (`S3_*`).
+    pub recording: RecordingConfig,
 }
 
 /// `"<set>"` or `"<empty>"`: what `Debug` prints instead of a secret.
@@ -151,6 +154,7 @@ impl std::fmt::Debug for AppConfig {
             .field("password_registration_enabled", &self.password_registration_enabled)
             .field("password_login_roles", &self.password_login_roles)
             .field("certificates", &self.certificates)
+            .field("recording", &self.recording)
             .finish()
     }
 }
@@ -216,6 +220,175 @@ pub fn parse_password_login_roles(raw: Option<&str>) -> Vec<String> {
 pub const DEFAULT_REGISTRATION_MAX_PER_IP_PER_HOUR: u32 = 5;
 pub const DEFAULT_REGISTRATION_GLOBAL_MAX_PER_10_MIN: u32 = 50;
 pub const DEFAULT_RESEND_RATE_LIMIT: u32 = 2;
+
+/// How a session is recorded (`RECORDING_MODE`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordingMode {
+    /// Screen share and every voice, mixed into one MP4 (H.264 + AAC).
+    Video,
+    /// Every voice only, one OGG (Opus) file. Much cheaper in CPU and disk.
+    Audio,
+}
+
+impl RecordingMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Video => "video",
+            Self::Audio => "audio",
+        }
+    }
+
+    /// `audio` (any case) gives audio; anything else, or unset, gives video.
+    pub fn parse(raw: &str) -> Self {
+        if raw.trim().eq_ignore_ascii_case("audio") {
+            Self::Audio
+        } else {
+            Self::Video
+        }
+    }
+}
+
+/// Where the recordings bucket is (`S3_*`). Plain S3, path style, SigV4: any
+/// S3 server works (Garage, AWS S3, DigitalOcean Spaces, R2, ...).
+#[derive(Clone)]
+pub struct S3Config {
+    /// `S3_ENDPOINT`: the backend's own calls (HEAD, DELETE, bucket check).
+    pub endpoint: String,
+    /// `RECORDING_EGRESS_S3_ENDPOINT` (default `S3_ENDPOINT`): sent to Egress
+    /// with each recording, so Egress uploads there.
+    pub egress_endpoint: String,
+    /// `S3_PUBLIC_ENDPOINT` (default `S3_ENDPOINT`): base of the signed links
+    /// that browsers open.
+    pub public_endpoint: String,
+    /// `S3_REGION` (default `garage`).
+    pub region: String,
+    /// `S3_BUCKET` (default `afifa-recordings`).
+    pub bucket: String,
+    pub access_key_id: String,
+    pub secret_access_key: String,
+}
+
+impl S3Config {
+    /// Every value the backend needs is present (empty counts as missing).
+    pub fn is_configured(&self) -> bool {
+        [
+            &self.endpoint,
+            &self.public_endpoint,
+            &self.egress_endpoint,
+            &self.region,
+            &self.bucket,
+            &self.access_key_id,
+            &self.secret_access_key,
+        ]
+        .iter()
+        .all(|v| !v.trim().is_empty())
+    }
+}
+
+/// Never prints the keys.
+impl std::fmt::Debug for S3Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("S3Config")
+            .field("endpoint", &self.endpoint)
+            .field("egress_endpoint", &self.egress_endpoint)
+            .field("public_endpoint", &self.public_endpoint)
+            .field("region", &self.region)
+            .field("bucket", &self.bucket)
+            .field("access_key_id", &secret_state(&self.access_key_id))
+            .field("secret_access_key", &secret_state(&self.secret_access_key))
+            .finish()
+    }
+}
+
+/// AF-007/008 settings. Recording is *available* only when
+/// `RECORDING_ENABLED` is on and every S3 value is set.
+#[derive(Clone, Debug)]
+pub struct RecordingConfig {
+    /// `RECORDING_ENABLED` (default off): the master switch.
+    pub enabled: bool,
+    /// `RECORDING_MODE` (default `video`).
+    pub mode: RecordingMode,
+    /// `RECORDING_VIDEO_KBPS` (default 1000): video bitrate target.
+    pub video_kbps: u32,
+    /// `RECORDING_RETENTION_DAYS` (default 90): age limit; "keep" is exempt.
+    pub retention_days: u32,
+    /// `RECORDING_MAX_TOTAL_GB` (default 40): no new recording at or above it.
+    pub max_total_gb: u32,
+    /// `RECORDING_MAX_MINUTES` (default 150): a longer recording is stopped.
+    pub max_minutes: u32,
+    /// `RECORDING_MAX_CONCURRENT` (default 2): for the whole server.
+    pub max_concurrent: u32,
+    /// `RECORDING_LINK_TTL_SECS` (default 600): lifetime of a signed link.
+    pub link_ttl_secs: u32,
+    pub s3: S3Config,
+}
+
+pub const DEFAULT_RECORDING_VIDEO_KBPS: u32 = 1000;
+pub const DEFAULT_RECORDING_RETENTION_DAYS: u32 = 90;
+pub const DEFAULT_RECORDING_MAX_TOTAL_GB: u32 = 40;
+pub const DEFAULT_RECORDING_MAX_MINUTES: u32 = 150;
+pub const DEFAULT_RECORDING_MAX_CONCURRENT: u32 = 2;
+pub const DEFAULT_RECORDING_LINK_TTL_SECS: u32 = 600;
+pub const DEFAULT_S3_REGION: &str = "garage";
+pub const DEFAULT_S3_BUCKET: &str = "afifa-recordings";
+
+impl RecordingConfig {
+    pub fn from_env() -> Self {
+        Self::from_lookup(|name| std::env::var(name).ok())
+    }
+
+    /// Builds the settings from any lookup (the environment, or a map in
+    /// tests). Empty values count as unset: compose's `${VAR:-}` gives "".
+    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Self {
+        let get = |name: &str| -> Option<String> {
+            lookup(name)
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        };
+        let num = |name: &str, default: u32| -> u32 {
+            get(name).and_then(|v| v.parse::<u32>().ok()).unwrap_or(default)
+        };
+        let endpoint = get("S3_ENDPOINT").unwrap_or_default();
+        let endpoint = endpoint.trim_end_matches('/').to_string();
+        let or_endpoint = |name: &str| -> String {
+            get(name)
+                .map(|v| v.trim_end_matches('/').to_string())
+                .unwrap_or_else(|| endpoint.clone())
+        };
+        Self {
+            enabled: get("RECORDING_ENABLED").map(|v| parse_flag(&v)).unwrap_or(false),
+            mode: RecordingMode::parse(&get("RECORDING_MODE").unwrap_or_default()),
+            video_kbps: num("RECORDING_VIDEO_KBPS", DEFAULT_RECORDING_VIDEO_KBPS).max(100),
+            retention_days: num("RECORDING_RETENTION_DAYS", DEFAULT_RECORDING_RETENTION_DAYS)
+                .max(1),
+            max_total_gb: num("RECORDING_MAX_TOTAL_GB", DEFAULT_RECORDING_MAX_TOTAL_GB),
+            max_minutes: num("RECORDING_MAX_MINUTES", DEFAULT_RECORDING_MAX_MINUTES).max(1),
+            max_concurrent: num("RECORDING_MAX_CONCURRENT", DEFAULT_RECORDING_MAX_CONCURRENT),
+            link_ttl_secs: num("RECORDING_LINK_TTL_SECS", DEFAULT_RECORDING_LINK_TTL_SECS)
+                .clamp(30, 7 * 24 * 3600),
+            s3: S3Config {
+                egress_endpoint: or_endpoint("RECORDING_EGRESS_S3_ENDPOINT"),
+                public_endpoint: or_endpoint("S3_PUBLIC_ENDPOINT"),
+                endpoint: endpoint.clone(),
+                region: get("S3_REGION").unwrap_or_else(|| DEFAULT_S3_REGION.into()),
+                bucket: get("S3_BUCKET").unwrap_or_else(|| DEFAULT_S3_BUCKET.into()),
+                access_key_id: get("S3_ACCESS_KEY_ID").unwrap_or_default(),
+                secret_access_key: get("S3_SECRET_ACCESS_KEY").unwrap_or_default(),
+            },
+        }
+    }
+
+    /// The switch is on and the bucket is configured: the record button shows
+    /// and the background jobs run.
+    pub fn available(&self) -> bool {
+        self.enabled && self.s3.is_configured()
+    }
+
+    /// `RECORDING_MAX_TOTAL_GB` in bytes.
+    pub fn limit_bytes(&self) -> i64 {
+        i64::from(self.max_total_gb) * 1024 * 1024 * 1024
+    }
+}
 
 impl AppConfig {
     pub fn qf_auth_base_url(&self) -> String {
@@ -323,6 +496,7 @@ impl AppConfig {
                 std::env::var("PASSWORD_LOGIN_ROLES").ok().as_deref(),
             ),
             certificates: crate::certificates::CertificateSettings::from_env(),
+            recording: RecordingConfig::from_env(),
         })
     }
 
@@ -384,6 +558,7 @@ impl AppConfig {
             password_registration_enabled: false,
             password_login_roles: parse_password_login_roles(None),
             certificates: crate::certificates::CertificateSettings::default(),
+            recording: RecordingConfig::from_lookup(|_| None),
         }
     }
 }
@@ -453,6 +628,8 @@ mod registration_config_tests {
         c.qf_client_secret = "qf-secret-123".into();
         c.livekit.api_secret = "livekit-secret-123".into();
         c.google.client_secret = Some("google-secret-123".into());
+        c.recording.s3.access_key_id = "GK0123456789abcdef01234567".into();
+        c.recording.s3.secret_access_key = "s3-secret-123".into();
         let out = format!("{c:?}");
         for secret in [
             "db-password-123",
@@ -462,6 +639,8 @@ mod registration_config_tests {
             "qf-secret-123",
             "livekit-secret-123",
             "google-secret-123",
+            "GK0123456789abcdef01234567",
+            "s3-secret-123",
         ] {
             assert!(!out.contains(secret), "{secret} printed in {out}");
         }
@@ -478,6 +657,100 @@ mod registration_config_tests {
         let c = AppConfig::for_tests();
         assert!(c.registration_enabled);
         assert!(c.turnstile_secret_key.is_none());
+    }
+}
+
+#[cfg(test)]
+mod recording_config_tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn from(pairs: &[(&str, &str)]) -> RecordingConfig {
+        let map: HashMap<String, String> =
+            pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        RecordingConfig::from_lookup(|k| map.get(k).cloned())
+    }
+
+    const S3: [(&str, &str); 3] = [
+        ("S3_ENDPOINT", "http://garage:3900/"),
+        ("S3_ACCESS_KEY_ID", "GKabc"),
+        ("S3_SECRET_ACCESS_KEY", "secret"),
+    ];
+
+    #[test]
+    fn defaults_follow_the_plan() {
+        let c = from(&[]);
+        assert!(!c.enabled);
+        assert!(!c.available());
+        assert_eq!(c.mode, RecordingMode::Video);
+        assert_eq!(c.video_kbps, 1000);
+        assert_eq!(c.retention_days, 90);
+        assert_eq!(c.max_total_gb, 40);
+        assert_eq!(c.max_minutes, 150);
+        assert_eq!(c.max_concurrent, 2);
+        assert_eq!(c.link_ttl_secs, 600);
+        assert_eq!(c.s3.region, "garage");
+        assert_eq!(c.s3.bucket, "afifa-recordings");
+        assert!(!c.s3.is_configured());
+        assert_eq!(c.limit_bytes(), 40 * 1024 * 1024 * 1024);
+    }
+
+    #[test]
+    fn available_needs_the_switch_and_every_s3_value() {
+        assert!(!from(&S3).available(), "switch off");
+        let mut on = S3.to_vec();
+        on.push(("RECORDING_ENABLED", "true"));
+        let c = from(&on);
+        assert!(c.available());
+        // Endpoints default to S3_ENDPOINT, without the trailing slash.
+        assert_eq!(c.s3.endpoint, "http://garage:3900");
+        assert_eq!(c.s3.egress_endpoint, "http://garage:3900");
+        assert_eq!(c.s3.public_endpoint, "http://garage:3900");
+        // Compose's `${VAR:-}` gives an empty string: that is "not set".
+        let mut empty_secret = on.clone();
+        empty_secret.retain(|(k, _)| *k != "S3_SECRET_ACCESS_KEY");
+        empty_secret.push(("S3_SECRET_ACCESS_KEY", "  "));
+        assert!(!from(&empty_secret).available());
+        let mut empty_bucket = on.clone();
+        empty_bucket.push(("S3_BUCKET", ""));
+        assert_eq!(from(&empty_bucket).s3.bucket, "afifa-recordings");
+    }
+
+    #[test]
+    fn values_and_overrides_are_read() {
+        let c = from(&[
+            ("RECORDING_ENABLED", "yes"),
+            ("RECORDING_MODE", "Audio"),
+            ("RECORDING_VIDEO_KBPS", "800"),
+            ("RECORDING_RETENTION_DAYS", "30"),
+            ("RECORDING_MAX_TOTAL_GB", "5"),
+            ("RECORDING_MAX_MINUTES", "60"),
+            ("RECORDING_MAX_CONCURRENT", "1"),
+            ("RECORDING_LINK_TTL_SECS", "not-a-number"),
+            ("S3_ENDPOINT", "http://afifa-garage:3900"),
+            ("RECORDING_EGRESS_S3_ENDPOINT", "http://127.0.0.1:3900"),
+            ("S3_PUBLIC_ENDPOINT", "https://afifa.example/"),
+            ("S3_REGION", "eu-1"),
+            ("S3_BUCKET", "b"),
+        ]);
+        assert!(c.enabled);
+        assert_eq!(c.mode, RecordingMode::Audio);
+        assert_eq!(
+            (c.video_kbps, c.retention_days, c.max_total_gb, c.max_minutes, c.max_concurrent),
+            (800, 30, 5, 60, 1)
+        );
+        assert_eq!(c.link_ttl_secs, 600, "unparsable falls back to the default");
+        assert_eq!(c.s3.egress_endpoint, "http://127.0.0.1:3900");
+        assert_eq!(c.s3.public_endpoint, "https://afifa.example");
+        assert_eq!((c.s3.region.as_str(), c.s3.bucket.as_str()), ("eu-1", "b"));
+        assert_eq!(RecordingMode::parse("video"), RecordingMode::Video);
+        assert_eq!(RecordingMode::parse("whatever"), RecordingMode::Video);
+    }
+
+    #[test]
+    fn app_config_for_tests_has_recording_off() {
+        let c = AppConfig::for_tests();
+        assert!(!c.recording.available());
     }
 }
 
