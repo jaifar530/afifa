@@ -1010,10 +1010,11 @@ pub struct UpdateProfileRequest {
 }
 
 /// `PUT /api/auth/me`: name, e-mail and timezone. The e-mail of an account
-/// linked to Google comes from Google, so a non-admin account with a Google
-/// link cannot change it (`400 email_managed_by_google`): otherwise someone
-/// could put another person's address on their own account and receive that
-/// person in it at their first Google sign-in. A changed e-mail is no longer
+/// linked to Google comes from Google, so an account with a Google link cannot
+/// change it (`400 email_managed_by_google`): otherwise someone could put
+/// another person's address on their own account and receive that person in
+/// it at their first Google sign-in. AF-031 (plan 3.3): whatever the role,
+/// also an admin linked to Google by `promote-admin`. A changed e-mail is no longer
 /// verified, and verification links sent to the old address stop working.
 pub async fn update_profile(
     State(state): State<AppState>,
@@ -1038,17 +1039,16 @@ pub async fn update_profile(
     let existing_lower = auth.email.trim().to_lowercase();
     let email_changes = email != existing_lower;
     if email_changes {
-        // A Google-linked account's e-mail comes from Google (not for admins).
-        if crate::authz::profile_rules_apply(auth.role) {
-            let google_linked: bool =
-                sqlx::query_scalar("SELECT google_sub IS NOT NULL FROM users WHERE id = $1")
-                    .bind(auth.id)
-                    .fetch_one(&state.db)
-                    .await
-                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            if google_linked {
-                return Err(StatusError::new(StatusCode::BAD_REQUEST, "email_managed_by_google"));
-            }
+        // A Google-linked account's e-mail comes from Google, whatever the
+        // role (AF-031: the admin's exemption is gone).
+        let google_linked: bool =
+            sqlx::query_scalar("SELECT google_sub IS NOT NULL FROM users WHERE id = $1")
+                .bind(auth.id)
+                .fetch_one(&state.db)
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if google_linked {
+            return Err(StatusError::new(StatusCode::BAD_REQUEST, "email_managed_by_google"));
         }
         let exists: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM users WHERE lower(trim(email)) = $1 AND id <> $2)",
@@ -1185,8 +1185,12 @@ pub struct ChangePasswordRequest {
     pub new_password: String,
 }
 
-/// `PUT /api/auth/password`: set or change one's own password. Only roles in
+/// `PUT /api/auth/password`: change one's own password. Only roles in
 /// `PASSWORD_LOGIN_ROLES` may: for anyone else a password would not work.
+/// AF-031 (plan 3.3): only an account that already has a password, checked
+/// against the current one. An account without one (Google only) gets `403
+/// password_not_set`: a stolen session of a Google-linked admin cannot add
+/// a password and keep the account after the Google session is revoked.
 pub async fn change_password(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
@@ -1226,18 +1230,25 @@ pub async fn change_password(
             )
         })?;
 
-    if let Some(ref existing) = hash {
-        let current = req.current_password.as_deref().unwrap_or("");
-        if !password::verify_password(current, existing).unwrap_or(false) {
-            // Use 400 (not 401) so the client does not clear the session / redirect to login.
-            return Err((
-                StatusCode::BAD_REQUEST,
-                Json(ApiMessage {
-                    message: "كلمة المرور الحالية غير صحيحة",
-                    code: "wrong_password",
-                }),
-            ));
-        }
+    let Some(ref existing) = hash else {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(ApiMessage {
+                message: "Sign in with Google",
+                code: "password_not_set",
+            }),
+        ));
+    };
+    let current = req.current_password.as_deref().unwrap_or("");
+    if !password::verify_password(current, existing).unwrap_or(false) {
+        // Use 400 (not 401) so the client does not clear the session / redirect to login.
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiMessage {
+                message: "كلمة المرور الحالية غير صحيحة",
+                code: "wrong_password",
+            }),
+        ));
     }
 
     let new_hash = password::hash_password(&req.new_password).map_err(|_| {
@@ -1463,8 +1474,9 @@ pub async fn reset_password(
     };
 
     // A link sent before password sign-in was limited to staff does not give
-    // a Google-only role a password.
-    let role: Option<String> = sqlx::query_scalar("SELECT role::text FROM users WHERE id = $1")
+    // a Google-only role a password. AF-031 (plan 3.3): nor an account that
+    // has no password any more (linked to Google since the link was sent).
+    let role: Option<String> = sqlx::query_scalar("SELECT role::text FROM users WHERE id = $1 AND password_hash IS NOT NULL")
         .bind(user_id)
         .fetch_optional(&state.db)
         .await

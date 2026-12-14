@@ -9,10 +9,19 @@
 //! keys) are neither returned nor accepted here; they have their own endpoint
 //! (`/api/admin/role-settings`).
 //! AF-026: `GET /api/support-contact` (public) returns only the support contact.
+//!
+//! AF-031 (plan 4.2, B3, B4): the page and the support contact need
+//! `operations_settings` (super admins and platform staff); the two
+//! platform-wide switches need `app_settings` (the super admin). A body that
+//! touches a switch without `app_settings` is refused whole (`403
+//! app_settings_required`), nothing written, also when its other fields are
+//! valid. Each changed support field writes one `setting_changed` audit row
+//! (`{key, from, to}`), as the switches do.
 
 use axum::{extract::State, http::StatusCode, Json};
 use serde::{Deserialize, Serialize};
 
+use crate::api::coded_error::CodedError;
 use crate::api::extractors::{AuthenticatedUser, ClientIp};
 use crate::api::handlers::auth::StatusError;
 use crate::api::AppState;
@@ -53,9 +62,14 @@ pub struct AdminSettingsUpdate {
     pub support_email: Option<String>,
 }
 
-fn require_admin(auth: &AuthenticatedUser) -> Result<(), StatusError> {
-    Ok(crate::authz::require(auth.actor(), crate::authz::Permission::AppSettings)?)
+/// AF-031: the page and the support contact (`operations_settings`).
+fn require_operations(auth: &AuthenticatedUser) -> Result<(), CodedError> {
+    Ok(crate::authz::require(auth.actor(), crate::authz::Permission::OperationsSettings)?)
 }
+
+/// AF-031 (B3): the code of a body that changes a platform-wide switch
+/// without `app_settings`.
+pub const APP_SETTINGS_REQUIRED: &str = "app_settings_required";
 
 fn server_error<E>(_: E) -> StatusError {
     StatusError::from(StatusCode::INTERNAL_SERVER_ERROR)
@@ -77,9 +91,9 @@ async fn load(state: &AppState) -> Result<AdminSettings, StatusError> {
 pub async fn get_settings(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
-) -> Result<Json<AdminSettings>, StatusError> {
-    require_admin(&auth)?;
-    load(&state).await.map(Json)
+) -> Result<Json<AdminSettings>, CodedError> {
+    require_operations(&auth)?;
+    Ok(load(&state).await.map(Json)?)
 }
 
 /// Stores one boolean switch; a real change writes one `setting_changed`
@@ -125,8 +139,13 @@ pub async fn put_settings(
     auth: AuthenticatedUser,
     ClientIp(ip): ClientIp,
     Json(req): Json<AdminSettingsUpdate>,
-) -> Result<Json<AdminSettings>, StatusError> {
-    require_admin(&auth)?;
+) -> Result<Json<AdminSettings>, CodedError> {
+    require_operations(&auth)?;
+    // AF-031 (B3): checked for the whole body before anything is written.
+    let touches_switch = req.male_registration_open.is_some() || req.university_email_check.is_some();
+    if touches_switch && !auth.can(crate::authz::Permission::AppSettings) {
+        return Err(CodedError::new(StatusCode::FORBIDDEN, APP_SETTINGS_REQUIRED));
+    }
     let whatsapp = match req.support_whatsapp.as_deref() {
         Some(v) => Some(normalize_whatsapp(v).map_err(|code| StatusError::new(StatusCode::BAD_REQUEST, code))?),
         None => None,
@@ -150,21 +169,64 @@ pub async fn put_settings(
         )
         .await?;
     }
+    if req.support_enabled.is_some() || whatsapp.is_some() || email.is_some() {
+        change_support_contact(&state, &auth, ip, req.support_enabled, whatsapp, email).await?;
+        tracing::info!(admin = %auth.id, "support contact changed");
+    }
+    Ok(load(&state).await.map(Json)?)
+}
+
+/// AF-031 (B4): writes the support fields present (`Some`; an inner `None`
+/// clears a text) and one `setting_changed` row `{key, from, to}` per field
+/// whose value really changes, in one transaction. The three keys are
+/// serialised by one advisory lock, so `from` is exact.
+async fn change_support_contact(
+    state: &AppState,
+    auth: &AuthenticatedUser,
+    ip: std::net::IpAddr,
+    enabled: Option<bool>,
+    whatsapp: Option<Option<String>>,
+    email: Option<Option<String>>,
+) -> Result<(), StatusError> {
     let mut tx = state.db.begin().await.map_err(server_error)?;
-    if let Some(enabled) = req.support_enabled {
-        set_bool(&mut *tx, SUPPORT_ENABLED_KEY, enabled, auth.id).await.map_err(server_error)?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('support_contact'))")
+        .execute(&mut *tx)
+        .await
+        .map_err(server_error)?;
+    let (was_enabled, was_whatsapp, was_email) = support_contact(&mut *tx).await.map_err(server_error)?;
+    let mut changes: Vec<(&'static str, serde_json::Value, serde_json::Value)> = Vec::new();
+    if let Some(on) = enabled {
+        set_bool(&mut *tx, SUPPORT_ENABLED_KEY, on, auth.id).await.map_err(server_error)?;
+        if on != was_enabled {
+            changes.push((SUPPORT_ENABLED_KEY, was_enabled.into(), on.into()));
+        }
     }
     if let Some(v) = &whatsapp {
         set_string(&mut *tx, SUPPORT_WHATSAPP_KEY, v.as_deref(), auth.id).await.map_err(server_error)?;
+        if *v != was_whatsapp {
+            changes.push((SUPPORT_WHATSAPP_KEY, was_whatsapp.clone().into(), v.clone().into()));
+        }
     }
     if let Some(v) = &email {
         set_string(&mut *tx, SUPPORT_EMAIL_KEY, v.as_deref(), auth.id).await.map_err(server_error)?;
+        if *v != was_email {
+            changes.push((SUPPORT_EMAIL_KEY, was_email.clone().into(), v.clone().into()));
+        }
+    }
+    for (key, from, to) in changes {
+        audit::record(
+            &mut tx,
+            audit::Who::from(auth),
+            audit::Action::SettingChanged,
+            audit::Target::setting(key),
+            serde_json::json!({ "key": key, "from": from, "to": to }),
+            audit::known_ip(ip),
+        )
+        .await
+        .map_err(server_error)?;
     }
     tx.commit().await.map_err(server_error)?;
-    if req.support_enabled.is_some() || whatsapp.is_some() || email.is_some() {
-        tracing::info!(admin = %auth.id, "support contact changed");
-    }
-    load(&state).await.map(Json)
+    Ok(())
 }
 
 /// AF-026: the support contact for visitors, nothing else. Empty (both `null`)

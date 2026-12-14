@@ -75,7 +75,9 @@ pub enum Action {
     /// (admin or مشرفة): `{student_id, room_id}`.
     EnrollmentRemoved,
     /// AF-024 fix pass 1 (finding 4): the admin changed a user's institution:
-    /// `{from, to}` (codes).
+    /// `{from, to}` (codes), target type `user`. AF-031 (B4): also an
+    /// institution itself created, changed or deleted, target type
+    /// `institution` (label: its code): `{op, code, from?, to?}`.
     InstitutionChanged,
 }
 
@@ -138,13 +140,15 @@ impl Action {
 /// Who made the change.
 #[derive(Clone, Copy, Debug)]
 pub enum Who<'a> {
-    /// A signed-in user (today always an admin).
+    /// A signed-in user (an admin, AF-031 platform staff, or for some
+    /// actions a مشرفة الأميرات).
     User {
         id: Uuid,
         email: &'a str,
         role: Role,
     },
-    /// The `create-admin` command: no account, stored as e-mail and role `cli`.
+    /// The server commands (`create-admin`, AF-031 `promote-admin` and
+    /// `demote-admin`): no account, stored as e-mail and role `cli`.
     Cli,
 }
 
@@ -198,6 +202,15 @@ impl<'a> Target<'a> {
             kind: "course",
             id: Some(id),
             label: Some(name),
+        }
+    }
+
+    /// AF-031: an institution (no uuid; `code` is its code).
+    pub fn institution(code: &'a str) -> Self {
+        Target {
+            kind: "institution",
+            id: None,
+            label: Some(code),
         }
     }
 

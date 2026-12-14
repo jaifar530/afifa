@@ -139,7 +139,6 @@ const SCOPE_ALLOWED: &[(&str, &str, &str)] = &[
     ("api/handlers/enrollments.rs", "enrollment_count", "open to every signed-in user (counts only), unchanged"),
     // Admin only, checked by the handler's own require (UsersManage / AdminDashboard).
     ("api/handlers/admin/queries.rs", "*", "admin dashboard queries; the handler requires AdminDashboard"),
-    ("api/handlers/users.rs", "delete_user", "counts the target's halaqat; requires UsersManage"),
     // AF-024 phase B.
     ("api/handlers/courses.rs", "totals", "helper of view; every caller requires CoursesManage (authz::require)"),
     // AF-024 phase C.
