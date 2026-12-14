@@ -16,6 +16,7 @@ import {
   ATTENDANCE_STATUSES,
   attendanceErrorKey,
   initialStatus,
+  meetLeftovers,
   useAttendanceSheet,
   useMeetAttendanceAction,
   useNotHeld,
@@ -137,8 +138,15 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
   }
 
   const sheet = query.data;
+  const meet = sheet.meet ?? null;
+  const meetRead = meet?.state === "read";
+  // AF-035: with Google's list read, a remaining student starts from the
+  // leftovers' proposal, so both views show (and «اعتماد» sends) the same.
+  const meetProposed = new Map<string, AttendanceStatus>(
+    meetRead && meet ? meetLeftovers(meet).students.map((s) => [s.student_id, s.proposed]) : [],
+  );
   const value = (r: SheetRow): AttendanceStatus | null =>
-    r.student_id in edits ? edits[r.student_id] : initialStatus(r);
+    r.student_id in edits ? edits[r.student_id] : (r.status ?? meetProposed.get(r.student_id) ?? initialStatus(r));
   // «اعتماد الحضور» stores every row as shown, proposals included; a plain
   // save stores only what was chosen, so an untouched proposal (absent for
   // someone who has not joined yet) never becomes a saved status.
@@ -161,11 +169,9 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
     );
   };
 
-  const meet = sheet.meet ?? null;
   // AF-035 (5.9.5): Google's list read, the sheet still open → only what is left.
   const leftoversFirst =
     !!meet && meet.state === "read" && (sheet.state === "open" || sheet.state === "not_due") && sheet.rows.length > 0;
-  const meetRead = meet?.state === "read";
 
   const label = sheetLabel(t, sheet.title, sheet.sequence_no);
   const when = formatDayTime(sheet.scheduled_at, sheet.timezone, lang);
@@ -199,6 +205,8 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
           sheet={{ ...sheet, meet: meet as MeetSheet }}
           sessionId={sessionId}
           lang={lang}
+          edits={edits}
+          setEdits={setEdits}
           onShowFull={() => setView("full")}
         />
       ) : sheet.state !== "cancelled" && sheet.rows.length > 0 ? (

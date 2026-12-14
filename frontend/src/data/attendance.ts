@@ -386,8 +386,11 @@ export function useMeetAttendanceAction(sessionId: string, onError?: (err: unkno
       (await api.post<AttendanceSheet>(`sessions/${sessionId}/meet-attendance/${action}`, body)).data,
     invalidates: [attendanceKeys.open(), attendanceKeys.teachingReminders(), sessionKeys.detail(sessionId)],
     onSuccess: (data) => {
-      if (data && typeof data === "object" && "rows" in data) qc.setQueryData(attendanceKeys.sheet(sessionId), data);
-      else void qc.invalidateQueries({ queryKey: attendanceKeys.sheet(sessionId) });
+      if (data && typeof data === "object" && "rows" in data) {
+        qc.setQueryData(attendanceKeys.sheet(sessionId), data);
+        // assign / this-is-me / not-her change the سلسلة's remembered accounts.
+        if (data.room_id) void qc.invalidateQueries({ queryKey: roomKeys.meetIdentities(data.room_id) });
+      } else void qc.invalidateQueries({ queryKey: attendanceKeys.sheet(sessionId) });
     },
     onError: (_m, err) => onError?.(err),
   });

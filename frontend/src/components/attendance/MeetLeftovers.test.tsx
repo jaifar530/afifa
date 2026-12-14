@@ -467,6 +467,31 @@ describe("AF-035 leftovers screen", () => {
     expect(screen.getByTestId("meet-leftovers")).toBeInTheDocument();
   });
 
+  it("a pick survives «كل الكشف» and back; the full sheet starts a remaining student from «غائبة» too", async () => {
+    await open();
+    fireEvent.click(radioIn("meet-student-s14", "excused"));
+    fireEvent.click(screen.getByTestId("meet-full-sheet"));
+    const full = (id: string, st: string) =>
+      within(screen.getByTestId(`attendance-row-${id}`)).getByRole("radio", { name: `attendance.status.${st}` });
+    expect(full("s14", "excused")).toHaveAttribute("aria-checked", "true");
+    // The row has no AF-024 proposal; the leftovers' proposal is used.
+    expect(full("s13", "absent")).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(full("s15", "late"));
+    fireEvent.click(screen.getByTestId("meet-back-to-leftovers"));
+    expect(radioIn("meet-student-s14", "excused")).toHaveAttribute("aria-checked", "true");
+    expect(radioIn("meet-student-s15", "late")).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByTestId("meet-confirm"));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0]![1]).toEqual({
+      rows: [
+        { student_id: "s13", status: "absent" },
+        { student_id: "s14", status: "excused" },
+        { student_id: "s15", status: "late" },
+      ],
+      confirm: true,
+    });
+  });
+
   it("is laid out for 360 px: no fixed widths or unbreakable rows", async () => {
     sheet = base({ meet: meet({ participants: [guest, fatma, otherUser] }) });
     const view = await open();

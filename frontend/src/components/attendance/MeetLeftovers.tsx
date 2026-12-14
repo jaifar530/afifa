@@ -5,7 +5,7 @@
 // still needs the أميرة: people in the meeting nobody was tied to, and students
 // with a seat not accounted for. Designed for a phone, 390 px wide, right to left.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, CheckCircle2, UserRound } from "lucide-react";
 import { Button } from "../ui/Button";
@@ -25,6 +25,7 @@ import {
   type MeetStudent,
 } from "../../data/attendance";
 import { formatTime } from "./format";
+import { useAuthStore } from "../../stores/authStore";
 
 /** How long «تراجع» stays after an assignment. */
 export const UNDO_MS = 8_000;
@@ -84,15 +85,17 @@ interface Props {
   sheet: AttendanceSheet & { meet: MeetSheet };
   sessionId: string;
   lang: string;
+  /** Her picks, shared with the full sheet so «كل الكشف» and back keeps them. */
+  edits: Record<string, AttendanceStatus>;
+  setEdits: Dispatch<SetStateAction<Record<string, AttendanceStatus>>>;
   onShowFull: () => void;
 }
 
-export function MeetLeftovers({ sheet, sessionId, lang, onShowFull }: Props) {
+export function MeetLeftovers({ sheet, sessionId, lang, edits, setEdits, onShowFull }: Props) {
   const { t } = useTranslation();
   const meet = sheet.meet;
   const tz = sheet.timezone;
   const { participants, students, total, recognised } = meetLeftovers(meet);
-  const [edits, setEdits] = useState<Record<string, AttendanceStatus>>({});
   const [choosing, setChoosing] = useState<MeetParticipant | null>(null);
   const [remember, setRemember] = useState(true);
   const [undo, setUndo] = useState<{ studentId: string; name: string } | null>(null);
@@ -105,7 +108,9 @@ export function MeetLeftovers({ sheet, sessionId, lang, onShowFull }: Props) {
   const busy = action.isPending || save.isPending;
   const editable = sheet.can_edit;
   // «هذه أنا» is hers alone: a مشرفة must not claim an account as the أميرة's.
-  const isTeacher = sheet.editor === "teacher";
+  // (`editor` "teacher" is the room's owner; her id is checked as well.)
+  const viewerId = useAuthStore((s) => s.user?.id ?? null);
+  const isTeacher = sheet.editor === "teacher" || (!!viewerId && viewerId === sheet.teacher_id);
 
   useEffect(() => {
     if (!undo) return;
