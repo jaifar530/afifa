@@ -773,3 +773,36 @@ describe("AF-035 W2 strings (attendance from Meet, join page, course field)", ()
     expect(lookup(ar, "att.meet.confirmNothingLeft")).toBe("اعتماد (لا شيء متبقٍّ)");
   });
 });
+
+describe("AF-035 W3 strings (follow-ups after B2 and B3)", () => {
+  // Grown commit by commit; each key must be a non-empty string in ar, en and fr.
+  const W3_KEYS = [
+    "meetLink.openUnmanaged",
+    "meetLink.errors.room_archived",
+    "meetLink.errors.not_found",
+    "meetLink.errors.invalid_code",
+    "meetLink.errors.refresh_token_missing",
+    "googleCalendar.errors.scope_missing",
+    "googleCalendar.errors.google_error",
+    "googleCalendar.errors.google_cap_reached",
+    "googleCalendar.errors.not_offered",
+    "adminGoogleSettings.testersErrors.too_many_testers",
+    "adminGoogleSettings.testersErrors.unknown_user",
+    "att.meet.remembered.teacherAccount",
+  ];
+
+  it("has every W3 key in Arabic, English and French", () => {
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of W3_KEYS) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it("takes the plan's 5.4 line for a start on a room Afifa no longer manages, word for word", () => {
+    expect(lookup(ar, "meetLink.openUnmanaged")).toBe(
+      "انقطع الربط مع Google. من عناصر تحكم المضيف في Meet اجعلي الدخول \"مفتوح\"، أو اقبلي الطالبات يدويًا، ثم أعيدي الربط من ملفكِ.",
+    );
+  });
+});

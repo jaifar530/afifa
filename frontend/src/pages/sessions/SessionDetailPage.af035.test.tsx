@@ -177,6 +177,33 @@ describe("SessionDetailPage, AF-039 / AF-035", () => {
     expect(window.sessionStorage.getItem("afifa.startNotice.s1")).toBeNull();
   });
 
+  it("W3: back from Meet after a start on a room Afifa no longer manages: the unmanaged line; an older stored notice still reads", async () => {
+    current = detail({
+      delivery_mode: "online",
+      place_name: null,
+      status: "in_progress",
+      venue: "google_meet",
+      has_meet_link: true,
+      join_code: "k7m2-p9xd",
+    });
+    window.sessionStorage.setItem(
+      "afifa.startNotice.s1",
+      JSON.stringify({ endedPrevious: null, meetOpenFailed: false, meetOpenUnmanaged: true, at: Date.now() }),
+    );
+    const view = renderPage();
+    expect(await screen.findByTestId("start-notice-unmanaged")).toHaveTextContent("meetLink.openUnmanaged");
+    expect(screen.queryByTestId("start-notice-open-failed")).toBeNull();
+    view.unmount();
+    // The shape W1 stored (no `meetOpenUnmanaged`) is read as before.
+    window.sessionStorage.setItem(
+      "afifa.startNotice.s1",
+      JSON.stringify({ endedPrevious: null, meetOpenFailed: true, at: Date.now() }),
+    );
+    renderPage();
+    expect(await screen.findByTestId("start-notice-open-failed")).toBeInTheDocument();
+    expect(screen.queryByTestId("start-notice-unmanaged")).toBeNull();
+  });
+
   it("a pasted link keeps AF-030's «الانتقال إلى Google Meet»", async () => {
     roomVenue = { ...roomVenue, meet_link_source: "pasted" };
     current = detail({

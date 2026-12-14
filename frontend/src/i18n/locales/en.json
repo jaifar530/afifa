@@ -3798,7 +3798,8 @@
     },
     "useSeries": "The series' link",
     "useSeriesHint": "No link of its own; the session uses the series' link.",
-    "toSeries": "The link Afifa created for this session will be closed and the series' link used."
+    "toSeries": "The link Afifa created for this session will be closed and the series' link used.",
+    "openUnmanaged": "The Google connection is broken. In Meet's host controls set access to \"Open\", or admit your students yourself, then reconnect from your profile."
   },
   "googleConnection": {
     "title": "Google connection",

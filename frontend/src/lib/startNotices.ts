@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // AF-039 / AF-035: what a start answered that she must read: her earlier حلقة
-// ended automatically (`ended_previous`), and a Google-made room that could
-// not be opened (`meet_open: "failed"`). The answer arrives on the page that
+// ended automatically (`ended_previous`), a Google-made room that could not be
+// opened (`meet_open: "failed"`, retried by the server), and (W3) a room Afifa
+// no longer manages because her Google permission is dead (`meet_open:
+// "unmanaged"`: nobody will open it, she opens it herself in Meet). The answer arrives on the page that
 // started (the حلقة page or the join page); it is kept for this tab
 // (sessionStorage) so the حلقة page still shows it when she comes back from
 // Google Meet.
@@ -12,6 +14,8 @@ import type { EndedPrevious, MeetOpenResult } from "../types";
 export interface StartNotice {
   endedPrevious: EndedPrevious | null;
   meetOpenFailed: boolean;
+  /** W3: optional, so a notice stored by the earlier shape still reads. */
+  meetOpenUnmanaged?: boolean;
   at: number;
 }
 
@@ -30,8 +34,9 @@ export function startNoticeFrom(
   if (!answer) return null;
   const endedPrevious = answer.ended_previous ?? null;
   const meetOpenFailed = answer.meet_open === "failed";
-  if (!endedPrevious && !meetOpenFailed) return null;
-  return { endedPrevious, meetOpenFailed, at: now };
+  const meetOpenUnmanaged = answer.meet_open === "unmanaged";
+  if (!endedPrevious && !meetOpenFailed && !meetOpenUnmanaged) return null;
+  return { endedPrevious, meetOpenFailed, meetOpenUnmanaged, at: now };
 }
 
 export function saveStartNotice(sessionId: string, notice: StartNotice): void {

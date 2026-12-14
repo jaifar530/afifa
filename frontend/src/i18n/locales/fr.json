@@ -3798,7 +3798,8 @@
     },
     "useSeries": "Le lien de la série",
     "useSeriesHint": "Pas de lien propre ; la séance utilise le lien de la série.",
-    "toSeries": "Le lien créé par Afifa pour cette séance sera fermé et le lien de la série utilisé."
+    "toSeries": "Le lien créé par Afifa pour cette séance sera fermé et le lien de la série utilisé.",
+    "openUnmanaged": "La connexion à Google est rompue. Dans les commandes de l'organisatrice de Meet, réglez l'accès sur « Ouvert », ou admettez vos étudiantes vous-même, puis reconnectez-vous depuis votre profil."
   },
   "googleConnection": {
     "title": "Connexion Google",
