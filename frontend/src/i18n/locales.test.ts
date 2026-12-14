@@ -551,7 +551,7 @@ describe("AF-019 phase 5 fix-ups (browser pass)", () => {
   });
 
   it("speaks to the observer in the feminine", () => {
-    expect(lookup(ar, "liveSession.observeLost.title")).toBe("انتهى استماعكِ لهذه الحصة");
+    expect(lookup(ar, "liveSession.observeLost.title")).toBe("انتهى استماعكِ لهذه الحلقة");
     expect(lookup(ar, "liveSession.observeLost.body")).toContain("صلاحياتكِ");
     expect(lookup(ar, "sessions.primaryLiveHelperObserver")).toContain("يمكنكِ الاستماع");
     expect(lookup(ar, "sessions.primaryLiveHelperObserverCanEnd")).toContain("إنهاؤها");
@@ -559,7 +559,7 @@ describe("AF-019 phase 5 fix-ups (browser pass)", () => {
   });
 
   it("the setup wizard names the teacher's halaqah, not «حلقتي»", () => {
-    expect(lookup(ar, "wizard.shareTitleForTeacher")).toBe("حلقة الأميرة {{teacher}} جاهزة — شاركيها الآن لتجدها طالباتها");
+    expect(lookup(ar, "wizard.shareTitleForTeacher")).toBe("سلسلة حلقات الأميرة {{teacher}} جاهزة — شاركيها الآن لتجدها طالباتها");
     expect(lookup(ar, "share.inviteMessageForTeacher")).toContain("الأميرة {{teacher}}");
     for (const dict of [ar, en, fr]) {
       expect(lookup(dict, "wizard.shareTitleForTeacher")).toContain("{{teacher}}");

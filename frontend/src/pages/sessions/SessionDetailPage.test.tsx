@@ -62,6 +62,13 @@ vi.mock("../../lib/api", () => ({
   },
   userFacingApiError: () => "generic error",
 }));
+// AF-007 (AF-027): the recordings card reads the public config; recording is
+// off here, as on production.
+vi.mock("../../lib/publicConfig", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/publicConfig")>()),
+  usePublicConfig: () => null,
+}));
+vi.mock("../../components/session/SessionRecordingsCard", () => ({ SessionRecordingsCard: () => null }));
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => {} },
   Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,

@@ -38,6 +38,13 @@ vi.mock("../../stores/authStore", () => ({
   useAuthStore: (select: (s: { user: unknown; token: string }) => unknown) =>
     select({ user: currentUser, token: "tok" }),
 }));
+// AF-007 (AF-027): the recordings card reads the public config; recording is
+// off here, as on production.
+vi.mock("../../lib/publicConfig", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/publicConfig")>()),
+  usePublicConfig: () => null,
+}));
+vi.mock("../../components/session/SessionRecordingsCard", () => ({ SessionRecordingsCard: () => null }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => key,
