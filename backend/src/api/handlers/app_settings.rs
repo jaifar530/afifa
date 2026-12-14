@@ -20,6 +20,16 @@
 //! app_settings_required`), nothing written, also when its other fields are
 //! valid. Each changed support field writes one `setting_changed` audit row
 //! (`{key, from, to}`), as the switches do.
+//!
+//! AF-036 (build notes 1.2, D4): the reminder settings `reminder_a_enabled`,
+//! `reminder_a_minutes` (60..1440, default 180), `reminder_b_enabled`,
+//! `reminder_b_minutes` (5..60, default 15), super admin only like the other
+//! platform switches; a wrong type or a value out of range is `400
+//! invalid_setting` (with `field`) and nothing is written. The answer also
+//! carries `email_month: {sent, budget}` (read only).
+//!
+//! AF-039 (AF-030 review L2): a change of `meet_delivery_enabled` runs the
+//! live switch protocol on every running حلقة whose mode in effect changes.
 
 use axum::{extract::State, http::StatusCode, Json};
 use serde::{Deserialize, Serialize};
