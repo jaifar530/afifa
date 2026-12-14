@@ -731,8 +731,10 @@ enum Made {
 
 /// Makes a room for `target` in `owner`'s account as the server (audit
 /// `venue_changed` with `reason`, by `system`): the same lock as a press of
-/// «رابط جديد», created OPEN, written at once (its link on the series or
-/// the حلقة), then closed unless a حلقة runs in it (`running`).
+/// «رابط جديد» ([`meet_space::TargetLock`], no transaction held while Google
+/// is asked: fix pass 1, review 5), created OPEN, written at once (its link
+/// on the series or the حلقة), then closed unless a حلقة runs in it
+/// (`running`).
 #[allow(clippy::too_many_arguments)]
 async fn make_as_system(
     state: &AppState,
@@ -748,27 +750,40 @@ async fn make_as_system(
         return Ok(Made::Not);
     };
     // The same lock as a press of «رابط جديد»: one new room, never two.
-    let mut lock = state.db.begin().await?;
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-        .bind(target.lock_key())
-        .execute(&mut *lock)
-        .await?;
-    if meet_space::active_space(&mut *lock, target)
+    let lock = meet_space::TargetLock::acquire(&state.db, target).await?;
+    let made = make_locked(
+        state, target, owner, room_name, running, reason, settings, &cred, now,
+    )
+    .await;
+    lock.release().await;
+    made
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn make_locked(
+    state: &AppState,
+    target: Target,
+    owner: Uuid,
+    room_name: &str,
+    running: bool,
+    reason: &'static str,
+    settings: &settings::GoogleSettings,
+    cred: &MeetCredential,
+    now: DateTime<Utc>,
+) -> Result<Made, sqlx::Error> {
+    if meet_space::active_space(&state.db, target)
         .await?
         .is_some()
     {
-        lock.commit().await?;
         return Ok(Made::Existing);
     }
-    let made = match state.meet.create_space(&cred, ACCESS_OPEN).await {
+    let made = match state.meet.create_space(cred, ACCESS_OPEN).await {
         Ok(s) => s,
         Err(MeetError::DeadCredential) => {
-            lock.commit().await?;
             meet_space::mark_dead(state, owner).await;
             return Ok(Made::Not);
         }
         Err(e) => {
-            lock.commit().await?;
             tracing::warn!(error = %e, reason, "could not make a Meet room now; next run");
             return Ok(Made::Not);
         }
@@ -778,10 +793,9 @@ async fn make_as_system(
         .as_deref()
         .and_then(|u| crate::join_link::meet_link::normalize(u).ok())
     else {
-        lock.commit().await?;
         let _ = state
             .meet
-            .patch_access(&cred, &made.name, ACCESS_TRUSTED)
+            .patch_access(cred, &made.name, ACCESS_TRUSTED)
             .await;
         tracing::warn!(space = %made.name, "Google answered a room without a usable address; closed and dropped");
         return Ok(Made::Not);
@@ -809,7 +823,7 @@ async fn make_as_system(
     if !running {
         match settings.rest_access() {
             None => rest_closed = false,
-            Some(rest) => match state.meet.patch_access(&cred, &made.name, rest).await {
+            Some(rest) => match state.meet.patch_access(cred, &made.name, rest).await {
                 Ok(s) => {
                     access = s.access_type().unwrap_or(rest).to_string();
                     rest_closed = access == rest;
@@ -829,9 +843,8 @@ async fn make_as_system(
     .bind(rest_closed)
     .bind(error)
     .bind(now)
-    .execute(&mut *lock)
+    .execute(&state.db)
     .await?;
-    lock.commit().await?;
     Ok(Made::New(made.name))
 }
 

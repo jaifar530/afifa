@@ -174,6 +174,70 @@ impl Target {
     }
 }
 
+/// One maker of a target's room at a time (a press of «رابط جديد», or the
+/// server replacing a lost room), without a transaction held open while
+/// Google is asked (AF-035 fix pass 1, review 5): a session-level advisory
+/// lock on a connection taken from the pool for the purpose, released by
+/// [`TargetLock::release`]. If the holder is dropped without it (an error
+/// path, a cancelled request), the lock is released in the background, and
+/// when that fails the connection is closed (the server then drops every
+/// lock of that session), so a pooled connection never keeps it.
+pub(crate) struct TargetLock {
+    conn: Option<sqlx::pool::PoolConnection<sqlx::Postgres>>,
+    key: String,
+}
+
+impl TargetLock {
+    /// Waits for the target's lock (a second press waits here).
+    pub(crate) async fn acquire(db: &sqlx::PgPool, target: Target) -> Result<TargetLock, sqlx::Error> {
+        let key = target.lock_key();
+        let mut conn = db.acquire().await?;
+        sqlx::query("SELECT pg_advisory_lock(hashtext($1))")
+            .bind(&key)
+            .execute(&mut *conn)
+            .await?;
+        Ok(TargetLock {
+            conn: Some(conn),
+            key,
+        })
+    }
+
+    /// Releases the lock and gives the connection back to the pool.
+    pub(crate) async fn release(mut self) {
+        if let Some(conn) = self.conn.take() {
+            unlock(conn, self.key.clone()).await;
+        }
+    }
+}
+
+async fn unlock(mut conn: sqlx::pool::PoolConnection<sqlx::Postgres>, key: String) {
+    let r = sqlx::query("SELECT pg_advisory_unlock(hashtext($1))")
+        .bind(&key)
+        .execute(&mut *conn)
+        .await;
+    if let Err(e) = r {
+        tracing::warn!(error = %e, "could not release a Meet room lock; its connection is closed");
+        // Out of the pool and closed: the server releases the session's locks.
+        let _ = conn.detach();
+    }
+}
+
+impl Drop for TargetLock {
+    fn drop(&mut self) {
+        if let Some(conn) = self.conn.take() {
+            let key = std::mem::take(&mut self.key);
+            match tokio::runtime::Handle::try_current() {
+                Ok(rt) => {
+                    rt.spawn(unlock(conn, key));
+                }
+                Err(_) => {
+                    let _ = conn.detach();
+                }
+            }
+        }
+    }
+}
+
 /// The أميرة's Google credential when it carries the Meet permission:
 /// `Ok(None)` when she has none (or only the calendar); the status tells a
 /// dead one (`error`) from a working one.
@@ -386,13 +450,39 @@ pub async fn create_or_replace(
     // One at a time per target: a second press waits here, and when the room
     // it finds was made after it was pressed, it answers with that room
     // instead of making a third (two presses at once leave one active room).
-    let mut lock = state.db.begin().await.map_err(server_error)?;
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-        .bind(target.lock_key())
-        .execute(&mut *lock)
+    // Fix pass 1 (review 5): a session-level lock, no transaction held open
+    // while Google is asked.
+    let lock = TargetLock::acquire(&state.db, target)
         .await
         .map_err(server_error)?;
-    let current = active_space(&mut *lock, target)
+    let made = create_locked(state, auth, ip, target, now, &room, &settings, &cred).await;
+    lock.release().await;
+    let (answer, old, running) = made?;
+
+    // 5. The old room: closed (best effort); during a running حلقة its
+    //    meeting is ended too, so the people in it come back through the
+    //    Afifa link to the new room.
+    if let Some(old) = old {
+        close_retired(state, &old, &settings, running).await;
+    }
+    Ok(answer)
+}
+
+/// [`create_or_replace`] under the target's lock: the answer, the room it
+/// retired (closed after the lock is released) and whether a حلقة runs on
+/// the target.
+#[allow(clippy::too_many_arguments)]
+async fn create_locked(
+    state: &AppState,
+    auth: &AuthenticatedUser,
+    ip: std::net::IpAddr,
+    target: Target,
+    now: DateTime<Utc>,
+    room: &RoomFacts,
+    settings: &settings::GoogleSettings,
+    cred: &MeetCredential,
+) -> ApiResult<(MeetSpaceAnswer, Option<Retired>, bool)> {
+    let current = active_space(&state.db, target)
         .await
         .map_err(server_error)?;
     if let Some(cur) = current.as_ref().filter(|c| c.created_at >= now) {
@@ -403,13 +493,12 @@ pub async fn create_or_replace(
             space: brief(cur),
             notice: None,
         };
-        lock.commit().await.map_err(server_error)?;
-        return Ok(answer);
+        return Ok((answer, None, false));
     }
-    let running = running_on(&mut *lock, target).await.map_err(server_error)?;
+    let running = running_on(&state.db, target).await.map_err(server_error)?;
 
     // 1. Make it, open (the call the owner's trial proved).
-    let made = match state.meet.create_space(&cred, ACCESS_OPEN).await {
+    let made = match state.meet.create_space(cred, ACCESS_OPEN).await {
         Ok(s) => s,
         Err(e) => return Err(google_refusal(state, room.teacher_id, e).await),
     };
@@ -421,7 +510,7 @@ pub async fn create_or_replace(
         tracing::warn!(space = %made.name, "Google answered a room without a usable address; closed and dropped");
         let _ = state
             .meet
-            .patch_access(&cred, &made.name, ACCESS_TRUSTED)
+            .patch_access(cred, &made.name, ACCESS_TRUSTED)
             .await;
         return Err(err(StatusCode::BAD_GATEWAY, "google_error"));
     };
@@ -448,7 +537,7 @@ pub async fn create_or_replace(
     .map_err(server_error)?;
 
     // 3. Read it back.
-    if let Ok(read) = state.meet.get_space(&cred, &made.name).await {
+    if let Ok(read) = state.meet.get_space(cred, &made.name).await {
         if let Some(a) = read.access_type() {
             access = a.to_string();
         }
@@ -462,7 +551,7 @@ pub async fn create_or_replace(
     if !running {
         match settings.rest_access() {
             None => rest_closed = false,
-            Some(rest) => match state.meet.patch_access(&cred, &made.name, rest).await {
+            Some(rest) => match state.meet.patch_access(cred, &made.name, rest).await {
                 Ok(s) => {
                     access = s.access_type().unwrap_or(rest).to_string();
                     if access != rest {
@@ -489,24 +578,17 @@ pub async fn create_or_replace(
     .bind(rest_closed)
     .bind(&last_error)
     .bind(Utc::now())
-    .fetch_one(&mut *lock)
+    .fetch_one(&state.db)
     .await
     .map_err(server_error)?;
-    lock.commit().await.map_err(server_error)?;
-
-    // 5. The old room: closed (best effort); during a running حلقة its
-    //    meeting is ended too, so the people in it come back through the
-    //    Afifa link to the new room.
-    if let Some(old) = old {
-        close_retired(state, &old, &settings, running).await;
-    }
-    Ok(MeetSpaceAnswer {
+    let answer = MeetSpaceAnswer {
         meet_link_source: SOURCE_GOOGLE,
         has_meet_link: true,
         meet_link: link,
         space: brief(&row),
         notice,
-    })
+    };
+    Ok((answer, old, running))
 }
 
 /// A Google failure of the create call as the answer, before anything is

@@ -1813,3 +1813,64 @@ async fn t_fix1_rest_access_none_retry_counts_only_an_open_answer() {
     assert_eq!(opened, vec![session]);
     assert_eq!(f.fake.access_of(&sp.space_name).as_deref(), Some("OPEN"));
 }
+
+/// `(idle-in-transaction sessions holding an advisory lock, advisory locks
+/// granted)` in the test database now.
+async fn lock_probe(pool: &PgPool) -> (i64, i64) {
+    let idle: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM pg_stat_activity a WHERE a.datname = current_database() \
+         AND a.state = 'idle in transaction' AND EXISTS (SELECT 1 FROM pg_locks l \
+           WHERE l.pid = a.pid AND l.locktype = 'advisory' AND l.granted)",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let held: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM pg_locks l JOIN pg_database d ON d.oid = l.database \
+         WHERE l.locktype = 'advisory' AND l.granted AND d.datname = current_database()",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    (idle, held)
+}
+
+/// Review 5: while Google is asked to make a room (a press of «رابط جديد»,
+/// and the server replacing a lost room) the target is locked, but no
+/// transaction is held open; the lock is gone afterwards.
+#[tokio::test]
+async fn t_fix1_no_transaction_held_while_google_makes_a_room() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    let room = f.room_of(f.teacher).await;
+    f.fake.set_create_delay(1500);
+    let probe = async {
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        lock_probe(&f.pool).await
+    };
+    let uri = format!("/api/rooms/{room}/meet-space");
+    let (r, (idle, held)) = tokio::join!(
+        f.req(Method::POST, &uri, Some(json!({})), f.teacher, "teacher"),
+        probe
+    );
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(idle, 0, "a press holds no transaction across Google");
+    assert!(held >= 1, "the target is locked meanwhile");
+    assert_eq!(lock_probe(&f.pool).await.1, 0, "released");
+
+    // The server replacing a lost room (the check before a حلقة).
+    f.session(room, 15, "scheduled").await;
+    let sp = f.active(room).await;
+    f.uncheck(sp.id).await;
+    f.fake.delete_space(&sp.space_name);
+    let probe = async {
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        lock_probe(&f.pool).await
+    };
+    let (_, (idle, held)) = tokio::join!(meet_life::run_prechecks(&f.state, now()), probe);
+    assert_eq!(idle, 0, "the server holds no transaction across Google");
+    assert!(held >= 1, "the target is locked meanwhile");
+    assert_eq!(lock_probe(&f.pool).await.1, 0, "released");
+    assert_ne!(f.active(room).await.id, sp.id, "a new room");
+    f.fake.set_create_delay(0);
+}
