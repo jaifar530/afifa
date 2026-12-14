@@ -98,6 +98,8 @@ describe("AF-031 Google-managed e-mail, gender and password (build notes B8)", (
     expect(passwordSectionShown(config, { role: "admin", has_password: true })).toBe(true);
     expect(passwordSectionShown(config, { role: "admin", has_password: false })).toBe(false);
     expect(passwordSectionShown(config, { role: "platform_staff", has_password: false })).toBe(false);
-    expect(passwordSectionShown({ password_login: "all" } as never, { role: "student", has_password: false })).toBe(true);
+    // The backend refuses a first password for any account (password_not_set).
+    expect(passwordSectionShown({ password_login: "all" } as never, { role: "student", has_password: false })).toBe(false);
+    expect(passwordSectionShown({ password_login: "all" } as never, { role: "student", has_password: true })).toBe(true);
   });
 });

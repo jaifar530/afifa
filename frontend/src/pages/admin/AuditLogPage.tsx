@@ -110,6 +110,18 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
       if (typeof d.note === "string" && d.note) parts.push(t("auditLog.details.note", { note: d.note }));
       return parts.join(" · ");
     }
+    // AF-031 (B4): the institutions card logs created / updated / deleted;
+    // a user's institution change (AF-024) logs `{from, to}` codes.
+    case "institution_changed": {
+      const code = typeof d.code === "string" ? d.code : e.target_label ?? "";
+      if (d.op === "created" || d.op === "updated" || d.op === "deleted") {
+        return t(`auditLog.details.institution_${d.op}`, { code });
+      }
+      if (typeof d.from === "string" || typeof d.to === "string") {
+        return t("auditLog.details.emailChanged", { from: String(d.from ?? "") || "—", to: String(d.to ?? "") || "—" });
+      }
+      return "";
+    }
     case "course_cloned":
       return t("auditLog.details.courseCloned", {
         drafts: typeof d.drafts === "number" ? d.drafts : 0,

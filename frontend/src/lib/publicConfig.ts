@@ -92,16 +92,16 @@ export function passwordLoginAllowed(config: PublicConfig | null, role: string |
 }
 
 /**
- * AF-031: the profile's password section. By role list as above, except a
- * super admin without a password: that account signs in with Google (made an
- * admin on the server), and the backend refuses to add a first password to
- * it (plan 3.3), so the form would only ever be refused.
+ * AF-031: the profile's password section. By role list as above, and only for
+ * an account that has a password: the backend refuses to add a first password
+ * to any account without one (`403 password_not_set`, plan 3.3), whatever its
+ * role, so the form would only ever be refused.
  */
 export function passwordSectionShown(
   config: PublicConfig | null,
   user: { role: string; has_password: boolean } | null | undefined,
 ): boolean {
   if (!user) return false;
-  if (user.role === "admin" && !user.has_password) return false;
+  if (!user.has_password) return false;
   return passwordLoginAllowed(config, user.role);
 }

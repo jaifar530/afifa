@@ -2246,7 +2246,10 @@
       "requestSeries": "نقل السلسلة",
       "requestMoved": "حلقات منقولة: {{n}}",
       "note": "ملاحظة: {{note}}",
-      "courseCloned": "سلاسل مسودة: {{drafts}} · لم تُنسخ: {{skipped}}"
+      "courseCloned": "سلاسل مسودة: {{drafts}} · لم تُنسخ: {{skipped}}",
+      "institution_created": "أُضيفت جهة الدراسة {{code}}",
+      "institution_updated": "عُدّلت جهة الدراسة {{code}}",
+      "institution_deleted": "حُذفت جهة الدراسة {{code}}"
     }
   },
   "supervision": {

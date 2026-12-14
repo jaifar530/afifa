@@ -2214,7 +2214,10 @@
       "requestSeries": "Series moved",
       "requestMoved": "Sessions moved: {{n}}",
       "note": "Note: {{note}}",
-      "courseCloned": "Draft series: {{drafts}} · not copied: {{skipped}}"
+      "courseCloned": "Draft series: {{drafts}} · not copied: {{skipped}}",
+      "institution_created": "Institution {{code}} added",
+      "institution_updated": "Institution {{code}} edited",
+      "institution_deleted": "Institution {{code}} removed"
     }
   },
   "supervision": {

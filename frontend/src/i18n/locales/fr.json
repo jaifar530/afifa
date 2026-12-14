@@ -2214,7 +2214,10 @@
       "requestSeries": "Série déplacée",
       "requestMoved": "Séances déplacées : {{n}}",
       "note": "Note : {{note}}",
-      "courseCloned": "Séries en brouillon : {{drafts}} · non copiées : {{skipped}}"
+      "courseCloned": "Séries en brouillon : {{drafts}} · non copiées : {{skipped}}",
+      "institution_created": "Établissement {{code}} ajouté",
+      "institution_updated": "Établissement {{code}} modifié",
+      "institution_deleted": "Établissement {{code}} supprimé"
     }
   },
   "supervision": {

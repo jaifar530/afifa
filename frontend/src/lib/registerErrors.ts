@@ -41,7 +41,10 @@ export function googleErrorKey(code: string | undefined | null): string {
 /** The backend error code of a failed request, if it sent one. */
 export function registerErrorCode(err: unknown): string | undefined {
   if (!axios.isAxiosError(err)) return undefined;
-  const code = (err.response?.data as { error?: unknown } | undefined)?.error;
+  const data = err.response?.data as { error?: unknown; code?: unknown } | undefined;
+  // Most refusals carry the code in `error`; a few (e.g. `DELETE /api/users/{id}`,
+  // AF-031 `user_has_history`) send `{ message, code }`.
+  const code = typeof data?.error === "string" ? data.error : data?.code;
   return typeof code === "string" ? code : undefined;
 }
 
