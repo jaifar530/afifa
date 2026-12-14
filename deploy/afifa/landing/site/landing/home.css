@@ -266,6 +266,39 @@ a.c-card:hover { border-color: var(--peri); box-shadow: 0 8px 24px rgba(10, 36, 
 .foot a:hover { text-decoration: underline; }
 .rights { grid-column: 1 / -1; color: #8E9BC2; border-top: 1px solid rgba(255, 255, 255, .1); padding-top: 1.25rem; }
 
+
+/* AF-025: phone menu (a hamburger opens a panel from the start side). Only when the script runs
+   (html.has-panel); without it the section links stay as a chip row under the logo. */
+.burger { display: none; place-items: center; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line);
+  background: #fff; color: var(--navy); cursor: pointer; padding: 0; }
+.burger svg, .pm-close svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.panel { position: fixed; inset: 0 auto 0 auto; inset-inline-start: 0; inset-inline-end: auto; margin: 0; padding: 0; border: 0;
+  width: min(86vw, 360px); max-width: none; height: 100dvh; max-height: none; background: #fff; color: var(--ink);
+  box-shadow: 0 0 40px rgba(0, 29, 82, .25); overflow-y: auto; overscroll-behavior: contain; }
+.panel::backdrop { background: rgba(0, 29, 82, .45); }
+html:has(.panel[open]) { overflow: hidden; }
+.pm { display: flex; flex-direction: column; min-height: 100%; }
+.pm-head { display: flex; align-items: center; justify-content: space-between; padding: .9rem 1.25rem; border-bottom: 1px solid var(--line); background: var(--tint); }
+.pm-title { font: 700 1.3rem/1 var(--display); color: var(--navy); }
+.pm-close { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #fff; color: var(--navy); cursor: pointer; }
+.pm-list { padding: .5rem 1.25rem 1rem; }
+.pm-list > li { border-bottom: 1px solid var(--line); padding: .35rem 0; }
+.pm-main { display: block; padding: .55rem 0; font-weight: 600; font-size: 1.08rem; color: var(--navy); text-decoration: none; }
+.pm-sub { display: flex; flex-wrap: wrap; gap: .35rem; padding-bottom: .6rem; }
+.pm-sub a { display: block; padding: .3rem .75rem; border-radius: 999px; background: var(--page); border: 1px solid var(--line); color: var(--muted); font-size: .9rem; text-decoration: none; }
+.pm a:hover { color: var(--blue); }
+.pm-foot { margin-top: auto; padding: 1rem 1.25rem 1.5rem; display: grid; gap: .6rem; border-top: 1px solid var(--line); }
+.pm-lang { color: var(--muted); text-align: center; margin-top: .25rem; }
+.pm-lang a { font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .panel[open] { animation: pm-in .22s ease-out; }
+  .panel[open]::backdrop { animation: pm-fade .22s ease-out; }
+  @keyframes pm-in { from { transform: translateX(100%); } }
+  html[dir="ltr"] .panel[open] { animation-name: pm-in-ltr; }
+  @keyframes pm-in-ltr { from { transform: translateX(-100%); } }
+  @keyframes pm-fade { from { opacity: 0; } }
+}
+
 /* Tablets */
 @media (max-width: 1080px) {
   .hdr-login { display: none; }
@@ -286,6 +319,11 @@ a.c-card:hover { border-color: var(--peri); box-shadow: 0 8px 24px rgba(10, 36, 
   .menu::-webkit-scrollbar { display: none; }
   .menu ul { justify-content: flex-start; padding: .5rem 1.25rem .6rem; gap: .4rem; width: max-content; }
   .menu a { background: #fff; border: 1px solid var(--line); padding: .35rem .85rem; font-size: .92rem; }
+  /* with the script: logo + name, «انضمي إلينا» and the hamburger only */
+  .has-panel { --hdr: 64px; }
+  .has-panel .hdr-in { flex-wrap: nowrap; min-height: var(--hdr); padding-top: 0; }
+  .has-panel .hdr .menu, .has-panel .hdr .lang { display: none; }
+  .has-panel .burger { display: grid; }
   .hero { padding: 1.75rem 0 2.5rem; }
   .hero-in { grid-template-columns: 1fr; gap: 1.25rem; }
   .hero-art { order: -1; width: min(190px, 52vw); }

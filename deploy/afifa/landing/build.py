@@ -20,7 +20,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 AR_DIGITS = "٠١٢٣٤٥٦٧٨٩"
-CSS_VERSION = "5"
+CSS_VERSION = "7"
 
 
 def load(name: str) -> dict:
@@ -99,6 +99,18 @@ def render(C: dict, lang: str) -> str:
     menu = "\n".join(
         f'          <li><a href="#{s}">{e(ui["menu"][s])}</a></li>' for s in SECTIONS
     )
+    subs = {
+        "about": [("about-brief", ab["brief_title"]), ("founder", ab["founder"]["label"]), ("vision", ab["vision"]["title"]),
+                  ("mission", ab["mission"]["title"]), ("goals", ab["goals"]["title"]), ("team", ab["team"]["title"])],
+        "services": [(k, sv[k]["title"]) for k in ("audience", "lessons", "place", "activities", "platform")],
+    }
+
+    def panel_item(s: str) -> str:
+        sub = "".join(f'<li><a href="#{i}">{e(t)}</a></li>' for i, t in subs.get(s, []))
+        sub = f'<ul class="pm-sub">{sub}</ul>' if sub else ""
+        return f'            <li><a class="pm-main" href="#{s}">{e(ui["menu"][s])}</a>{sub}</li>'
+
+    panel_menu = "\n".join(panel_item(s) for s in SECTIONS)
     foot_menu = "\n".join(
         f'          <a href="#{s}">{e(ui["menu"][s])}</a>' for s in SECTIONS
     )
@@ -191,7 +203,11 @@ def render(C: dict, lang: str) -> str:
 <html lang="{lang}" dir="{"rtl" if rtl else "ltr"}">
 <head>
   <meta charset="utf-8">
-{redirect}  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{redirect}  <script>
+    // AF-025: the phone menu panel needs <dialog>; set before the first paint so the header does not move.
+    if (window.HTMLDialogElement && "showModal" in HTMLDialogElement.prototype) document.documentElement.classList.add("has-panel");
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{e(m["title"])}</title>
   <meta name="description" content="{e(m["description"])}">
   <meta name="theme-color" content="#00399E">
@@ -227,9 +243,32 @@ def render(C: dict, lang: str) -> str:
         <a class="lang" href="{other_href}" hreflang="{"en" if rtl else "ar"}" lang="{"en" if rtl else "ar"}" aria-label="{e(ui["other_lang_label"])}">{e(ui["other_lang"])}</a>
         <a class="link hdr-login" href="/login">{e(ui["login"])}</a>
         <a class="btn btn-sm" href="/register">{e(ui["register"])}</a>
+        <button class="burger" type="button" aria-label="{e(ui["menu_open"])}" aria-expanded="false" aria-controls="menu-panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
       </div>
     </div>
   </header>
+  <dialog class="panel" id="menu-panel" aria-labelledby="menu-title">
+    <div class="pm">
+      <div class="pm-head">
+        <p class="pm-title" id="menu-title">{e(ui["menu_title"])}</p>
+        <button class="pm-close" type="button" aria-label="{e(ui["menu_close"])}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <nav aria-label="{e(ui["nav_label"])}">
+        <ul class="pm-list">
+{panel_menu}
+        </ul>
+      </nav>
+      <div class="pm-foot">
+        <a class="btn" href="/register">{e(ui["register"])}</a>
+        <a class="btn btn-ghost" href="/login">{e(ui["login"])}</a>
+        <p class="pm-lang"><span>{e(ui["lang_label"])}:</span> <a href="{other_href}" hreflang="{"en" if rtl else "ar"}" lang="{"en" if rtl else "ar"}">{e(ui["other_lang"])}</a></p>
+      </div>
+    </div>
+  </dialog>
 
   <main id="main">
     <section class="hero" id="home" aria-labelledby="t-home">
@@ -273,14 +312,14 @@ def render(C: dict, lang: str) -> str:
       <div class="wrap">
 {heading("about", ab["title"])}
         <div class="about-in">
-          <div class="brief">
+          <div class="brief" id="about-brief">
             <h3>{e(ab["brief_title"])}</h3>
 {brief}
           </div>
           <figure class="about-img"><img src="/landing/img/temp-mushaf-1000.webp" srcset="/landing/img/temp-mushaf-560.webp 560w, /landing/img/temp-mushaf-1000.webp 1000w" sizes="(max-width: 860px) 100vw, 480px" width="1000" height="753" loading="lazy" decoding="async" alt="{e(ab["image_alt"])}"></figure>
         </div>
 
-        <article class="founder" aria-labelledby="t-founder">
+        <article class="founder" id="founder" aria-labelledby="t-founder">
           <div class="founder-mark" aria-hidden="true"><svg viewBox="0 0 240 304"><path d="{ARCH}"/></svg><span>{e(fo["monogram"])}</span></div>
           <div class="founder-text">
             <p class="founder-label">{e(fo["label"])}</p>
@@ -291,24 +330,24 @@ def render(C: dict, lang: str) -> str:
         </article>
 
         <div class="vm">
-          <article class="vm-card">
+          <article class="vm-card" id="vision">
             <h3>{icon("eye")}<span>{e(ab["vision"]["title"])}</span></h3>
             <p>{e(ab["vision"]["text"])}</p>
           </article>
-          <article class="vm-card vm-mission">
+          <article class="vm-card vm-mission" id="mission">
             <h3>{icon("compass")}<span>{e(ab["mission"]["title"])}</span></h3>
             <p>{e(ab["mission"]["text"])}</p>
           </article>
         </div>
 
-        <div class="goals">
+        <div class="goals" id="goals">
           <h3>{e(ab["goals"]["title"])}</h3>
           <ol>
 {goals}
           </ol>
         </div>
 
-        <div class="team">
+        <div class="team" id="team">
           <h3>{e(tm["title"])}</h3>
           <p class="team-intro">{e(tm["intro"])}</p>
           <ol class="ranks">
@@ -323,34 +362,34 @@ def render(C: dict, lang: str) -> str:
       <div class="wrap">
 {heading("services", sv["title"], sv["intro"])}
         <div class="bento">
-          <article class="b-card b-audience">
+          <article class="b-card b-audience" id="audience">
             {icon("users", "b-ico")}
             <h3>{e(sv["audience"]["title"])}</h3>
             <p class="b-lead">{e(sv["audience"]["lead"])}</p>
             <p>{e(sv["audience"]["text"])}</p>
           </article>
-          <article class="b-card b-lessons">
+          <article class="b-card b-lessons" id="lessons">
             {icon("book", "b-ico")}
             <h3>{e(sv["lessons"]["title"])}</h3>
             <ul class="b-list">
 {lessons}
             </ul>
           </article>
-          <article class="b-card b-place">
+          <article class="b-card b-place" id="place">
             {icon("pin", "b-ico")}
             <h3>{e(sv["place"]["title"])}</h3>
             <ul class="b-list">
 {place}
             </ul>
           </article>
-          <article class="b-card b-activities">
+          <article class="b-card b-activities" id="activities">
             {icon("spark", "b-ico")}
             <h3>{e(sv["activities"]["title"])}</h3>
             <ul class="chips">
 {activities}
             </ul>
           </article>
-          <article class="b-card b-platform">
+          <article class="b-card b-platform" id="platform">
             {icon("screen", "b-ico")}
             <h3>{e(sv["platform"]["title"])}</h3>
             <p>{e(sv["platform"]["text"])}</p>
@@ -416,6 +455,26 @@ def render(C: dict, lang: str) -> str:
       <p class="rights">{e(ft["rights"])}</p>
     </div>
   </footer>
+  <script>
+    // AF-025: phone menu. Without this script the section links stay in the header.
+    (function () {{
+      var d = document.getElementById("menu-panel"), b = document.querySelector(".burger");
+      if (!d || !document.documentElement.classList.contains("has-panel")) return;
+      b.addEventListener("click", function () {{ d.showModal(); b.setAttribute("aria-expanded", "true"); }});
+      d.querySelector(".pm-close").addEventListener("click", function () {{ d.close(); }});
+      d.addEventListener("close", function () {{ b.setAttribute("aria-expanded", "false"); }});
+      // a tap outside the panel lands on the dialog itself (its backdrop); a chosen link closes it
+      d.addEventListener("click", function (ev) {{ if (ev.target === d || ev.target.closest("a")) d.close(); }});
+      // keep Tab inside the open panel
+      d.addEventListener("keydown", function (ev) {{
+        if (ev.key !== "Tab") return;
+        var f = d.querySelectorAll("a[href], button"), first = f[0], last = f[f.length - 1];
+        if (ev.shiftKey && document.activeElement === first) {{ ev.preventDefault(); last.focus(); }}
+        else if (!ev.shiftKey && document.activeElement === last) {{ ev.preventDefault(); first.focus(); }}
+      }});
+      matchMedia("(min-width: 861px)").addEventListener("change", function (m) {{ if (m.matches && d.open) d.close(); }});
+    }})();
+  </script>
 </body>
 </html>
 """

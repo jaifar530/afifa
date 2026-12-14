@@ -16,6 +16,10 @@
     "register": "Nous rejoindre",
     "other_lang": "العربية",
     "other_lang_label": "النسخة العربية",
+    "menu_open": "Ouvrir le menu",
+    "menu_close": "Fermer le menu",
+    "menu_title": "Menu",
+    "lang_label": "Langue",
     "soon": "Bientôt",
     "menu": {
       "home": "Accueil",

@@ -16,6 +16,10 @@
     "register": "انضمي إلينا",
     "other_lang": "English",
     "other_lang_label": "English version",
+    "menu_open": "فتح القائمة",
+    "menu_close": "إغلاق القائمة",
+    "menu_title": "القائمة",
+    "lang_label": "اللغة",
     "soon": "قريبًا",
     "menu": {
       "home": "الرئيسية",

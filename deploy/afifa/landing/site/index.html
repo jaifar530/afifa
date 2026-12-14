@@ -7,6 +7,10 @@
     // Signed-in users go straight to the app (Caddy serves the app for /?app=1).
     try { if (location.pathname === "/" && localStorage.getItem("miqraa_token")) location.replace("/?app=1" + location.search.replace("?", "&") + location.hash); } catch (_) {}
   </script>
+  <script>
+    // AF-025: the phone menu panel needs <dialog>; set before the first paint so the header does not move.
+    if (window.HTMLDialogElement && "showModal" in HTMLDialogElement.prototype) document.documentElement.classList.add("has-panel");
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>مبادرة عفيفة بالقرآن — حلقات قرآنية تربوية لطالبات المرحلة الجامعية</title>
   <meta name="description" content="مبادرة عفيفة بالقرآن: حلقات قرآنية تربوية تخصصية لطالبات المرحلة الجامعية. لقاء أسبوعي واحد، حضوريًا أو عن بُعد، وسورة واحدة لكل عام دراسي، بالمدرسة القرآنية الوقفية بإبراء.">
@@ -25,7 +29,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/landing/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/landing/fonts/amiri-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/landing/home.css?v=5">
+  <link rel="stylesheet" href="/landing/home.css?v=7">
 </head>
 <body>
   <a class="skip" href="#main">تخطي إلى المحتوى</a>
@@ -49,9 +53,37 @@
         <a class="lang" href="/en" hreflang="en" lang="en" aria-label="English version">English</a>
         <a class="link hdr-login" href="/login">تسجيل الدخول</a>
         <a class="btn btn-sm" href="/register">انضمي إلينا</a>
+        <button class="burger" type="button" aria-label="فتح القائمة" aria-expanded="false" aria-controls="menu-panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
       </div>
     </div>
   </header>
+  <dialog class="panel" id="menu-panel" aria-labelledby="menu-title">
+    <div class="pm">
+      <div class="pm-head">
+        <p class="pm-title" id="menu-title">القائمة</p>
+        <button class="pm-close" type="button" aria-label="إغلاق القائمة">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <nav aria-label="أقسام الصفحة">
+        <ul class="pm-list">
+            <li><a class="pm-main" href="#home">الرئيسية</a></li>
+            <li><a class="pm-main" href="#about">من نحن</a><ul class="pm-sub"><li><a href="#about-brief">نبذة عن المبادرة</a></li><li><a href="#founder">صاحبة المبادرة</a></li><li><a href="#vision">الرؤية</a></li><li><a href="#mission">الرسالة</a></li><li><a href="#goals">أهداف المبادرة</a></li><li><a href="#team">الفريق ومسار التمكين القيادي</a></li></ul></li>
+            <li><a class="pm-main" href="#services">خدماتنا</a><ul class="pm-sub"><li><a href="#audience">الفئة المستهدفة</a></li><li><a href="#lessons">الدروس المقدمة</a></li><li><a href="#place">أماكن ووقت التقديم</a></li><li><a href="#activities">الأنشطة المقدمة</a></li><li><a href="#platform">منصة عفيفة للقاءات عن بُعد</a></li></ul></li>
+            <li><a class="pm-main" href="#harvest">الحصاد</a></li>
+            <li><a class="pm-main" href="#contact">تواصل معنا</a></li>
+            <li><a class="pm-main" href="#faq">الأسئلة الشائعة</a></li>
+        </ul>
+      </nav>
+      <div class="pm-foot">
+        <a class="btn" href="/register">انضمي إلينا</a>
+        <a class="btn btn-ghost" href="/login">تسجيل الدخول</a>
+        <p class="pm-lang"><span>اللغة:</span> <a href="/en" hreflang="en" lang="en">English</a></p>
+      </div>
+    </div>
+  </dialog>
 
   <main id="main">
     <section class="hero" id="home" aria-labelledby="t-home">
@@ -122,7 +154,7 @@
           <h2 id="t-about"><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14"/><rect x="5" y="5" width="14" height="14" transform="rotate(45 12 12)"/></svg><span>من نحن</span></h2>
         </header>
         <div class="about-in">
-          <div class="brief">
+          <div class="brief" id="about-brief">
             <h3>نبذة عن المبادرة</h3>
             <p>مبادرة عفيفة بالقرآن حلقات قرآنية تربوية تخصصية لطالبات المرحلة الجامعية، بالمدرسة القرآنية الوقفية بإبراء، تحت إدارة الأوقاف والشؤون الدينية بمحافظة شمال الشرقية.</p>
             <p>تلتقي الطالبات كل أسبوع على سورة واحدة تُختار لكل عام دراسي، يحفظنها نصف وجه في الأسبوع، ويتدبرن معانيها، ويترجمنها سلوكًا في حياتهن الجامعية واليومية.</p>
@@ -130,7 +162,7 @@
           <figure class="about-img"><img src="/landing/img/temp-mushaf-1000.webp" srcset="/landing/img/temp-mushaf-560.webp 560w, /landing/img/temp-mushaf-1000.webp 1000w" sizes="(max-width: 860px) 100vw, 480px" width="1000" height="753" loading="lazy" decoding="async" alt="مصحف مفتوح على حامل خشبي في ضوء نافذة مقوسة"></figure>
         </div>
 
-        <article class="founder" aria-labelledby="t-founder">
+        <article class="founder" id="founder" aria-labelledby="t-founder">
           <div class="founder-mark" aria-hidden="true"><svg viewBox="0 0 240 304"><path d="M14 300V150C14 86 64 52 120 8c56 44 106 78 106 142v150Z"/></svg><span>ز</span></div>
           <div class="founder-text">
             <p class="founder-label">صاحبة المبادرة</p>
@@ -141,17 +173,17 @@
         </article>
 
         <div class="vm">
-          <article class="vm-card">
+          <article class="vm-card" id="vision">
             <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>الرؤية</span></h3>
             <p>أن تكون حلقة «عفيفة بالقرآن الكريم» بيئة قرآنية راقية تسهم في بناء شخصية الطالبة المسلمة الواعية المتدبرة لكتاب الله المعتزة بقيمها، والمترجمة للقرآن سلوكًا في واقعها الجامعي والحياتي.</p>
           </article>
-          <article class="vm-card vm-mission">
+          <article class="vm-card vm-mission" id="mission">
             <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></svg><span>الرسالة</span></h3>
             <p>نشر ثقافة التدبر والفهم العميق للقرآن الكريم بين الطالبات الجامعيات من خلال لقاءات أسبوعية تربوية تُعنى بربط معاني القرآن بواقع الحياة، وتعزيز الصحة النفسية والفكرية والإيمانية للطالبة عبر منهج متوازن يجمع بين التلاوة والتدبر والتطبيق العملي.</p>
           </article>
         </div>
 
-        <div class="goals">
+        <div class="goals" id="goals">
           <h3>أهداف المبادرة</h3>
           <ol>
             <li><span class="goal-num" aria-hidden="true">١</span><p>غرس القيم الإسلامية من خلال المنهجية الربانية في القرآن الكريم.</p></li>
@@ -161,7 +193,7 @@
           </ol>
         </div>
 
-        <div class="team">
+        <div class="team" id="team">
           <h3>الفريق ومسار التمكين القيادي</h3>
           <p class="team-intro">يقوم العمل في المبادرة على أربعة أدوار، تتدرج فيها الطالبة حتى تقود حلقتها.</p>
           <ol class="ranks">
@@ -198,13 +230,13 @@
           <p class="sec-intro">منهج متوازن يجمع بين التلاوة والتدبر والتطبيق العملي، دون إثقال على الطالبة الجامعية.</p>
         </header>
         <div class="bento">
-          <article class="b-card b-audience">
+          <article class="b-card b-audience" id="audience">
             <svg class="b-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9.5" r="2.6"/><path d="M15.5 14.2c2.6-.3 4.5 1.3 5 4.3"/></svg>
             <h3>الفئة المستهدفة</h3>
             <p class="b-lead">طالبات المرحلة الجامعية</p>
             <p>الطالبة الملتزمة باللقاء الأسبوعي وتدبر الآيات، الراغبة في صحبة قرآنية تعينها في دراستها وحياتها.</p>
           </article>
-          <article class="b-card b-lessons">
+          <article class="b-card b-lessons" id="lessons">
             <svg class="b-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5Z"/><path d="M12 6.5v13"/></svg>
             <h3>الدروس المقدمة</h3>
             <ul class="b-list">
@@ -213,7 +245,7 @@
               <li><h4>درس تجويدي ميسّر</h4><p>في كل لقاء، مع تصحيح التلاوة.</p></li>
             </ul>
           </article>
-          <article class="b-card b-place">
+          <article class="b-card b-place" id="place">
             <svg class="b-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/></svg>
             <h3>أماكن ووقت التقديم</h3>
             <ul class="b-list">
@@ -222,7 +254,7 @@
               <li><h4>اليوم والساعة</h4><p><span class="soon">قريبًا</span></p></li>
             </ul>
           </article>
-          <article class="b-card b-activities">
+          <article class="b-card b-activities" id="activities">
             <svg class="b-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4M6 6l2.6 2.6M15.4 15.4 18 18M6 18l2.6-2.6M15.4 8.6 18 6"/></svg>
             <h3>الأنشطة المقدمة</h3>
             <ul class="chips">
@@ -232,7 +264,7 @@
               <li><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14"/><rect x="5" y="5" width="14" height="14" transform="rotate(45 12 12)"/></svg><span>أنشطة تفاعلية وإثراءات</span></li>
             </ul>
           </article>
-          <article class="b-card b-platform">
+          <article class="b-card b-platform" id="platform">
             <svg class="b-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/></svg>
             <h3>منصة عفيفة للقاءات عن بُعد</h3>
             <p>تدخل الطالبة حلقتها من الهاتف أو الحاسوب دون تثبيت برامج، فتقرأ وتسمع التصحيح، وتصلها مواعيد اللقاءات قبل موعدها.</p>
@@ -343,5 +375,25 @@
       <p class="rights">© ٢٠٢٦ مبادرة عفيفة بالقرآن</p>
     </div>
   </footer>
+  <script>
+    // AF-025: phone menu. Without this script the section links stay in the header.
+    (function () {
+      var d = document.getElementById("menu-panel"), b = document.querySelector(".burger");
+      if (!d || !document.documentElement.classList.contains("has-panel")) return;
+      b.addEventListener("click", function () { d.showModal(); b.setAttribute("aria-expanded", "true"); });
+      d.querySelector(".pm-close").addEventListener("click", function () { d.close(); });
+      d.addEventListener("close", function () { b.setAttribute("aria-expanded", "false"); });
+      // a tap outside the panel lands on the dialog itself (its backdrop); a chosen link closes it
+      d.addEventListener("click", function (ev) { if (ev.target === d || ev.target.closest("a")) d.close(); });
+      // keep Tab inside the open panel
+      d.addEventListener("keydown", function (ev) {
+        if (ev.key !== "Tab") return;
+        var f = d.querySelectorAll("a[href], button"), first = f[0], last = f[f.length - 1];
+        if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+        else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+      });
+      matchMedia("(min-width: 861px)").addEventListener("change", function (m) { if (m.matches && d.open) d.close(); });
+    })();
+  </script>
 </body>
 </html>
