@@ -46,13 +46,14 @@ describe("Meet sessions", () => {
   });
 });
 
-describe("Meet rooms going back to the audio room", () => {
-  it("is explained in Arabic, English and French", () => {
+describe("Meet series and the calendar connection (AF-030)", () => {
+  it("no longer warn that Meet series go back to the audio room", () => {
+    // A Meet series now has a pasted link and keeps its mode when the calendar goes.
     for (const [lang, dict] of Object.entries({ ar, en, fr })) {
       const g = (dict as { googleCalendar: { errorBannerMeet?: string; disconnectDialog: { meet?: string } } })
         .googleCalendar;
-      expect(g.errorBannerMeet, `${lang}: errorBannerMeet`).toBeTruthy();
-      expect(g.disconnectDialog.meet, `${lang}: disconnectDialog.meet`).toBeTruthy();
+      expect(g.errorBannerMeet, `${lang}: errorBannerMeet`).toBeUndefined();
+      expect(g.disconnectDialog.meet, `${lang}: disconnectDialog.meet`).toBeUndefined();
     }
   });
 });

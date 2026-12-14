@@ -69,9 +69,13 @@ export function evidence(t: T, sheet: AttendanceSheet, row: SheetRow, language: 
       : null;
   const switched = !!sheet.venue_switched_at;
   if (sheet.kind === "live") {
-    const room = row.joined_at
-      ? t(switched ? "attendance.evidence.inRoom" : "attendance.evidence.joinedAt", { time: time(row.joined_at) })
-      : t("attendance.evidence.notJoined");
+    // A حلقة switched from Meet back to the room: her arrival may be a Meet
+    // opening, not a room entry.
+    const room = !row.joined_at
+      ? t("attendance.evidence.notJoined")
+      : row.attendance_source === "meet_click"
+        ? t("attendance.evidence.meetOpenedAt", { time: time(row.joined_at) })
+        : t(switched ? "attendance.evidence.inRoom" : "attendance.evidence.joinedAt", { time: time(row.joined_at) });
     return opened ? `${room} · ${opened}` : room;
   }
   if (sheet.kind === "meet") {

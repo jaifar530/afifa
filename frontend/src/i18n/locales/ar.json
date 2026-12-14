@@ -1998,7 +1998,6 @@
     "failedJobs": "تحديثات تعذّر إرسالها: {{count}}",
     "paused": "توقفت المزامنة مؤقتًا بسبب حدّ الاستخدام في Google، وتُستأنف تلقائيًا في {{time}}.",
     "errorBanner": "انقطع الربط مع تقويم Google، ولن تصل التحديثات إلى تقويمك. أعد الربط لتعود المزامنة.",
-    "errorBannerMeet": "سلاسل الحلقات التي كانت على Google Meet عادت إلى غرفة عفيفة الصوتية. بعد إعادة الربط يمكنك اختيار Google Meet لها من جديد.",
     "dialog": {
       "title": "قبل ربط تقويم Google",
       "writes": "تضيف عفيفة حلقاتك إلى تقويمك، وتحدّثها عند تغيير الموعد أو إلغائه، وتدعو طلاب سلسلة الحلقات إليها.",
@@ -2009,8 +2008,7 @@
     },
     "disconnectDialog": {
       "title": "إلغاء ربط تقويم Google؟",
-      "body": "تبقى الأحداث الحالية في تقويمك كما هي، لكن عفيفة لن ترسل إليها تحديثات بعد الآن، وسيُسحب الإذن من Google.",
-      "meet": "سلاسل الحلقات التي تستخدم Google Meet تعود إلى غرفة عفيفة الصوتية، ويدخلها الطلاب من عفيفة."
+      "body": "تبقى الأحداث الحالية في تقويمك كما هي، لكن عفيفة لن ترسل إليها تحديثات بعد الآن، وسيُسحب الإذن من Google."
     },
     "errors": {
       "disabled": "ربط تقويم Google غير مفعّل حاليًا.",
@@ -2174,9 +2172,16 @@
       "course_archived": "أرشفة مقرر",
       "course_unarchived": "إلغاء أرشفة مقرر",
       "enrollment_removed": "إزالة طالبة من سلسلة",
-      "institution_changed": "تغيير جهة الدراسة"
+      "institution_changed": "تغيير جهة الدراسة",
+      "venue_changed": "تغيير طريقة الحلقة",
+      "join_code_regenerated": "تجديد رابط الانضمام",
+      "session_venue_switched": "نقل حلقة جارية"
     },
     "details": {
+      "venueChanged": "من {{from}} إلى {{to}}",
+      "venueFollowSeries": "طريقة السلسلة",
+      "venueWholeSeries": "على السلسلة كلها",
+      "meetLinkChanged": "تغيّر رابط Google Meet",
       "roleChanged": "من {{from}} إلى {{to}}",
       "dropped": "أُزيلت تسجيلات: {{n}}",
       "settingOn": "«{{name}}» مفعّل",
@@ -3284,7 +3289,8 @@
       "notClicked": "لم تضغط على الانضمام",
       "inRoom": "دخلت الغرفة {{time}}",
       "opened": "فتحت الرابط {{n}} مرة، أولها {{time}}",
-      "notOpened": "لم تفتح الرابط"
+      "notOpened": "لم تفتح الرابط",
+      "meetOpenedAt": "فتحت Google Meet {{time}}"
     },
     "proposed": "مقترح",
     "kind": {

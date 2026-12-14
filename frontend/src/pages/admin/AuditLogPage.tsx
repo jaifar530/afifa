@@ -27,6 +27,7 @@ function settingWord(t: TFunction, key: unknown): string {
   if (typeof key !== "string") return "";
   if (key === "male_registration_open") return t("adminSettings.maleSwitch");
   if (key === "university_email_check") return t("adminSettings.universitySwitch");
+  if (key === "meet_delivery_enabled") return t("adminSettings.meetSwitch");
   if ((ROLE_SWITCH_KEYS as readonly string[]).includes(key)) return t(`rolePermissions.switches.${key}.label`);
   return key;
 }
@@ -101,9 +102,26 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
         drafts: typeof d.drafts === "number" ? d.drafts : 0,
         skipped: typeof d.skipped === "number" ? d.skipped : 0,
       });
+    // AF-030: mode names only; the audit never holds a Meet link.
+    case "venue_changed":
+    case "session_venue_switched": {
+      const parts = [t("auditLog.details.venueChanged", { from: venueWord(t, d.from), to: venueWord(t, d.to) })];
+      if (d.apply_to_series === true) parts.push(t("auditLog.details.venueWholeSeries"));
+      if (d.link_changed === true) parts.push(t("auditLog.details.meetLinkChanged"));
+      return parts.join(" · ");
+    }
+    case "join_code_regenerated":
+      return t("auditLog.details.venueChanged", { from: String(d.from ?? ""), to: String(d.to ?? "") });
     default:
       return "";
   }
+}
+
+function venueWord(t: TFunction, venue: unknown): string {
+  if (venue === "livekit") return t("delivery.afifa");
+  if (venue === "google_meet") return t("delivery.meet");
+  if (venue === "in_person") return t("delivery.inPerson");
+  return t("auditLog.details.venueFollowSeries");
 }
 
 function attendanceWord(t: TFunction, status: unknown): string {

@@ -143,6 +143,13 @@ describe("evidence per student", () => {
     ).toContain("attendance.evidence.opened(1|");
     expect(evidence(t, s, row("6"), "en")).toBe("attendance.evidence.notJoined");
   });
+
+  it("switched back from Meet: a Meet opening is not a room entry", () => {
+    const s = base({ kind: "live", venue_switched_at: "2030-02-02T14:20:00Z" });
+    const text = evidence(t, s, row("7", { joined_at: "2030-02-02T14:03:00Z", attendance_source: "meet_click" }), "en")!;
+    expect(text).toMatch(/^attendance\.evidence\.meetOpenedAt\(/);
+    expect(text).not.toContain("inRoom");
+  });
 });
 
 describe("Meet sheet", () => {

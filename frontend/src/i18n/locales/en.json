@@ -1966,7 +1966,6 @@
     "failedJobs": "Updates that could not be sent: {{count}}",
     "paused": "Sync is paused because Google's usage limit was reached. It resumes automatically at {{time}}.",
     "errorBanner": "The connection to Google Calendar stopped working, so updates no longer reach your calendar. Reconnect to resume syncing.",
-    "errorBannerMeet": "Halaqat that used Google Meet are back in the Afifa audio room. After reconnecting you can choose Google Meet for them again.",
     "dialog": {
       "title": "Before you connect Google Calendar",
       "writes": "Afifa adds your sessions to your calendar, updates them when the time changes or a session is cancelled, and invites the students of the halaqah.",
@@ -1977,8 +1976,7 @@
     },
     "disconnectDialog": {
       "title": "Disconnect Google Calendar?",
-      "body": "Existing events stay in your calendar, but Afifa will no longer update them, and the permission is withdrawn from Google.",
-      "meet": "Halaqat that use Google Meet go back to the Afifa audio room, and students join them in Afifa."
+      "body": "Existing events stay in your calendar, but Afifa will no longer update them, and the permission is withdrawn from Google."
     },
     "errors": {
       "disabled": "Google Calendar connection is not available right now.",
@@ -2142,9 +2140,16 @@
       "course_archived": "Course archived",
       "course_unarchived": "Course unarchived",
       "enrollment_removed": "Student removed from a series",
-      "institution_changed": "Institution changed"
+      "institution_changed": "Institution changed",
+      "venue_changed": "Delivery mode changed",
+      "join_code_regenerated": "Join link regenerated",
+      "session_venue_switched": "Running session switched"
     },
     "details": {
+      "venueChanged": "From {{from}} to {{to}}",
+      "venueFollowSeries": "the series mode",
+      "venueWholeSeries": "for the whole series",
+      "meetLinkChanged": "Google Meet link changed",
       "roleChanged": "From {{from}} to {{to}}",
       "dropped": "Enrolments removed: {{n}}",
       "settingOn": "“{{name}}” on",
@@ -3236,7 +3241,8 @@
       "notClicked": "Did not click join",
       "inRoom": "Entered the room at {{time}}",
       "opened": "Opened the link {{n}}×, first at {{time}}",
-      "notOpened": "Did not open the link"
+      "notOpened": "Did not open the link",
+      "meetOpenedAt": "Opened Google Meet at {{time}}"
     },
     "proposed": "Proposed",
     "kind": {
