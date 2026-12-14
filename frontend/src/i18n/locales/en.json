@@ -3450,7 +3450,15 @@
       "email_month_80": "This month's e-mail reached 80% of the limit",
       "email_month_80_detail": "{{sent}} of {{budget}} e-mails this month.",
       "google_grants_guard": "Circle leaders who granted a Google permission reached {{n}} of {{cap}}: new connections are stopped until the guard is lifted",
-      "google_grants": "Circle leaders who granted a Google permission reached {{n}} of {{cap}}"
+      "google_grants": "Circle leaders who granted a Google permission reached {{n}} of {{cap}}",
+      "meet_space_lost": "Google can no longer find the Meet room of the series “{{room}}”, so Afifa made a new one. The Afifa link is unchanged; your students enter through it as usual.",
+      "meet_space_no_permission": "Google no longer lets Afifa use the Meet room of the series “{{room}}”, so Afifa made a new one. The Afifa link is unchanged; your students enter through it as usual.",
+      "meet_space_teacher_made": "You are now the circle leader of the series “{{room}}”, and Afifa made its Meet room in your Google account. The Afifa link is unchanged.",
+      "meet_space_teacher_not_made": "You are now the circle leader of the series “{{room}}”, and no Meet room has been made for it in your account yet. Connect Google from your profile, then create the link under “How the session is held”, or paste your own. Until then its sessions are held in the Afifa room.",
+      "meet_space_for_session": "For the session of {{when}}",
+      "review": "Review",
+      "newLinkAction": "Make a new link",
+      "openSeries": "How the session is held"
     }
   },
   "changeRequests": {

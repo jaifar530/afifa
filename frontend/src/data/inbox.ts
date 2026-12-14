@@ -25,7 +25,18 @@ export type InboxKind =
   | "reminder_forecast"
   | "email_month_80"
   // AF-035: Google grants crossed 50 or 80 (super admins).
-  | "google_grants";
+  | "google_grants"
+  // AF-035 (B2, `google/meet_life.rs`), to the series' أميرة: Google lost her
+  // room and Afifa made another (`reason: not_found | no_permission`), or she
+  // is the series' new أميرة (`teacher_changed`, `made`: a room was made for
+  // her or not). Never a Meet address.
+  | "meet_space_replaced"
+  // AF-035 (B3, `attendance/meet.rs`), to the أميرة: the sheet confirmed
+  // itself `{present, absent}`; students still need her decision `{left}`;
+  // unknown participants were recorded «غير مسجّلة» at the automatic close.
+  | "meet_attendance_auto_confirmed"
+  | "meet_attendance_left"
+  | "meet_attendance_unregistered";
 
 export interface InboxSession {
   session_id: string;
@@ -96,6 +107,62 @@ export function entrySessions(entry: InboxEntry): InboxSession[] {
   return [];
 }
 
+/** The حلقة's attendance sheet of an AF-035 attendance notice (`{session_id, room_id, …}`). */
+function sheetOf(entry: InboxEntry): string {
+  const id = entry.payload.session_id;
+  return typeof id === "string" ? `/sessions/${id}/attendance` : "/";
+}
+
+/**
+ * W3: `meet_space_replaced`. A room made for a new أميرة, or a lost room
+ * replaced, leads to the series («طريقة الحلقة» shows the new room; a room made
+ * for one حلقة, to that حلقة); a new أميرة with no room made leads to her
+ * profile, where she connects Google.
+ */
+function replacedLink(entry: InboxEntry): string {
+  const p = entry.payload;
+  if (p.reason === "teacher_changed" && p.made !== true) return "/profile";
+  if (p.scope === "session" && typeof p.session_id === "string") return `/sessions/${p.session_id}`;
+  return typeof p.room_id === "string" ? `/rooms/${p.room_id}` : "/";
+}
+
+/** W3: buttons under an entry, besides opening it (never nested in the entry's own button). */
+export interface EntryAction {
+  key: string;
+  /** i18n key of the label. */
+  label: string;
+  to: string;
+}
+
+/**
+ * The extra buttons of an entry. «مراجعة» opens the sheet a notice is about.
+ * «أنشئي رابطًا جديدًا» (after an unregistered participant) leads to the series'
+ * «طريقة الحلقة», where «رابط جديد» asks before replacing the room; it is
+ * offered only to whoever may change the series (`mayEditSeries`).
+ */
+export function entryActions(entry: InboxEntry, mayEditSeries: boolean): EntryAction[] {
+  const p = entry.payload;
+  switch (entry.kind) {
+    case "meet_attendance_auto_confirmed":
+    case "meet_attendance_left":
+      return [{ key: "review", label: "inbox.kinds.review", to: sheetOf(entry) }];
+    case "meet_attendance_unregistered": {
+      const out: EntryAction[] = [{ key: "review", label: "inbox.kinds.review", to: sheetOf(entry) }];
+      if (mayEditSeries && typeof p.room_id === "string") {
+        out.push({ key: "new-link", label: "inbox.kinds.newLinkAction", to: `/rooms/${p.room_id}` });
+      }
+      return out;
+    }
+    case "meet_space_replaced":
+      if (p.reason === "teacher_changed" && p.made !== true && typeof p.room_id === "string") {
+        return [{ key: "series", label: "inbox.kinds.openSeries", to: `/rooms/${p.room_id}` }];
+      }
+      return [];
+    default:
+      return [];
+  }
+}
+
 /** Where an entry leads. */
 export function entryLink(entry: InboxEntry): string {
   const sessions = entrySessions(entry);
@@ -126,6 +193,12 @@ export function entryLink(entry: InboxEntry): string {
     case "email_month_80":
     case "google_grants":
       return "/admin/settings";
+    case "meet_space_replaced":
+      return replacedLink(entry);
+    case "meet_attendance_auto_confirmed":
+    case "meet_attendance_left":
+    case "meet_attendance_unregistered":
+      return sheetOf(entry);
     default:
       return "/";
   }

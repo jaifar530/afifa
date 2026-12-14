@@ -799,6 +799,16 @@ describe("AF-035 W3 strings (follow-ups after B2 and B3)", () => {
     "adminGoogle.grantsLabel",
     "adminGoogle.grantsHint",
     "adminGoogle.settingsLink",
+    ...[
+      "meet_space_lost",
+      "meet_space_no_permission",
+      "meet_space_teacher_made",
+      "meet_space_teacher_not_made",
+      "meet_space_for_session",
+      "review",
+      "newLinkAction",
+      "openSeries",
+    ].map((k) => `inbox.kinds.${k}`),
   ];
 
   it("has every W3 key in Arabic, English and French", () => {
@@ -808,6 +818,15 @@ describe("AF-035 W3 strings (follow-ups after B2 and B3)", () => {
         expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
       }
     }
+  });
+
+  it("the notices never hold a Meet address, and «مراجعة» is the plan's word", () => {
+    for (const dict of [ar, en, fr]) {
+      const kinds = lookup(dict, "inbox.kinds") as Record<string, string>;
+      for (const v of Object.values(kinds)) expect(v).not.toContain("meet.google.com");
+    }
+    expect(lookup(ar, "inbox.kinds.review")).toBe("مراجعة");
+    expect(lookup(ar, "inbox.kinds.openSeries")).toBe(lookup(ar, "delivery.title"));
   });
 
   it("takes the brief's audit words", () => {

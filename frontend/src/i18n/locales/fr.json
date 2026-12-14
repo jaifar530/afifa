@@ -3450,7 +3450,15 @@
       "email_month_80": "Les e-mails du mois ont atteint 80 % de la limite",
       "email_month_80_detail": "{{sent}} sur {{budget}} e-mails ce mois-ci.",
       "google_grants_guard": "Les enseignantes ayant donné une autorisation Google ont atteint {{n}} sur {{cap}} : nouvelles connexions arrêtées jusqu'à la levée de la protection",
-      "google_grants": "Les enseignantes ayant donné une autorisation Google ont atteint {{n}} sur {{cap}}"
+      "google_grants": "Les enseignantes ayant donné une autorisation Google ont atteint {{n}} sur {{cap}}",
+      "meet_space_lost": "Google ne trouve plus la salle Meet de la série « {{room}} » ; Afifa en a créé une nouvelle. Le lien Afifa ne change pas ; vos étudiantes entrent par lui comme d'habitude.",
+      "meet_space_no_permission": "Google ne permet plus à Afifa d'utiliser la salle Meet de la série « {{room}} » ; Afifa en a créé une nouvelle. Le lien Afifa ne change pas ; vos étudiantes entrent par lui comme d'habitude.",
+      "meet_space_teacher_made": "Vous êtes désormais la responsable de la série « {{room}} », et Afifa a créé sa salle Meet dans votre compte Google. Le lien Afifa ne change pas.",
+      "meet_space_teacher_not_made": "Vous êtes désormais la responsable de la série « {{room}} », et aucune salle Meet n'a encore été créée dans votre compte. Connectez Google depuis votre profil, puis créez le lien dans « Déroulement de la séance », ou collez le vôtre. D'ici là, ses séances se tiennent dans la salle Afifa.",
+      "meet_space_for_session": "Pour la séance du {{when}}",
+      "review": "Vérifier",
+      "newLinkAction": "Créer un nouveau lien",
+      "openSeries": "Déroulement de la séance"
     }
   },
   "changeRequests": {
