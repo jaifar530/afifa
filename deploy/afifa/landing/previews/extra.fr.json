@@ -1,0 +1,28 @@
+{
+  "_note": "AF-028 : textes français des aperçus de la page d'accueil. Mêmes clés que extra.json. Non publié tant que le français est désactivé.",
+  "preview": {
+    "label": "Aperçu du design",
+    "bar": "Aperçu : trois designs proposés pour la page d'accueil",
+    "nav_label": "Designs proposés",
+    "names": ["Le Majlis", "Le Voyage", "Sérénité"]
+  },
+  "film": {
+    "play": "Lire la séquence",
+    "pause": "Mettre la séquence en pause",
+    "majlis_alt": "Illustration : deux étudiantes discutent dans un salon ensoleillé, un Mushaf sur un pupitre en bois et une lanterne entre elles",
+    "circle_alt": "Illustration : quatre étudiantes en cercle autour d'une table avec un Mushaf sur son pupitre",
+    "remote_alt": "Illustration : une étudiante à son bureau suit sa rencontre à distance depuis son téléphone",
+    "sill_alt": "Un Mushaf fermé sur un pupitre en bois et un brûle-encens omanais près d'une fenêtre en arc",
+    "desk_alt": "Le bureau d'une étudiante : un Mushaf, un carnet et un stylo, un téléphone avec écouteurs et une tasse de thé",
+    "wall_alt": "Un mur blanc avec l'ombre de palmes et une lanterne dans une niche en arc",
+    "note_drawn": "Les personnages et les scènes sont des illustrations.",
+    "note_photo": "Les images sont illustratives."
+  },
+  "d2": {
+    "cue": "Faites défiler pour commencer le voyage",
+    "stops_label": "Étapes du voyage"
+  },
+  "d3": {
+    "index": "Sommaire"
+  }
+}

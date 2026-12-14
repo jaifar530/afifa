@@ -1,0 +1,28 @@
+{
+  "_note": "AF-028: strings that only the three home-page previews (/1, /2, /3) need. Arabic; English is extra.en.json, French extra.fr.json (kept in step, not published). Every fact on the previews comes from ../content*.json. Edit, then run: python deploy/afifa/landing/previews/build.py",
+  "preview": {
+    "label": "معاينة التصميم",
+    "bar": "معاينة: ثلاثة تصاميم مقترحة للصفحة الرئيسية",
+    "nav_label": "التصاميم المقترحة",
+    "names": ["المجلس", "الرحلة", "سكينة"]
+  },
+  "film": {
+    "play": "تشغيل المقطع",
+    "pause": "إيقاف المقطع",
+    "majlis_alt": "رسم تعبيري: طالبتان تتحدثان في مجلس مشمس، وبينهما مصحف على حامل خشبي وفانوس",
+    "circle_alt": "رسم تعبيري: أربع طالبات في حلقة حول طاولة عليها مصحف على حامله",
+    "remote_alt": "رسم تعبيري: طالبة تحضر لقاءها عن بُعد من هاتفها وهي على مكتبها",
+    "sill_alt": "مصحف مغلق على حامل خشبي ومبخرة لبان عُمانية عند نافذة مقوسة",
+    "desk_alt": "مكتب طالبة: مصحف ودفتر وقلم وهاتف بسماعات وكوب شاي",
+    "wall_alt": "جدار أبيض عليه ظل سعف نخلة وفانوس في كوّة مقوسة",
+    "note_drawn": "الشخصيات والمشاهد رسوم تعبيرية.",
+    "note_photo": "الصور تعبيرية."
+  },
+  "d2": {
+    "cue": "مرّري للأسفل لتبدأ الرحلة",
+    "stops_label": "محطات الرحلة"
+  },
+  "d3": {
+    "index": "الفهرس"
+  }
+}

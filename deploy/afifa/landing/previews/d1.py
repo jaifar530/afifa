@@ -1,0 +1,293 @@
+"""AF-028 design 1, «المجلس» (the film): video hero in the initiative's own illustrated style,
+facts as speech bubbles, FAQ as a conversation. Structure only; texts come from the content files."""
+from common import (ARCH, P, SECTIONS, burger, contact_items, e, film, font_face, head, icon, menu_panel, numf, other,
+                    preview_bar, scripts, star, support_fab, url)
+
+FACES = "".join([
+    font_face("Baloo Bhaijaan 2", "baloo-bhaijaan-2-arabic-wght-normal.woff2", "400 800", "arabic"),
+    font_face("Baloo Bhaijaan 2", "baloo-bhaijaan-2-latin-wght-normal.woff2", "400 800", "latin"),
+])
+
+
+def render(C: dict, X: dict, lang: str) -> str:
+    rtl = lang == "ar"
+    num = numf(lang)
+    ui, h, hl, ab, sv, hv, ct, fq, cta, ft = (
+        C[k] for k in ("ui", "hero", "highlights", "about", "services", "harvest", "contact", "faq", "cta", "footer")
+    )
+    soon = f'<span class="soon">{e(ui["soon"])}</span>'
+    o = other(lang)
+
+    def val(x):
+        return e(x) if x is not None else soon
+
+    menu = "\n".join(f'          <li><a href="#{s}">{e(ui["menu"][s])}</a></li>' for s in SECTIONS)
+    foot_menu = "\n".join(f'        <a href="#{s}">{e(ui["menu"][s])}</a>' for s in SECTIONS)
+    says = "\n".join(f'        <li class="bubble say say-{i}">{e(x)}</li>' for i, x in enumerate(h["facts"], 1))
+    brief = "\n".join(f"            <p>{e(x)}</p>" for x in ab["brief"])
+    fo, tm = ab["founder"], ab["team"]
+    goals = "\n".join(
+        f'            <li><span class="goal-num" aria-hidden="true">{num(i)}</span><p>{e(x)}</p></li>'
+        for i, x in enumerate(ab["goals"]["items"], 1)
+    )
+    ranks = "\n".join(
+        f"""            <li class="step step-{i}">
+              <p class="step-name">{e(r["name"])}</p>
+              <p class="step-label">{e(r["label"])}</p>
+              <p>{e(r["text"])}</p>
+            </li>"""
+        for i, r in enumerate(tm["ranks"], 1)
+    )
+
+    def rows(items):
+        return "\n".join(f'              <div><dt>{e(it["title"])}</dt><dd>{val(it["text"])}</dd></div>' for it in items)
+
+    activities = "\n".join(f"              <li>{star()}<span>{e(x)}</span></li>" for x in sv["activities"]["items"])
+    tiles = "\n".join(
+        f"""          <li>
+            <p class="tile-num">{e(num(it["value"])) if it["value"] is not None else soon}</p>
+            <p class="tile-label">{e(it["label"])}</p>
+          </li>"""
+        for it in hv["items"]
+    )
+    frames = "\n".join(
+        f"""          <li>
+            <div class="frame">{icon(it["icon"], "frame-ico")}{soon}</div>
+            <h3>{e(it["title"])}</h3>
+            <p>{e(it["text"])}</p>
+          </li>"""
+        for it in hl["items"]
+    )
+    talk = "\n".join(
+        f"""          <div class="qa">
+            <h3 class="bubble q">{e(it["q"])}</h3>
+            <p class="bubble a">{e(it["a"])}</p>
+          </div>"""
+        for it in fq["items"]
+    )
+
+    hero_film = film(X, "majlis", "majlis_alt", 1600, 905, "100vw", 1600, 854, "majlis-720.mp4", "majlis-480.mp4", eager=True, cls="hero-film")
+    circle = film(X, "circle", "circle_alt", 1280, 724, "(max-width: 900px) 100vw, 620px", 1280, 854, "circle-720.mp4", "circle-480.mp4")
+    remote = film(X, "remote", "remote_alt", 1280, 724, "(max-width: 900px) 100vw, 620px", 1280, 854, "remote-720.mp4", "remote-480.mp4")
+
+    return f"""{head(1, lang, C, X, "d1.css", ["baloo-bhaijaan-2-arabic-wght-normal.woff2" if rtl else "baloo-bhaijaan-2-latin-wght-normal.woff2"], "#F6EEDD", FACES)}
+<body>
+  <a class="skip" href="#main">{e(ui["skip"])}</a>
+  <header class="hdr">
+    <div class="wrap hdr-in">
+      <a class="brand" href="#home" aria-label="{e(ui["home_label"])}">
+        <img src="/landing/logo-240.webp" width="48" height="48" alt="">
+        <span>{e(ui["brand"])}</span>
+      </a>
+      <nav class="menu" aria-label="{e(ui["nav_label"])}">
+        <ul>
+{menu}
+        </ul>
+      </nav>
+      <div class="hdr-acts">
+        <a class="lang" href="{url(1, o)}" hreflang="{o}" lang="{o}" aria-label="{e(ui["other_lang_label"])}">{e(ui["other_lang"])}</a>
+        <a class="hdr-login" href="/login">{e(ui["login"])}</a>
+        <a class="btn btn-sm" href="/register">{e(ui["register"])}</a>
+        {burger(C)}
+      </div>
+    </div>
+  </header>
+{menu_panel(1, lang, C)}
+
+  <main id="main">
+    <section class="hero" id="home" aria-labelledby="t-home">
+      {hero_film}
+      <div class="hero-shade" aria-hidden="true"></div>
+      <ul class="says" aria-label="{e(h["facts_label"])}">
+{says}
+      </ul>
+      <div class="wrap hero-in">
+        <div class="hero-text">
+          <p class="kicker">{e(h["kicker"])}</p>
+          <h1 id="t-home">{e(h["title"])}</h1>
+          <p class="subtitle">{e(h["subtitle"])}</p>
+          <p class="slogan">{e(h["slogan"])}</p>
+          <p class="lead">{e(h["text"])}</p>
+          <div class="actions">
+            <a class="btn" href="/register">{e(h["primary"])}</a>
+            <a class="btn btn-ghost" href="/login">{e(h["secondary"])}</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec about" id="about" aria-labelledby="t-about">
+      <div class="wrap">
+        <h2 id="t-about">{e(ab["title"])}</h2>
+        <div class="scene">
+          <div class="scene-text" id="about-brief">
+            <h3>{e(ab["brief_title"])}</h3>
+{brief}
+          </div>
+          <figure class="scene-film">
+            {circle}
+            <figcaption>{e(sv["place"]["items"][1]["text"])}</figcaption>
+          </figure>
+        </div>
+
+        <article class="plate" id="founder" aria-labelledby="t-founder">
+          <svg class="plate-arch" viewBox="0 0 240 304" aria-hidden="true"><path d="{ARCH}"/></svg>
+          <div>
+            <p class="plate-label">{e(fo["label"])}</p>
+            <h3 id="t-founder">{e(fo["name"])}</h3>
+            <p class="plate-role">{e(fo["role"])}</p>
+            <p class="plate-title">{e(fo["title"])}</p>
+          </div>
+        </article>
+
+        <div class="vm">
+          <article class="vm-vision" id="vision">
+            <h3>{e(ab["vision"]["title"])}</h3>
+            <p>{e(ab["vision"]["text"])}</p>
+          </article>
+          <article class="vm-mission" id="mission">
+            <h3>{e(ab["mission"]["title"])}</h3>
+            <p>{e(ab["mission"]["text"])}</p>
+          </article>
+        </div>
+
+        <div class="goals" id="goals">
+          <h3>{e(ab["goals"]["title"])}</h3>
+          <ol>
+{goals}
+          </ol>
+        </div>
+
+        <div class="team" id="team">
+          <h3>{e(tm["title"])}</h3>
+          <p class="team-intro">{e(tm["intro"])}</p>
+          <ol class="ladder">
+{ranks}
+          </ol>
+          <p class="rule"><strong>{e(tm["rule_title"])}:</strong> {e(tm["rule"])}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec services" id="services" aria-labelledby="t-services">
+      <div class="wrap">
+        <h2 id="t-services">{e(sv["title"])}</h2>
+        <p class="sec-intro">{e(sv["intro"])}</p>
+        <div class="scene scene-flip">
+          <div class="scene-text" id="platform">
+            <h3>{e(sv["platform"]["title"])}</h3>
+            <p>{e(sv["platform"]["text"])}</p>
+            <a class="btn" href="/login">{e(sv["platform"]["button"])}</a>
+          </div>
+          <figure class="scene-film">
+            {remote}
+            <figcaption>{e(sv["place"]["items"][0]["text"])}</figcaption>
+          </figure>
+        </div>
+        <div class="svc">
+          <article id="audience">
+            <h3>{e(sv["audience"]["title"])}</h3>
+            <p class="svc-lead">{e(sv["audience"]["lead"])}</p>
+            <p>{e(sv["audience"]["text"])}</p>
+          </article>
+          <article id="lessons">
+            <h3>{e(sv["lessons"]["title"])}</h3>
+            <dl>
+{rows(sv["lessons"]["items"])}
+            </dl>
+          </article>
+          <article id="place">
+            <h3>{e(sv["place"]["title"])}</h3>
+            <dl>
+{rows(sv["place"]["items"])}
+            </dl>
+          </article>
+          <article id="activities">
+            <h3>{e(sv["activities"]["title"])}</h3>
+            <ul class="acts">
+{activities}
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec harvest" id="harvest" aria-labelledby="t-harvest">
+      <div class="wrap">
+        <h2 id="t-harvest">{e(hv["title"])}</h2>
+        <p class="sec-intro">{e(hv["intro"])}</p>
+        <ul class="tiles">
+{tiles}
+        </ul>
+      </div>
+    </section>
+
+    <section class="sec reel" aria-labelledby="t-hl">
+      <div class="wrap">
+        <h2 id="t-hl">{e(hl["title"])}</h2>
+        <p class="sec-intro">{e(hl["intro"])}</p>
+        <ul class="frames">
+{frames}
+        </ul>
+      </div>
+    </section>
+
+    <section class="sec contact" id="contact" aria-labelledby="t-contact">
+      <div class="wrap">
+        <h2 id="t-contact">{e(ct["title"])}</h2>
+        <p class="sec-intro">{e(ct["intro"])}</p>
+        <ul class="c-grid">
+{contact_items(C)}
+        </ul>
+      </div>
+    </section>
+
+    <section class="sec faq" id="faq" aria-labelledby="t-faq">
+      <div class="wrap narrow">
+        <h2 id="t-faq">{e(fq["title"])}</h2>
+        <div class="talk">
+{talk}
+        </div>
+      </div>
+    </section>
+
+    <section class="cta" aria-labelledby="t-cta">
+      <div class="wrap">
+        <div class="bubble cta-bubble">
+          <h2 id="t-cta">{e(cta["title"])}</h2>
+          <p>{e(cta["text"])}</p>
+          <div class="actions">
+            <a class="btn" href="/register">{e(cta["button"])}</a>
+            <a class="btn btn-ghost" href="/login">{e(cta["secondary"])}</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <div class="foot-brand">
+        <span class="foot-logo"><img src="/landing/logo-240.webp" width="56" height="56" alt="" loading="lazy"></span>
+        <p>{e(ft["about"])}</p>
+      </div>
+      <nav aria-label="{e(ft["sections_label"])}">
+{foot_menu}
+      </nav>
+      <nav aria-label="{e(ft["links_label"])}">
+        <a href="/privacy">{e(ft["privacy"])}</a>
+        <a href="/terms">{e(ft["terms"])}</a>
+        <a href="/login">{e(ft["login"])}</a>
+        <a href="/register">{e(ft["register"])}</a>
+        <a href="https://www.instagram.com/al_afifa.7/" rel="noopener">{e(ft["instagram"])}</a>
+      </nav>
+      <p class="rights">{e(ft["rights"])}</p>
+      <p class="note">{e(X["film"]["note_drawn"])}</p>
+    </div>
+  </footer>
+{support_fab(C)}
+{preview_bar(1, lang, X)}
+{scripts("common.js")}
+</body>
+</html>
+"""
