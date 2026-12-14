@@ -691,6 +691,115 @@ async fn t_invitation_and_sign_in() {
     assert!(!subs.contains(&Some(other.clone())), "not linked");
 }
 
+/// The super admin moves accounts with attachments into platform staff: the
+/// guards of every role change hold (a حلقة taught, teachers supervised,
+/// active enrolments: 409 until handled; a supervised أميرة leaves her
+/// supervision row), so a مشرفة منصة never keeps teaching or learning
+/// records. A taken address is a 409 on invitation and creation; the account
+/// behind it is neither changed nor mailed.
+#[tokio::test]
+async fn t_role_change_into_platform_staff() {
+    let Some(f) = Fx::shared().await else { return };
+    let (a, p) = (f.admin, f.staff);
+    let supervise = |teacher: Uuid, supervisor: Uuid| {
+        let pool = f.pool.clone();
+        async move {
+            sqlx::query("INSERT INTO teacher_supervision (teacher_id, supervisor_id) VALUES ($1, $2)")
+                .bind(teacher)
+                .bind(supervisor)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    };
+    let to_staff = |id: Uuid, extra: Value| {
+        let mut body = json!({ "role": "platform_staff" });
+        body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        (format!("/api/admin/users/{id}/role"), body)
+    };
+
+    let teaching = f.user("teacher").await;
+    f.room(teaching, true).await;
+    let teaching_sup = f.user("supervisor").await;
+    f.room(teaching_sup, false).await;
+    for id in [teaching, teaching_sup] {
+        let (uri, body) = to_staff(id, json!({}));
+        let r = f.put(a, &uri, body).await;
+        assert_eq!((r.status, code(&r)), (StatusCode::CONFLICT, "teacher_has_rooms"), "{}", r.text);
+        assert_ne!(f.role_of(id).await, "platform_staff");
+    }
+
+    let sup = f.user("supervisor").await;
+    let her_teacher = f.user("teacher").await;
+    supervise(her_teacher, sup).await;
+    let (uri, body) = to_staff(sup, json!({}));
+    let r = f.put(a, &uri, body).await;
+    assert_eq!((r.status, code(&r)), (StatusCode::CONFLICT, "supervisor_has_teachers"), "{}", r.text);
+    let (uri, body) = to_staff(sup, json!({ "unassign": true }));
+    let r = f.put(a, &uri, body).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+
+    let supervised = f.user("teacher").await;
+    supervise(supervised, f.user("supervisor").await).await;
+    let (uri, body) = to_staff(supervised, json!({}));
+    let r = f.put(a, &uri, body).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+
+    let student = f.user("student").await;
+    let room = f.room(teaching, true).await;
+    sqlx::query("INSERT INTO enrollments (room_id, student_id, status) VALUES ($1, $2, 'pending')")
+        .bind(room)
+        .bind(student)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let (uri, body) = to_staff(student, json!({}));
+    let r = f.put(a, &uri, body).await;
+    assert_eq!((r.status, code(&r)), (StatusCode::CONFLICT, "has_enrollments"), "{}", r.text);
+    let (uri, body) = to_staff(student, json!({ "drop_enrollments": true }));
+    let r = f.put(a, &uri, body).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+
+    for id in [sup, supervised, student] {
+        assert_eq!(f.role_of(id).await, "platform_staff");
+        let attached: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM rooms WHERE teacher_id = $1) \
+             OR EXISTS (SELECT 1 FROM teacher_supervision WHERE teacher_id = $1 OR supervisor_id = $1) \
+             OR EXISTS (SELECT 1 FROM enrollments WHERE student_id = $1 AND status IN ('pending', 'approved'))",
+        )
+        .bind(id)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert!(!attached, "{id} keeps a teaching or learning attachment");
+    }
+
+    // Taken addresses: the super admin's, another مشرفة منصة's.
+    let p2 = f.google("platform_staff").await.0;
+    for target in [a, p2] {
+        let email = f.email_of(target).await;
+        let invite = json!({ "email": email.to_uppercase(), "name": "أميرة", "role": "teacher" });
+        let r = f.post(p, "/api/admin/staff", invite).await;
+        assert_eq!((r.status, code(&r)), (StatusCode::CONFLICT, "email_exists"), "{}", r.text);
+        let create = json!({ "name": "أميرة", "email": email, "password": PW, "role": "teacher" });
+        let r = f.post(p, "/api/users", create).await;
+        assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.text);
+        let (name, role): (String, String) = sqlx::query_as("SELECT name, role::text FROM users WHERE id = $1")
+            .bind(target)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+        assert_ne!(name, "أميرة");
+        assert!(role == "admin" || role == "platform_staff", "{role}");
+        let mailed: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM notifications WHERE recipient_user_id = $1")
+            .bind(target)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+        assert_eq!(mailed, 0, "nothing sent to the existing account");
+    }
+}
+
 // ------------------------------------------------------------ commands
 
 fn refusal(r: Result<admin_commands::RoleChange, CommandError>) -> Refusal {
@@ -804,38 +913,40 @@ async fn t_promote_and_demote_admin() {
     assert_eq!(details.len(), 2);
     assert_eq!(details[1], json!({ "from": "admin", "to": "teacher", "command": "demote-admin" }));
 
-    // The binary: one result line with the user id, nothing of the address
-    // or the subject anywhere (the startup log lines come before it, on
-    // stdout as for every command).
-    let last_line = |s: &str| s.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or("").trim().to_string();
+    // The binary prints its one result line and nothing else, also with
+    // every log level on: the user id, never the address or the subject.
     let url = std::env::var("TEST_DATABASE_URL").unwrap();
     let db_url = format!("{}/{}", url.rsplit_once('/').unwrap().0, f.own_db.as_deref().unwrap());
     let run = |args: &[&str]| {
-        std::process::Command::new(env!("CARGO_BIN_EXE_maqraa-backend"))
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_maqraa-backend"))
             .args(args)
             .env("DATABASE_URL", &db_url)
             .env("JWT_SECRET", "test-secret-test-secret-test-secret-test-secret")
-            .env("RUST_LOG", "error")
+            .env("RUST_LOG", "debug")
             .output()
-            .expect("run the backend binary")
+            .expect("run the backend binary");
+        let text = |b: &[u8]| String::from_utf8_lossy(b).to_string();
+        (out.status.success(), text(&out.stdout), text(&out.stderr))
     };
-    let out = run(&["promote-admin", "--google-sub", &t_sub, "--email", &t_email]);
-    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-    assert!(out.status.success(), "{stdout} {stderr}");
-    assert_eq!(last_line(&stdout), format!("promote-admin: user {t} is now admin (was teacher)"));
-    for text in [&stdout, &stderr] {
-        assert!(!text.contains('@') && !text.contains(&t_sub), "{text}");
-    }
-    let out = run(&["promote-admin", "--email", &t_email]);
-    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-    assert!(!out.status.success());
-    assert_eq!(last_line(&stderr), "promote-admin: refused: --google-sub is required: the account is found by its Google account ID only");
-    assert!(!stdout.contains('@') && !stderr.contains('@'), "{stdout} {stderr}");
-    assert!(!stdout.contains("is now"), "{stdout}");
-    let out = run(&["demote-admin", "--google-sub", &t_sub, "--to", "teacher"]);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let (ok, stdout, stderr) = run(&["promote-admin", "--google-sub", &t_sub, "--email", &t_email]);
+    assert!(ok, "{stdout} {stderr}");
+    assert_eq!(stdout, format!("promote-admin: user {t} is now admin (was teacher)\n"));
+    assert_eq!(stderr, "");
+    let (ok, stdout, stderr) = run(&["promote-admin", "--email", &t_email]);
+    assert!(!ok);
+    assert_eq!(stdout, "");
+    assert_eq!(
+        stderr,
+        "promote-admin: refused: --google-sub is required: the account is found by its Google account ID only\n"
+    );
+    let (ok, stdout, stderr) = run(&["demote-admin", "--google-sub", &t_sub, "--to", "teacher"]);
+    assert!(ok, "{stderr}");
+    assert_eq!((stdout, stderr), (format!("demote-admin: user {t} is now teacher (was admin)\n"), String::new()));
+    let (ok, stdout, stderr) = run(&["demote-admin", "--email", &a_email, "--to", "student"]);
+    assert!(!ok);
+    assert_eq!(stdout, "");
+    assert!(stderr.starts_with("demote-admin: refused: ") && stderr.lines().count() == 1, "{stderr}");
+    assert!(!stderr.contains('@'), "{stderr}");
     f.finish().await;
 }
 
@@ -958,8 +1069,11 @@ fn wants(s: &str) -> [Want; 5] {
 /// Keep in sync with `src/api/router.rs` and `src/google/mod.rs`: the test
 /// fails when a route under `/api/admin` is registered there and missing
 /// here, or when a row here names a route that no longer exists.
+/// One matrix row: method, path as registered, URI to call, body, answers.
+type Row = (&'static str, &'static str, String, Option<Value>, [Want; 5]);
+
 #[rustfmt::skip]
-fn matrix() -> Vec<(&'static str, &'static str, String, Option<Value>, [Want; 5])> {
+fn matrix() -> Vec<Row> {
     let id = || Uuid::new_v4().to_string();
     let sched = json!({ "teaching_starts_on": "2033-01-01", "teaching_ends_on": "2033-02-01" });
     let mail = json!({ "subject": "s", "message": "m" });
