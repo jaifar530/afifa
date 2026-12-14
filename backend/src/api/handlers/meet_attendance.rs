@@ -41,21 +41,38 @@ type ApiResult<T> = Result<T, CodedError>;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/sessions/{id}/meet-attendance/assign", post(assign))
-        .route("/api/sessions/{id}/meet-attendance/not-mine", post(not_mine))
-        .route("/api/sessions/{id}/meet-attendance/this-is-me", post(this_is_me))
+        .route(
+            "/api/sessions/{id}/meet-attendance/not-mine",
+            post(not_mine),
+        )
+        .route(
+            "/api/sessions/{id}/meet-attendance/this-is-me",
+            post(this_is_me),
+        )
         .route("/api/sessions/{id}/meet-attendance/not-her", post(not_her))
         .route("/api/sessions/{id}/meet-attendance/refetch", post(refetch))
         .route("/api/rooms/{id}/meet-identities", get(list_identities))
-        .route("/api/rooms/{id}/meet-identities/{google_user_id}", delete(forget_identity))
+        .route(
+            "/api/rooms/{id}/meet-identities/{google_user_id}",
+            delete(forget_identity),
+        )
 }
 
 fn refused((status, code): Refusal) -> CodedError {
-    CodedError::new(StatusCode::from_u16(status).unwrap_or(StatusCode::CONFLICT), code)
+    CodedError::new(
+        StatusCode::from_u16(status).unwrap_or(StatusCode::CONFLICT),
+        code,
+    )
 }
 
 /// The sheet's write rights (AF-024 D34: the editor, her window, a read-only
 /// مقرر), a حلقة not cancelled, and the reading from Google switched on.
-async fn gate(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: DateTime<Utc>) -> ApiResult<()> {
+async fn gate(
+    state: &AppState,
+    auth: &AuthenticatedUser,
+    id: Uuid,
+    now: DateTime<Utc>,
+) -> ApiResult<()> {
     let facts = load(state, id).await?;
     let rel = relation(state, auth, &facts).await?;
     let editor = editor_of(auth, rel, facts.course_id.is_some()).map_err(denial)?;
@@ -64,8 +81,17 @@ async fn gate(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: DateTim
     }
     let course = attendance::course_of(&state.db, &facts).await?;
     let rules_of = course.as_ref().map(CourseRules::from_course);
-    if let Some(code) = rules::edit_refusal(editor, rules_of.as_ref(), facts.attendance_confirmed_at, now) {
-        let status = if code == rules::CODE_READ_ONLY { StatusCode::CONFLICT } else { StatusCode::FORBIDDEN };
+    if let Some(code) = rules::edit_refusal(
+        editor,
+        rules_of.as_ref(),
+        facts.attendance_confirmed_at,
+        now,
+    ) {
+        let status = if code == rules::CODE_READ_ONLY {
+            StatusCode::CONFLICT
+        } else {
+            StatusCode::FORBIDDEN
+        };
         return Err(CodedError::new(status, code));
     }
     if !gsettings::load(&state.db).await?.meet_attendance_enabled {
@@ -97,9 +123,17 @@ pub async fn assign(
 ) -> ApiResult<Json<Value>> {
     let now = Utc::now();
     gate(&state, &auth, id, now).await?;
-    meet::assign(&state.db, auth.id, id, b.participant_id, b.student_id, b.remember, now)
-        .await?
-        .map_err(refused)?;
+    meet::assign(
+        &state.db,
+        auth.id,
+        id,
+        b.participant_id,
+        b.student_id,
+        b.remember,
+        now,
+    )
+    .await?
+    .map_err(refused)?;
     answer(&state, &auth, id).await
 }
 
@@ -162,7 +196,11 @@ pub async fn not_her(
 /// `POST /api/sessions/{id}/meet-attendance/refetch`: «أعيدي الجلب من
 /// Google». `409 records_expired` once Google's 30 days are over; `502
 /// google_unavailable` when Google refuses or is slow.
-pub async fn refetch(State(state): State<AppState>, auth: AuthenticatedUser, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
+pub async fn refetch(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Value>> {
     let now = Utc::now();
     gate(&state, &auth, id, now).await?;
     let mut conn = state.db.acquire().await?;
@@ -177,28 +215,47 @@ pub async fn refetch(State(state): State<AppState>, auth: AuthenticatedUser, Pat
         return Err(CodedError::new(StatusCode::CONFLICT, "records_expired"));
     }
     if now < f.scheduled_at {
-        return Err(CodedError::new(StatusCode::CONFLICT, "attendance_too_early"));
+        return Err(CodedError::new(
+            StatusCode::CONFLICT,
+            "attendance_too_early",
+        ));
     }
     if meet::read_session(&state, id, ReadMode::Refetch, now).await? == ReadOutcome::Failed {
-        return Err(CodedError::new(StatusCode::BAD_GATEWAY, "google_unavailable"));
+        return Err(CodedError::new(
+            StatusCode::BAD_GATEWAY,
+            "google_unavailable",
+        ));
     }
     answer(&state, &auth, id).await
 }
 
 /// The series' أميرة and course, and the actor's relation to it (404 for a
 /// supervisor outside her scope, 403 for another teacher or a student).
-async fn room_relation(state: &AppState, auth: &AuthenticatedUser, room: Uuid) -> ApiResult<(RoomRelation, bool)> {
-    let row: Option<(Uuid, Option<Uuid>)> = sqlx::query_as("SELECT teacher_id, course_id FROM rooms WHERE id = $1")
-        .bind(room)
-        .fetch_optional(&state.db)
-        .await?;
-    let (teacher, course) = row.ok_or_else(|| CodedError::new(StatusCode::NOT_FOUND, "not_found"))?;
+async fn room_relation(
+    state: &AppState,
+    auth: &AuthenticatedUser,
+    room: Uuid,
+) -> ApiResult<(RoomRelation, bool)> {
+    let row: Option<(Uuid, Option<Uuid>)> =
+        sqlx::query_as("SELECT teacher_id, course_id FROM rooms WHERE id = $1")
+            .bind(room)
+            .fetch_optional(&state.db)
+            .await?;
+    let (teacher, course) =
+        row.ok_or_else(|| CodedError::new(StatusCode::NOT_FOUND, "not_found"))?;
     let rel = authz::teacher_relation(&state.db, auth.actor(), teacher)
         .await
         .map_err(CodedError::from)?;
     match rel {
-        RoomRelation::Admin | RoomRelation::Owner | RoomRelation::Supervisor => Ok((rel, course.is_some())),
-        other => Err(denial(other.check(auth.actor(), Permission::AttendanceEdit).err().unwrap_or(Denial::Forbidden))),
+        RoomRelation::Admin | RoomRelation::Owner | RoomRelation::Supervisor => {
+            Ok((rel, course.is_some()))
+        }
+        other => Err(denial(
+            other
+                .check(auth.actor(), Permission::AttendanceEdit)
+                .err()
+                .unwrap_or(Denial::Forbidden),
+        )),
     }
 }
 

@@ -128,7 +128,11 @@ fn facts_select() -> String {
     )
 }
 
-pub async fn load_facts(conn: &mut PgConnection, id: Uuid, lock: bool) -> Result<Option<MeetFacts>, sqlx::Error> {
+pub async fn load_facts(
+    conn: &mut PgConnection,
+    id: Uuid,
+    lock: bool,
+) -> Result<Option<MeetFacts>, sqlx::Error> {
     let lock = if lock { " FOR UPDATE OF s" } else { "" };
     sqlx::query_as::<_, MeetFacts>(&format!("{} WHERE s.id = $1{lock}", facts_select()))
         .bind(id)
@@ -203,7 +207,10 @@ pub struct FetchedRecord {
 #[derive(Debug)]
 pub enum Fetch {
     /// At least one meeting overlapping the window.
-    Found { records: Vec<FetchedRecord>, expire: DateTime<Utc> },
+    Found {
+        records: Vec<FetchedRecord>,
+        expire: DateTime<Utc>,
+    },
     /// No meeting (or nothing Afifa may read: no credential, a dead one, a
     /// room Google no longer knows).
     Empty,
@@ -230,7 +237,10 @@ async fn spaces_of(db: &PgPool, f: &MeetFacts) -> Result<Vec<(String, Uuid)>, sq
 }
 
 fn transient(e: &MeetError) -> bool {
-    matches!(e, MeetError::RateLimited | MeetError::Unavailable(_) | MeetError::Other(_))
+    matches!(
+        e,
+        MeetError::RateLimited | MeetError::Unavailable(_) | MeetError::Other(_)
+    )
 }
 
 /// Asks Google for every meeting of the حلقة's rooms that overlaps its window,
@@ -240,17 +250,25 @@ pub async fn fetch(state: &AppState, f: &MeetFacts) -> Result<Fetch, sqlx::Error
     let mut out = Vec::new();
     let mut expire: Option<DateTime<Utc>> = None;
     for (space, owner) in spaces_of(&state.db, f).await? {
-        let Some((cred, status)) = meet_credential(&state.db, owner).await? else { continue };
+        let Some((cred, status)) = meet_credential(&state.db, owner).await? else {
+            continue;
+        };
         if status == "error" {
             continue;
         }
-        let records = match state.meet.list_conference_records(&cred, &space, close).await {
+        let records = match state
+            .meet
+            .list_conference_records(&cred, &space, close)
+            .await
+        {
             Ok(r) => r,
             Err(e) if transient(&e) => return Ok(Fetch::Failed(e)),
             Err(_) => continue,
         };
         for rec in records {
-            let Some(start) = rec.start_time else { continue };
+            let Some(start) = rec.start_time else {
+                continue;
+            };
             if start > close || rec.end_time.is_some_and(|e| e <= open) {
                 continue;
             }
@@ -268,15 +286,21 @@ pub async fn fetch(state: &AppState, f: &MeetFacts) -> Result<Fetch, sqlx::Error
                 };
                 people.push((p, sessions));
             }
-            let exp = rec
-                .expire_time
-                .unwrap_or_else(|| rec.end_time.unwrap_or(start) + Duration::days(mr::RECORDS_KEPT_DAYS));
+            let exp = rec.expire_time.unwrap_or_else(|| {
+                rec.end_time.unwrap_or(start) + Duration::days(mr::RECORDS_KEPT_DAYS)
+            });
             expire = Some(expire.map_or(exp, |e| e.max(exp)));
-            out.push(FetchedRecord { name: rec.name, people });
+            out.push(FetchedRecord {
+                name: rec.name,
+                people,
+            });
         }
     }
     Ok(match expire {
-        Some(expire) if !out.is_empty() => Fetch::Found { records: out, expire },
+        Some(expire) if !out.is_empty() => Fetch::Found {
+            records: out,
+            expire,
+        },
         _ => Fetch::Empty,
     })
 }
@@ -289,9 +313,15 @@ fn intervals_of(
     read_at: DateTime<Utc>,
 ) -> Vec<Interval> {
     let raw: Vec<(DateTime<Utc>, Option<DateTime<Utc>>)> = if sessions.is_empty() {
-        p.earliest_start_time.map(|s| (s, p.latest_end_time)).into_iter().collect()
+        p.earliest_start_time
+            .map(|s| (s, p.latest_end_time))
+            .into_iter()
+            .collect()
     } else {
-        sessions.iter().filter_map(|s| s.start_time.map(|st| (st, s.end_time))).collect()
+        sessions
+            .iter()
+            .filter_map(|s| s.start_time.map(|st| (st, s.end_time)))
+            .collect()
     };
     let cut: Vec<Interval> = raw
         .into_iter()
@@ -318,12 +348,18 @@ pub async fn store(
                 .filter_map(|s| s.start_time)
                 .min()
                 .or(p.earliest_start_time);
-            let still_in = sessions.iter().any(|s| s.start_time.is_some() && s.end_time.is_none())
+            let still_in = sessions
+                .iter()
+                .any(|s| s.start_time.is_some() && s.end_time.is_none())
                 || (sessions.is_empty() && p.latest_end_time.is_none());
             let last = if still_in {
                 None
             } else {
-                sessions.iter().filter_map(|s| s.end_time).max().or(p.latest_end_time)
+                sessions
+                    .iter()
+                    .filter_map(|s| s.end_time)
+                    .max()
+                    .or(p.latest_end_time)
             };
             let present = i32::try_from(mr::union_seconds(&iv)).unwrap_or(i32::MAX);
             sqlx::query(
@@ -408,7 +444,11 @@ pub enum Class {
     /// Rows 2 and 3, or assigned by a person.
     Student { id: Uuid, by: &'static str },
     /// Row 4: the series' مشرفة or a platform admin.
-    Staff { user: Uuid, name: String, kind: String },
+    Staff {
+        user: Uuid,
+        name: String,
+        kind: String,
+    },
     /// Row 5: another Afifa user.
     OtherUser { user: Uuid, name: String },
     /// Row 6: a Google account nobody in Afifa has.
@@ -422,7 +462,10 @@ pub enum Class {
 impl Class {
     /// Shown to the أميرة as a card to decide (rows 5 to 7, undecided).
     pub fn unknown(&self) -> bool {
-        matches!(self, Class::OtherUser { .. } | Class::Unregistered | Class::Guest)
+        matches!(
+            self,
+            Class::OtherUser { .. } | Class::Unregistered | Class::Guest
+        )
     }
 
     fn category(&self) -> &'static str {
@@ -533,11 +576,12 @@ pub async fn evaluate(conn: &mut PgConnection, facts: MeetFacts) -> Result<Eval,
     .await?
     .into_iter()
     .collect();
-    let identities: Vec<(String, Uuid, String)> =
-        sqlx::query_as("SELECT google_user_id, user_id, known_as FROM meet_identities WHERE room_id = $1")
-            .bind(facts.room_id)
-            .fetch_all(&mut *conn)
-            .await?;
+    let identities: Vec<(String, Uuid, String)> = sqlx::query_as(
+        "SELECT google_user_id, user_id, known_as FROM meet_identities WHERE room_id = $1",
+    )
+    .bind(facts.room_id)
+    .fetch_all(&mut *conn)
+    .await?;
     let seat_ids: HashSet<Uuid> = seats.iter().map(|s| s.student_id).collect();
     let mut remembered_teacher: HashSet<String> = HashSet::new();
     let mut remembered: HashMap<String, Uuid> = HashMap::new();
@@ -553,7 +597,10 @@ pub async fn evaluate(conn: &mut PgConnection, facts: MeetFacts) -> Result<Eval,
         .iter()
         .filter_map(|s| s.google_sub.as_deref().map(|g| (g, s.student_id)))
         .collect();
-    let gids: Vec<String> = parts.iter().filter_map(|p| p.google_user_id.clone()).collect();
+    let gids: Vec<String> = parts
+        .iter()
+        .filter_map(|p| p.google_user_id.clone())
+        .collect();
     let users: Vec<UserBySub> = sqlx::query_as(&format!(
         "SELECT u.id, u.google_sub, u.role::text AS role, {full} AS full_name, \
          EXISTS (SELECT 1 FROM teacher_supervision ts WHERE ts.teacher_id = $2 AND ts.supervisor_id = u.id) AS supervises \
@@ -564,15 +611,30 @@ pub async fn evaluate(conn: &mut PgConnection, facts: MeetFacts) -> Result<Eval,
     .bind(facts.teacher_id)
     .fetch_all(&mut *conn)
     .await?;
-    let user_by_sub: HashMap<&str, &UserBySub> = users.iter().map(|u| (u.google_sub.as_str(), u)).collect();
+    let user_by_sub: HashMap<&str, &UserBySub> =
+        users.iter().map(|u| (u.google_sub.as_str(), u)).collect();
 
     let mut placed = Vec::with_capacity(parts.len());
     for p in parts {
-        let class = match (p.resolution.as_deref(), p.matched_as.as_deref(), p.matched_user_id) {
+        let class = match (
+            p.resolution.as_deref(),
+            p.matched_as.as_deref(),
+            p.matched_user_id,
+        ) {
             (Some("not_registered"), _, _) => Class::NotRegistered,
             (Some("assigned"), Some("teacher"), _) => Class::Teacher { by: BY_TEACHER },
-            (Some("assigned"), _, Some(id)) if seat_ids.contains(&id) => Class::Student { id, by: BY_TEACHER },
-            _ => place(&p, &teacher_subs, &remembered_teacher, &student_by_sub, &remembered, &user_by_sub, facts.teacher_id),
+            (Some("assigned"), _, Some(id)) if seat_ids.contains(&id) => {
+                Class::Student { id, by: BY_TEACHER }
+            }
+            _ => place(
+                &p,
+                &teacher_subs,
+                &remembered_teacher,
+                &student_by_sub,
+                &remembered,
+                &user_by_sub,
+                facts.teacher_id,
+            ),
         };
         placed.push((p, class));
     }
@@ -613,9 +675,22 @@ pub async fn evaluate(conn: &mut PgConnection, facts: MeetFacts) -> Result<Eval,
     } else {
         mr::last_end(&everyone_iv)
     };
-    let held = mr::held_seconds(facts.held_from(), last_leaving, facts.window(), facts.duration_minutes);
+    let held = mr::held_seconds(
+        facts.held_from(),
+        last_leaving,
+        facts.window(),
+        facts.duration_minutes,
+    );
     let meetings = records.len();
-    Ok(Eval { facts, seats, parts: placed, stays, teacher_recognised, meetings, held })
+    Ok(Eval {
+        facts,
+        seats,
+        parts: placed,
+        stays,
+        teacher_recognised,
+        meetings,
+        held,
+    })
 }
 
 /// Rows 1 to 7 of 5.9.2 for an undecided participant.
@@ -636,22 +711,37 @@ fn place(
         return Class::Teacher { by: BY_GOOGLE_ID };
     }
     if let Some(id) = student_by_sub.get(gid) {
-        return Class::Student { id: *id, by: BY_GOOGLE_ID };
+        return Class::Student {
+            id: *id,
+            by: BY_GOOGLE_ID,
+        };
     }
     if remembered_teacher.contains(gid) {
         return Class::Teacher { by: BY_REMEMBERED };
     }
     if let Some(id) = remembered.get(gid) {
-        return Class::Student { id: *id, by: BY_REMEMBERED };
+        return Class::Student {
+            id: *id,
+            by: BY_REMEMBERED,
+        };
     }
     match user_by_sub.get(gid) {
         Some(u) if u.id == teacher_id => Class::Teacher { by: BY_GOOGLE_ID },
-        Some(u) if u.supervises || u.role == "admin" || u.role == "platform_staff" => Class::Staff {
+        Some(u) if u.supervises || u.role == "admin" || u.role == "platform_staff" => {
+            Class::Staff {
+                user: u.id,
+                name: u.full_name.clone(),
+                kind: if u.supervises {
+                    "supervisor".into()
+                } else {
+                    u.role.clone()
+                },
+            }
+        }
+        Some(u) => Class::OtherUser {
             user: u.id,
             name: u.full_name.clone(),
-            kind: if u.supervises { "supervisor".into() } else { u.role.clone() },
         },
-        Some(u) => Class::OtherUser { user: u.id, name: u.full_name.clone() },
         None => Class::Unregistered,
     }
 }
@@ -671,7 +761,12 @@ impl Eval {
             return None;
         }
         let first = stay.first?;
-        Some(mr::arrival_status(first, self.facts.scheduled_at, self.facts.started_at, self.facts.late_after))
+        Some(mr::arrival_status(
+            first,
+            self.facts.scheduled_at,
+            self.facts.started_at,
+            self.facts.late_after,
+        ))
     }
 
     /// Undecided participants of rows 5 to 7.
@@ -683,7 +778,13 @@ impl Eval {
     fn short_stays(&self) -> usize {
         self.seats
             .iter()
-            .filter(|s| s.status.is_none() && self.stays.get(&s.student_id).is_some_and(|st| st.seconds > 0))
+            .filter(|s| {
+                s.status.is_none()
+                    && self
+                        .stays
+                        .get(&s.student_id)
+                        .is_some_and(|st| st.seconds > 0)
+            })
             .count()
     }
 
@@ -706,7 +807,11 @@ pub struct Applied {
 /// Writes the rows the numbers decide and keeps who-is-who on the stored
 /// participants. Inside the caller's transaction, the session row locked.
 /// Nothing is written on a cancelled حلقة or one closed as «لم تُعقد».
-pub async fn apply(conn: &mut PgConnection, ev: &Eval, now: DateTime<Utc>) -> Result<Applied, sqlx::Error> {
+pub async fn apply(
+    conn: &mut PgConnection,
+    ev: &Eval,
+    now: DateTime<Utc>,
+) -> Result<Applied, sqlx::Error> {
     let mut out = Applied::default();
     for (p, class) in &ev.parts {
         if p.resolution.is_some() {
@@ -728,7 +833,9 @@ pub async fn apply(conn: &mut PgConnection, ev: &Eval, now: DateTime<Utc>) -> Re
         return Ok(out);
     }
     for seat in &ev.seats {
-        let Some(stay) = ev.stays.get(&seat.student_id) else { continue };
+        let Some(stay) = ev.stays.get(&seat.student_id) else {
+            continue;
+        };
         let seconds = i32::try_from(stay.seconds).unwrap_or(i32::MAX);
         let by = stay.by.unwrap_or(BY_GOOGLE_ID);
         let last = if stay.open { None } else { stay.last };
@@ -785,7 +892,11 @@ pub async fn apply(conn: &mut PgConnection, ev: &Eval, now: DateTime<Utc>) -> Re
 /// series of a published مقرر, ended, with students, not resolved). Free
 /// halaqat are never open: their rows are written, the sheet never
 /// confirms itself.
-async fn open_by_af024(conn: &mut PgConnection, id: Uuid, now: DateTime<Utc>) -> Result<bool, sqlx::Error> {
+async fn open_by_af024(
+    conn: &mut PgConnection,
+    id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(&format!(
         "SELECT EXISTS (SELECT 1 FROM sessions s JOIN rooms r ON r.id = s.room_id JOIN courses c ON c.id = r.course_id \
          WHERE s.id = $1 AND {open})",
@@ -905,7 +1016,9 @@ pub async fn read_session(
         return Ok(ReadOutcome::Skipped);
     }
     let mut c = state.db.acquire().await?;
-    let Some(f) = load_facts(&mut c, id, false).await? else { return Ok(ReadOutcome::Skipped) };
+    let Some(f) = load_facts(&mut c, id, false).await? else {
+        return Ok(ReadOutcome::Skipped);
+    };
     drop(c);
     if f.cancelled() {
         return Ok(ReadOutcome::Skipped);
@@ -913,7 +1026,9 @@ pub async fn read_session(
     let fetched = fetch(state, &f).await?;
 
     let mut tx = state.db.begin().await?;
-    let Some(f) = load_facts(&mut tx, id, true).await? else { return Ok(ReadOutcome::Skipped) };
+    let Some(f) = load_facts(&mut tx, id, true).await? else {
+        return Ok(ReadOutcome::Skipped);
+    };
     let end = f.end();
     let outcome = match fetched {
         Fetch::Found { records, expire } => {
@@ -944,13 +1059,22 @@ pub async fn read_session(
             } else {
                 false
             };
-            ReadOutcome::Found { written: applied.written, confirmed }
+            ReadOutcome::Found {
+                written: applied.written,
+                confirmed,
+            }
         }
         Fetch::Empty if mode == ReadMode::Refetch => ReadOutcome::Empty,
         Fetch::Empty => {
             let tries = f.tries.saturating_add(1);
             let (state_after, next) = match mr::after_empty(end, tries, now) {
-                Next::At(at) => (f.state.clone().filter(|s| s == STATE_READ).unwrap_or(STATE_PENDING.into()), Some(at)),
+                Next::At(at) => (
+                    f.state
+                        .clone()
+                        .filter(|s| s == STATE_READ)
+                        .unwrap_or(STATE_PENDING.into()),
+                    Some(at),
+                ),
                 Next::Done if f.is_read() => (STATE_READ.to_string(), None),
                 Next::Done => (STATE_NONE.to_string(), None),
             };
@@ -970,7 +1094,13 @@ pub async fn read_session(
             tracing::warn!(session = %id, error = %e, "Meet attendance reading failed; trying again next run");
             if mode == ReadMode::Scheduled {
                 let (state_after, next) = match mr::after_failure(end, now) {
-                    Next::At(at) => (f.state.clone().filter(|s| s == STATE_READ).unwrap_or(STATE_PENDING.into()), Some(at)),
+                    Next::At(at) => (
+                        f.state
+                            .clone()
+                            .filter(|s| s == STATE_READ)
+                            .unwrap_or(STATE_PENDING.into()),
+                        Some(at),
+                    ),
                     Next::Done if f.is_read() => (STATE_READ.to_string(), None),
                     Next::Done => (STATE_NONE.to_string(), None),
                 };
@@ -1012,7 +1142,10 @@ pub async fn run_reader(state: &AppState, now: DateTime<Utc>) -> Result<ReaderCo
     if !gsettings::load(&state.db).await?.meet_attendance_enabled {
         return Ok(counts);
     }
-    let first = format!("s.scheduled_at + make_interval(mins => s.duration_minutes + {})", mr::FIRST_READING_MINUTES);
+    let first = format!(
+        "s.scheduled_at + make_interval(mins => s.duration_minutes + {})",
+        mr::FIRST_READING_MINUTES
+    );
     let ids: Vec<Uuid> = sqlx::query_scalar(&format!(
         "SELECT s.id FROM sessions s JOIN rooms r ON r.id = s.room_id \
          WHERE s.status::text <> 'cancelled' AND {HAS_SPACE_SQL} AND ( \
@@ -1071,7 +1204,9 @@ pub async fn run_auto_close(state: &AppState, now: DateTime<Utc>) -> Result<usiz
     let mut closed = 0;
     for id in ids {
         let mut tx = state.db.begin().await?;
-        let Some(f) = load_facts(&mut tx, id, true).await? else { continue };
+        let Some(f) = load_facts(&mut tx, id, true).await? else {
+            continue;
+        };
         if f.confirmed_at.is_some() || f.cancelled() {
             continue;
         }
@@ -1082,7 +1217,12 @@ pub async fn run_auto_close(state: &AppState, now: DateTime<Utc>) -> Result<usiz
             tx.commit().await?;
             continue;
         }
-        let unknown: Vec<Uuid> = ev.parts.iter().filter(|(_, c)| c.unknown()).map(|(p, _)| p.id).collect();
+        let unknown: Vec<Uuid> = ev
+            .parts
+            .iter()
+            .filter(|(_, c)| c.unknown())
+            .map(|(p, _)| p.id)
+            .collect();
         sqlx::query(
             "UPDATE meet_participants SET resolution = 'not_registered', resolved_at = $2 \
              WHERE id = ANY($1) AND resolution IS NULL",
@@ -1104,7 +1244,11 @@ pub async fn run_auto_close(state: &AppState, now: DateTime<Utc>) -> Result<usiz
 
 /// The notice of 5.8 point 5 to the أميرة: someone not registered was in her
 /// حلقة (once per حلقة).
-pub async fn notify_unregistered(conn: &mut PgConnection, f: &MeetFacts, now: DateTime<Utc>) -> Result<bool, sqlx::Error> {
+pub async fn notify_unregistered(
+    conn: &mut PgConnection,
+    f: &MeetFacts,
+    now: DateTime<Utc>,
+) -> Result<bool, sqlx::Error> {
     in_app::notify(
         conn,
         f.teacher_id,
@@ -1149,7 +1293,16 @@ pub async fn run_left_lines(pool: &PgPool, now: DateTime<Utc>) -> Result<usize, 
         }
         let key = format!("meet_attendance_left:{session}");
         let payload = json!({ "session_id": session, "room_id": room, "left": left });
-        if in_app::notify(&mut conn, teacher, in_app::KIND_MEET_ATTENDANCE_LEFT, payload, Some(&key), now).await? {
+        if in_app::notify(
+            &mut conn,
+            teacher,
+            in_app::KIND_MEET_ATTENDANCE_LEFT,
+            payload,
+            Some(&key),
+            now,
+        )
+        .await?
+        {
             n += 1;
         }
     }
@@ -1201,7 +1354,10 @@ pub async fn run_cleanup(pool: &PgPool, now: DateTime<Utc>) -> Result<CleanupCou
     .await?
     .rows_affected();
     tx.commit().await?;
-    Ok(CleanupCounts { participants, identities })
+    Ok(CleanupCounts {
+        participants,
+        identities,
+    })
 }
 
 /// Starts the jobs: the reader every 60 s, the closing every 10 minutes, the
@@ -1224,7 +1380,7 @@ pub fn spawn(state: AppState) {
             if let Err(e) = run_left_lines(&state.db, now).await {
                 tracing::warn!(error = %e, "Meet attendance reminder lines failed");
             }
-            if tick % 10 == 0 {
+            if tick.is_multiple_of(10) {
                 if let Err(e) = run_auto_close(&state, now).await {
                     tracing::warn!(error = %e, "Meet attendance auto-close failed");
                 }
@@ -1248,27 +1404,35 @@ pub fn spawn(state: AppState) {
 fn group_key(p: &PartRow, class: &Class) -> String {
     match (class, p.google_user_id.as_deref()) {
         (Class::OtherUser { .. } | Class::Unregistered, Some(gid)) => format!("g:{gid}"),
-        _ => format!("n:{}", mr::normalise_name(p.display_name.as_deref().unwrap_or_default())),
+        _ => format!(
+            "n:{}",
+            mr::normalise_name(p.display_name.as_deref().unwrap_or_default())
+        ),
     }
 }
 
+/// One card of the leftovers screen: `(ids, first row, class, union of times)`.
+pub type UnknownGroup = (Vec<Uuid>, PartRow, Class, Vec<Interval>);
+
 /// The unknown participants, grouped (same account, or guests with the same
-/// typed name), oldest first: `(ids, first row, class, union of times)`.
-pub fn unknown_groups(ev: &Eval) -> Vec<(Vec<Uuid>, PartRow, Class, Vec<Interval>)> {
-    let mut groups: BTreeMap<String, (usize, Vec<Uuid>, PartRow, Class, Vec<Interval>)> = BTreeMap::new();
+/// typed name), oldest first.
+pub fn unknown_groups(ev: &Eval) -> Vec<UnknownGroup> {
+    let mut groups: BTreeMap<String, (usize, UnknownGroup)> = BTreeMap::new();
     for (i, (p, class)) in ev.parts.iter().enumerate() {
         if !class.unknown() {
             continue;
         }
-        let g = groups
+        let (_, g) = groups
             .entry(group_key(p, class))
-            .or_insert_with(|| (i, Vec::new(), p.clone(), class.clone(), Vec::new()));
-        g.1.push(p.id);
-        g.4.extend(p.intervals());
+            .or_insert_with(|| (i, (Vec::new(), p.clone(), class.clone(), Vec::new())));
+        g.0.push(p.id);
+        g.3.extend(p.intervals());
     }
     let mut v: Vec<_> = groups.into_values().collect();
     v.sort_by_key(|g| g.0);
-    v.into_iter().map(|(_, ids, p, c, iv)| (ids, p, c, mr::merge(&iv))).collect()
+    v.into_iter()
+        .map(|(_, (ids, p, c, iv))| (ids, p, c, mr::merge(&iv)))
+        .collect()
 }
 
 /// The ids of the group `participant` belongs to (itself when it is not an
@@ -1301,14 +1465,20 @@ pub async fn sheet_block(
         return Ok(None);
     }
     let mut conn = db.acquire().await?;
-    let Some(f) = load_facts(&mut conn, session_id, false).await? else { return Ok(None) };
+    let Some(f) = load_facts(&mut conn, session_id, false).await? else {
+        return Ok(None);
+    };
     if !f.has_meet_block() || f.cancelled() {
         return Ok(None);
     }
     let ev = evaluate(&mut conn, f).await?;
     let f = &ev.facts;
     let read = f.is_read();
-    let remaining: Vec<&SeatRow> = if read { ev.seats.iter().filter(|s| s.status.is_none()).collect() } else { Vec::new() };
+    let remaining: Vec<&SeatRow> = if read {
+        ev.seats.iter().filter(|s| s.status.is_none()).collect()
+    } else {
+        Vec::new()
+    };
     let participants: Vec<Value> = if read {
         unknown_groups(&ev)
             .into_iter()
@@ -1319,7 +1489,9 @@ pub async fn sheet_block(
                         .iter()
                         .filter(|s| mr::name_fits(d, &s.full_name) || mr::name_fits(d, &s.name))
                         .collect();
-                    (fits.len() == 1).then(|| json!({ "student_id": fits[0].student_id, "name": fits[0].full_name }))
+                    (fits.len() == 1).then(
+                        || json!({ "student_id": fits[0].student_id, "name": fits[0].full_name }),
+                    )
                 });
                 let other_name = match &class {
                     Class::OtherUser { name, .. } => Some(name.clone()),
@@ -1347,7 +1519,11 @@ pub async fn sheet_block(
     let students: Vec<Value> = remaining
         .iter()
         .map(|s| {
-            let stay = ev.stays.get(&s.student_id).map(|st| st.seconds).filter(|x| *x > 0);
+            let stay = ev
+                .stays
+                .get(&s.student_id)
+                .map(|st| st.seconds)
+                .filter(|x| *x > 0);
             json!({
                 "student_id": s.student_id,
                 "name": s.full_name,
@@ -1367,14 +1543,21 @@ pub async fn sheet_block(
             }
         }
     }
-    let not_registered = ev.parts.iter().filter(|(_, c)| *c == Class::NotRegistered).count();
+    let not_registered = ev
+        .parts
+        .iter()
+        .filter(|(_, c)| *c == Class::NotRegistered)
+        .count();
     let recognised = ev
         .seats
         .iter()
         .filter(|s| matches!(s.status.as_deref(), Some("present") | Some("late")))
         .count();
     let next_try = match f.state.as_deref() {
-        None => Some(f.next_at.unwrap_or(f.end() + Duration::minutes(mr::FIRST_READING_MINUTES))),
+        None => Some(
+            f.next_at
+                .unwrap_or(f.end() + Duration::minutes(mr::FIRST_READING_MINUTES)),
+        ),
         Some(STATE_NONE) => None,
         _ => f.next_at,
     };
@@ -1420,8 +1603,13 @@ pub type Refusal = (u16, &'static str);
 
 /// Loads the حلقة locked and evaluated for an action; refuses a sheet that
 /// is not read from Google.
-async fn action_eval(conn: &mut PgConnection, id: Uuid) -> Result<Result<Eval, Refusal>, sqlx::Error> {
-    let Some(f) = load_facts(conn, id, true).await? else { return Ok(Err((404, "not_found"))) };
+async fn action_eval(
+    conn: &mut PgConnection,
+    id: Uuid,
+) -> Result<Result<Eval, Refusal>, sqlx::Error> {
+    let Some(f) = load_facts(conn, id, true).await? else {
+        return Ok(Err((404, "not_found")));
+    };
     if f.cancelled() {
         return Ok(Err((409, "session_cancelled")));
     }
@@ -1448,7 +1636,9 @@ pub async fn assign(
         Ok(ev) => ev,
         Err(r) => return Ok(Err(r)),
     };
-    let Some((ids, p, class)) = group_of(&ev, participant) else { return Ok(Err((404, "not_found"))) };
+    let Some((ids, p, class)) = group_of(&ev, participant) else {
+        return Ok(Err((404, "not_found")));
+    };
     if !class.unknown() {
         return Ok(Err((409, "participant_not_unknown")));
     }
@@ -1500,7 +1690,9 @@ pub async fn not_mine(
         Ok(ev) => ev,
         Err(r) => return Ok(Err(r)),
     };
-    let Some((ids, _, class)) = group_of(&ev, participant) else { return Ok(Err((404, "not_found"))) };
+    let Some((ids, _, class)) = group_of(&ev, participant) else {
+        return Ok(Err((404, "not_found")));
+    };
     if !class.unknown() {
         return Ok(Err((409, "participant_not_unknown")));
     }
@@ -1536,7 +1728,9 @@ pub async fn this_is_me(
     if actor != ev.facts.teacher_id {
         return Ok(Err((403, "forbidden")));
     }
-    let Some((ids, p, class)) = group_of(&ev, participant) else { return Ok(Err((404, "not_found"))) };
+    let Some((ids, p, class)) = group_of(&ev, participant) else {
+        return Ok(Err((404, "not_found")));
+    };
     if class != Class::Unregistered || !p.signed_in() {
         return Ok(Err((409, "participant_not_unknown")));
     }
@@ -1591,7 +1785,8 @@ pub async fn not_her(
         .parts
         .iter()
         .filter(|(p, c)| {
-            p.resolution.as_deref() == Some("assigned") && matches!(c, Class::Student { id, .. } if *id == student)
+            p.resolution.as_deref() == Some("assigned")
+                && matches!(c, Class::Student { id, .. } if *id == student)
         })
         .map(|(p, _)| p.id)
         .collect();
@@ -1722,12 +1917,18 @@ pub async fn identities(db: &PgPool, room_id: Uuid) -> Result<Vec<Value>, sqlx::
 
 /// `DELETE /api/rooms/{id}/meet-identities/{google_user_id}`; `false` when
 /// there was none.
-pub async fn forget_identity(db: &PgPool, room_id: Uuid, google_user_id: &str) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query("DELETE FROM meet_identities WHERE room_id = $1 AND google_user_id = $2")
-        .bind(room_id)
-        .bind(google_user_id)
-        .execute(db)
-        .await?
-        .rows_affected()
-        > 0)
+pub async fn forget_identity(
+    db: &PgPool,
+    room_id: Uuid,
+    google_user_id: &str,
+) -> Result<bool, sqlx::Error> {
+    Ok(
+        sqlx::query("DELETE FROM meet_identities WHERE room_id = $1 AND google_user_id = $2")
+            .bind(room_id)
+            .bind(google_user_id)
+            .execute(db)
+            .await?
+            .rows_affected()
+            > 0,
+    )
 }

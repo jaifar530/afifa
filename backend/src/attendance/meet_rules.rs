@@ -56,7 +56,10 @@ impl Interval {
 }
 
 /// The window of a حلقة: `(open, close)`.
-pub fn window(scheduled_at: DateTime<Utc>, duration_minutes: i32) -> (DateTime<Utc>, DateTime<Utc>) {
+pub fn window(
+    scheduled_at: DateTime<Utc>,
+    duration_minutes: i32,
+) -> (DateTime<Utc>, DateTime<Utc>) {
     let end = scheduled_end(scheduled_at, duration_minutes);
     (
         scheduled_at - Duration::minutes(WINDOW_BEFORE_MINUTES),
@@ -81,12 +84,20 @@ pub fn cut(
     let end = end.unwrap_or(read_at);
     let s = start.max(open);
     let e = end.min(close);
-    (e > s).then_some(Interval { start: s, end: e, open: still_in })
+    (e > s).then_some(Interval {
+        start: s,
+        end: e,
+        open: still_in,
+    })
 }
 
 /// The intervals merged where they overlap or touch, oldest first.
 pub fn merge(intervals: &[Interval]) -> Vec<Interval> {
-    let mut v: Vec<Interval> = intervals.iter().copied().filter(|i| i.end > i.start).collect();
+    let mut v: Vec<Interval> = intervals
+        .iter()
+        .copied()
+        .filter(|i| i.end > i.start)
+        .collect();
     v.sort_by_key(|i| (i.start, i.end));
     let mut out: Vec<Interval> = Vec::with_capacity(v.len());
     for i in v {
@@ -142,7 +153,8 @@ pub fn held_seconds(
 pub fn meets_minimum(stay_seconds: i64, held_seconds: i64, percent: i16) -> bool {
     stay_seconds > 0
         && held_seconds > 0
-        && i128::from(stay_seconds) * 100 >= i128::from(held_seconds) * i128::from(percent.clamp(0, 100))
+        && i128::from(stay_seconds) * 100
+            >= i128::from(held_seconds) * i128::from(percent.clamp(0, 100))
 }
 
 /// The minimum in seconds, for the screen (rounded up, so a stay of exactly
@@ -239,7 +251,10 @@ pub fn normalise_name(name: &str) -> String {
             // tatweel and the harakat (fathatan .. sukun, superscript alef)
             'ـ' | '\u{064B}'..='\u{065F}' | '\u{0670}' | '\u{06D6}'..='\u{06ED}' => continue,
             // bidi marks and zero-width characters
-            '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}' => continue,
+            '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}' => continue,
             c => c,
         };
         if c.is_whitespace() || c == '«' || c == '»' || c == '"' || c == '\'' {
@@ -290,7 +305,11 @@ mod tests {
     }
 
     fn iv(a: &str, b: &str) -> Interval {
-        Interval { start: utc(a), end: utc(b), open: false }
+        Interval {
+            start: utc(a),
+            end: utc(b),
+            open: false,
+        }
     }
 
     const S: &str = "2030-01-06T16:00:00Z";
@@ -307,31 +326,68 @@ mod tests {
         let (o, c) = window(utc(S), 60);
         let read = utc("2030-01-06T17:05:00Z");
         // She opened her room 20 minutes ahead: cut at the window's opening.
-        let i = cut(utc("2030-01-06T15:40:00Z"), Some(utc("2030-01-06T16:10:00Z")), o, c, read).unwrap();
+        let i = cut(
+            utc("2030-01-06T15:40:00Z"),
+            Some(utc("2030-01-06T16:10:00Z")),
+            o,
+            c,
+            read,
+        )
+        .unwrap();
         assert_eq!((i.start, i.end), (o, utc("2030-01-06T16:10:00Z")));
         // Still inside at the reading: counted to the reading.
         let i = cut(utc("2030-01-06T16:50:00Z"), None, o, c, read).unwrap();
         assert_eq!(i.end, read);
         assert!(i.open);
         // Wholly outside: nothing.
-        assert!(cut(utc("2030-01-06T10:00:00Z"), Some(utc("2030-01-06T11:00:00Z")), o, c, read).is_none());
-        assert!(cut(utc("2030-01-06T18:00:00Z"), None, o, c, utc("2030-01-06T19:00:00Z")).is_none());
+        assert!(cut(
+            utc("2030-01-06T10:00:00Z"),
+            Some(utc("2030-01-06T11:00:00Z")),
+            o,
+            c,
+            read
+        )
+        .is_none());
+        assert!(cut(
+            utc("2030-01-06T18:00:00Z"),
+            None,
+            o,
+            c,
+            utc("2030-01-06T19:00:00Z")
+        )
+        .is_none());
         // After the window closes an open session stops at the close.
-        let i = cut(utc("2030-01-06T17:00:00Z"), None, o, c, utc("2030-01-06T18:00:00Z")).unwrap();
+        let i = cut(
+            utc("2030-01-06T17:00:00Z"),
+            None,
+            o,
+            c,
+            utc("2030-01-06T18:00:00Z"),
+        )
+        .unwrap();
         assert_eq!(i.end, c);
     }
 
     #[test]
     fn two_devices_count_once_and_leaving_and_returning_adds_up() {
         // Phone 16:00-16:40 and laptop 16:20-16:50: 50 minutes, not 70.
-        let two = [iv("2030-01-06T16:00:00Z", "2030-01-06T16:40:00Z"), iv("2030-01-06T16:20:00Z", "2030-01-06T16:50:00Z")];
+        let two = [
+            iv("2030-01-06T16:00:00Z", "2030-01-06T16:40:00Z"),
+            iv("2030-01-06T16:20:00Z", "2030-01-06T16:50:00Z"),
+        ];
         assert_eq!(union_seconds(&two), 50 * 60);
         // Left at 16:20, back 16:30-16:50: 40 minutes.
-        let back = [iv("2030-01-06T16:00:00Z", "2030-01-06T16:20:00Z"), iv("2030-01-06T16:30:00Z", "2030-01-06T16:50:00Z")];
+        let back = [
+            iv("2030-01-06T16:00:00Z", "2030-01-06T16:20:00Z"),
+            iv("2030-01-06T16:30:00Z", "2030-01-06T16:50:00Z"),
+        ];
         assert_eq!(union_seconds(&back), 40 * 60);
         assert_eq!(merge(&back).len(), 2);
         // Touching intervals merge.
-        let touch = [iv("2030-01-06T16:00:00Z", "2030-01-06T16:20:00Z"), iv("2030-01-06T16:20:00Z", "2030-01-06T16:30:00Z")];
+        let touch = [
+            iv("2030-01-06T16:00:00Z", "2030-01-06T16:20:00Z"),
+            iv("2030-01-06T16:20:00Z", "2030-01-06T16:30:00Z"),
+        ];
         assert_eq!(merge(&touch).len(), 1);
         assert_eq!(union_seconds(&[]), 0);
     }
@@ -340,13 +396,27 @@ mod tests {
     fn held_time_is_cut_and_capped() {
         let w = window(utc(S), 60);
         // Started 16:05, left 16:55: 50 minutes.
-        assert_eq!(held_seconds(utc("2030-01-06T16:05:00Z"), Some(utc("2030-01-06T16:55:00Z")), w, 60), 50 * 60);
+        assert_eq!(
+            held_seconds(
+                utc("2030-01-06T16:05:00Z"),
+                Some(utc("2030-01-06T16:55:00Z")),
+                w,
+                60
+            ),
+            50 * 60
+        );
         // Ran over to 17:20: capped at the scheduled 60 minutes.
-        assert_eq!(held_seconds(utc(S), Some(utc("2030-01-06T17:20:00Z")), w, 60), 60 * 60);
+        assert_eq!(
+            held_seconds(utc(S), Some(utc("2030-01-06T17:20:00Z")), w, 60),
+            60 * 60
+        );
         // Nobody there.
         assert_eq!(held_seconds(utc(S), None, w, 60), 0);
         // Left before the start.
-        assert_eq!(held_seconds(utc(S), Some(utc("2030-01-06T15:50:00Z")), w, 60), 0);
+        assert_eq!(
+            held_seconds(utc(S), Some(utc("2030-01-06T15:50:00Z")), w, 60),
+            0
+        );
     }
 
     #[test]
@@ -369,32 +439,91 @@ mod tests {
     fn lateness_against_the_later_of_the_two_starts() {
         let s = utc(S);
         // She started at 16:12: a student in at 16:20 is on time (16:22 is the line).
-        assert_eq!(arrival_status(utc("2030-01-06T16:20:00Z"), s, Some(utc("2030-01-06T16:12:00Z")), 10), Status::Present);
-        assert_eq!(arrival_status(utc("2030-01-06T16:22:00Z"), s, Some(utc("2030-01-06T16:12:00Z")), 10), Status::Present);
-        assert_eq!(arrival_status(utc("2030-01-06T16:22:01Z"), s, Some(utc("2030-01-06T16:12:00Z")), 10), Status::Late);
+        assert_eq!(
+            arrival_status(
+                utc("2030-01-06T16:20:00Z"),
+                s,
+                Some(utc("2030-01-06T16:12:00Z")),
+                10
+            ),
+            Status::Present
+        );
+        assert_eq!(
+            arrival_status(
+                utc("2030-01-06T16:22:00Z"),
+                s,
+                Some(utc("2030-01-06T16:12:00Z")),
+                10
+            ),
+            Status::Present
+        );
+        assert_eq!(
+            arrival_status(
+                utc("2030-01-06T16:22:01Z"),
+                s,
+                Some(utc("2030-01-06T16:12:00Z")),
+                10
+            ),
+            Status::Late
+        );
         // Started early: the scheduled start is the later one.
-        assert_eq!(arrival_status(utc("2030-01-06T16:11:00Z"), s, Some(utc("2030-01-06T15:55:00Z")), 10), Status::Late);
+        assert_eq!(
+            arrival_status(
+                utc("2030-01-06T16:11:00Z"),
+                s,
+                Some(utc("2030-01-06T15:55:00Z")),
+                10
+            ),
+            Status::Late
+        );
         // No start recorded: the scheduled start.
-        assert_eq!(arrival_status(utc("2030-01-06T16:10:00Z"), s, None, 10), Status::Present);
-        assert_eq!(arrival_status(utc("2030-01-06T16:25:00Z"), s, None, 10), Status::Late);
+        assert_eq!(
+            arrival_status(utc("2030-01-06T16:10:00Z"), s, None, 10),
+            Status::Present
+        );
+        assert_eq!(
+            arrival_status(utc("2030-01-06T16:25:00Z"), s, None, 10),
+            Status::Late
+        );
     }
 
     #[test]
     fn the_reading_schedule() {
         let end = utc("2030-01-06T17:00:00Z");
         // Nothing found at +5: next at +35, then +2 h, +24 h, then none.
-        assert_eq!(after_empty(end, 1, utc("2030-01-06T17:05:00Z")), Next::At(utc("2030-01-06T17:35:00Z")));
-        assert_eq!(after_empty(end, 2, utc("2030-01-06T17:35:00Z")), Next::At(utc("2030-01-06T19:00:00Z")));
-        assert_eq!(after_empty(end, 3, utc("2030-01-06T19:00:00Z")), Next::At(utc("2030-01-07T17:00:00Z")));
+        assert_eq!(
+            after_empty(end, 1, utc("2030-01-06T17:05:00Z")),
+            Next::At(utc("2030-01-06T17:35:00Z"))
+        );
+        assert_eq!(
+            after_empty(end, 2, utc("2030-01-06T17:35:00Z")),
+            Next::At(utc("2030-01-06T19:00:00Z"))
+        );
+        assert_eq!(
+            after_empty(end, 3, utc("2030-01-06T19:00:00Z")),
+            Next::At(utc("2030-01-07T17:00:00Z"))
+        );
         assert_eq!(after_empty(end, 4, utc("2030-01-07T17:00:00Z")), Next::Done);
         // A late first try skips the slots already past.
-        assert_eq!(after_empty(end, 1, utc("2030-01-06T20:00:00Z")), Next::At(utc("2030-01-07T17:00:00Z")));
+        assert_eq!(
+            after_empty(end, 1, utc("2030-01-06T20:00:00Z")),
+            Next::At(utc("2030-01-07T17:00:00Z"))
+        );
         // Ended early on its page and read at once: the first slot still comes.
-        assert_eq!(after_empty(end, 1, utc("2030-01-06T16:40:00Z")), Next::At(utc("2030-01-06T17:05:00Z")));
-        assert_eq!(after_empty(end, 2, utc("2030-01-06T17:05:00Z")), Next::At(utc("2030-01-06T17:35:00Z")));
+        assert_eq!(
+            after_empty(end, 1, utc("2030-01-06T16:40:00Z")),
+            Next::At(utc("2030-01-06T17:05:00Z"))
+        );
+        assert_eq!(
+            after_empty(end, 2, utc("2030-01-06T17:05:00Z")),
+            Next::At(utc("2030-01-06T17:35:00Z"))
+        );
         assert_eq!(after_empty(end, 5, utc("2030-01-07T17:00:00Z")), Next::Done);
         // Found at +5: the last reading at +35; found at +35: done.
-        assert_eq!(after_found(end, utc("2030-01-06T17:05:00Z")), Next::At(utc("2030-01-06T17:35:00Z")));
+        assert_eq!(
+            after_found(end, utc("2030-01-06T17:05:00Z")),
+            Next::At(utc("2030-01-06T17:35:00Z"))
+        );
         assert_eq!(after_found(end, utc("2030-01-06T17:35:00Z")), Next::Done);
         // Refused: the next run, until 25 hours.
         let now = utc("2030-01-06T17:05:00Z");
@@ -422,8 +551,14 @@ mod tests {
         assert!(name_fits("فاطمه علي البلوشيه", "فاطمة علي البلوشية"));
         assert!(name_fits("الحارثية", "ريم سالم الحارثية"));
         assert!(!name_fits("ري", "ريم سالم"));
-        assert!(name_fits("أم ريم", "ريم سالم الحارثية"), "the plan's example");
-        assert!(!name_fits("أم سالم", "ريم سالم الحارثية"), "not her first name");
+        assert!(
+            name_fits("أم ريم", "ريم سالم الحارثية"),
+            "the plan's example"
+        );
+        assert!(
+            !name_fits("أم سالم", "ريم سالم الحارثية"),
+            "not her first name"
+        );
         assert!(!name_fits("أخت", "ريم أخت"), "a kinship word alone");
         assert!(!name_fits("سالمة", "ريم سالم"));
         assert!(!name_fits("", "ريم"));
