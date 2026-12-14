@@ -7,7 +7,19 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, Info, Unplug } from "lucide-react";
 import type { StartNotice } from "../../lib/startNotices";
 
-export function StartNotices({ notice, onClose }: { notice: StartNotice | null; onClose?: () => void }) {
+/**
+ * `reconnectInNewTab`: on the join page the Meet button must stay where it is,
+ * so «أعيدي الربط» opens the profile in another tab there.
+ */
+export function StartNotices({
+  notice,
+  onClose,
+  reconnectInNewTab = false,
+}: {
+  notice: StartNotice | null;
+  onClose?: () => void;
+  reconnectInNewTab?: boolean;
+}) {
   const { t } = useTranslation();
   if (!notice) return null;
   const title = notice.endedPrevious?.title?.trim();
@@ -44,7 +56,12 @@ export function StartNotices({ notice, onClose }: { notice: StartNotice | null; 
           <Unplug className="mt-0.5 size-4 shrink-0" aria-hidden />
           <div className="min-w-0 space-y-1">
             <p className="break-words">{t("meetLink.openUnmanaged")}</p>
-            <Link to="/profile" className="inline-block font-medium underline" data-testid="start-notice-reconnect">
+            <Link
+              to="/profile"
+              className="inline-block font-medium underline"
+              data-testid="start-notice-reconnect"
+              {...(reconnectInNewTab ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+            >
               {t("googleConnection.reconnect")}
             </Link>
           </div>

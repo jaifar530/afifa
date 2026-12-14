@@ -192,6 +192,7 @@ describe("SessionDetailPage, AF-039 / AF-035", () => {
     );
     const view = renderPage();
     expect(await screen.findByTestId("start-notice-unmanaged")).toHaveTextContent("meetLink.openUnmanaged");
+    expect(screen.getByTestId("start-notice-reconnect")).not.toHaveAttribute("target");
     expect(screen.queryByTestId("start-notice-open-failed")).toBeNull();
     view.unmount();
     // The shape W1 stored (no `meetOpenUnmanaged`) is read as before.

@@ -429,6 +429,8 @@ describe("AF-039 / AF-035: what her start answered", () => {
       "انقطع الربط مع Google. من عناصر تحكم المضيف في Meet اجعلي الدخول \"مفتوح\"، أو اقبلي الطالبات يدويًا، ثم أعيدي الربط من ملفكِ.",
     );
     expect(screen.getByTestId("start-notice-reconnect")).toHaveAttribute("href", "/profile");
+    // The Meet button stays on this page: the profile opens in another tab.
+    expect(screen.getByTestId("start-notice-reconnect")).toHaveAttribute("target", "_blank");
     expect(screen.queryByTestId("start-notice-open-failed")).toBeNull();
     expect(window.sessionStorage.getItem("afifa.startNotice.s1")).toContain("meetOpenUnmanaged");
     await flush(MEET_AUTO_MOVE_MS + 500);
