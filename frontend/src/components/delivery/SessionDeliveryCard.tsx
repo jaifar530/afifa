@@ -164,6 +164,7 @@ export function SessionDeliveryCard({ sessionId, roomId, seriesVenue, teacherId 
           onOpenChange={setSwitchOpen}
           sessionId={sessionId}
           roomId={roomId}
+          teacherId={teacherId}
           onSwitched={() => setMessage({ kind: "ok", text: t("switch.notice") })}
         />
       </section>

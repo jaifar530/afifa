@@ -4,13 +4,20 @@
 // saved link or a pasted one, «للحلقات القادمة أيضًا» (off: the switch is for
 // this حلقة only), then `PUT /api/sessions/{id}/venue`. The server tells
 // everyone in the room (`venue-changed`) and closes the room a minute later.
+// AF-035 (plan 5.5, "during a حلقة"): with no link, «أنشئي رابطًا الآن» beside
+// the paste field when she is connected (one call to make the room, then the
+// switch); not connected, the paste field only with a line. Google's
+// permission window is never opened here.
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Video } from "lucide-react";
+import { Video, Wand2 } from "lucide-react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
-import { useSessionVenue, useSetSessionVenue } from "../../data/venue";
+import { createRoomMeetSpace, createSessionMeetSpace, meetLinkErrorMessage, useSessionVenue, useSetSessionVenue } from "../../data/venue";
+import { apiErrorCode } from "../../data/join";
+import { useGoogleStatus } from "../../data/google";
+import { useAuthStore } from "../../stores/authStore";
 import { normalizeMeetLink } from "../../lib/meetLink";
 import type { SessionVenueSettings } from "../../types";
 import { MeetLinkField } from "./MeetLinkField";
@@ -22,11 +29,17 @@ export interface SwitchToMeetDialogProps {
   roomId: string | undefined;
   /** After the switch: the join code (the notice sends people through the link). */
   onSwitched: (result: SessionVenueSettings) => void;
+  /** AF-035: the حلقة's أميرة (whose Google account makes the room). */
+  teacherId?: string | null;
 }
 
-export function SwitchToMeetDialog({ open, onOpenChange, sessionId, roomId, onSwitched }: SwitchToMeetDialogProps) {
+export function SwitchToMeetDialog({ open, onOpenChange, sessionId, roomId, onSwitched, teacherId }: SwitchToMeetDialogProps) {
   const { t } = useTranslation();
   const venue = useSessionVenue(sessionId, open);
+  const viewerId = useAuthStore((s) => s.user?.id ?? null);
+  const status = useGoogleStatus(open);
+  const [creating, setCreating] = useState(false);
+  const [createRefused, setCreateRefused] = useState(false);
   const saved = venue.data?.meet_link ?? venue.data?.room_meet_link ?? null;
   const [useSaved, setUseSaved] = useState(true);
   const [draft, setDraft] = useState("");
@@ -39,6 +52,7 @@ export function SwitchToMeetDialog({ open, onOpenChange, sessionId, roomId, onSw
     setDraft("");
     setAlsoNext(false);
     setError(null);
+    setCreateRefused(false);
   }, [open]);
 
   const save = useSetSessionVenue(
@@ -54,6 +68,33 @@ export function SwitchToMeetDialog({ open, onOpenChange, sessionId, roomId, onSw
   const pasting = !saved || !useSaved;
   const normalized = normalizeMeetLink(draft);
   const ready = pasting ? normalized !== null : true;
+
+  // AF-035: who may make a room now. Her own status for the أميرة; staff try
+  // and the server answers with her connection (`teacher_not_connected`).
+  const isOwner = !!viewerId && !!teacherId && viewerId === teacherId;
+  const st = status.data;
+  const ownerConnected = isOwner && st?.meet === true && st.meet_offered === true;
+  const offerCreate = !saved && !createRefused && (ownerConnected || (!isOwner && !!teacherId && !!viewerId));
+  const notConnectedLine = !saved && isOwner && !!st && st.meet_offered === true && st.meet !== true;
+
+  async function createAndSwitch() {
+    if (creating || save.isPending) return;
+    setError(null);
+    setCreating(true);
+    try {
+      if (alsoNext && roomId) await createRoomMeetSpace(roomId);
+      else await createSessionMeetSpace(sessionId);
+    } catch (err) {
+      const code = apiErrorCode(err);
+      if (code === "teacher_not_connected" || code === "meet_auto_off") setCreateRefused(true);
+      setError(meetLinkErrorMessage(err));
+      setCreating(false);
+      return;
+    }
+    setCreating(false);
+    // The new link is stored: switch without sending one.
+    save.mutate({ venue: "google_meet", apply_to_series: alsoNext });
+  }
 
   return (
     <Modal open={open} title={t("switch.toMeet")} onClose={() => onOpenChange(false)}>
@@ -109,6 +150,25 @@ export function SwitchToMeetDialog({ open, onOpenChange, sessionId, roomId, onSw
 
         {pasting && !venue.isPending ? (
           <MeetLinkField value={draft} onChange={setDraft} label={t("switch.pasteLabel")} guide={false} optional />
+        ) : null}
+
+        {offerCreate && !venue.isPending ? (
+          <Button
+            type="button"
+            variant="outline"
+            loading={creating}
+            disabled={save.isPending}
+            onClick={() => void createAndSwitch()}
+            data-testid="switch-create-now"
+          >
+            <Wand2 aria-hidden />
+            {t("meetLink.createNow")}
+          </Button>
+        ) : null}
+        {notConnectedLine && !venue.isPending ? (
+          <p className="text-xs text-[var(--color-text-muted)]" data-testid="switch-not-connected">
+            {t("meetLink.notConnectedLive")}
+          </p>
         ) : null}
 
         <label className="flex items-center gap-2 text-sm text-[var(--color-text)]">
