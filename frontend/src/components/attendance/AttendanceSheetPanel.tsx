@@ -197,7 +197,10 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
           ) : null}
           {sheet.venue_switched_at ? (
             <p className="text-xs text-[var(--color-text-muted)]" data-testid="attendance-switched">
-              {t("attendance.switched", { time: formatTime(sheet.venue_switched_at, sheet.timezone, lang) })}
+              {/* The latest switch led to the mode the sheet is held in now. */}
+              {t(sheet.kind === "live" ? "attendance.switchedRoom" : "attendance.switched", {
+                time: formatTime(sheet.venue_switched_at, sheet.timezone, lang),
+              })}
             </p>
           ) : null}
 
@@ -407,7 +410,12 @@ function JoinHitsList({ sessionId, timezone, lang }: { sessionId: string; timezo
                 : t(OUTCOME_KEYS[h.outcome] ?? "join.error");
             return (
               <li key={`${h.user_id}-${h.hit_at}-${i}`} className="text-[var(--color-text-muted)]">
-                {t("attendance.hits.row", { name: h.name, time: formatTime(h.hit_at, timezone, lang), where })}
+                {/* Isolated so an Arabic name does not reorder an English line. */}
+                {t("attendance.hits.row", {
+                  name: `⁨${h.name}⁩`,
+                  time: `⁨${formatTime(h.hit_at, timezone, lang)}⁩`,
+                  where,
+                })}
               </li>
             );
           })}

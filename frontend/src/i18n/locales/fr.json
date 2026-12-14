@@ -3347,6 +3347,7 @@
     },
     "meetProposal": "La proposition repose sur l'ouverture du lien d'accès, pas sur la présence réelle dans Google Meet. Vérifiez-la avant de valider.",
     "switched": "Cette séance est passée sur Google Meet à {{time}}. Pour chaque étudiante compte l'arrivée la plus tôt, par la salle ou par le lien.",
+    "switchedRoom": "Cette séance est passée dans la salle Afifa à {{time}}. Pour chaque étudiante compte l'arrivée la plus tôt, par la salle ou par le lien.",
     "hits": {
       "title": "Ouvertures du lien",
       "empty": "Personne n'a encore ouvert le lien pour cette séance.",

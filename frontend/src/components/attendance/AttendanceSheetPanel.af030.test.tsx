@@ -171,6 +171,14 @@ describe("Meet sheet", () => {
     expect(await screen.findByTestId("attendance-switched")).toHaveTextContent("تحوّلت هذه الحلقة إلى Google Meet");
   });
 
+  it("notes a حلقة switched back to the Afifa room as such", async () => {
+    sheet = base({ kind: "live", venue_switched_at: "2030-02-02T14:20:00Z" });
+    renderPanel();
+    const note = await screen.findByTestId("attendance-switched");
+    expect(note).toHaveTextContent("تحوّلت هذه الحلقة إلى غرفة عفيفة");
+    expect(note).not.toHaveTextContent("Google Meet");
+  });
+
   it("reads the openings log only when it is opened", async () => {
     renderPanel();
     const log = await screen.findByTestId("attendance-join-hits");
@@ -178,7 +186,10 @@ describe("Meet sheet", () => {
     const details = log as HTMLDetailsElement;
     details.open = true;
     fireEvent(details, new Event("toggle"));
-    await waitFor(() => expect(within(log).getByText(/Student 1 · .* · Google Meet/)).toBeInTheDocument());
-    expect(within(log).getByText(/Student 3 · .* · لم يُفتح الدخول بعد/)).toBeInTheDocument();
+    // Name and time are isolated (U+2068 … U+2069) so an Arabic name keeps an English line in order.
+    await waitFor(() =>
+      expect(within(log).getByText(/^\u2068Student 1\u2069 · \u2068.*\u2069 · Google Meet$/)).toBeInTheDocument(),
+    );
+    expect(within(log).getByText(/Student 3\u2069 · .* · لم يُفتح الدخول بعد/)).toBeInTheDocument();
   });
 });

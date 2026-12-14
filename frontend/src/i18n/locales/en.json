@@ -3347,6 +3347,7 @@
     },
     "meetProposal": "The proposal is based on opening the join link, not on actual presence in Google Meet. Review it before confirming.",
     "switched": "This session moved to Google Meet at {{time}}. Each student's earliest arrival counts, from the room or from opening the link.",
+    "switchedRoom": "This session moved to the Afifa room at {{time}}. Each student's earliest arrival counts, from the room or from opening the link.",
     "hits": {
       "title": "Link openings",
       "empty": "Nobody has opened the link for this session yet.",
