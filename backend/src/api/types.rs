@@ -319,8 +319,9 @@ pub struct SessionPublic {
     /// AF-009: `livekit` | `google_meet` (session override, else the room's venue).
     #[sqlx(default)]
     pub venue: Option<String>,
-    /// AF-009: Google Meet link. Only selected by queries scoped to the room's
-    /// teacher, approved students and admins.
+    /// AF-009's Google Meet link. AF-030 (plan 6.4, contract 2.5): always
+    /// null (kept in the answer for older pages); `has_meet_link` says
+    /// whether a pasted link exists, and the join link hands it out.
     #[sqlx(default)]
     pub meet_url: Option<String>,
     /// AF-024: the week number of a course حلقة («الحلقة N» while untitled).

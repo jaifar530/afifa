@@ -129,6 +129,44 @@ pub const HAS_MEET_LINK_SQL: &str =
 pub const MEET_LINK_SQL: &str =
     "COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), ''))";
 
+/// AF-030 (plan 7): what the e-mails of a series need: its join link and
+/// whether it is حضوري (then its messages carry the place, not the sentence).
+#[derive(Clone, Debug)]
+pub struct MailLink {
+    pub url: String,
+    pub in_person: bool,
+}
+
+impl MailLink {
+    /// The template variables `join_url` and `delivery`.
+    pub fn add_to(&self, vars: crate::notifications::TemplateVars) -> crate::notifications::TemplateVars {
+        vars.with("join_url", self.url.clone()).with(
+            "delivery",
+            if self.in_person {
+                crate::courses::DELIVERY_IN_PERSON
+            } else {
+                "online"
+            },
+        )
+    }
+}
+
+/// [`MailLink`] of a series (links on `public_base_url`, as
+/// `GET /api/rooms/{id}/join-link`), or `None` when it does not exist.
+pub async fn mail_link<'e, E>(db: E, public_base_url: &str, room_id: Uuid) -> Result<Option<MailLink>, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let row: Option<(String, String)> = sqlx::query_as("SELECT join_code, delivery_mode FROM rooms WHERE id = $1")
+        .bind(room_id)
+        .fetch_optional(db)
+        .await?;
+    Ok(row.map(|(code, delivery)| MailLink {
+        url: url(public_base_url, &code),
+        in_person: delivery == crate::courses::DELIVERY_IN_PERSON,
+    }))
+}
+
 /// The admin switch [`MEET_DELIVERY_KEY`] (default on).
 pub async fn meet_delivery_enabled<'e, E>(db: E) -> Result<bool, sqlx::Error>
 where

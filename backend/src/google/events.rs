@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use uuid::Uuid;
 
 use crate::timezone::parse_tz;
 
@@ -31,39 +30,32 @@ pub fn event_summary(room_name: &str, title: Option<&str>) -> String {
 }
 
 pub struct DescriptionInput<'a> {
-    /// Session page for a single event, halaqah page for a series.
-    pub afifa_link: &'a str,
-    pub is_series: bool,
-    pub meet_url: Option<&'a str>,
+    /// AF-030: the series' join link (`/j/xxxx-xxxx`), for a single event
+    /// and for the weekly one alike.
+    pub join_link: &'a str,
+    /// A حضوري series: the place (then its line replaces the sentence).
+    pub place_name: Option<&'a str>,
     pub teacher_name: &'a str,
 }
 
-/// Plain-text description, Arabic first, Afifa link on the first line.
+/// Plain-text description, Arabic first, the join link on the first line,
+/// then the fixed sentence of plan 7.1 (or the place for حضوري). AF-030: the
+/// same in every mode (no Meet address, never `conferenceData`), so a switch
+/// to Meet changes nothing in the calendar and Google sends no update.
 pub fn event_description(input: &DescriptionInput<'_>) -> String {
     let mut ar: Vec<String> = Vec::new();
     let mut en: Vec<String> = Vec::new();
-    if input.is_series {
-        ar.push(format!(
-            "رابط سلسلة الحلقات في عفيفة (ادخل منه إلى الحلقة ليُسجَّل حضورك): {}",
-            input.afifa_link
-        ));
-        en.push(format!(
-            "Afifa halaqah page (join from here to record attendance): {}",
-            input.afifa_link
-        ));
-    } else {
-        ar.push(format!(
-            "رابط الحلقة في عفيفة (يسجّل حضورك): {}",
-            input.afifa_link
-        ));
-        en.push(format!(
-            "Afifa session link (records attendance): {}",
-            input.afifa_link
-        ));
-    }
-    if let Some(meet) = input.meet_url {
-        ar.push(format!("رابط Google Meet: {meet}"));
-        en.push(format!("Google Meet link: {meet}"));
+    ar.push(format!("رابط الانضمام في عفيفة: {}", input.join_link));
+    en.push(format!("Afifa join link: {}", input.join_link));
+    match input.place_name.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(place) => {
+            ar.push(format!("المكان: {place}"));
+            en.push(format!("Place: {place}"));
+        }
+        None => {
+            ar.push(crate::notifications::join_sentence("ar").to_string());
+            en.push(crate::notifications::join_sentence("en").to_string());
+        }
     }
     let teacher = input.teacher_name.trim();
     if !teacher.is_empty() {
@@ -76,15 +68,16 @@ pub fn event_description(input: &DescriptionInput<'_>) -> String {
     let mut out: Vec<String> = ar.iter().map(|l| rtl_line(l)).collect();
     out.push("—".to_string());
     out.extend(en);
-    out.join("\n")
+    out.join("
+")
 }
 
-/// `Google Meet` for Meet sessions, the Afifa link otherwise.
-pub fn event_location(is_meet: bool, afifa_link: &str) -> String {
-    if is_meet {
-        "Google Meet".to_string()
-    } else {
-        afifa_link.to_string()
+/// AF-030: the join link, or the place of a حضوري series; the same in every
+/// mode (never "Google Meet").
+pub fn event_location(join_link: &str, place_name: Option<&str>) -> String {
+    match place_name.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(place) => place.to_string(),
+        None => join_link.to_string(),
     }
 }
 
@@ -132,16 +125,6 @@ pub fn attendees_json(emails: &[String]) -> Value {
     Value::Array(emails.iter().map(|e| json!({ "email": e })).collect())
 }
 
-/// `conferenceData.createRequest` for a new Google Meet link.
-pub fn meet_create_request(request_id: &str) -> Value {
-    json!({
-        "createRequest": {
-            "requestId": request_id,
-            "conferenceSolutionKey": {"type": "hangoutsMeet"},
-        }
-    })
-}
-
 /// Hex SHA-256 of the parts joined with a separator.
 pub fn hash_parts(parts: &[&str]) -> String {
     let mut h = Sha256::new();
@@ -166,13 +149,6 @@ pub fn attendees_hash(emails: &[String]) -> String {
     hash_parts(&sorted)
 }
 
-/// Meet `requestId`: derived from the job id (plan 4.5) plus the unit and the
-/// attempt, so a retried job sends a new id after a failed creation.
-pub fn meet_request_id(job_id: Uuid, unit_key: &str, attempt: i32) -> String {
-    let full = hash_parts(&[&job_id.to_string(), unit_key, &attempt.to_string()]);
-    full[..32].to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,22 +162,33 @@ mod tests {
     }
 
     #[test]
-    fn description_puts_afifa_link_first_and_arabic_before_english() {
+    fn description_puts_the_join_link_first_and_never_a_meet_link() {
         let d = event_description(&DescriptionInput {
-            afifa_link: "https://afifa.example/sessions/1",
-            is_series: false,
-            meet_url: Some("https://meet.google.com/abc-defg-hij"),
+            join_link: "https://afifa.example/j/k7m2-p9xd",
+            place_name: None,
             teacher_name: "مريم",
         });
         let lines: Vec<&str> = d.lines().collect();
-        assert!(lines[0].starts_with("رابط الحلقة في عفيفة"));
+        assert!(lines[0].starts_with("رابط الانضمام في عفيفة"));
+        assert!(lines[0].ends_with("https://afifa.example/j/k7m2-p9xd"));
+        assert_eq!(lines[1], crate::notifications::join_sentence("ar"));
         // AF-019 phase 3: the teacher is «أميرة الحلقة».
         assert!(lines.contains(&"أميرة سلسلة الحلقات: مريم"));
         assert!(lines.contains(&"Teacher: مريم"));
-        assert!(lines[0].ends_with("https://afifa.example/sessions/1"));
-        assert!(lines[1].contains("https://meet.google.com/abc-defg-hij"));
         let sep = lines.iter().position(|l| *l == "—").unwrap();
-        assert!(lines[sep + 1].starts_with("Afifa session link"));
+        assert!(lines[sep + 1].starts_with("Afifa join link"));
+        assert_eq!(lines[sep + 2], crate::notifications::join_sentence("en"));
+        assert!(!d.contains("meet.google.com") && !d.contains("Google Meet link"));
+        assert_eq!(event_location("https://afifa.example/j/k7m2-p9xd", None), "https://afifa.example/j/k7m2-p9xd");
+        // حضوري: the place instead of the sentence, and as the location.
+        let d = event_description(&DescriptionInput {
+            join_link: "https://afifa.example/j/k7m2-p9xd",
+            place_name: Some("قاعة النور"),
+            teacher_name: "",
+        });
+        assert!(d.contains("المكان: قاعة النور") && d.contains("Place: قاعة النور"));
+        assert!(!d.contains(crate::notifications::join_sentence("ar")));
+        assert_eq!(event_location("https://afifa.example/j/k7m2-p9xd", Some("قاعة النور")), "قاعة النور");
     }
 
     #[test]
@@ -246,14 +233,5 @@ mod tests {
         let b = vec!["a@x.org".to_string(), "b@x.org".to_string()];
         assert_eq!(attendees_hash(&a), attendees_hash(&b));
         assert_ne!(hash_parts(&["a", "bc"]), hash_parts(&["ab", "c"]));
-    }
-
-    #[test]
-    fn meet_request_id_changes_per_attempt_and_is_stable_per_attempt() {
-        let job = Uuid::new_v4();
-        assert_eq!(meet_request_id(job, "group:1", 0), meet_request_id(job, "group:1", 0));
-        assert_ne!(meet_request_id(job, "group:1", 0), meet_request_id(job, "group:1", 1));
-        assert_ne!(meet_request_id(job, "group:1", 0), meet_request_id(job, "group:2", 0));
-        assert_eq!(meet_request_id(job, "group:1", 0).len(), 32);
     }
 }

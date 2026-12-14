@@ -433,7 +433,8 @@ async fn t_scope_single_object_status() {
         let r = f.req(Method::POST, "/api/livekit/token", Some(body.clone()), *who).await;
         fail.status(*who, "POST /api/livekit/token", &r, *code);
     }
-    let want_meet = [409, 409, 403, 403, 409, 403, 403, 403];
+    // AF-030: join-meet is gone (410 for everyone; joining is the join link).
+    let want_meet = [410; 8];
     let path = format!("/api/sessions/{}/join-meet", f.s1);
     for (who, code) in EVERYONE.iter().zip(want_meet.iter()) {
         let r = f.req(Method::POST, &path, None, *who).await;

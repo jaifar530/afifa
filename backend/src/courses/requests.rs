@@ -501,11 +501,13 @@ pub async fn email_students(
         .fetch_one(&mut *conn)
         .await?;
     let base = config.app_base_url.trim_end_matches('/').to_string();
+    // AF-030 (plan 7.2 row 4): a moved حلقة carries the join link.
+    let link = crate::join_link::mail_link(&mut *conn, &config.public_base_url, room_id).await?;
     let students = approved_students(conn, room_id).await?;
     let n = students.len();
     for s in students {
         let locale = s.preferred_language.as_str();
-        let (key, vars) = match notice {
+        let (key, mut vars) = match notice {
             StudentNotice::Moved { session_id, title, at } => (
                 "session_rescheduled",
                 TemplateVars::new()
@@ -543,6 +545,11 @@ pub async fn email_students(
                     ),
             ),
         };
+        if key == "session_rescheduled" {
+            if let Some(link) = &link {
+                vars = link.add_to(vars);
+            }
+        }
         enqueue_in_tx(conn, config, key, locale, &s.email, Some(s.id), vars).await?;
     }
     Ok(n)

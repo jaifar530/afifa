@@ -786,9 +786,10 @@ async fn t_in_person_join_refused() {
     let r = f.post("/api/livekit/token", json!({ "session_id": s }), T1).await;
     assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.text);
     assert_eq!(code(&r), "in_person_session");
+    // AF-030: join-meet is gone for every حلقة (410).
     let r = f.post(&format!("/api/sessions/{s}/join-meet"), json!({}), T1).await;
-    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.text);
-    assert_eq!(code(&r), "in_person_session");
+    assert_eq!(r.status, StatusCode::GONE, "{}", r.text);
+    assert_eq!(code(&r), "gone");
     sqlx::query("UPDATE sessions SET status = 'scheduled' WHERE id = $1")
         .bind(s)
         .execute(&f.pool)

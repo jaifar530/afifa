@@ -43,15 +43,14 @@ pub fn effective_venue(venue: Option<&str>, has_meet_link: bool, delivery_enable
     }
 }
 
-/// Applies [`effective_venue`] to a session payload. The calendar's Meet
-/// link (`meet_url`) is offered only for sessions whose venue is Meet in
-/// effect.
+/// Applies [`effective_venue`] to a session payload. AF-030 (plan 6.4,
+/// contract 2.5): `meet_url` is always null; the raw Meet address leaves the
+/// server only in the answer of `POST /api/join/{code}` (and to staff in the
+/// venue answers). `has_meet_link` tells whether one exists.
 pub fn apply_session_venue(session: &mut crate::api::types::SessionPublic, delivery_enabled: bool) {
     let venue = effective_venue(session.venue.as_deref(), session.has_meet_link, delivery_enabled);
     session.venue = Some(venue.to_string());
-    if venue != sync::VENUE_MEET {
-        session.meet_url = None;
-    }
+    session.meet_url = None;
 }
 
 /// Shared HTTP client for Google calls (20 s timeout).

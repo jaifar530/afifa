@@ -181,7 +181,8 @@ struct CourseReminderRow {
     room_name: String,
     course_tz: String,
     delivery_mode: String,
-    meet_url: Option<String>,
+    /// AF-030: the series' join code.
+    join_code: String,
     place_name: Option<String>,
     user_id: Uuid,
     email: String,
@@ -208,7 +209,7 @@ async fn course_student_reminders(
     let rows: Vec<CourseReminderRow> = sqlx::query_as(
         "SELECT s.id AS session_id, s.title, s.sequence_no, s.scheduled_at, r.name AS room_name, \
          c.timezone AS course_tz, r.delivery_mode, \
-         CASE WHEN COALESCE(s.venue, r.venue) = 'google_meet' THEN s.meet_url END AS meet_url, \
+         r.join_code, \
          (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name, \
          u.id AS user_id, u.email, u.preferred_language, u.timezone AS user_timezone \
          FROM sessions s JOIN rooms r ON r.id = s.room_id JOIN courses c ON c.id = r.course_id \
@@ -266,11 +267,12 @@ async fn course_student_reminders(
             .with("session_title", attendance::session_label(locale, row.title.as_deref(), row.sequence_no))
             .with("room_name", row.room_name)
             .with("session_time", session_time)
-            .with("session_url", format!("{}/sessions/{}", base_url(config), row.session_id));
+            .with("session_url", format!("{}/sessions/{}", base_url(config), row.session_id))
+            // AF-030 (plan 7.2 row 3): the join link is the button, with the
+            // sentence online and the place for حضوري; never a Meet address.
+            .with("join_url", crate::join_link::url(&config.public_base_url, &row.join_code));
         if row.delivery_mode == crate::courses::DELIVERY_IN_PERSON {
             vars = vars.with("place_name", row.place_name.unwrap_or_default());
-        } else if let Some(meet) = row.meet_url.filter(|u| !u.trim().is_empty()) {
-            vars = vars.with("meet_url", meet);
         }
         let id = enqueue_in_tx_returning_id(
             &mut tx,

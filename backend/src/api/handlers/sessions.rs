@@ -210,7 +210,7 @@ pub(crate) async fn fetch_session_public(
     let row: Option<SessionPublic> = sqlx::query_as::<Postgres, SessionPublic>(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, NULL::text AS meet_url, (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE s.id = $1",
@@ -264,7 +264,7 @@ pub async fn list_sessions(
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, NULL::text AS meet_url, (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE 1=1",
@@ -423,7 +423,7 @@ pub async fn list_for_room(
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, NULL::text AS meet_url, (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE s.room_id = ",
@@ -448,7 +448,7 @@ pub async fn upcoming(
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
          s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
-         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, s.meet_url, (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
+         r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, NULL::text AS meet_url, (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, s.sequence_no, r.delivery_mode, r.course_id, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE s.status::text = 'scheduled' \
@@ -1423,6 +1423,11 @@ async fn notify_session_update(
     };
 
     let base = state.config.app_base_url.trim_end_matches('/');
+    // AF-030 (plan 7.2 row 4): a rescheduled حلقة carries the join link.
+    let link = crate::join_link::mail_link(&state.db, &state.config.public_base_url, after.room_id)
+        .await
+        .ok()
+        .flatten();
     // No title: the templates then name the halaqah instead (never an English placeholder).
     let session_title = after.title.clone().unwrap_or_default();
     let template_key = if cancelled {
@@ -1445,11 +1450,15 @@ async fn notify_session_update(
                 .with("session_time", session_time)
                 .with("app_url", format!("{base}/rooms/{}", after.room_id))
         } else {
-            TemplateVars::new()
+            let vars = TemplateVars::new()
                 .with("session_title", session_title.clone())
                 .with("room_name", after.room_name.clone())
                 .with("session_time", session_time)
-                .with("session_url", format!("{base}/sessions/{}", after.id))
+                .with("session_url", format!("{base}/sessions/{}", after.id));
+            match &link {
+                Some(link) => link.add_to(vars),
+                None => vars,
+            }
         };
         if let Err(e) = enqueue(
             &state.db,
@@ -1490,12 +1499,30 @@ pub async fn session_ics(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
+    // AF-030 (plan 7.2 row 9): `URL` and description are the series' join
+    // link (whoever may read this file — the series' staff and approved
+    // seats — may see it), with the fixed sentence, or the place for a حضوري
+    // series; never a Meet address. Without a visible code (an older seat
+    // state): the حلقة's page, as before.
     let base = state.config.public_base_url.trim_end_matches('/');
-    let join_url = format!("{base}/sessions/{id}");
-    let meet_url = session
-        .meet_url
-        .clone()
-        .filter(|_| session.venue.as_deref() == Some("google_meet"));
+    let codes = crate::join_link::visible_codes(&state.db, auth.actor(), &[session.room_id])
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let join_url = match codes.get(&session.room_id) {
+        Some(display) => format!("{base}/j/{display}"),
+        None => format!("{base}/sessions/{id}"),
+    };
+    let locale: String = sqlx::query_scalar("SELECT preferred_language FROM users WHERE id = $1")
+        .bind(auth.id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .unwrap_or_else(|| "ar".to_string());
+    let note = if session.delivery_mode.as_deref() == Some(crate::courses::DELIVERY_IN_PERSON) {
+        session.place_name.clone().filter(|p| !p.trim().is_empty())
+    } else {
+        Some(crate::notifications::join_sentence(&locale).to_string())
+    };
 
     let body = build_session_ics(&SessionIcsInput {
         session_id: session.id,
@@ -1505,7 +1532,7 @@ pub async fn session_ics(
         scheduled_at: session.scheduled_at,
         duration_minutes: session.duration_minutes,
         join_url,
-        meet_url,
+        note,
     });
 
     Ok(ics_calendar_response(body))

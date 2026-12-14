@@ -22,7 +22,7 @@ pub use provider::build_provider;
 pub use queue::{enqueue, enqueue_in_tx, enqueue_in_tx_until};
 pub use scheduler::{run_jobs, spawn_scheduler, JobReport};
 pub use session_summary::enqueue_session_summaries;
-pub use templates::{render, TemplateVars};
+pub use templates::{join_sentence, render, TemplateVars};
 pub use worker::spawn_worker;
 
 /// A background job that would queue more than this many emails in one run is
