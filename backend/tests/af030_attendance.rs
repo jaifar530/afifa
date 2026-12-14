@@ -371,6 +371,32 @@ async fn t_meet_proposal_follows_the_course_late_limit() {
     );
     assert_eq!(f.row(&sheet, St1)["join_clicks"], 2);
 
+    // The series moves to the Afifa room afterwards (not a switch: the
+    // حلقة is not running). The sheet follows the mode in effect now
+    // (`live`), so her Meet openings are no longer openings on it; her
+    // arrival, her clicks and the proposals stay (display only).
+    sqlx::query("UPDATE rooms SET venue = 'livekit' WHERE id = $1")
+        .bind(room)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let sheet = f.sheet(s).await;
+    assert_eq!(sheet["kind"], "live", "{sheet}");
+    assert!(sheet["venue_switched_at"].is_null());
+    let st1 = f.row(&sheet, St1);
+    assert_eq!(st1["link_openings"], 0, "{st1}");
+    assert!(st1["first_link_opening_at"].is_null());
+    assert_eq!(time_of(&st1["joined_at"]), Some(t0 - Duration::minutes(10)));
+    assert_eq!(st1["join_clicks"], 2);
+    for (w, proposed) in [
+        (St1, "present"),
+        (St2, "present"),
+        (St3, "late"),
+        (St4, "absent"),
+    ] {
+        assert_eq!(f.row(&sheet, w)["proposed"], proposed, "{w:?}");
+    }
+
     // A free halaqah on Meet uses the default limit of 10 minutes.
     let (free, fs) = f.free_room(t0 + Duration::days(1), "scheduled").await;
     sqlx::query("UPDATE rooms SET venue = 'google_meet', meet_link = $2 WHERE id = $1")
