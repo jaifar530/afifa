@@ -150,13 +150,11 @@ export function MeetLinkPicker({
   useEffect(() => {
     setRow(preselectRow({ source, link, seriesLink, availability }));
     setDraft(source === "google" ? "" : link ?? "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the stored link changes
   }, [link, source, seriesLink]);
 
   // Status arrived after the first render: preselect row A for a connected أميرة.
   useEffect(() => {
     setRow((current) => current ?? preselectRow({ source, link, seriesLink, availability }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the connection changes
   }, [availability.connected, availability.shown]);
 
   const rowsShown = autoShown || !!seriesLink;

@@ -49,16 +49,16 @@ export function SessionDeliveryCard({ sessionId, roomId, seriesVenue, teacherId 
   const live = data?.status === "in_progress";
   const googleStatus = useGoogleStatus(meetOn && !!data && !live);
   const inEffect = useMeetLinkInEffect(sessionId, roomId, meetOn && live && data?.venue === "google_meet");
+  const [choice, setChoice] = useState<Choice>("follow");
+  const [draft, setDraft] = useState("");
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string; live?: boolean } | null>(null);
   const replace = useCreateMeetSpace(
     roomId,
     sessionId,
     () => setMessage({ kind: "ok", text: t("meetLink.newNowDone") }),
     (text) => setMessage({ kind: "error", text }),
   );
-  const [choice, setChoice] = useState<Choice>("follow");
-  const [draft, setDraft] = useState("");
-  const [switchOpen, setSwitchOpen] = useState(false);
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string; live?: boolean } | null>(null);
 
   const save = useSetSessionVenue(
     sessionId,
