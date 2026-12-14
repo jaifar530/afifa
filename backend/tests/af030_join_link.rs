@@ -51,6 +51,9 @@ enum Who {
     St3,
     St4,
     St5,
+    /// AF-038: a مشرفة المنصة (AF-031); not in [`ALL`], so the AF-030
+    /// matrices keep their rows.
+    P,
 }
 use Who::*;
 
@@ -62,6 +65,7 @@ fn role(w: Who) -> &'static str {
         S1 | S2 => "supervisor",
         T1 | T2 => "teacher",
         St1 | St2 | St3 | St4 | St5 => "student",
+        P => "platform_staff",
     }
 }
 
@@ -99,7 +103,7 @@ impl Fx {
         let state = state(pool.clone(), cfg.clone());
         let app = app(state.clone());
         let mut ids = HashMap::new();
-        for w in ALL {
+        for w in ALL.into_iter().chain([P]) {
             let (id, _) = insert_password_user(&pool, role(w), PW).await;
             sqlx::query("UPDATE users SET email_verified_at = NOW(), name = $2 WHERE id = $1")
                 .bind(id)
@@ -1897,4 +1901,213 @@ async fn t_join_code_in_series_rows_and_her_own_seat() {
         .execute(&f.pool)
         .await
         .unwrap();
+}
+
+// ───────────────────── AF-038: مشرفة المنصة (AF-031) on the join link ─────────────────────
+
+/// Audit rows of `action` written by `w`.
+async fn audit_count(f: &Fx, action: &str, w: Who) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE action = $1 AND actor_id = $2")
+        .bind(action)
+        .bind(f.id(w))
+        .fetch_one(&f.pool)
+        .await
+        .unwrap()
+}
+
+/// AF-038: a مشرفة المنصة is to every series what the admin is
+/// (`RoomRelation::Admin`): she observes, may manage, her opening is logged
+/// as an observer's and never writes attendance, in every join state.
+#[tokio::test]
+async fn t_af038_platform_staff_join_answers_like_the_admin() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    // Meet in progress: the Meet address, observer, can manage.
+    let room = f.room(T1, "meet").await;
+    let s = f
+        .session(room, Utc::now() - Duration::minutes(5), "in_progress")
+        .await;
+    for w in [A, P] {
+        let r = f.join(room, w).await;
+        assert_eq!(r.status, StatusCode::OK, "{w:?} {}", r.text);
+        assert_eq!(r.json["relation"], "observer", "{w:?}");
+        assert_eq!(r.json["state"], "enter", "{w:?}");
+        assert_eq!(r.json["url"], LINK, "{w:?}");
+        assert_eq!(r.json["room_id"], json!(room), "{w:?}");
+        assert_eq!(r.json["can_manage"], true, "{w:?}");
+        assert!(f.row(s, w).await.is_none(), "{w:?}: no attendance row");
+    }
+    let r = f.status(room, P).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["state"], "enter");
+    let hits = f.hits(room).await;
+    assert_eq!(hits.len(), 2, "one opening each, none for the status call");
+    assert_eq!((hits[1].0, hits[1].2.as_str()), (f.id(P), "observer"));
+
+    // Afifa room in progress: the live page.
+    let afifa = f.room(T1, "afifa").await;
+    f.session(afifa, Utc::now() - Duration::minutes(5), "in_progress")
+        .await;
+    let r = f.join(afifa, P).await;
+    assert_eq!(
+        (r.json["state"].as_str(), r.json["mode"].as_str(), r.json["relation"].as_str()),
+        (Some("enter"), Some("livekit"), Some("observer")),
+        "{}",
+        r.text
+    );
+    // Scheduled in the window: she waits for the أميرة, as the admin does.
+    let soon = f.room(T1, "afifa").await;
+    f.session(soon, Utc::now() + Duration::minutes(5), "scheduled")
+        .await;
+    for w in [A, P] {
+        let r = f.join(soon, w).await;
+        assert_eq!(r.json["state"], "wait_start", "{w:?} {}", r.text);
+    }
+    // Days ahead: not open yet.
+    let later = f.room(T1, "afifa").await;
+    f.session(later, Utc::now() + Duration::days(3), "scheduled")
+        .await;
+    let r = f.join(later, P).await;
+    assert_eq!(r.json["state"], "not_open", "{}", r.text);
+    // In person: the place.
+    let hall = f.room(T1, "in_person").await;
+    f.session(hall, Utc::now() + Duration::minutes(5), "scheduled")
+        .await;
+    let r = f.join(hall, P).await;
+    assert_eq!(r.json["state"], "in_person", "{}", r.text);
+    // A series of another أميرة, out of every supervisor's scope: still hers.
+    let other = f.room(T2, "afifa").await;
+    f.session(other, Utc::now() + Duration::days(3), "scheduled")
+        .await;
+    let r = f.join(other, P).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["relation"], "observer");
+}
+
+/// AF-038: the reads and writes of AF-030 for a مشرفة المنصة: the link, the
+/// venues, the openings, the code in payloads, a series and a حلقة moved
+/// to Meet and back, the switch of a حلقة in progress, and «رابط جديد»
+/// (`share_links_all`, which she holds).
+#[tokio::test]
+async fn t_af038_platform_staff_links_venues_and_regenerate() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    let room = f.room(T2, "afifa").await;
+    let link = f.link(room).await;
+    let s = f
+        .session(room, Utc::now() + Duration::days(2), "scheduled")
+        .await;
+    for uri in [
+        format!("/api/rooms/{room}/join-link"),
+        format!("/api/rooms/{room}/venue"),
+        format!("/api/sessions/{s}/venue"),
+        format!("/api/sessions/{s}/join-hits"),
+        format!("/api/rooms/{room}"),
+        format!("/api/sessions/{s}"),
+    ] {
+        let r = f.get(&uri, P).await;
+        assert_eq!(r.status, StatusCode::OK, "{uri} {}", r.text);
+    }
+    let r = f.get(&format!("/api/rooms/{room}"), P).await;
+    assert_eq!(r.json["join_code"], json!(link));
+    let r = f.get(&format!("/api/sessions/{s}"), P).await;
+    assert_eq!(r.json["join_code"], json!(link));
+
+    // The series to Meet and back.
+    let r = f
+        .put(
+            &format!("/api/rooms/{room}/venue"),
+            json!({ "venue": "google_meet", "meet_link": LINK }),
+            P,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let r = f
+        .put(&format!("/api/rooms/{room}/venue"), json!({ "venue": "livekit" }), P)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(audit_count(&f, "venue_changed", P).await, 2);
+
+    // A حلقة in progress switched to Meet by her.
+    let live = f
+        .session(room, Utc::now() - Duration::minutes(5), "in_progress")
+        .await;
+    let r = f
+        .put(
+            &format!("/api/sessions/{live}/venue"),
+            json!({ "venue": "google_meet", "meet_link": LINK }),
+            P,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(audit_count(&f, "session_venue_switched", P).await, 1);
+
+    // «رابط جديد»: hers and the admin's; not the أميرة's or her مشرفة's.
+    for w in [T2, S1, St1] {
+        let r = f
+            .post(&format!("/api/rooms/{room}/join-link/regenerate"), json!({}), w)
+            .await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{w:?}");
+    }
+    let r = f
+        .post(&format!("/api/rooms/{room}/join-link/regenerate"), json!({}), P)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let new = r.json["display"].as_str().unwrap().to_string();
+    assert_ne!(new, link);
+    assert_eq!(f.link(room).await, new);
+    assert_eq!(audit_count(&f, "join_code_regenerated", P).await, 1);
+}
+
+/// AF-038: AF-030's «السماح بالحلقات على Google Meet» is a platform switch
+/// (AF-031 plan 2): a مشرفة المنصة reads it and is refused a change, also in
+/// a body that mixes it with the support contact she may change; the super
+/// admin changes it, with a `setting_changed` row.
+#[tokio::test]
+async fn t_af038_meet_delivery_switch_is_the_super_admins() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    let r = f.get("/api/admin/settings", P).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["meet_delivery_enabled"], true);
+    let email_before = r.json["support_email"].clone();
+    for body in [
+        json!({ "meet_delivery_enabled": false }),
+        json!({ "meet_delivery_enabled": false, "support_email": "help-af038@example.org" }),
+    ] {
+        let r = f.put("/api/admin/settings", body.clone(), P).await;
+        assert_eq!(
+            (r.status, code_of(&r)),
+            (StatusCode::FORBIDDEN, "app_settings_required"),
+            "{body} {}",
+            r.text
+        );
+    }
+    let r = f.get("/api/admin/settings", A).await;
+    assert_eq!(r.json["meet_delivery_enabled"], true, "nothing written");
+    assert_eq!(r.json["support_email"], email_before, "nothing written");
+    assert_eq!(audit_count(&f, "setting_changed", P).await, 0);
+    // The support contact alone stays hers.
+    let r = f
+        .put("/api/admin/settings", json!({ "support_email": email_before }), P)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    // Neither أميرة nor مشرفة الأميرات reads the page.
+    for w in [T1, S1] {
+        let r = f.get("/api/admin/settings", w).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{w:?}");
+    }
+    // The super admin.
+    let before = audit_count(&f, "setting_changed", A).await;
+    f.set_meet_delivery(false).await;
+    let details: Value = sqlx::query_scalar(
+        "SELECT details FROM audit_log WHERE action = 'setting_changed' AND actor_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(f.id(A))
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(details, json!({ "key": "meet_delivery_enabled", "from": true, "to": false }));
+    assert_eq!(audit_count(&f, "setting_changed", A).await, before + 1);
+    f.set_meet_delivery(true).await;
 }

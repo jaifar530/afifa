@@ -68,6 +68,7 @@ import { useCalendarSessions, useCreateInstantSession, useUpcomingSessions } fro
 import { useCertificateTemplates } from "../../data/certificates";
 import { sessionTitle } from "../../lib/sessionTitle";
 import { InPersonPlace, isInPerson } from "../../components/courses/InPersonPlace";
+import { mayRegenerateJoinLink } from "../../lib/joinLink";
 
 /**
  * AF-019: edit and manage this halaqah (`room_edit` on it). Phase 5: from the
@@ -557,7 +558,7 @@ export function RoomDetailPage() {
                   : null
               }
               staff={!joinedAsStudent}
-              mayRegenerate={can(user, "share_links_all")}
+              mayRegenerate={mayRegenerateJoinLink(user)}
             />
           ) : null}
           {showActions ? <DeliveryModeCard roomId={room.id} isArchived={isArchived} placeName={room.place_name} /> : null}

@@ -105,7 +105,7 @@ export interface JoinLinkCardProps {
   whenText?: string | null;
   /** The series' staff: copy, WhatsApp; a student: copy only. */
   staff: boolean;
-  /** The admin: «رابط جديد». */
+  /** «رابط جديد»: `share_links_all` (super admin, مشرفة المنصة; AF-038). */
   mayRegenerate?: boolean;
 }
 

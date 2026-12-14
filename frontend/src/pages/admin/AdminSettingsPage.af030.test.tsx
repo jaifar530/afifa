@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // AF-030: «السماح بعقد الحلقات على Google Meet» on /admin/settings (on by default).
+// AF-038: a platform switch (AF-031): the super admin changes it; a مشرفة المنصة sees it disabled.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -40,6 +41,8 @@ vi.mock("../../components/admin/InstitutionsCard", () => ({ InstitutionsCard: ()
 vi.mock("../../components/courses/PlacesCard", () => ({ PlacesCard: () => null }));
 
 import { AdminSettingsPage } from "./AdminSettingsPage";
+import { useAuthStore } from "../../stores/authStore";
+import { platformStaff, superAdmin } from "../../test/af031Users";
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -63,6 +66,7 @@ describe("AdminSettingsPage: Meet switch", () => {
       meet_delivery_enabled: true,
     };
     put.mockClear();
+    useAuthStore.setState({ user: superAdmin(), isLoading: false });
   });
 
   it("shows the switch on and turns it off", async () => {
@@ -83,5 +87,18 @@ describe("AdminSettingsPage: Meet switch", () => {
     await waitFor(() => expect(screen.getByTestId("male-registration-switch")).not.toBeDisabled());
     expect(sw).toHaveAttribute("aria-checked", "true");
     expect(sw).toBeDisabled();
+  });
+
+  it("AF-038: a مشرفة المنصة sees it disabled with the reason, and cannot send it", async () => {
+    useAuthStore.setState({ user: platformStaff(), isLoading: false });
+    renderPage();
+    const sw = await screen.findByTestId("meet-delivery-switch");
+    await waitFor(() => expect(screen.getByTestId("support-switch")).toBeEnabled());
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    expect(sw).toBeDisabled();
+    expect(sw).toHaveAttribute("aria-describedby", "meet-delivery-switch-label-note");
+    expect(document.getElementById("meet-delivery-switch-label-note")).toHaveTextContent("adminSettings.superAdminOnly");
+    fireEvent.click(sw);
+    expect(put).not.toHaveBeenCalled();
   });
 });

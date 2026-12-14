@@ -3,6 +3,7 @@
 // AF-030: helpers for the series join link (`/j/<code>`) and the mode in effect.
 
 import type { SessionPublic } from "../types";
+import { can } from "./permissions";
 
 /** The in-app path of a join link, `/j/k7m2-p9xd`. */
 export function joinPath(code: string): string {
@@ -42,4 +43,13 @@ export function sessionJoinPath(
 export function isDesktopPointer(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
   return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
+
+/**
+ * AF-038: «رابط جديد» (replace a series' join code) follows the server's
+ * rule, `share_links_all`: the super admin and the مشرفة المنصة (AF-031),
+ * not the أميرة or مشرفة الأميرات.
+ */
+export function mayRegenerateJoinLink(user: { permissions?: readonly string[] | null } | null | undefined): boolean {
+  return can(user, "share_links_all");
 }
