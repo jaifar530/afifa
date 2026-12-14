@@ -89,7 +89,8 @@ pub fn routes() -> Router<AppState> {
 
 /// Start the calendar worker (when the calendar is configured) and the
 /// stuck-حلقة job (always; AF-030: any `in_progress` حلقة 30 minutes past its
-/// end whose room is not in memory, in either mode).
+/// end whose room is not in memory, in either mode, found stuck on two
+/// consecutive runs: [`handlers::StuckJob`]).
 pub fn spawn_background(state: AppState) {
     let cfg = state.config.google.clone();
     if cfg.calendar_ready() {
@@ -111,9 +112,11 @@ pub fn spawn_background(state: AppState) {
         // a حلقة running over time must not be completed in that gap).
         let first = tokio::time::Instant::now() + STUCK_JOB_FIRST_RUN_AFTER;
         let mut interval = tokio::time::interval_at(first, Duration::from_secs(60));
+        // AF-030 phase B2: a حلقة is completed on its second stuck run.
+        let mut job = handlers::StuckJob::default();
         loop {
             interval.tick().await;
-            handlers::complete_stale_sessions(&state, chrono::Utc::now()).await;
+            job.run(&state, chrono::Utc::now()).await;
         }
     });
 }

@@ -278,6 +278,31 @@ pub async fn ws_session_handler(
             (s, msg.to_string())
         })?;
 
+    // AF-030 (contract 2.4): a حلقة on Google Meet has no Afifa room. The
+    // refusal goes through the socket (a browser cannot read a refused
+    // handshake): `error` with `code: venue_is_meet`, then the socket closes.
+    // Same rule as the join link (`join_link::session_mode`), so the page and
+    // the link never disagree.
+    let mode = crate::join_link::session_mode(&state.db, session_id)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "session mode lookup failed");
+            (StatusCode::INTERNAL_SERVER_ERROR, "error".to_string())
+        })?;
+    if mode == Some(crate::join_link::Mode::GoogleMeet) {
+        tracing::info!(%session_id, user_id = %claims.sub, "WebSocket join refused: the session is on Google Meet");
+        return Ok(ws.on_upgrade(|mut socket| async move {
+            let msg = ServerMessage::Error {
+                message: "The session is on Google Meet".to_string(),
+                code: Some(crate::api::ws::messages::CODE_VENUE_IS_MEET.to_string()),
+            };
+            if let Ok(text) = msg.to_ws_text() {
+                let _ = socket.send(Message::Text(text.into())).await;
+            }
+            let _ = socket.close().await;
+        }));
+    }
+
     tracing::info!(
         %session_id,
         user_id = %claims.sub,
@@ -326,15 +351,9 @@ async fn handle_socket(
             tracing::warn!(err = e, "join_session failed");
             let mut socket = socket;
             let msg = match e {
-                "room_full" => ServerMessage::Error {
-                    message: "Room is full".to_string(),
-                },
-                "session_mismatch" => ServerMessage::Error {
-                    message: "Session mismatch".to_string(),
-                },
-                _ => ServerMessage::Error {
-                    message: "Could not join session".to_string(),
-                },
+                "room_full" => ServerMessage::error("Room is full"),
+                "session_mismatch" => ServerMessage::error("Session mismatch"),
+                _ => ServerMessage::error("Could not join session"),
             };
             if let Ok(text) = msg.to_ws_text() {
                 let _ = socket.send(Message::Text(text.into())).await;

@@ -55,6 +55,10 @@ pub struct AppState {
     /// AF-030: `POST /api/join/{code}` calls per user over the last minute
     /// (20 allowed).
     pub join_limiter: Arc<crate::login_limiter::FailureCounter>,
+    /// AF-030 (plan 4.3): how long the Afifa room stays open after a switch
+    /// to Google Meet ([`crate::join_link::switch::GRACE`]); a field so tests
+    /// can shorten it.
+    pub venue_switch_grace: std::time::Duration,
 }
 
 impl AppState {
@@ -99,6 +103,7 @@ impl AppState {
                 crate::api::handlers::join_link::POSTS_PER_MINUTE,
                 std::time::Duration::from_secs(60),
             )),
+            venue_switch_grace: crate::join_link::switch::GRACE,
         }
     }
 

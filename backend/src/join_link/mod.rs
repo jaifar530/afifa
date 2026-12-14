@@ -14,6 +14,7 @@
 
 pub mod meet_link;
 pub mod resolver;
+pub mod switch;
 
 use uuid::Uuid;
 

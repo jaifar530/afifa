@@ -369,6 +369,52 @@ async fn check_meet_allowed(state: &AppState, delivery_mode: &str, has_link: boo
     Ok(())
 }
 
+/// AF-030: a change of the series' mode or link is for its coming حلقات. A
+/// حلقة of the series in progress that follows the series (no override of its
+/// own) keeps the mode it is held in: when its mode in effect would change,
+/// the series' old venue is pinned as its override (and, when it was on Meet
+/// without a link of its own, the series' old link becomes its own). Moving the
+/// running حلقة is the switch of `PUT /api/sessions/{id}/venue` (plan 4.3),
+/// which tells the room and closes it; a series change would do neither.
+/// `except`: the حلقة the session request itself changes.
+#[allow(clippy::too_many_arguments)]
+async fn pin_running_sessions(
+    conn: &mut sqlx::PgConnection,
+    room_id: Uuid,
+    except: Option<Uuid>,
+    old_venue: &str,
+    old_link: Option<&str>,
+    new_venue: &str,
+    new_link: Option<&str>,
+    enabled: bool,
+) -> Result<u64, sqlx::Error> {
+    let running: Vec<(Uuid, Option<String>)> = sqlx::query_as(
+        "SELECT id, NULLIF(btrim(meet_link), '') FROM sessions          WHERE room_id = $1 AND status::text = 'in_progress' AND venue IS NULL AND id IS DISTINCT FROM $2",
+    )
+    .bind(room_id)
+    .bind(except)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut pinned = 0;
+    for (id, own) in running {
+        let before = super::effective_venue(Some(old_venue), own.is_some() || old_link.is_some(), enabled);
+        let after = super::effective_venue(Some(new_venue), own.is_some() || new_link.is_some(), enabled);
+        if before == after {
+            continue;
+        }
+        let keep_link = if before == VENUE_MEET && own.is_none() { old_link } else { own.as_deref() };
+        sqlx::query("UPDATE sessions SET venue = $2, meet_link = $3 WHERE id = $1")
+            .bind(id)
+            .bind(old_venue)
+            .bind(keep_link)
+            .execute(&mut *conn)
+            .await?;
+        tracing::info!(session_id = %id, "series mode changed while a حلقة runs: its mode is kept");
+        pinned += 1;
+    }
+    Ok(pinned)
+}
+
 /// `PUT /api/rooms/{id}/venue` with `{"venue": "livekit" | "google_meet",
 /// "meet_link"?: "…" | null}`. AF-030: Meet needs a valid pasted link (in the
 /// body or stored) and the admin switch; the calendar is no longer needed.
@@ -408,7 +454,20 @@ pub async fn set_room_venue(
         check_meet_allowed(&state, &delivery_mode, new_link.is_some()).await?;
     }
     let link_changed = new_link != old_link;
+    let enabled = crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)?;
     let mut tx = state.db.begin().await.map_err(server_error)?;
+    pin_running_sessions(
+        &mut tx,
+        room_id,
+        None,
+        &old_venue,
+        old_link.as_deref(),
+        venue,
+        new_link.as_deref(),
+        enabled,
+    )
+    .await
+    .map_err(server_error)?;
     sqlx::query("UPDATE rooms SET venue = $2 WHERE id = $1")
         .bind(room_id)
         .bind(venue)
@@ -542,8 +601,10 @@ pub async fn get_session_venue(
 /// `PUT /api/sessions/{id}/venue`: the حلقة's own mode (D11) and link.
 /// `apply_to_series` makes the choice the series' as well. A change of the
 /// mode in effect while the حلقة is in progress is a switch (plan 4.3):
-/// `venue_changed_at/by` are set and `switched` is true (the live-room side
-/// of the switch is phase B2).
+/// `venue_changed_at/by` are set, an audit row `session_venue_switched` is
+/// written, `switched` is true, and [`crate::join_link::switch::after_switch`]
+/// tells the room (and towards Meet stops the recording and closes the Afifa
+/// room after the grace).
 pub async fn set_session_venue(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
@@ -626,6 +687,8 @@ pub async fn set_session_venue(
         .execute(&mut *tx)
         .await
         .map_err(server_error)?;
+    let who = crate::audit::Who::from(&auth);
+    let label = format!("{} / {}", row.room_name, session_id);
     if switched {
         sqlx::query("UPDATE sessions SET venue_changed_at = now(), venue_changed_by = $2 WHERE id = $1")
             .bind(session_id)
@@ -633,9 +696,19 @@ pub async fn set_session_venue(
             .execute(&mut *tx)
             .await
             .map_err(server_error)?;
+        // Plan 4.3: the switch itself, by whom; mode values only (never the
+        // Meet link).
+        crate::audit::record(
+            &mut tx,
+            who,
+            crate::audit::Action::SessionVenueSwitched,
+            crate::audit::Target::session(session_id, &label),
+            json!({ "from": before, "to": after, "apply_to_series": to_series }),
+            crate::audit::known_ip(ip),
+        )
+        .await
+        .map_err(server_error)?;
     }
-    let who = crate::audit::Who::from(&auth);
-    let label = format!("{} / {}", row.room_name, session_id);
     let session_link_changed = new_session_link != row.session_link;
     if new_session_venue != row.session_venue || session_link_changed {
         crate::audit::record(
@@ -652,6 +725,18 @@ pub async fn set_session_venue(
     }
     if to_series {
         let room_link_changed = new_room_link != row.room_link;
+        pin_running_sessions(
+            &mut tx,
+            row.room_id,
+            Some(session_id),
+            &row.room_venue,
+            row.room_link.as_deref(),
+            &new_room_venue,
+            new_room_link.as_deref(),
+            enabled,
+        )
+        .await
+        .map_err(server_error)?;
         sqlx::query("UPDATE rooms SET venue = $2 WHERE id = $1")
             .bind(row.room_id)
             .bind(&new_room_venue)
@@ -689,6 +774,16 @@ pub async fn set_session_venue(
     let row = session_venue_row(&state.db, session_id)
         .await?
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
+    if switched {
+        // Plan 4.3: tell the room, and towards Meet stop the recording and
+        // close the Afifa room after the grace (D8).
+        let to = if after == VENUE_MEET {
+            crate::join_link::Mode::GoogleMeet
+        } else {
+            crate::join_link::Mode::Livekit
+        };
+        crate::join_link::switch::after_switch(&state, session_id, to, &row.join_code, row.venue_changed_at).await;
+    }
     Ok(Json(row.answer(session_id, enabled, Some(switched))))
 }
 
@@ -911,23 +1006,22 @@ pub async fn join_meet(
     Ok(Json(JoinMeetResponse { url }))
 }
 
-/// AF-030 (plan 3.2, D7): a حلقة left `in_progress` must not capture the
-/// join link. Any `in_progress` حلقة, in either mode, whose scheduled end
-/// plus 30 minutes has passed at `now` and whose room is not held in the
-/// server's memory is completed (a حلقة running over time with its room in
-/// memory is left to the idle job). Returns the completed ids.
-pub async fn complete_stale_sessions(state: &AppState, now: DateTime<Utc>) -> Vec<Uuid> {
+/// AF-030 (plan 3.2, D7): the SQL condition (on `sessions s`) of a stuck
+/// حلقة: `in_progress`, its scheduled end plus 30 minutes (`$1`) passed at
+/// `$2`, and its room not held in the server's memory (`$3`).
+const STUCK_WHERE: &str = "s.status::text = 'in_progress'      AND s.scheduled_at + make_interval(mins => GREATEST(s.duration_minutes, 0) + $1) < $2      AND NOT (s.id = ANY($3))";
+
+/// Completes the stuck حلقات (all, or those of `only` that are still stuck),
+/// then closes them like any end (`on_session_ended`). Returns their ids.
+async fn complete_stuck(state: &AppState, now: DateTime<Utc>, only: Option<Vec<Uuid>>) -> Vec<Uuid> {
     let live: Vec<Uuid> = state.rooms.session_ids().await;
-    let ids: Vec<Uuid> = match sqlx::query_scalar(
-        "UPDATE sessions s SET status = 'completed'::session_status \
-         WHERE s.status::text = 'in_progress' \
-           AND s.scheduled_at + make_interval(mins => GREATEST(s.duration_minutes, 0) + $1) < $2 \
-           AND NOT (s.id = ANY($3)) \
-         RETURNING s.id",
-    )
+    let ids: Vec<Uuid> = match sqlx::query_scalar(&format!(
+        "UPDATE sessions s SET status = 'completed'::session_status          WHERE {STUCK_WHERE} AND ($4::uuid[] IS NULL OR s.id = ANY($4)) RETURNING s.id"
+    ))
     .bind(JOIN_CLOSES_AFTER_END_MIN as i32)
     .bind(now)
     .bind(&live)
+    .bind(only)
     .fetch_all(&state.db)
     .await
     {
@@ -942,6 +1036,54 @@ pub async fn complete_stale_sessions(state: &AppState, now: DateTime<Utc>) -> Ve
         crate::api::ws::signaling::on_session_ended(state, *sid).await;
     }
     ids
+}
+
+/// AF-030 (plan 3.2, D7): a حلقة left `in_progress` must not capture the
+/// join link. Completes, at once, every `in_progress` حلقة in either mode whose
+/// scheduled end plus 30 minutes has passed at `now` and whose room is not
+/// held in the server's memory (a حلقة running over time with its room in
+/// memory is left to the idle job). Returns the completed ids. The job uses
+/// [`StuckJob`], which waits one more run.
+pub async fn complete_stale_sessions(state: &AppState, now: DateTime<Utc>) -> Vec<Uuid> {
+    complete_stuck(state, now, None).await
+}
+
+/// The stuck-حلقة job between its runs (every minute). A حلقة is completed
+/// only when it was already stuck on the previous run: a حلقة started late
+/// (after its end plus 30 minutes) is stuck from the start, until the
+/// أميرة's WebSocket puts its room in memory; this gives her a minute or two
+/// to arrive (B1's known risk).
+#[derive(Debug, Default)]
+pub struct StuckJob {
+    seen: std::collections::HashSet<Uuid>,
+}
+
+impl StuckJob {
+    /// One run at `now`. Returns the completed ids.
+    pub async fn run(&mut self, state: &AppState, now: DateTime<Utc>) -> Vec<Uuid> {
+        let live: Vec<Uuid> = state.rooms.session_ids().await;
+        let candidates: Vec<Uuid> = match sqlx::query_scalar(&format!("SELECT s.id FROM sessions s WHERE {STUCK_WHERE}"))
+            .bind(JOIN_CLOSES_AFTER_END_MIN as i32)
+            .bind(now)
+            .bind(&live)
+            .fetch_all(&state.db)
+            .await
+        {
+            Ok(ids) => ids,
+            Err(e) => {
+                tracing::warn!(error = %e, "stale session lookup failed");
+                return Vec::new();
+            }
+        };
+        let due: Vec<Uuid> = candidates.iter().copied().filter(|id| self.seen.contains(id)).collect();
+        let done = if due.is_empty() {
+            Vec::new()
+        } else {
+            complete_stuck(state, now, Some(due)).await
+        };
+        self.seen = candidates.into_iter().filter(|id| !done.contains(id)).collect();
+        done
+    }
 }
 
 // ───────────────────────── admin ─────────────────────────

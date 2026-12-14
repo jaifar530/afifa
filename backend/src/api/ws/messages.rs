@@ -128,8 +128,15 @@ pub enum ServerMessage {
     #[serde(rename = "content-mode-changed")]
     ContentModeChanged { mode: String },
 
+    /// `code` (AF-030, contract 2.4): a machine-readable reason, omitted
+    /// when absent (`venue_is_meet`: the حلقة is on Google Meet; the page
+    /// goes to the join link).
     #[serde(rename = "error")]
-    Error { message: String },
+    Error {
+        message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        code: Option<String>,
+    },
 
     #[serde(rename = "pong")]
     Pong,
@@ -165,6 +172,12 @@ pub enum ServerMessage {
 
     #[serde(rename = "hand-changed")]
     HandChanged { user_id: Uuid, raised: bool },
+
+    /// AF-030 (contract 2.4): the أميرة switched the حلقة in progress to
+    /// another mode. Never the Meet address: the page sends everyone to the
+    /// join link (`join_code`, `xxxx-xxxx`).
+    #[serde(rename = "venue-changed")]
+    VenueChanged { venue: String, join_code: String },
 }
 
 #[derive(Serialize, Clone)]
@@ -190,5 +203,45 @@ pub struct AyahPosition {
 impl ServerMessage {
     pub fn to_ws_text(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string(self)
+    }
+
+    /// An `error` message without a code (the older form).
+    pub fn error(message: impl Into<String>) -> Self {
+        ServerMessage::Error {
+            message: message.into(),
+            code: None,
+        }
+    }
+}
+
+/// AF-030: the code of the refusal for a حلقة that is on Google Meet (the
+/// WebSocket `error.code` and the LiveKit token's 409).
+pub const CODE_VENUE_IS_MEET: &str = "venue_is_meet";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn error_code_is_omitted_when_absent() {
+        let plain = ServerMessage::error("Room is full").to_ws_text().unwrap();
+        assert_eq!(plain, r#"{"type":"error","message":"Room is full"}"#);
+        let coded = ServerMessage::Error {
+            message: "x".into(),
+            code: Some(CODE_VENUE_IS_MEET.into()),
+        }
+        .to_ws_text()
+        .unwrap();
+        assert_eq!(coded, r#"{"type":"error","message":"x","code":"venue_is_meet"}"#);
+        let changed = ServerMessage::VenueChanged {
+            venue: "google_meet".into(),
+            join_code: "k7m2-p9xd".into(),
+        }
+        .to_ws_text()
+        .unwrap();
+        assert_eq!(
+            changed,
+            r#"{"type":"venue-changed","venue":"google_meet","join_code":"k7m2-p9xd"}"#
+        );
     }
 }
