@@ -10,6 +10,7 @@ import {
   navigateAfterAuth,
   peekProfileDeferLive,
   peekShareNext,
+  stashProfileDeferJoin,
   stashProfileDeferLive,
 } from "../../lib/safeNext";
 import { useAuthStore } from "../../stores/authStore";
@@ -106,6 +107,8 @@ export function ProfileCompletePage() {
       return;
     }
     if (hasShareNext) {
+      // A join link: the gate lets it through for this session (review M2).
+      stashProfileDeferJoin(peekShareNext());
       if (!navigateAfterAuth(navigate)) {
         navigate("/", { replace: true });
       }

@@ -3600,6 +3600,10 @@
     "retry": "Réessayer",
     "teacherStartMeet": "Commencer la séance et aller sur Google Meet",
     "teacherStartHint": "La séance commence dans Afifa, puis Google Meet s'ouvre.",
+    "startRefused": {
+      "session_already_in_progress": "Cette séance n'a pas commencé : une autre de vos séances est encore en cours. Terminez-la depuis sa page ; vous pouvez aller sur Google Meet maintenant.",
+      "permission_disabled": "Vous ne pouvez pas démarrer de séance pour le moment. Contactez l'administration."
+    },
     "modeNow": "Lieu actuel : {{mode}}",
     "change": "Modifier",
     "toSession": "Page de la séance",
@@ -3641,6 +3645,8 @@
       "meet_delivery_disabled": "Google Meet est désactivé sur la plateforme.",
       "in_person_session": "Cette série a lieu en présentiel.",
       "in_person_series": "Cette série a lieu en présentiel.",
+      "permission_disabled": "Vous ne pouvez pas changer le mode de la halaqa pour le moment.",
+      "invalid_venue": "Mode de la halaqa inconnu.",
       "session_completed": "Cette séance est terminée.",
       "session_cancelled": "Cette séance a été annulée.",
       "forbidden": "Vous ne pouvez pas modifier le déroulement de cette séance.",

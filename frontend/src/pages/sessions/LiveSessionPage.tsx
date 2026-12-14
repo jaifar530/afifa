@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Navigate, useBlocker, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { userFacingApiError } from "../../lib/api";
@@ -16,7 +16,7 @@ import type {
 } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
 import { can, roomCan } from "../../lib/permissions";
-import { joinPath, meetInEffect } from "../../lib/joinLink";
+import { joinPath } from "../../lib/joinLink";
 import { useMeetDeliveryEnabled } from "../../data/google";
 import { SwitchToMeetDialog, VenueChangedNotice } from "../../components/delivery/SwitchToMeetDialog";
 import { useMushafInteraction, type MushafWordClickData } from "../../hooks/useMushafInteraction";
@@ -44,6 +44,7 @@ import {
   LiveSessionObserveLost,
 } from "./components/LiveSessionEarlyStates";
 import { LiveSessionDesktopActionBar } from "./components/LiveSessionDesktopActionBar";
+import { MeetVenueGate } from "./MeetVenueGate";
 import { LiveSessionTopBar } from "./components/LiveSessionTopBar";
 import { LiveSessionConfirmModals } from "./components/LiveSessionConfirmModals";
 import { LiveSessionToastsAndOverlays } from "./components/LiveSessionToastsAndOverlays";
@@ -137,26 +138,6 @@ export function LiveSessionPage() {
       </MeetVenueGate>
     </ErrorBoundary>
   );
-}
-
-/**
- * AF-009: a Google Meet session has no audio room. AF-030: Meet in effect (mode
- * Meet with a pasted link) sends people through the series' join link, which
- * records them and opens Meet. Coming from that page the server has just said
- * "Afifa room", so a stale cache must not send her back (no loop).
- */
-function MeetVenueGate({ children }: { children: ReactNode }) {
-  const { id } = useParams<{ id: string }>();
-  const location = useLocation();
-  const detail = useSessionDetail(id, !!id);
-  const meetOn = useMeetDeliveryEnabled();
-  const fromJoinLink = (location.state as { fromJoinLink?: boolean } | null)?.fromJoinLink === true;
-  if (id && detail.isPending) return <LiveSessionLoading />;
-  if (id && detail.data && !fromJoinLink && meetInEffect(detail.data, meetOn)) {
-    const code = detail.data.join_code;
-    return <Navigate to={code ? joinPath(code) : `/sessions/${id}`} replace />;
-  }
-  return <>{children}</>;
 }
 
 function LiveSessionErrorFallback({ error, reset }: { error: Error; reset: () => void }) {

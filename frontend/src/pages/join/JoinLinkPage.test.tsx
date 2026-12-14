@@ -147,6 +147,21 @@ describe("JoinLinkPage: entering", () => {
     expect(go).toHaveBeenCalledWith(MEET);
   });
 
+  it("Meet: a refused start says why and does not move her by itself (review L3)", async () => {
+    setPointer(true);
+    useAuthStore.setState({ user: { id: "t1", name: "t", role: "teacher", permissions: [] } as never });
+    const go = vi.spyOn(meetNavigation, "go").mockImplementation(() => undefined);
+    openJoinLink.mockResolvedValue(
+      answer({ mode: "google_meet", url: MEET, relation: "teacher", start_refused: "session_already_in_progress" }),
+    );
+    renderAt();
+    await flush();
+    expect(screen.getByTestId("join-start-refused")).toHaveTextContent("حلقة أخرى لكِ ما زالت جارية");
+    expect(screen.getByTestId("join-meet-link")).toHaveAttribute("href", MEET);
+    await flush(MEET_AUTO_MOVE_MS * 3);
+    expect(go).not.toHaveBeenCalled();
+  });
+
   it("Meet: never offers an address that is not Google Meet", async () => {
     openJoinLink.mockResolvedValue(answer({ mode: "google_meet", url: "https://evil.example/x" }));
     renderAt();
@@ -231,13 +246,14 @@ describe("JoinLinkPage: waiting", () => {
 
   it("not open yet: day, time in the room's zone, countdown; checks again", async () => {
     const scheduled = START + 40 * 60_000;
-    openJoinLink.mockResolvedValue(
+    openJoinLink.mockResolvedValueOnce(
       answer({
         state: "not_open",
         session: { ...answer().session!, status: "scheduled", scheduled_at: new Date(scheduled).toISOString() },
         opens_at: new Date(scheduled - 15 * 60_000).toISOString(),
       }),
     );
+    openJoinLink.mockResolvedValue(answer({ state: "wait_start" }));
     fetchJoinStatus.mockResolvedValue(answer({ state: "wait_start" }));
     renderAt();
     await flush();
@@ -249,11 +265,14 @@ describe("JoinLinkPage: waiting", () => {
     expect(screen.getByTestId("join-countdown")).toHaveTextContent("25:00");
     await flush(1_000);
     expect(screen.getByTestId("join-countdown")).toHaveTextContent("24:59");
-    // When the window opens the page waits for the start without a logged call.
+    // When the window opens: ONE logged call (an opening, plan 6.1, review
+    // L6), then the page waits for the start with read-only checks.
     await flush(JOIN_POLL_MS);
     expect(fetchJoinStatus).toHaveBeenCalled();
     expect(screen.getByTestId("join-wait-start")).toBeInTheDocument();
-    expect(openJoinLink).toHaveBeenCalledTimes(1);
+    expect(openJoinLink).toHaveBeenCalledTimes(2);
+    await flush(JOIN_POLL_MS);
+    expect(openJoinLink).toHaveBeenCalledTimes(2);
   });
 });
 

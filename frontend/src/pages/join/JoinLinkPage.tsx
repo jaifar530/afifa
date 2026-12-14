@@ -49,10 +49,12 @@ function refusalOf(err: unknown): Refusal {
   return "error";
 }
 
-/** Moves the tab to Meet (replaceable in tests). */
+/** Moves the tab to Meet (replaceable in tests). The automatic move
+ * replaces `/j/` in the tab's history, so Back does not open the link again
+ * (review L7); the tapped button is an ordinary link. */
 export const meetNavigation = {
   go(url: string): void {
-    window.location.assign(url);
+    window.location.replace(url);
   },
 };
 
@@ -76,6 +78,8 @@ export function JoinLinkPage() {
   const openedFor = useRef<string | null>(null);
   /** One POST per opening of the window (plan 6.1). */
   const enterPosted = useRef(false);
+  /** One logged call when a «not open» screen turns into «waiting» (review L6). */
+  const waitPosted = useRef(false);
   /** `?start=1` from the حلقة page: start once, only for the حلقة she pressed on. */
   const autoStartDone = useRef(false);
   const mounted = useRef(true);
@@ -154,8 +158,15 @@ export function JoinLinkPage() {
               });
               return;
             }
-            // Anything else (still waiting, now waiting for the start, ended,
-            // cancelled ...) is shown as it is, without a logged call.
+            // The window has just opened on an Afifa-room حلقة not started
+            // yet: that is an opening (plan 6.1), logged once.
+            if (status.state === "wait_start" && answer.state === "not_open" && !waitPosted.current) {
+              waitPosted.current = true;
+              void post(false);
+              return;
+            }
+            // Anything else (still waiting, ended, cancelled ...) is shown as
+            // it is, without a logged call.
             show(status);
           })
           .catch((err) => {
@@ -175,11 +186,13 @@ export function JoinLinkPage() {
   const meetUrl = answer?.state === "enter" && answer.mode === "google_meet" && isMeetUrl(answer.url) ? answer.url : null;
 
   // A computer moves on to Meet by itself after a moment; a phone never does.
+  // Not when her start was refused: she reads why first (review L3).
+  const startRefused = answer?.start_refused ?? null;
   useEffect(() => {
-    if (!meetUrl || !isDesktopPointer()) return;
+    if (!meetUrl || startRefused || !isDesktopPointer()) return;
     const id = window.setTimeout(() => meetNavigation.go(meetUrl), MEET_AUTO_MOVE_MS);
     return () => window.clearTimeout(id);
-  }, [meetUrl]);
+  }, [meetUrl, startRefused]);
 
   // `?start=1&s=<id>` from the حلقة page: she already pressed «ابدئي الحلقة».
   useEffect(() => {
@@ -337,10 +350,22 @@ function AnswerView({
     case "enter":
       if (answer.mode === "google_meet") {
         body = meetUrl ? (
-          <MeetEnter url={meetUrl} recorded={answer.relation === "student"} />
+          <>
+            {answer.start_refused ? (
+              <p className="text-sm text-[var(--color-gold-text)]" role="alert" data-testid="join-start-refused">
+                {t(`join.startRefused.${answer.start_refused}`)}
+              </p>
+            ) : null}
+            <MeetEnter url={meetUrl} recorded={answer.relation === "student"} />
+          </>
         ) : answer.needs_start ? (
           <div className="flex flex-col items-center gap-3" data-testid="join-needs-start">
             <Video className="size-10 text-[var(--color-primary)]" aria-hidden />
+            {answer.start_refused ? (
+              <p className="text-sm text-[var(--color-gold-text)]" role="alert" data-testid="join-start-refused">
+                {t(`join.startRefused.${answer.start_refused}`)}
+              </p>
+            ) : null}
             <Button type="button" variant="primary" size="xl" fullWidth loading={busy} onClick={onStart} data-testid="join-start-meet">
               {t("join.teacherStartMeet")}
             </Button>

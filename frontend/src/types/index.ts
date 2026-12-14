@@ -537,6 +537,9 @@ export interface JoinAnswer {
   url: string | null;
   /** The room's teacher on a Meet حلقة still `scheduled`: she starts it with `{"start": true}`. */
   needs_start: boolean;
+  /** She asked to start and the حلقة did not start (review L3); the Meet
+   * address may still be given so the class can go on. */
+  start_refused?: "session_already_in_progress" | "permission_disabled" | null;
   /** Staff only (teacher/observer). */
   room_id?: string;
   can_manage?: boolean;

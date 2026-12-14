@@ -91,6 +91,21 @@ export function clearProfileDeferLive(): void {
   sessionStorage.removeItem(PROFILE_DEFER_LIVE_KEY);
 }
 
+/** AF-030 (review M2): the join link she chose «أكمل لاحقًا» for, in this
+ * tab's session. The profile gate lets it (and the live page it leads to)
+ * through, as it does for a share link's live page. */
+export const PROFILE_DEFER_JOIN_KEY = "profile_defer_join";
+
+export function stashProfileDeferJoin(raw: string | null | undefined): void {
+  const next = safeNext(raw);
+  const path = next?.split(/[?#]/)[0] ?? "";
+  if (next && isJoinLinkPath(path)) sessionStorage.setItem(PROFILE_DEFER_JOIN_KEY, path);
+}
+
+export function peekProfileDeferJoin(): string | null {
+  return safeNext(sessionStorage.getItem(PROFILE_DEFER_JOIN_KEY));
+}
+
 export function markProfileDeferOpted(): void {
   sessionStorage.setItem(PROFILE_DEFER_OPTED_KEY, "1");
 }

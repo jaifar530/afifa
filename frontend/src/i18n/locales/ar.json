@@ -3648,6 +3648,10 @@
     "retry": "حاولي مرة أخرى",
     "teacherStartMeet": "ابدئي الحلقة وانتقلي إلى Google Meet",
     "teacherStartHint": "تبدأ الحلقة في عفيفة ثم يُفتح Google Meet.",
+    "startRefused": {
+      "session_already_in_progress": "لم تبدأ هذه الحلقة: حلقة أخرى لكِ ما زالت جارية. أنهيها من صفحتها، ويمكنكِ الدخول إلى Google Meet الآن.",
+      "permission_disabled": "لا تملكين الآن صلاحية بدء الحلقات. راجعي الإدارة."
+    },
     "modeNow": "الطريقة الآن: {{mode}}",
     "change": "تغيير",
     "toSession": "صفحة الحلقة",
@@ -3689,6 +3693,8 @@
       "meet_delivery_disabled": "Google Meet متوقف على المنصة.",
       "in_person_session": "هذه سلسلة حضورية.",
       "in_person_series": "هذه سلسلة حضورية.",
+      "permission_disabled": "لا تملكين صلاحية تغيير طريقة الحلقة الآن.",
+      "invalid_venue": "طريقة الحلقة غير معروفة.",
       "session_completed": "انتهت هذه الحلقة.",
       "session_cancelled": "أُلغيت هذه الحلقة.",
       "forbidden": "ليست لديكِ صلاحية تغيير طريقة الحلقة.",

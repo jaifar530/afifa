@@ -3600,6 +3600,10 @@
     "retry": "Try again",
     "teacherStartMeet": "Start the session and go to Google Meet",
     "teacherStartHint": "The session starts in Afifa, then Google Meet opens.",
+    "startRefused": {
+      "session_already_in_progress": "This session did not start: another of your sessions is still running. End it from its page; you can go to Google Meet now.",
+      "permission_disabled": "You cannot start sessions at the moment. Contact the administration."
+    },
     "modeNow": "Held now: {{mode}}",
     "change": "Change",
     "toSession": "Session page",
@@ -3641,6 +3645,8 @@
       "meet_delivery_disabled": "Google Meet is switched off on the platform.",
       "in_person_session": "This series is held in person.",
       "in_person_series": "This series is held in person.",
+      "permission_disabled": "You are not allowed to change the delivery mode at the moment.",
+      "invalid_venue": "Unknown delivery mode.",
       "session_completed": "This session has ended.",
       "session_cancelled": "This session was cancelled.",
       "forbidden": "You may not change how this session is held.",
