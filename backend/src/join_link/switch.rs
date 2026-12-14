@@ -8,7 +8,10 @@
 //!
 //! 1. sends `venue-changed {venue, join_code}` to every WebSocket connection
 //!    of the حلقة (never the Meet address);
-//! 2. towards Google Meet: stops a running recording (AF-007) and, after
+//! 2. towards Google Meet: opens the room when it is one Afifa made in the
+//!    أميرة's Google account (AF-035 fix pass 1, review 1:
+//!    `meet_life::open_at_start`, as a start does; its result is the venue
+//!    answer's `meet_open`), stops a running recording (AF-007) and, after
 //!    [`GRACE`] (`AppState::venue_switch_grace`), closes the Afifa room
 //!    ([`close_after_switch`]) **without** ending the حلقة: it stays
 //!    `in_progress` and the stuck-حلقة job completes it 30 minutes after its
@@ -37,22 +40,28 @@ pub const GRACE: Duration = Duration::from_secs(60);
 const LIVEKIT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// After a committed switch of `session_id` to `to` (its mode in effect).
-/// `stamp`: the حلقة's `venue_changed_at` written by this switch.
+/// `stamp`: the حلقة's `venue_changed_at` written by this switch. Returns
+/// `meet_open` (`ok` | `failed` | `unmanaged`) when the switch was to a Meet
+/// room Afifa made, else `None`.
 pub async fn after_switch(
     state: &AppState,
     session_id: Uuid,
     to: Mode,
     join_code: &str,
     stamp: Option<DateTime<Utc>>,
-) {
+) -> Option<&'static str> {
     let msg = ServerMessage::VenueChanged {
         venue: to.key().to_string(),
         join_code: super::display(join_code),
     };
     state.rooms.broadcast(session_id, &msg, None).await;
     if to != Mode::GoogleMeet {
-        return;
+        return None;
     }
+    // AF-035 fix pass 1 (review 1): the room was closed at the start (the
+    // حلقة began in the Afifa room); students sent to it must not knock.
+    // `None` for a pasted link.
+    let meet_open = crate::google::meet_life::open_at_start(state, session_id, Utc::now()).await;
     // AF-007: nothing is recorded in Meet. In the background: a slow
     // recorder must not hold the أميرة's answer (the call has its timeout).
     let st = state.clone();
@@ -62,6 +71,7 @@ pub async fn after_switch(
     if let Some(stamp) = stamp {
         schedule_close(state, session_id, stamp);
     }
+    meet_open
 }
 
 /// Runs [`close_after_switch`] after `AppState::venue_switch_grace`.
@@ -202,12 +212,15 @@ pub async fn admin_switch_changed(
 
 /// After the admin's switch committed: the switch protocol ([`after_switch`])
 /// for every حلقة [`admin_switch_changed`] moved: the notice on its
-/// WebSocket, and towards Meet the recording stop and the close after the
-/// grace.
+/// WebSocket, and towards Meet the open of a Google-made room, the recording
+/// stop and the close after the grace.
 pub async fn after_admin_switch(state: &AppState, moved: &[AdminMoved]) {
     for m in moved {
         tracing::info!(session_id = %m.session_id, to = m.to.key(), "admin Meet switch: running session moves");
-        after_switch(state, m.session_id, m.to, &m.join_code, Some(m.stamp)).await;
+        let meet_open = after_switch(state, m.session_id, m.to, &m.join_code, Some(m.stamp)).await;
+        if let Some(meet_open) = meet_open {
+            tracing::info!(session_id = %m.session_id, meet_open, "admin Meet switch: Google-made room opened");
+        }
     }
 }
 

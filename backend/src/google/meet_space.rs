@@ -569,16 +569,25 @@ pub(crate) async fn write_new_space(
     // this one sees a room made after it was pressed.
     let now = Utc::now();
     let mut tx = state.db.begin().await?;
-    let old: Option<(String, Uuid)> = sqlx::query_as(
-        "UPDATE meet_spaces SET state = 'retired', retired_at = $3 \
-         WHERE room_id = $1 AND session_id IS NOT DISTINCT FROM $2 AND state = 'active' \
-         RETURNING space_name, owner_id",
+    // Fix pass 1 (review 8): the target's `lost` rooms are retired too (the
+    // new room replaces them), so the admin card counts only rooms that
+    // still need attention. Only the active one is closed at Google.
+    let retired: Vec<(String, Uuid, String)> = sqlx::query_as(
+        "WITH r AS (SELECT id, state AS before FROM meet_spaces \
+           WHERE room_id = $1 AND session_id IS NOT DISTINCT FROM $2 AND state IN ('active', 'lost') \
+           FOR UPDATE) \
+         UPDATE meet_spaces m SET state = 'retired', retired_at = $3 FROM r WHERE m.id = r.id \
+         RETURNING m.space_name, m.owner_id, r.before",
     )
     .bind(target.room_id())
     .bind(target.session_id())
     .bind(now)
-    .fetch_optional(&mut *tx)
+    .fetch_all(&mut *tx)
     .await?;
+    let old = retired
+        .into_iter()
+        .find(|(_, _, before)| before == "active")
+        .map(|(space_name, owner_id, _)| (space_name, owner_id));
     sqlx::query(
         "INSERT INTO meet_spaces (owner_id, room_id, session_id, space_name, meeting_uri, access_type, state, created_at) \
          VALUES ($1, $2, $3, $4, $5, $6, 'active', $7)",

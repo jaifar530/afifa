@@ -521,6 +521,11 @@ pub struct SessionVenueResponse {
     /// AF-035 (after W1): «تنشئه عفيفة» would be accepted for the series'
     /// أميرة now ([`super::meet_space::create_offered`]).
     pub meet_create_offered: bool,
+    /// `PUT` only (AF-035 fix pass 1, review 1): a switch of a running حلقة
+    /// to a Meet room made by Afifa opened it, as the start answers say:
+    /// `ok` | `failed` | `unmanaged`; null otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meet_open: Option<Option<&'static str>>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -598,6 +603,7 @@ impl SessionVenueRow {
             venue_changed_at: self.venue_changed_at,
             join_code: crate::join_link::display(&self.join_code),
             switched,
+            meet_open: None,
         }
     }
 }
@@ -867,19 +873,24 @@ pub async fn set_session_venue(
     let row = session_venue_row(&state.db, session_id)
         .await?
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
+    let mut meet_open = None;
     if switched {
-        // Plan 4.3: tell the room, and towards Meet stop the recording and
-        // close the Afifa room after the grace (D8).
+        // Plan 4.3: tell the room, and towards Meet open a Google-made room
+        // (AF-035 fix pass 1), stop the recording and close the Afifa room
+        // after the grace (D8).
         let to = if after == VENUE_MEET {
             crate::join_link::Mode::GoogleMeet
         } else {
             crate::join_link::Mode::Livekit
         };
-        crate::join_link::switch::after_switch(&state, session_id, to, &row.join_code, row.venue_changed_at).await;
+        meet_open =
+            crate::join_link::switch::after_switch(&state, session_id, to, &row.join_code, row.venue_changed_at).await;
     }
     let space = session_space_view(&state, &row, session_id).await?;
     let offered = super::meet_space::create_offered(&state, row.teacher_id).await.map_err(server_error)?;
-    Ok(Json(row.answer(session_id, enabled, Some(switched), space, offered)))
+    let mut answer = row.answer(session_id, enabled, Some(switched), space, offered);
+    answer.meet_open = Some(meet_open);
+    Ok(Json(answer))
 }
 
 // ───────────────────────── join window, Meet start, attendance ─────────────────────────

@@ -5,11 +5,15 @@
 //!
 //! "Closed" is the platform's rest access (`meet_rest_access`, TRUSTED by
 //! default: a visitor must knock and only the room's creator can admit her);
-//! "open" is OPEN. With `meet_rest_access = none` a room is never closed, so
-//! nothing here patches it at all (it is already open at the start).
+//! "open" is OPEN. With `meet_rest_access = none` a room is never closed
+//! after a حلقة; fix pass 1 (review 2): "none" still means "make sure it is
+//! OPEN", so a room closed while the setting was TRUSTED (or closed by her in
+//! Meet) is opened at the start and by the check.
 //!
 //! - **Start** ([`open_at_start`], called by `session_life::after_start` for
-//!   every start path): the room in effect is patched OPEN. A failure does
+//!   every start path, and by AF-030's switch of a running حلقة to a
+//!   Google-made room, fix pass 1 review 1): the room in effect is patched
+//!   OPEN (with `none`, only when it is not stored as OPEN). A failure does
 //!   not stop the start: the room's `last_error` becomes [`OPEN_PENDING`]
 //!   and [`run_open_retries`] (every 30 s) tries again for 5 minutes after
 //!   `sessions.started_at`, so a restart keeps the retry. A dead credential
@@ -313,8 +317,9 @@ async fn open_at_start_inner(
         return Ok(Some(MEET_OPEN_UNMANAGED));
     }
     let settings = settings::load(&state.db).await?;
-    if settings.rest_access().is_none() {
-        // Never closed, so already open: no call.
+    if settings.rest_access().is_none() && space.access_type == ACCESS_OPEN {
+        // Never closed after a حلقة and last known OPEN: no call (the check
+        // before the حلقة corrects a room she closed in Meet).
         return Ok(Some(MEET_OPEN_OK));
     }
     Ok(Some(
@@ -426,11 +431,10 @@ async fn run_open_retries_inner(
             continue;
         }
         let space = load_space(&state.db, f.space_id).await?;
+        // Fix pass 1 (review 2): with `none` too, a room counts as opened
+        // only once Google answered OPEN.
         let ok = if space.state == "lost" {
             replace_lost(state, &f, &space, true, &settings, now).await?
-        } else if settings.rest_access().is_none() {
-            set_error(&state.db, space.id, None).await?;
-            true
         } else {
             matches!(
                 try_open(state, &f, &space, &settings, now).await?,
@@ -622,6 +626,24 @@ async fn check_one(
             let mut access = g.access_type().unwrap_or("UNKNOWN").to_string();
             let mut rest_closed = None;
             let mut error = None;
+            if settings.rest_access().is_none() && access != ACCESS_OPEN {
+                // Fix pass 1 (review 2): rooms are never closed, so one found
+                // closed (made while the setting was TRUSTED, or closed by
+                // her in Meet) is opened.
+                rest_closed = Some(false);
+                match state
+                    .meet
+                    .patch_access(&cred, &space.space_name, ACCESS_OPEN)
+                    .await
+                {
+                    Ok(s) => access = s.access_type().unwrap_or("UNKNOWN").to_string(),
+                    Err(MeetError::DeadCredential) => return on_dead(state, space).await,
+                    Err(e) => {
+                        tracing::warn!(space = %space.space_name, error = %e, "could not open a Meet room found closed");
+                        error = Some(e.code());
+                    }
+                }
+            }
             if let Some(rest) = settings.rest_access() {
                 if access == ACCESS_OPEN && !space_in_use(&state.db, space.id, None).await? {
                     // Found open at rest (she changed it in Meet): closed.

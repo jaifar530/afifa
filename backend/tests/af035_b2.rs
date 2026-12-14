@@ -479,8 +479,15 @@ async fn lost_case(f: &Fx, how: &str) {
     );
     let rows = f.spaces(room).await;
     let old = rows.iter().find(|r| r.id == sp.id).unwrap();
-    assert_eq!(old.state, "lost", "{how}");
+    // Fix pass 1 (review 8): the lost room is retired by its replacement,
+    // so the admin card counts only rooms that still need attention.
+    assert_eq!(old.state, "retired", "{how}");
     assert_eq!(old.last_error.as_deref(), Some(how));
+    assert_eq!(
+        maqraa::google::meet_space::counts(&f.pool).await.unwrap().lost,
+        0,
+        "{how}: nothing left lost"
+    );
     let new = f.active(room).await;
     assert_ne!(new.id, sp.id);
     // The new room is closed until the start, and the link leads to it.
@@ -1620,4 +1627,174 @@ async fn t_rooms_of_a_finished_course_are_retired_and_closed() {
         0,
         "once"
     );
+}
+
+// ───────────────────────── fix pass 1 ─────────────────────────
+
+impl Fx {
+    async fn put_venue(&self, session: Uuid, body: Value) -> Reply {
+        self.req(
+            Method::PUT,
+            &format!("/api/sessions/{session}/venue"),
+            Some(body),
+            self.teacher,
+            "teacher",
+        )
+        .await
+    }
+
+    async fn admin_settings(&self, body: Value) -> Reply {
+        self.req(
+            Method::PUT,
+            "/api/admin/settings",
+            Some(body),
+            self.admin,
+            "admin",
+        )
+        .await
+    }
+}
+
+/// Review 1: a حلقة started in the Afifa room and switched midway to the
+/// series' Google-made room (the saved link, no new room) opens that room;
+/// the venue answer says so.
+#[tokio::test]
+async fn t_fix1_a_switch_to_a_google_made_room_opens_it() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    let room = f.google_room().await;
+    // This week the series is held in the Afifa room, the Google link kept.
+    sqlx::query("UPDATE rooms SET venue = 'livekit' WHERE id = $1")
+        .bind(room)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let session = f.session(room, 5, "scheduled").await;
+    let sp = f.active(room).await;
+    let r = f
+        .req(
+            Method::PUT,
+            &format!("/api/sessions/{session}"),
+            Some(json!({"status": "in_progress"})),
+            f.teacher,
+            "teacher",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert!(r.json["meet_open"].is_null(), "an Afifa-room start opens nothing");
+    assert_eq!(f.fake.access_of(&sp.space_name).as_deref(), Some("TRUSTED"));
+    // «انتقلي إلى Google Meet» with the saved link.
+    let r = f.put_venue(session, json!({"venue": "google_meet"})).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["switched"], true, "{}", r.text);
+    assert_eq!(r.json["meet_open"], "ok", "{}", r.text);
+    assert_eq!(f.fake.access_of(&sp.space_name).as_deref(), Some("OPEN"));
+    assert_eq!(f.active(room).await.access_type, "OPEN");
+    // A switch back to the Afifa room opens nothing (null).
+    let r = f.put_venue(session, json!({"venue": "livekit"})).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["switched"], true);
+    assert!(r.json["meet_open"].is_null(), "{}", r.text);
+    // The GET answer has no `meet_open`.
+    let g = f
+        .req(
+            Method::GET,
+            &format!("/api/sessions/{session}/venue"),
+            None,
+            f.teacher,
+            "teacher",
+        )
+        .await;
+    assert!(g.json.get("meet_open").is_none(), "{}", g.text);
+}
+
+/// Review 1, L2: the admin's Meet switch turned on moves a running حلقة
+/// with a Google-made link to its room, which is opened.
+#[tokio::test]
+async fn t_fix1_the_admin_switch_on_opens_the_google_made_room() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    let room = f.google_room().await;
+    let session = f.session(room, 5, "scheduled").await;
+    let sp = f.active(room).await;
+    let r = f.admin_settings(json!({"meet_delivery_enabled": false})).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let s = f
+        .req(
+            Method::PUT,
+            &format!("/api/sessions/{session}"),
+            Some(json!({"status": "in_progress"})),
+            f.teacher,
+            "teacher",
+        )
+        .await;
+    assert_eq!(s.status, StatusCode::OK, "{}", s.text);
+    assert!(s.json["meet_open"].is_null(), "{}", s.text);
+    assert_eq!(f.status_of(session).await.0, "in_progress");
+    assert_eq!(f.fake.access_of(&sp.space_name).as_deref(), Some("TRUSTED"));
+    let r = f.admin_settings(json!({"meet_delivery_enabled": true})).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(f.fake.access_of(&sp.space_name).as_deref(), Some("OPEN"));
+}
+
+/// Review 2: `meet_rest_access = none` means "make sure it is OPEN". Rooms
+/// closed while the setting was TRUSTED are opened at the start, by the
+/// check, and by the retry, which counts a room only when Google said OPEN.
+#[tokio::test]
+async fn t_fix1_rest_access_none_opens_rooms_left_closed() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    // Made (and closed) while the setting was TRUSTED.
+    let room = f.google_room().await;
+    f.session(room, 10, "scheduled").await;
+    let sp = f.active(room).await;
+    assert_eq!(f.fake.access_of(&sp.space_name).as_deref(), Some("TRUSTED"));
+    f.set("meet_rest_access", json!("none")).await;
+    // The start opens it.
+    let s = f.start(room).await;
+    assert_eq!(s.json["meet_open"], "ok", "{}", s.text);
+    assert_eq!(f.fake.access_of(&sp.space_name).as_deref(), Some("OPEN"));
+    assert_eq!(f.active(room).await.access_type, "OPEN");
+
+    // The check: Google reports TRUSTED (stored OPEN): patched OPEN.
+    let room2 = f.google_room().await;
+    f.session(room2, 20, "scheduled").await;
+    let sp2 = f.active(room2).await;
+    assert_eq!(sp2.access_type, "OPEN", "made open, never closed");
+    // She closed it in Meet herself.
+    f.fake.set_access(&sp2.space_name, "TRUSTED");
+    f.uncheck(sp2.id).await;
+    assert_eq!(f.fake.access_of(&sp2.space_name).as_deref(), Some("TRUSTED"));
+    meet_life::run_prechecks(&f.state, now()).await;
+    assert_eq!(f.fake.access_of(&sp2.space_name).as_deref(), Some("OPEN"));
+    let after = f.active(room2).await;
+    assert_eq!(after.access_type, "OPEN");
+    assert!(!after.rest_closed);
+}
+
+/// Review 2: the retry with `none` asks Google, and a room Google keeps
+/// closed is not reported as opened.
+#[tokio::test]
+async fn t_fix1_rest_access_none_retry_counts_only_an_open_answer() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    let room = f.google_room().await;
+    let session = f.session(room, 5, "scheduled").await;
+    let sp = f.active(room).await;
+    f.set("meet_rest_access", json!("none")).await;
+    f.fake.fail("patch_access", 503, 1);
+    let s = f.start(room).await;
+    assert_eq!(s.json["meet_open"], "failed", "{}", s.text);
+    // Google answers but keeps it closed: not opened, still pending.
+    f.fake.set_open_allowed(false);
+    let opened = meet_life::run_open_retries(&f.state, now() + Duration::seconds(30)).await;
+    assert!(opened.is_empty(), "TRUSTED is not open");
+    assert_eq!(
+        f.active(room).await.last_error.as_deref(),
+        Some(meet_life::OPEN_PENDING)
+    );
+    f.fake.set_open_allowed(true);
+    let opened = meet_life::run_open_retries(&f.state, now() + Duration::seconds(60)).await;
+    assert_eq!(opened, vec![session]);
+    assert_eq!(f.fake.access_of(&sp.space_name).as_deref(), Some("OPEN"));
 }
