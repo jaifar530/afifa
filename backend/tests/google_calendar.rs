@@ -2065,3 +2065,45 @@ async fn af035_a_meet_conference_google_adds_gets_one_clearing_patch_and_is_coun
     assert_eq!(counted, 1);
     h.finish().await;
 }
+
+
+#[tokio::test]
+async fn af035_a_google_made_link_never_reaches_a_calendar_event() {
+    // AF-035 (plan 6, step 3; AF-030's "no raw link" with a room Afifa
+    // made): the events carry the join link only.
+    let Some(h) = harness().await else { return };
+    let (teacher, _) = h.user("teacher", "Teacher").await;
+    let (student, _) = h.user("student", "Student").await;
+    let room = h.room(teacher, "حلقة").await;
+    h.enroll(room, student).await;
+    h.connect(teacher).await;
+    let made = "https://meet.google.com/gog-made-lnk";
+    sqlx::query("UPDATE rooms SET venue = 'google_meet', meet_link = $2, meet_link_source = 'google' WHERE id = $1")
+        .bind(room)
+        .bind(made)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO meet_spaces (owner_id, room_id, space_name, meeting_uri, access_type) VALUES ($1, $2, $3, $4, 'TRUSTED')",
+    )
+    .bind(teacher)
+    .bind(room)
+    .bind(format!("spaces/cal{}", Uuid::new_v4().simple()))
+    .bind(made)
+    .execute(&h.pool)
+    .await
+    .unwrap();
+    let ttok = h.token(teacher, "teacher");
+    let sid = create_session(&h, &ttok, room, Utc::now() + Duration::days(1)).await;
+    h.drain().await;
+    let join = h.join_link(room).await;
+    let ev = h.fake.by_unit(&format!("session:{sid}")).expect("event");
+    assert_eq!(ev["location"], join.as_str());
+    for r in h.calendar_requests().await {
+        let body = String::from_utf8_lossy(&r.body);
+        assert!(!body.contains("meet.google.com"), "{} {}: {body}", r.method, r.url);
+    }
+    assert!(!ev.to_string().contains("meet.google.com"), "{ev}");
+    h.finish().await;
+}
