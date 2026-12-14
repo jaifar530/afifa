@@ -10,7 +10,7 @@ import { PLATFORM_STAFF_PERMISSIONS as PLATFORM_STAFF, SUPER_ADMIN_PERMISSIONS a
 import { roleBadgeVariant, roleTranslationKey } from "./roleLabels";
 import { emailManagedByGoogle } from "./accountEmail";
 import { genderModeFor } from "../data/profilePolicy";
-import { passwordLoginAllowed } from "./publicConfig";
+import { passwordLoginAllowed, passwordSectionShown } from "./publicConfig";
 import type { Role } from "../types";
 
 const admin = { id: "a-1", role: "admin" as Role, permissions: SUPER_ADMIN };
@@ -91,5 +91,13 @@ describe("AF-031 Google-managed e-mail, gender and password (build notes B8)", (
     expect(passwordLoginAllowed({ password_login: "staff_only" } as never, "admin")).toBe(true);
     expect(passwordLoginAllowed({ password_login: "staff_only" } as never, "platform_staff")).toBe(false);
     expect(passwordLoginAllowed({ password_login: "all" } as never, "platform_staff")).toBe(true);
+  });
+
+  it("hides the profile's password section from a super admin linked to Google (no password)", () => {
+    const config = { password_login: "staff_only" } as never;
+    expect(passwordSectionShown(config, { role: "admin", has_password: true })).toBe(true);
+    expect(passwordSectionShown(config, { role: "admin", has_password: false })).toBe(false);
+    expect(passwordSectionShown(config, { role: "platform_staff", has_password: false })).toBe(false);
+    expect(passwordSectionShown({ password_login: "all" } as never, { role: "student", has_password: false })).toBe(true);
   });
 });
