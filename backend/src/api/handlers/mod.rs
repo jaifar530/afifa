@@ -15,6 +15,7 @@ pub mod error_annotations_db;
 pub mod institutions;
 pub mod join_link;
 pub mod livekit;
+pub mod meet_attendance;
 pub mod notification_prefs;
 pub mod places;
 pub mod product_events;
