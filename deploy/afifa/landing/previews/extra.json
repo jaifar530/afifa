@@ -1,0 +1,45 @@
+{
+  "_note": "AF-028: strings that only the three home-page previews (/1, /2, /3) need. Arabic; English is extra.en.json, French extra.fr.json (kept in step, not published). Every fact on the previews comes from ../content*.json. The \"where\" block is the exception: its places come from the founder's message of 2026-12-14 (the amira chooses the place: her residence, or on her university campus the students' lounge, the prayer room, the university garden or the library) and are not in ../content*.json yet. Edit, then run: python deploy/afifa/landing/previews/build.py",
+  "preview": {
+    "label": "معاينة التصميم",
+    "bar": "معاينة: ثلاثة تصاميم مقترحة للصفحة الرئيسية",
+    "nav_label": "التصاميم المقترحة",
+    "names": ["المجلس", "الرحلة", "سكينة"]
+  },
+  "film": {
+    "play": "تشغيل المقطع",
+    "pause": "إيقاف المقطع",
+    "majlis_alt": "رسم تعبيري: طالبتان تتحدثان في مجلس مشمس، وبينهما مصحف على حامل خشبي وفانوس",
+    "circle_alt": "رسم تعبيري: أربع طالبات في حلقة حول طاولة عليها مصحف على حامله",
+    "remote_alt": "رسم تعبيري: طالبة تحضر لقاءها عن بُعد من هاتفها وهي على مكتبها",
+    "sill_alt": "مصحف مغلق على حامل خشبي ومبخرة لبان عُمانية عند نافذة مقوسة",
+    "desk_alt": "مكتب طالبة: مصحف ودفتر وقلم وهاتف بسماعات وكوب شاي",
+    "wall_alt": "جدار أبيض عليه ظل سعف نخلة وفانوس في كوّة مقوسة",
+    "note_drawn": "الشخصيات والمشاهد رسوم تعبيرية.",
+    "note_photo": "الصور تعبيرية."
+  },
+  "d2": {
+    "cue": "مرّري للأسفل لتبدأ الرحلة",
+    "stops_label": "محطات الرحلة"
+  },
+  "d3": {
+    "index": "الفهرس"
+  },
+  "where": {
+    "title": "الأميرة تحدد المكان",
+    "lead": "تلتقي الحلقة عن بُعد، أو حضوريًا في مكان تحدده أميرتها من أماكن محددة: سكنها، أو حرم جامعتها.",
+    "list_label": "أماكن لقاء الحلقة",
+    "online": "عن بُعد",
+    "residence": "سكن الأميرة",
+    "campus": "في حرم الجامعة",
+    "campus_places": ["استراحة الطالبات", "المصلى", "حديقة الجامعة", "المكتبة"],
+    "alt_online": "رسم تعبيري: أربع طالبات، كلٌّ منهن أمام شاشتها",
+    "alt_residence": "رسم تعبيري: الحلقة في غرفة جلوس بسكن الأميرة",
+    "alt_campus": [
+      "رسم تعبيري: الحلقة في استراحة الطالبات",
+      "رسم تعبيري: الحلقة في المصلى",
+      "رسم تعبيري: الحلقة في حديقة الجامعة",
+      "رسم تعبيري: الحلقة في المكتبة"
+    ]
+  }
+}

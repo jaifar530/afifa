@@ -1,0 +1,45 @@
+{
+  "_note": "AF-028: English strings of the home-page previews. Same keys as extra.json.",
+  "preview": {
+    "label": "Design preview",
+    "bar": "Preview: three proposed designs for the home page",
+    "nav_label": "Proposed designs",
+    "names": ["The Majlis", "The Journey", "Stillness"]
+  },
+  "film": {
+    "play": "Play the clip",
+    "pause": "Pause the clip",
+    "majlis_alt": "Illustration: two students talking in a sunlit sitting room, a Mushaf on a wooden stand and a lantern between them",
+    "circle_alt": "Illustration: four students in a circle around a table with a Mushaf on its stand",
+    "remote_alt": "Illustration: a student at her desk joining her meeting remotely from her phone",
+    "sill_alt": "A closed Mushaf on a wooden stand and an Omani frankincense burner by an arched window",
+    "desk_alt": "A student's desk: a Mushaf, a notebook and pen, a phone with earphones and a cup of tea",
+    "wall_alt": "A white wall with the shadow of palm fronds and a lantern in an arched niche",
+    "note_drawn": "The characters and scenes are illustrations.",
+    "note_photo": "The pictures are illustrative."
+  },
+  "d2": {
+    "cue": "Scroll down to begin the journey",
+    "stops_label": "Stops of the journey"
+  },
+  "d3": {
+    "index": "Contents"
+  },
+  "where": {
+    "title": "The amira chooses the place",
+    "lead": "A circle meets online, or in person at a place its amira chooses from a set list: her residence, or her university campus.",
+    "list_label": "Where a circle meets",
+    "online": "Online",
+    "residence": "The amira's residence",
+    "campus": "On the university campus",
+    "campus_places": ["The students' lounge", "The prayer room", "The university garden", "The library"],
+    "alt_online": "Illustration: four students, each at her own screen",
+    "alt_residence": "Illustration: the circle in a sitting room at the amira's residence",
+    "alt_campus": [
+      "Illustration: the circle in the students' lounge",
+      "Illustration: the circle in the prayer room",
+      "Illustration: the circle in the university garden",
+      "Illustration: the circle in the library"
+    ]
+  }
+}
