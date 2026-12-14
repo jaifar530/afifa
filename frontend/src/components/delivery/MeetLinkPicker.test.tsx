@@ -509,3 +509,33 @@ describe("narrow screens", () => {
     expect(screen.getByTestId("meet-link-picker")).toHaveClass("min-w-0");
   });
 });
+
+describe("one حلقة following a Google-made series room", () => {
+  it("the answer's source is the series' (in effect): «رابط السلسلة» stays selected, no ready state for the حلقة", async () => {
+    statusData = status({ connected: true, meet: true });
+    get.mockImplementation((url: string) => {
+      if (url === "google/status") return Promise.resolve({ data: statusData });
+      if (url === "sessions/s1/venue")
+        return Promise.resolve({
+          data: {
+            session_id: "s1",
+            status: "scheduled",
+            venue_override: "google_meet",
+            venue: "google_meet",
+            meet_link: null,
+            room_meet_link: MADE,
+            venue_changed_at: null,
+            join_code: "k7m2-p9xd",
+            meet_link_source: "google",
+            meet_space: space(),
+          },
+        });
+      return Promise.reject(axiosError(404, "not_found"));
+    });
+    wrap(<SessionDeliveryCard sessionId="s1" roomId="r1" teacherId={TEACHER} />);
+    await screen.findByTestId("meet-link-picker");
+    expect(selected("series")).toBe(true);
+    expect(screen.queryByTestId("meet-auto-ready")).toBeNull();
+    expect(screen.getByTestId("meet-picker-save")).toBeDisabled();
+  });
+});

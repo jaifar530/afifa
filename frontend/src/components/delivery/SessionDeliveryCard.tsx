@@ -178,11 +178,15 @@ export function SessionDeliveryCard({ sessionId, roomId, seriesVenue, teacherId 
   const linkChanged = (draftEmpty ? null : normalized) !== (data.meet_link ?? null);
   const dirty = choice !== (data.venue_override ?? "follow") || (choice === "google_meet" && linkChanged);
   const needsLink = choice === "google_meet" && draftEmpty && !data.room_meet_link;
+  // The venue answer's source and room describe the link in effect (the
+  // حلقة's own, else the series'); the picker works on this حلقة's own link.
+  const ownSource = data.meet_link ? (data.meet_link_source ?? "pasted") : null;
+  const ownSpace = data.meet_link ? data.meet_space : null;
   const availability = meetAutoAvailability({
     status: googleStatus.data,
     viewerId,
     teacherId,
-    source: data.meet_link_source,
+    source: ownSource,
   });
   const usePicker = choice === "google_meet" && availability.shown;
 
@@ -228,8 +232,8 @@ export function SessionDeliveryCard({ sessionId, roomId, seriesVenue, teacherId 
           roomId={roomId}
           sessionId={sessionId}
           link={data.meet_link}
-          source={data.meet_link_source ?? (data.meet_link ? "pasted" : null)}
-          space={data.meet_space}
+          source={ownSource}
+          space={ownSpace}
           seriesLink={data.room_meet_link}
           availability={availability}
           venueIsMeet={data.venue_override === "google_meet"}
