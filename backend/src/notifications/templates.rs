@@ -2140,6 +2140,24 @@ mod tests {
         }
     }
 
+    /// AF-031 (plan 3.6): every e-mail in Arabic, and each staff invitation,
+    /// names a مشرفة's role in full (only the possessive «مشرفتكِ» stands
+    /// alone).
+    #[test]
+    fn every_email_names_the_role_in_full() {
+        let bare = crate::notifications::format::bare_supervisor_words;
+        let mut rendered: Vec<(String, RenderedEmail)> =
+            KEYS.iter().map(|k| (k.to_string(), render(k, "ar", &vars()))).collect();
+        for role in ["teacher", "supervisor", "platform_staff"] {
+            rendered.push((format!("staff_invite/{role}"), render("staff_invite", "ar", &vars().with("staff_role", role))));
+        }
+        for (what, r) in &rendered {
+            for part in [&r.subject, &r.text, &r.html] {
+                assert_eq!(bare(part), Vec::<String>::new(), "{what}");
+            }
+        }
+    }
+
     /// AF-019 phase 4: the staff invitation names the role.
     #[test]
     fn staff_invite_names_the_supervisor() {

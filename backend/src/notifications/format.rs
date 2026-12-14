@@ -293,6 +293,144 @@ pub fn recitation_ref(surah: i32, ayah_start: i32, ayah_end: i32, locale: &str) 
     }
 }
 
+/// AF-031 (plan 3.6): the words of the «مشرف» family in `text` that name no
+/// role. Two roles share the word, so a user-visible string says
+/// «مشرفة الأميرات» or «مشرفة المنصة» (also «مشرفاتُ المنصة»); only the
+/// possessive («مشرفتكِ», «مشرفتها»: the one of this أميرة) may stand alone.
+/// Tashkeel is ignored.
+#[cfg(test)]
+pub(crate) fn bare_supervisor_words(text: &str) -> Vec<String> {
+    // The stem, escaped so that the scan below does not read this line.
+    const STEM: &str = "\u{645}\u{634}\u{631}\u{641}";
+    const ROLE_NAMES: [&str; 2] = ["الأميرات", "المنصة"];
+    const POSSESSIVE: [&str; 8] = ["ك", "كِ", "ها", "ي", "كم", "كن", "نا", "هم"];
+    let plain: String = text
+        .chars()
+        .filter(|c| !matches!(*c, '\u{064B}'..='\u{065F}' | '\u{0670}' | '\u{0640}'))
+        .collect();
+    let letter = |c: char| matches!(c, '\u{0621}'..='\u{064A}' | '\u{0671}'..='\u{06D3}');
+    // Byte ranges of the Arabic words.
+    let mut words: Vec<(usize, usize)> = Vec::new();
+    let mut start = None;
+    for (i, c) in plain.char_indices() {
+        match (letter(c), start) {
+            (true, None) => start = Some(i),
+            (false, Some(s)) => {
+                words.push((s, i));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(s) = start {
+        words.push((s, plain.len()));
+    }
+    let mut bare = Vec::new();
+    for (n, &(s, e)) in words.iter().enumerate() {
+        let word = &plain[s..e];
+        let Some(at) = word.find(STEM) else { continue };
+        let rest = &word[at + STEM.len()..];
+        if rest.strip_prefix('ت').is_some_and(|suffix| POSSESSIVE.contains(&suffix)) {
+            continue;
+        }
+        let named = words.get(n + 1).is_some_and(|&(ns, ne)| {
+            plain[e..ns].chars().all(char::is_whitespace) && ROLE_NAMES.contains(&&plain[ns..ne])
+        });
+        if !named {
+            bare.push(word.to_string());
+        }
+    }
+    bare
+}
+
+#[cfg(test)]
+mod wording_tests {
+    use super::{bare_supervisor_words, role_label};
+
+    #[test]
+    fn bare_supervisor_words_are_found() {
+        for bare in [
+            "تُخرج المشرفةُ أو الإدارةُ الطالبةَ",
+            "بلا مشرفة",
+            "المشرفات",
+            "تواصلي مع المشرف",
+            "المشرفة، الأميرات",
+            "مشرفة الحلقة",
+            "للمشرفة",
+        ] {
+            assert!(!bare_supervisor_words(bare).is_empty(), "{bare}");
+        }
+        for named in [
+            "تُخرج مشرفةُ الأميرات أو الإدارةُ الطالبةَ",
+            "بصفة مشرفة المنصة، تتابعين",
+            "مشرفاتُ المنصة",
+            "للمشرفة الأميرات",
+            "تواصلي مع مشرفتكِ",
+            "تُبلَّغ مشرفتك صباح اليوم التالي.",
+            "أبلغنا مشرفتها",
+            "الإشراف والإدارة",
+            "",
+        ] {
+            assert_eq!(bare_supervisor_words(named), Vec::<String>::new(), "{named}");
+        }
+    }
+
+    /// Plan 3.6: every role label names its role in full.
+    #[test]
+    fn role_labels_name_the_role_in_full() {
+        for role in crate::authz::Role::ALL {
+            for locale in ["ar", "en", "fr"] {
+                let label = role_label(role.key(), locale);
+                assert_eq!(bare_supervisor_words(&label), Vec::<String>::new(), "{role:?}/{locale}");
+            }
+        }
+    }
+
+    /// Plan 3.6: every user-visible Arabic string in the backend (every line
+    /// of `src` outside comments and test modules: the error messages, the
+    /// in-app notices, the e-mail texts) names the role in full.
+    #[test]
+    fn user_visible_strings_name_the_role_in_full() {
+        fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    files(&path, out);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    out.push(path);
+                }
+            }
+        }
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut paths = Vec::new();
+        files(&src, &mut paths);
+        assert!(paths.len() > 100, "found only {} files", paths.len());
+        let mut bad = Vec::new();
+        let mut seen = 0;
+        for path in &paths {
+            let text = std::fs::read_to_string(path).unwrap();
+            let lines: Vec<&str> = text.lines().collect();
+            for (i, line) in lines.iter().enumerate() {
+                let t = line.trim();
+                // A test module ends the production code of the file.
+                if t == "#[cfg(test)]" && lines.get(i + 1).is_some_and(|l| l.trim().starts_with("mod ")) {
+                    break;
+                }
+                if t.starts_with("//") || !t.contains("مشرف") {
+                    continue;
+                }
+                seen += 1;
+                let words = bare_supervisor_words(t);
+                if !words.is_empty() {
+                    bad.push(format!("{}:{}: {words:?}", path.display(), i + 1));
+                }
+            }
+        }
+        assert!(seen >= 5, "the scan saw only {seen} lines");
+        assert!(bad.is_empty(), "bare «مشرفة» in user-visible strings:\n{}", bad.join("\n"));
+    }
+}
+
 #[cfg(test)]
 mod role_label_tests {
     use super::role_label;
