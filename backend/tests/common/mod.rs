@@ -23,6 +23,9 @@ use maqraa::media::LivekitClient;
 use maqraa::rooms::RoomManager;
 use maqraa::services::storage::StorageService;
 
+/// AF-035: the in-process fake Google (OAuth and the Meet API).
+pub mod fake_google;
+
 /// A pool that never connects: for requests that must be answered before
 /// the handler touches the database.
 pub fn unreachable_pool() -> PgPool {
