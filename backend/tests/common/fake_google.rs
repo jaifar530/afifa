@@ -242,6 +242,14 @@ impl FakeGoogleApi {
         self.st.lock().unwrap().spaces.values().cloned().collect()
     }
 
+    /// AF-035 B3: the `expireTime` Google reports for a meeting record
+    /// (`add_conference` sets it to the start time).
+    pub fn set_record_expire(&self, record: &str, expire: &str) {
+        if let Some(r) = self.st.lock().unwrap().records.get_mut(record) {
+            r["expireTime"] = json!(expire);
+        }
+    }
+
     /// A meeting in a room (running when `end` is None).
     pub fn add_conference(
         &self,
