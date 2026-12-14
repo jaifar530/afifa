@@ -3780,7 +3780,8 @@
       "generic": "Could not create the link. Try again."
     },
     "useSeries": "The series' link",
-    "useSeriesHint": "No link of its own; the session uses the series' link."
+    "useSeriesHint": "No link of its own; the session uses the series' link.",
+    "toSeries": "The link Afifa created for this session will be closed and the series' link used."
   },
   "googleConnection": {
     "title": "Google connection",
@@ -3796,7 +3797,9 @@
     "meetConnected": "Google Meet is connected.",
     "disconnect": "Disconnect",
     "disconnectTitle": "Disconnect Google",
-    "disconnected": "Google was disconnected."
+    "disconnected": "Google was disconnected.",
+    "errorBanner": "The Google connection has stopped working, so Afifa cannot use it now. Reconnect.",
+    "reconnect": "Reconnect"
   },
   "adminGoogleSettings": {
     "title": "Google settings",

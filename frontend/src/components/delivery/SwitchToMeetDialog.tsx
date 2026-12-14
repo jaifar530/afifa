@@ -10,6 +10,8 @@
 // permission window is never opened here.
 
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { roomKeys, sessionKeys } from "../../lib/queryKeys";
 import { useTranslation } from "react-i18next";
 import { Video, Wand2 } from "lucide-react";
 import { Modal } from "../ui/Modal";
@@ -38,6 +40,7 @@ export function SwitchToMeetDialog({ open, onOpenChange, sessionId, roomId, onSw
   const venue = useSessionVenue(sessionId, open);
   const viewerId = useAuthStore((s) => s.user?.id ?? null);
   const status = useGoogleStatus(open);
+  const qc = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [createRefused, setCreateRefused] = useState(false);
   const saved = venue.data?.meet_link ?? venue.data?.room_meet_link ?? null;
@@ -92,6 +95,10 @@ export function SwitchToMeetDialog({ open, onOpenChange, sessionId, roomId, onSw
       return;
     }
     setCreating(false);
+    // The room exists now: a failed switch below must not make another one on
+    // the next press (the dialog then offers the saved link).
+    void qc.invalidateQueries({ queryKey: sessionKeys.venue(sessionId) });
+    if (roomId) void qc.invalidateQueries({ queryKey: roomKeys.venue(roomId) });
     // The new link is stored: switch without sending one.
     save.mutate({ venue: "google_meet", apply_to_series: alsoNext });
   }

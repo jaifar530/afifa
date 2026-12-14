@@ -3828,7 +3828,8 @@
       "generic": "تعذّر إنشاء الرابط. حاولي مرة أخرى."
     },
     "useSeries": "رابط السلسلة",
-    "useSeriesHint": "لا رابط خاص بهذه الحلقة؛ تُعقد برابط السلسلة."
+    "useSeriesHint": "لا رابط خاص بهذه الحلقة؛ تُعقد برابط السلسلة.",
+    "toSeries": "سيُغلق الرابط الذي أنشأته عفيفة لهذه الحلقة وتُعقد برابط السلسلة."
   },
   "googleConnection": {
     "title": "ربط Google",
@@ -3844,7 +3845,9 @@
     "meetConnected": "رُبط Google Meet.",
     "disconnect": "قطع الربط",
     "disconnectTitle": "قطع الربط مع Google",
-    "disconnected": "قُطع الربط مع Google."
+    "disconnected": "قُطع الربط مع Google.",
+    "errorBanner": "انقطع الربط مع Google، فلا تستطيع عفيفة استخدامه الآن. أعيدي الربط.",
+    "reconnect": "أعيدي الربط"
   },
   "adminGoogleSettings": {
     "title": "إعدادات Google",

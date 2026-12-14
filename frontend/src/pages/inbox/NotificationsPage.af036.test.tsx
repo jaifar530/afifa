@@ -71,6 +71,13 @@ describe("AF-036 / AF-035 notice kinds", () => {
     expect(await screen.findByText("join page")).toBeInTheDocument();
   });
 
+  it("renders no meet.google.com address even if a payload carried one", async () => {
+    items = [entry("session_reminder_b", { ...reminder, minutes: 15, join_url: "https://meet.google.com/abc-defg-hij" })];
+    const { container } = renderList();
+    await screen.findByTestId("inbox-entry-session_reminder_b");
+    expect(container.innerHTML).not.toContain("meet.google.com");
+  });
+
   it("stage B: minutes before", async () => {
     items = [entry("session_reminder_b", { ...reminder, stage: "b", minutes: 15 })];
     renderList();

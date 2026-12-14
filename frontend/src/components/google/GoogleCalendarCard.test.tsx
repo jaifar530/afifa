@@ -157,6 +157,31 @@ describe("profile «ربط Google» (AF-035)", () => {
     await waitFor(() => expect(del).toHaveBeenCalledWith("google"));
   });
 
+  it("a dead connection: the banner and «أعيدي الربط» through the Meet permission", async () => {
+    statusData = status({ connected: true, meet: true, calendar: false, google_verified: true });
+    get.mockImplementation((url: string) => {
+      if (url === "google/status") return Promise.resolve({ data: statusData });
+      return Promise.resolve({
+        data: { enabled: false, meet_enabled: true, connected: false, status: "error", google_email: "a@example.com", connected_at: null, last_sync_at: null, last_error: "invalid_grant", paused_until: null, pending_jobs: 0, failed_jobs: 0 },
+      });
+    });
+    requestMeetCode.mockResolvedValue("c-3");
+    post.mockResolvedValue({ data: status({ connected: true, meet: true, google_verified: true }) });
+    renderCard();
+    expect(await screen.findByTestId("google-connection-error")).toHaveTextContent("انقطع الربط مع Google");
+    fireEvent.click(screen.getByTestId("google-reconnect"));
+    fireEvent.click(await screen.findByTestId("meet-explain-continue"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("google/connect", { code: "c-3", purpose: "meet" }));
+  });
+
+  it("a working connection: no reconnect banner", async () => {
+    statusData = status({ connected: true, calendar: true, meet: true });
+    renderCard();
+    await screen.findByTestId("google-connected-as");
+    await waitFor(() => expect(get).toHaveBeenCalledWith("google/calendar/status"));
+    expect(screen.queryByTestId("google-connection-error")).toBeNull();
+  });
+
   it("an older server without /api/google/status keeps AF-009's calendar card", async () => {
     get.mockImplementation((url: string) => {
       if (url === "google/status") return Promise.reject({ response: { status: 404 } });

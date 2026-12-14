@@ -3780,7 +3780,8 @@
       "generic": "Impossible de créer le lien. Réessayez."
     },
     "useSeries": "Le lien de la série",
-    "useSeriesHint": "Pas de lien propre ; la séance utilise le lien de la série."
+    "useSeriesHint": "Pas de lien propre ; la séance utilise le lien de la série.",
+    "toSeries": "Le lien créé par Afifa pour cette séance sera fermé et le lien de la série utilisé."
   },
   "googleConnection": {
     "title": "Connexion Google",
@@ -3796,7 +3797,9 @@
     "meetConnected": "Google Meet est connecté.",
     "disconnect": "Se déconnecter",
     "disconnectTitle": "Déconnecter Google",
-    "disconnected": "Google a été déconnecté."
+    "disconnected": "Google a été déconnecté.",
+    "errorBanner": "La connexion Google ne fonctionne plus ; Afifa ne peut pas l'utiliser pour l'instant. Reconnectez-vous.",
+    "reconnect": "Se reconnecter"
   },
   "adminGoogleSettings": {
     "title": "Réglages Google",

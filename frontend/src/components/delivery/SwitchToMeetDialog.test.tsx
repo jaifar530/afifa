@@ -176,6 +176,26 @@ describe("AF-035: no link during a حلقة (plan 5.5)", () => {
     );
   });
 
+  it("the room made but the switch refused: the saved link is offered next, no second room", async () => {
+    let made = false;
+    get.mockImplementation((url: string) =>
+      url === "google/status"
+        ? Promise.resolve({ data: connected })
+        : Promise.resolve({ data: venueAnswer({ room_meet_link: null, meet_link: made ? SAVED : null }) }),
+    );
+    post.mockImplementation(async () => {
+      made = true;
+      return { data: { meet_link_source: "google", has_meet_link: true, meet_link: SAVED, space: {}, notice: null } };
+    });
+    put.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { error: "x", code: "x" } } });
+    renderOwner();
+    fireEvent.click(await screen.findByTestId("switch-create-now"));
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    expect(await screen.findByTestId("switch-use-saved")).toBeInTheDocument();
+    expect(screen.queryByTestId("switch-create-now")).toBeNull();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   it("not connected: the paste field only, with the line; never Google's window", async () => {
     routes({ ...connected, connected: false, meet: false });
     renderOwner();

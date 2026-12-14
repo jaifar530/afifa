@@ -163,9 +163,11 @@ export function MeetLinkPicker({
 
   const needsConnect = autoShown && availability.isOwner && !availability.connected && !googleMade;
   // Load Google's script early, so the popup opens inside her press.
+  // (also for «اربطي Google» under a room she disconnected, `unmanaged`).
+  const mayConnect = autoShown && availability.isOwner && !availability.connected;
   useEffect(() => {
-    if (needsConnect && row === "auto") preloadGooglePopup();
-  }, [needsConnect, row]);
+    if (mayConnect && row === "auto") preloadGooglePopup();
+  }, [mayConnect, row]);
 
   const create = useCreateMeetSpace(roomId, sessionId);
   const busy = disabled || working || create.isPending;
@@ -230,6 +232,8 @@ export function MeetLinkPicker({
     setWorking(true);
     try {
       if (row === "series") {
+        // Clearing the حلقة's own Google-made link retires its room.
+        if (googleMade && !window.confirm(t("meetLink.toSeries"))) return;
         await onSave({ meet_link: null });
       } else if (row === "paste") {
         if (googleMade && !window.confirm(t("meetLink.toPaste"))) return;
@@ -344,12 +348,16 @@ export function MeetLinkPicker({
             selected={row === "auto"}
             disabled={busy || (availability.paused && !googleMade)}
             onSelect={() => chooseRow("auto")}
+            note={
+              // Shown on the row itself: a disabled row is never selected (plan 5.5).
+              availability.paused && !googleMade ? (
+                <p className="text-xs text-[var(--color-gold-text)]" data-testid="meet-auto-paused">
+                  {t("meetLink.paused")}
+                </p>
+              ) : undefined
+            }
           >
-            {availability.paused && !googleMade ? (
-              <p className="text-xs text-[var(--color-gold-text)]" data-testid="meet-auto-paused">
-                {t("meetLink.paused")}
-              </p>
-            ) : googleMade ? (
+            {availability.paused && !googleMade ? null : googleMade ? (
               <div className="space-y-2" data-testid="meet-auto-ready">
                 <p className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-primary)]">
                   <CheckCircle2 className="size-4 shrink-0" aria-hidden />
@@ -493,6 +501,7 @@ function SourceRow({
   selected,
   disabled,
   onSelect,
+  note,
   children,
 }: {
   value: MeetRow;
@@ -501,6 +510,8 @@ function SourceRow({
   selected: boolean;
   disabled: boolean;
   onSelect: () => void;
+  /** Always shown under the row, selected or not. */
+  note?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (
@@ -537,6 +548,7 @@ function SourceRow({
           <span className="text-xs text-[var(--color-text-muted)]">{hint}</span>
         </span>
       </button>
+      {note ? <div className="min-w-0 px-4 pb-3">{note}</div> : null}
       {selected && children ? <div className="min-w-0 space-y-2 px-4 pb-4">{children}</div> : null}
     </div>
   );

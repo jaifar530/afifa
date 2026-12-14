@@ -59,7 +59,9 @@ function GoogleConnectionCard({ email }: { email?: string | null }) {
   const dates = useLocaleDate();
   const status = useGoogleStatus();
   const data = status.data;
-  const calendar = useCalendarStatus(!!data?.calendar);
+  // One credential row per user: its `status` (`error` after `invalid_grant`)
+  // is reported here for a Meet-only connection too.
+  const calendar = useCalendarStatus(!!data?.connected);
   const [calendarExplain, setCalendarExplain] = useState(false);
   const [meetStep, setMeetStep] = useState<MeetConsentStep>(null);
   const [confirmOff, setConfirmOff] = useState(false);
@@ -109,7 +111,11 @@ function GoogleConnectionCard({ email }: { email?: string | null }) {
   }
 
   const cal: CalendarStatus | undefined = calendar.data;
-  const calendarInError = data.calendar && cal?.connected && cal.status === "error";
+  // A dead connection still reads «ممنوح»: she reconnects through the same
+  // permission (Meet first when she may, else Calendar).
+  const inError = data.connected && cal?.status === "error";
+  const reconnectPurpose: GooglePurpose | null =
+    data.meet && data.meet_offered ? "meet" : data.calendar && data.calendar_offered ? "calendar" : null;
   const paused = cal?.paused_until && new Date(cal.paused_until).getTime() > Date.now();
 
   return (
@@ -119,6 +125,29 @@ function GoogleConnectionCard({ email }: { email?: string | null }) {
         <h2 className="text-lg font-semibold text-[var(--color-text)]">{t("googleConnection.title")}</h2>
       </div>
       <p className="mb-4 text-sm text-[var(--color-text-muted)]">{t("googleConnection.description")}</p>
+
+      {inError ? (
+        <div
+          className="mb-4 flex flex-wrap items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          role="alert"
+          data-testid="google-connection-error"
+        >
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1">{t("googleConnection.errorBanner")}</span>
+          {reconnectPurpose ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={connecting !== null}
+              loading={connecting !== null}
+              onClick={() => (reconnectPurpose === "meet" ? setMeetStep("explain") : setCalendarExplain(true))}
+              data-testid="google-reconnect"
+            >
+              {t("googleConnection.reconnect")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       {data.connected ? (
         <p className="mb-4 flex min-w-0 items-center gap-2 text-sm text-[var(--color-text)]" data-testid="google-connected-as">
@@ -143,12 +172,6 @@ function GoogleConnectionCard({ email }: { email?: string | null }) {
         >
           {data.calendar ? (
             <div className="space-y-1 text-xs text-[var(--color-text-muted)]">
-              {calendarInError ? (
-                <p className="flex items-start gap-1.5 text-red-700" role="alert">
-                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                  {t("googleCalendar.errorBanner")}
-                </p>
-              ) : null}
               {cal?.last_sync_at ? <p>{t("googleCalendar.lastSync", { time: dates.mediumTime(cal.last_sync_at) })}</p> : null}
               {cal && cal.pending_jobs > 0 ? <p>{t("googleCalendar.pendingJobs", { count: cal.pending_jobs })}</p> : null}
               {cal && cal.failed_jobs > 0 ? (

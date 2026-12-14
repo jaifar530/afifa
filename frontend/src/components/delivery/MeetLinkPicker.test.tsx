@@ -256,6 +256,10 @@ describe("row A states", () => {
     await seriesCard();
     await screen.findByTestId("meet-link-picker");
     expect(screen.getByTestId("meet-row-auto-radio")).toBeDisabled();
+    expect(screen.getByTestId("meet-auto-paused")).toHaveTextContent(
+      "إنشاء الرابط تلقائيًا متوقف مؤقتًا إلى أن تنتهي مراجعة Google. يمكنكِ لصق رابطكِ.",
+    );
+    expect(selected("auto")).toBe(false);
     expect(selected("paste")).toBe(false);
   });
 
@@ -537,5 +541,38 @@ describe("one حلقة following a Google-made series room", () => {
     expect(selected("series")).toBe(true);
     expect(screen.queryByTestId("meet-auto-ready")).toBeNull();
     expect(screen.getByTestId("meet-picker-save")).toBeDisabled();
+  });
+});
+
+describe("one حلقة with its own Google-made room → «رابط السلسلة»", () => {
+  it("asks with toSeries before clearing (the server retires the room)", async () => {
+    statusData = status({ connected: true, meet: true });
+    const own = {
+      session_id: "s1",
+      status: "scheduled",
+      venue_override: "google_meet",
+      venue: "google_meet",
+      meet_link: MADE,
+      room_meet_link: PASTED,
+      venue_changed_at: null,
+      join_code: "k7m2-p9xd",
+      meet_link_source: "google",
+      meet_space: space(),
+    };
+    get.mockImplementation((url: string) => {
+      if (url === "google/status") return Promise.resolve({ data: statusData });
+      if (url === "sessions/s1/venue") return Promise.resolve({ data: own });
+      return Promise.reject(axiosError(404, "not_found"));
+    });
+    put.mockResolvedValue({ data: { ...own, meet_link: null, meet_link_source: "pasted", meet_space: null } });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    wrap(<SessionDeliveryCard sessionId="s1" roomId="r1" teacherId={TEACHER} />);
+    await screen.findByTestId("meet-auto-ready");
+    fireEvent.click(screen.getByTestId("meet-row-series-radio"));
+    fireEvent.click(screen.getByTestId("meet-picker-save"));
+    expect(confirm).toHaveBeenLastCalledWith(i18n.t("meetLink.toSeries"));
+    expect(put).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("meet-picker-save"));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("sessions/s1/venue", { venue: "google_meet", meet_link: null }));
   });
 });
