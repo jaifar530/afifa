@@ -1996,40 +1996,10 @@
     }
   },
   "venue": {
-    "title": "Lieu de la séance",
-    "description": "Choisissez où se déroulent les séances de cette halaqah. Vous pouvez le changer à tout moment.",
-    "livekit": "Salle audio Afifa",
-    "livekitHint": "La salle audio intégrée d'Afifa, sans limite de durée.",
     "meet": "Google Meet",
-    "meetHint": "Un lien Google Meet est créé automatiquement et envoyé dans l'invitation d'agenda.",
-    "meetLimit": "Les comptes Google gratuits mettent fin aux appels de groupe après 60 minutes.",
-    "meetOff": "Google Meet est désactivé sur la plateforme ; les liens existants restent et aucun nouveau lien n'est créé.",
-    "connectFirst": "Connectez d'abord Google Agenda",
-    "connectFirstHint": "Le lien Google Meet est créé depuis votre agenda. Connectez-le sur votre page de profil, puis choisissez Google Meet.",
-    "connectFirstTeacherHint": "L'enseignant de la halaqah doit connecter Google Agenda avant de pouvoir choisir Google Meet.",
-    "saved": "Lieu de la séance enregistré.",
-    "join": "Rejoindre sur Google Meet",
-    "startMeet": "Commencer la séance sur Google Meet",
-    "preparing": "Préparation du lien…",
-    "openLink": "Ouvrir le lien Google Meet",
-    "opensBefore": "Le bouton pour rejoindre apparaît 15 minutes avant le début de la séance.",
-    "teacherStartHint": "Le clic démarre la séance dans Afifa et ouvre Google Meet dans un nouvel onglet.",
     "joinClicks": "A cliqué sur rejoindre",
     "joinClicksValue": "{{count}} fois, la première à {{time}}",
-    "joinClicksNone": "Pas de clic",
-    "errors": {
-      "not_meet_session": "Cette séance ne se déroule pas sur Google Meet.",
-      "session_cancelled": "Cette séance a été annulée.",
-      "session_ended": "Cette séance est terminée.",
-      "session_completed": "Cette séance est terminée.",
-      "join_window_closed": "Il n'est pas encore possible de rejoindre. L'accès ouvre 15 minutes avant le début et reste ouvert jusqu'à 30 minutes après la fin.",
-      "meet_link_pending": "Préparation du lien…",
-      "google_meet_disabled": "Google Meet n'est pas activé sur la plateforme pour le moment.",
-      "calendar_not_connected": "Connectez d'abord Google Agenda",
-      "invalid_venue": "Lieu non valide.",
-      "forbidden": "Vous n'avez pas accès à cette séance.",
-      "not_found": "Séance introuvable."
-    }
+    "joinClicksNone": "Pas de clic"
   },
   "adminGoogle": {
     "title": "Google",

@@ -1996,40 +1996,10 @@
     }
   },
   "venue": {
-    "title": "Session venue",
-    "description": "Choose where this halaqah's sessions take place. You can change it at any time.",
-    "livekit": "Afifa audio room",
-    "livekitHint": "Afifa's built-in audio room, with no time limit.",
     "meet": "Google Meet",
-    "meetHint": "A Google Meet link is created automatically and sent in the calendar invitation.",
-    "meetLimit": "Free Google accounts end group calls after 60 minutes.",
-    "meetOff": "Google Meet is switched off on the platform; existing links stay, and no new links are created.",
-    "connectFirst": "Connect Google Calendar first",
-    "connectFirstHint": "The Google Meet link is created from your calendar. Connect it on your profile page, then choose Google Meet.",
-    "connectFirstTeacherHint": "The halaqah's teacher needs to connect Google Calendar before Google Meet can be chosen.",
-    "saved": "Session venue saved.",
-    "join": "Join on Google Meet",
-    "startMeet": "Start the session on Google Meet",
-    "preparing": "Preparing the link…",
-    "openLink": "Open the Google Meet link",
-    "opensBefore": "The join button appears 15 minutes before the session starts.",
-    "teacherStartHint": "Clicking starts the session in Afifa and opens Google Meet in a new tab.",
     "joinClicks": "Clicked join",
     "joinClicksValue": "{{count}} time(s), first at {{time}}",
-    "joinClicksNone": "Not clicked",
-    "errors": {
-      "not_meet_session": "This session is not held on Google Meet.",
-      "session_cancelled": "This session was cancelled.",
-      "session_ended": "This session has ended.",
-      "session_completed": "This session has ended.",
-      "join_window_closed": "Joining is not open right now. It opens 15 minutes before the start and stays open until 30 minutes after the end.",
-      "meet_link_pending": "Preparing the link…",
-      "google_meet_disabled": "Google Meet is not enabled on the platform right now.",
-      "calendar_not_connected": "Connect Google Calendar first",
-      "invalid_venue": "Invalid venue.",
-      "forbidden": "You do not have access to this session.",
-      "not_found": "Session not found."
-    }
+    "joinClicksNone": "Not clicked"
   },
   "adminGoogle": {
     "title": "Google",

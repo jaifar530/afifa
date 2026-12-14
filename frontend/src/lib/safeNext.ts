@@ -18,7 +18,10 @@ export function safeNext(raw: string | null | undefined): string | null {
   if (trimmed.startsWith("/\\")) return null;
   if (/^https?:/i.test(trimmed)) return null;
   // No control characters (a tab or newline can hide a second slash).
-  if (/[\u0000-\u001f\u007f]/.test(trimmed)) return null;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return null;
+  }
   return trimmed;
 }
 

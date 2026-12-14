@@ -2028,40 +2028,10 @@
     }
   },
   "venue": {
-    "title": "مكان الحلقة",
-    "description": "اختر أين تُعقد حلقات هذه السلسلة. يمكنك تغييره في أي وقت.",
-    "livekit": "غرفة عفيفة الصوتية",
-    "livekitHint": "الغرفة الصوتية المدمجة في عفيفة، بلا حد زمني.",
     "meet": "Google Meet",
-    "meetHint": "يُنشأ رابط Google Meet تلقائيًا ويصل في دعوة التقويم.",
-    "meetLimit": "حسابات Google المجانية تُنهي المكالمات الجماعية بعد 60 دقيقة.",
-    "meetOff": "Google Meet متوقف حاليًا على المنصة؛ تبقى الروابط الحالية ولا تُنشأ روابط جديدة.",
-    "connectFirst": "اربط تقويم Google أولًا",
-    "connectFirstHint": "يُنشأ رابط Google Meet من تقويمك، فاربطه من صفحة الملف الشخصي ثم اختر Google Meet.",
-    "connectFirstTeacherHint": "تحتاج أميرة سلسلة الحلقات إلى ربط تقويم Google قبل اختيار Google Meet.",
-    "saved": "تم حفظ مكان الحلقة.",
-    "join": "انضم عبر Google Meet",
-    "startMeet": "ابدأ الحلقة على Google Meet",
-    "preparing": "جارٍ تجهيز الرابط…",
-    "openLink": "افتح رابط Google Meet",
-    "opensBefore": "يظهر زر الانضمام قبل موعد الحلقة بـ15 دقيقة.",
-    "teacherStartHint": "عند الضغط تبدأ الحلقة في عفيفة ويُفتح Google Meet في نافذة جديدة.",
     "joinClicks": "ضغط على الانضمام",
     "joinClicksValue": "{{count}} مرة، أولها {{time}}",
-    "joinClicksNone": "لم يضغط",
-    "errors": {
-      "not_meet_session": "هذه الحلقة لا تُعقد على Google Meet.",
-      "session_cancelled": "أُلغيت هذه الحلقة.",
-      "session_ended": "انتهت هذه الحلقة.",
-      "session_completed": "انتهت هذه الحلقة.",
-      "join_window_closed": "الانضمام غير متاح الآن. يُفتح قبل الموعد بـ15 دقيقة ويبقى حتى 30 دقيقة بعد نهاية الحلقة.",
-      "meet_link_pending": "جارٍ تجهيز الرابط…",
-      "google_meet_disabled": "Google Meet غير مفعّل حاليًا على المنصة.",
-      "calendar_not_connected": "اربط تقويم Google أولًا",
-      "invalid_venue": "مكان غير صالح.",
-      "forbidden": "لا تملك صلاحية لهذه الحلقة.",
-      "not_found": "الحلقة غير موجودة."
-    }
+    "joinClicksNone": "لم يضغط"
   },
   "adminGoogle": {
     "title": "Google",
