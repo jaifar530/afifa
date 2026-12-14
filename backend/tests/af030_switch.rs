@@ -765,6 +765,11 @@ async fn t_delayed_close_reads_the_session_again() {
         )
         .await;
     assert_eq!(r.status, StatusCode::OK);
+    // AF-039 (review L2): turning the admin switch back on is itself a switch
+    // of this running حلقة (a new stamp, its own close after the grace), so
+    // the earlier stamp no longer closes anything; the admin's is the latest.
+    assert!(!maqraa::join_link::switch::close_after_switch(&f.state, sid, latest).await);
+    let latest = f.changed_at(sid).await.unwrap();
     // Ended in the meantime: nothing.
     sqlx::query("UPDATE sessions SET status = 'completed' WHERE id = $1")
         .bind(sid)
