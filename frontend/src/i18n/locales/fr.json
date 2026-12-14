@@ -188,7 +188,8 @@
     "staffLogin": {
       "title": "Connexion administration"
     },
-    "supervisor": "Superviseure"
+    "supervisor": "Superviseure",
+    "platformStaff": "Équipe de la plateforme"
   },
   "nav": {
     "home": "Accueil",
@@ -427,7 +428,8 @@
       "sessionsAttended_one": "{{count}} séance suivie",
       "sessionsAttended_other": "{{count}} séances suivies"
     },
-    "supervisors": "Superviseures"
+    "supervisors": "Superviseures",
+    "platformStaff": "Équipe de la plateforme"
   },
   "roomTabs": {
     "overview": "Vue d'ensemble",
@@ -618,6 +620,7 @@
       "changeRoleToSupervisor": "Passer son rôle à superviseure"
     },
     "tabsSupervisors": "Superviseures",
+    "tabsPlatformStaff": "Équipe de la plateforme",
     "supervisor": {
       "title": "Superviseure",
       "none": "Sans superviseure",
@@ -2176,6 +2179,7 @@
       "dropped": "Inscriptions retirées : {{n}}",
       "settingOn": "« {{name}} » activé",
       "settingOff": "« {{name}} » désactivé",
+      "settingValue": "« {{name}} » : de {{from}} à {{to}}",
       "emailChanged": "De {{from}} à {{to}}",
       "emailSent": "E-mail d'invitation envoyé",
       "emailNotSent": "Aucun e-mail envoyé",

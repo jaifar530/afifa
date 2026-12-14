@@ -188,7 +188,8 @@
     "staffLogin": {
       "title": "Staff sign-in"
     },
-    "supervisor": "Supervisor"
+    "supervisor": "Supervisor",
+    "platformStaff": "Platform staff"
   },
   "nav": {
     "home": "Home",
@@ -427,7 +428,8 @@
       "sessionsAttended_one": "{{count}} session attended",
       "sessionsAttended_other": "{{count}} sessions attended"
     },
-    "supervisors": "Supervisors"
+    "supervisors": "Supervisors",
+    "platformStaff": "Platform staff"
   },
   "roomTabs": {
     "overview": "Overview",
@@ -618,6 +620,7 @@
       "changeRoleToSupervisor": "Change her role to supervisor"
     },
     "tabsSupervisors": "Supervisors",
+    "tabsPlatformStaff": "Platform staff",
     "supervisor": {
       "title": "Supervisor",
       "none": "No supervisor",
@@ -2176,6 +2179,7 @@
       "dropped": "Enrolments removed: {{n}}",
       "settingOn": "“{{name}}” on",
       "settingOff": "“{{name}}” off",
+      "settingValue": "“{{name}}”: from {{from}} to {{to}}",
       "emailChanged": "From {{from}} to {{to}}",
       "emailSent": "Invitation e-mail sent",
       "emailNotSent": "No e-mail sent",

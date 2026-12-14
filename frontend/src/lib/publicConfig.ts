@@ -82,8 +82,9 @@ export function usePublicConfig(): PublicConfig | null {
 }
 
 /**
- * May this role use a password? Admins always may; other roles only when the
- * backend allows password sign-in for every role (local development).
+ * May this role use a password? The super admin (`admin`) always may; other
+ * roles, AF-031 platform staff included, only when the backend allows password
+ * sign-in for every role (local development and demo stacks).
  */
 export function passwordLoginAllowed(config: PublicConfig | null, role: string | undefined): boolean {
   if (role === "admin") return true;

@@ -9,8 +9,8 @@ describe("e-mail managed by Google", () => {
     expect(emailManagedByGoogle({ role: "teacher", has_password: false })).toBe(true);
   });
 
-  it("leaves admins and password accounts editable", () => {
-    expect(emailManagedByGoogle({ role: "admin", has_password: false })).toBe(false);
+  it("leaves password accounts editable; AF-031: a super admin without a password is Google's too", () => {
+    expect(emailManagedByGoogle({ role: "admin", has_password: false })).toBe(true);
     expect(emailManagedByGoogle({ role: "admin", has_password: true })).toBe(false);
     expect(emailManagedByGoogle({ role: "student", has_password: true })).toBe(false);
     expect(emailManagedByGoogle(null)).toBe(false);

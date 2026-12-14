@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-/** The four roles (server `authz::Role`). AF-019 phase 4 adds the supervisor. */
-export type Role = "student" | "teacher" | "supervisor" | "admin";
+/**
+ * The five roles (server `authz::Role`). AF-019 phase 4 adds the supervisor
+ * (مشرفة الأميرات); AF-031 platform staff (مشرفة المنصة), who run the daily
+ * operations under the super admin (`admin`, مدير النظام).
+ */
+export type Role = "student" | "teacher" | "supervisor" | "platform_staff" | "admin";
 
 /** AF-019 phase 4: a supervisor as other answers name her. */
 export interface SupervisorRef {
@@ -98,6 +102,8 @@ export interface UserStats {
   teachers: number;
   /** AF-019 phase 4. Older servers omit it. */
   supervisors?: number;
+  /** AF-031: مشرفات المنصة. Older servers omit it. */
+  platform_staff?: number;
   admins: number;
 }
 

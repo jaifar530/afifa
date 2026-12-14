@@ -20,6 +20,8 @@ const AUDIT_TIME_ZONE = "Asia/Muscat";
 
 function roleWord(t: TFunction, role: unknown): string {
   if (role === "teacher" || role === "student" || role === "admin" || role === "supervisor") return t(`auth.${role}`);
+  // AF-031: the fifth role.
+  if (role === "platform_staff") return t("auth.platformStaff");
   return typeof role === "string" ? role : "";
 }
 
@@ -27,6 +29,10 @@ function settingWord(t: TFunction, key: unknown): string {
   if (typeof key !== "string") return "";
   if (key === "male_registration_open") return t("adminSettings.maleSwitch");
   if (key === "university_email_check") return t("adminSettings.universitySwitch");
+  // AF-031 (build notes B4): support-contact changes are logged, since platform staff can make them too.
+  if (key === "support_enabled") return t("adminSettings.supportSwitch");
+  if (key === "support_whatsapp") return t("adminSettings.supportWhatsapp");
+  if (key === "support_email") return t("adminSettings.supportEmail");
   if ((ROLE_SWITCH_KEYS as readonly string[]).includes(key)) return t(`rolePermissions.switches.${key}.label`);
   return key;
 }
@@ -50,6 +56,14 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
       return parts.join(" · ");
     }
     case "setting_changed":
+      // AF-031: the support number and address are text, not a switch.
+      if (typeof d.to === "string") {
+        return t("auditLog.details.settingValue", {
+          name: settingWord(t, d.key),
+          from: String(d.from ?? "") || "—",
+          to: d.to || "—",
+        });
+      }
       return t(d.to ? "auditLog.details.settingOn" : "auditLog.details.settingOff", { name: settingWord(t, d.key) });
     case "user_email_changed":
       return t("auditLog.details.emailChanged", { from: String(d.from ?? ""), to: String(d.to ?? "") });

@@ -188,7 +188,8 @@
     "staffLogin": {
       "title": "دخول الإدارة"
     },
-    "supervisor": "المشرفة"
+    "supervisor": "المشرفة",
+    "platformStaff": "مشرفة المنصة"
   },
   "nav": {
     "home": "الرئيسية",
@@ -455,7 +456,8 @@
       "sessionsAttended_many": "حضرت {{count}} حلقة",
       "sessionsAttended_other": "حضرت {{count}} حلقة"
     },
-    "supervisors": "المشرفات"
+    "supervisors": "المشرفات",
+    "platformStaff": "مشرفات المنصة"
   },
   "roomTabs": {
     "overview": "نظرة عامة",
@@ -650,6 +652,7 @@
       "changeRoleToSupervisor": "تغيير دورها إلى مشرفة"
     },
     "tabsSupervisors": "المشرفات",
+    "tabsPlatformStaff": "مشرفات المنصة",
     "supervisor": {
       "title": "المشرفة",
       "none": "بلا مشرفة",
@@ -2208,6 +2211,7 @@
       "dropped": "أُزيلت تسجيلات: {{n}}",
       "settingOn": "«{{name}}» مفعّل",
       "settingOff": "«{{name}}» متوقف",
+      "settingValue": "«{{name}}»: من {{from}} إلى {{to}}",
       "emailChanged": "من {{from}} إلى {{to}}",
       "emailSent": "أُرسلت رسالة الدعوة",
       "emailNotSent": "لم تُرسل رسالة",

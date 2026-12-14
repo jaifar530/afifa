@@ -223,12 +223,13 @@ export function UsersPage() {
   );
 
   const statsRow = stats ? (
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
       {[
         { label: t("home.totalUsers"), value: stats.total },
         { label: t("home.students"), value: stats.students },
         { label: t("home.teachers"), value: stats.teachers },
         { label: t("home.supervisors"), value: stats.supervisors ?? 0 },
+        { label: t("home.platformStaff"), value: stats.platform_staff ?? 0 },
         { label: t("home.admins"), value: stats.admins },
       ].map((s) => (
         <div
@@ -284,6 +285,7 @@ export function UsersPage() {
               ["student", t("users.tabsStudents")],
               ["teacher", t("users.tabsTeachers")],
               ["supervisor", t("users.tabsSupervisors")],
+              ["platform_staff", t("users.tabsPlatformStaff")],
               ["admin", t("users.tabsAdmins")],
             ] as const
           ).map(([value, label]) => (
