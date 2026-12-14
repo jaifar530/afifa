@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, ChevronRight, Radio } from "lucide-react";
+import { ChevronLeft, ChevronRight, Radio, Video } from "lucide-react";
 import type { SessionPublic } from "../../types";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
@@ -17,9 +17,9 @@ import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 import { canStartScheduledSession } from "../../lib/teacherCockpit";
 import { liveSessionPath, sessionNavigatePath } from "../../lib/sessionNav";
 import { cn } from "@/lib/utils";
-import { isMeetSession, meetJoinWindowOpen, useNowTick } from "../../data/google";
-import { MeetJoinButton } from "../google/MeetJoinButton";
+import { meetJoinWindowOpen, useMeetDeliveryEnabled, useNowTick } from "../../data/google";
 import { VenueBadge } from "../google/VenueBadge";
+import { joinPath, meetInEffect } from "../../lib/joinLink";
 import { sessionTitle } from "../../lib/sessionTitle";
 import { InPersonPlace, isInPerson } from "../courses/InPersonPlace";
 
@@ -62,6 +62,7 @@ export function TodayAgenda() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const now = useNowTick();
+  const meetOn = useMeetDeliveryEnabled();
   const locale = intlLocaleForAppLanguage(i18n.language);
   const isRtl = (i18n.language || "ar").split("-")[0] === "ar";
 
@@ -171,7 +172,8 @@ export function TodayAgenda() {
           <ul className="space-y-2">
             {daySessions.map((s) => {
               const isLive = s.status === "in_progress";
-              const isMeet = isMeetSession(s);
+              // AF-030: a Meet حلقة is entered (and started) through the join link.
+              const isMeet = meetInEffect(s, meetOn) && !!s.join_code;
               // AF-024: a حضوري حلقة is held at its place; no join or start.
               const inPerson = isInPerson(s);
               const canJoin = inPerson
@@ -215,14 +217,25 @@ export function TodayAgenda() {
                       </Link>
                       {inPerson ? <InPersonPlace place={s.place_name} className="flex" /> : null}
                     </div>
-                    {canJoin && isMeet ? (
-                      <MeetJoinButton
-                        session={s}
+                    {canJoin && isMeet && s.join_code ? (
+                      <Button
+                        type="button"
+                        variant="primary"
                         size="sm"
                         className="shrink-0"
-                        wrapperClassName="shrink-0"
-                        stopPropagation
-                      />
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          // Not started yet: her press on the join page starts it (D1).
+                          void navigate(
+                            isLive ? joinPath(s.join_code!) : `${joinPath(s.join_code!)}?start=1&s=${encodeURIComponent(s.id)}`,
+                          );
+                        }}
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <Video className="h-3.5 w-3.5" />
+                          {isLive ? t("cockpit.resume") : t("sessions.start")}
+                        </span>
+                      </Button>
                     ) : canJoin ? (
                       <Button
                         type="button"

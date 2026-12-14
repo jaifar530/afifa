@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// AF-030: delivery mode and the pasted Meet link (contract 2.3, decision D3).
+// `GET/PUT /api/rooms/{id}/venue` for the series, `GET/PUT /api/sessions/{id}/venue`
+// for one حلقة (a PUT on a running حلقة is the switch of plan 4.3).
+
+import { useQuery } from "@tanstack/react-query";
+import i18n from "../i18n";
+import { api } from "../lib/api";
+import { attendanceKeys, courseKeys, roomKeys, sessionKeys } from "../lib/queryKeys";
+import { useApiMutation } from "../lib/useApiMutation";
+import type { RoomVenueSettings, SessionVenue, SessionVenueSettings } from "../types";
+import { apiErrorCode } from "./join";
+
+/** Localised message for a venue refusal. */
+export function venueErrorMessage(err: unknown, fallback?: string): string {
+  const code = apiErrorCode(err);
+  if (code) {
+    const key = `delivery.errors.${code}`;
+    if (i18n.exists(key)) return i18n.t(key);
+  }
+  return fallback || i18n.t("delivery.errors.generic");
+}
+
+export function useRoomVenue(roomId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: roomKeys.venue(roomId ?? ""),
+    queryFn: async ({ signal }) => (await api.get<RoomVenueSettings>(`rooms/${roomId}/venue`, { signal })).data,
+    enabled: !!roomId && enabled,
+  });
+}
+
+export interface RoomVenueInput {
+  venue: SessionVenue;
+  /** Absent keeps the stored link; null or "" clears it. */
+  meet_link?: string | null;
+}
+
+export function useSetRoomVenue(
+  roomId: string,
+  onSuccess?: (data: RoomVenueSettings) => void,
+  onError?: (message: string, err: unknown) => void,
+) {
+  return useApiMutation<RoomVenueSettings, RoomVenueInput>({
+    mutationFn: async (input) => (await api.put<RoomVenueSettings>(`rooms/${roomId}/venue`, input)).data,
+    invalidates: [roomKeys.venue(roomId), roomKeys.detail(roomId), sessionKeys.all, courseKeys.all],
+    onSuccess: (data) => onSuccess?.(data),
+    onError: (_message, err) => onError?.(venueErrorMessage(err), err),
+  });
+}
+
+export function useSessionVenue(sessionId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: sessionKeys.venue(sessionId ?? ""),
+    queryFn: async ({ signal }) =>
+      (await api.get<SessionVenueSettings>(`sessions/${sessionId}/venue`, { signal })).data,
+    enabled: !!sessionId && enabled,
+  });
+}
+
+export interface SessionVenueInput {
+  /** null follows the series. */
+  venue: SessionVenue | null;
+  /** Absent keeps this حلقة's stored link; null or "" clears it. */
+  meet_link?: string | null;
+  /** Also set the series (the switch dialog's «للحلقات القادمة أيضًا»). */
+  apply_to_series?: boolean;
+}
+
+export function useSetSessionVenue(
+  sessionId: string,
+  roomId: string | undefined,
+  onSuccess?: (data: SessionVenueSettings) => void,
+  onError?: (message: string, err: unknown) => void,
+) {
+  return useApiMutation<SessionVenueSettings, SessionVenueInput>({
+    mutationFn: async (input) =>
+      (await api.put<SessionVenueSettings>(`sessions/${sessionId}/venue`, input)).data,
+    invalidates: [
+      sessionKeys.venue(sessionId),
+      sessionKeys.detail(sessionId),
+      sessionKeys.all,
+      attendanceKeys.sheet(sessionId),
+      ...(roomId ? [roomKeys.venue(roomId), roomKeys.detail(roomId)] : []),
+    ],
+    onSuccess: (data) => onSuccess?.(data),
+    onError: (_message, err) => onError?.(venueErrorMessage(err), err),
+  });
+}

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// AF-009: Google Calendar connection, venue and Meet join.
+// AF-009: Google Calendar connection and the admin card. AF-030: the venue and
+// the join moved to `data/venue.ts` and `data/join.ts` (the `/j/<code>` link).
 
 import { useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { loadPublicConfig } from "../lib/publicConfig";
-import { googleKeys, roomKeys, sessionKeys } from "../lib/queryKeys";
+import { googleKeys } from "../lib/queryKeys";
 import { useApiMutation } from "../lib/useApiMutation";
-import type { SessionPublic, SessionVenue } from "../types";
+import type { SessionPublic } from "../types";
 
 export interface CalendarStatus {
   enabled: boolean;
@@ -89,36 +90,6 @@ export function useDisconnectCalendar(onSuccess?: () => void, onError?: (message
   });
 }
 
-export function useSetRoomVenue(
-  roomId: string,
-  onSuccess?: (venue: SessionVenue) => void,
-  onError?: (code: string | null, message: string) => void,
-) {
-  return useApiMutation({
-    mutationFn: async (venue: SessionVenue) => {
-      const { data } = await api.put<{ room_id: string; venue: SessionVenue }>(`rooms/${roomId}/venue`, { venue });
-      return data;
-    },
-    invalidates: [roomKeys.detail(roomId), sessionKeys.all],
-    onSuccess: (data) => onSuccess?.(data.venue),
-    onError: (message, error) => onError?.(googleErrorCode(error), message),
-  });
-}
-
-/** Record the click and get the Meet link. Errors carry the API code. */
-export async function joinMeet(sessionId: string): Promise<string> {
-  const { data } = await api.post<{ url: string }>(`sessions/${sessionId}/join-meet`);
-  return data.url;
-}
-
-export function useInvalidateAfterMeetJoin() {
-  const qc = useQueryClient();
-  return (sessionId: string) => {
-    void qc.invalidateQueries({ queryKey: sessionKeys.detail(sessionId) });
-    void qc.invalidateQueries({ queryKey: sessionKeys.all });
-  };
-}
-
 export function useAdminGoogle(enabled = true) {
   return useQuery({
     queryKey: googleKeys.admin(),
@@ -150,6 +121,11 @@ export function usePublicGoogleFeatures() {
   });
 }
 
+/** AF-030: the admin's Meet switch (`/api/config`); on while unknown. */
+export function useMeetDeliveryEnabled(): boolean {
+  return usePublicGoogleFeatures().data?.meet_delivery_enabled !== false;
+}
+
 /** Same window as the backend: 15 min before start until 30 min after the end. */
 export const MEET_JOIN_OPENS_BEFORE_MIN = 15;
 export const MEET_JOIN_CLOSES_AFTER_END_MIN = 30;
@@ -158,7 +134,7 @@ export function isMeetSession(session: Pick<SessionPublic, "venue">): boolean {
   return session.venue === "google_meet";
 }
 
-/** Whether `join-meet` would accept a click now (mirrors `join_window_open` on the backend). */
+/** Whether the join window is open now (mirrors `join_window_open` on the backend). */
 export function meetJoinWindowOpen(
   session: Pick<SessionPublic, "status" | "scheduled_at" | "duration_minutes">,
   now: number = Date.now(),

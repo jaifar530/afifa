@@ -23,6 +23,8 @@ export interface AdminSettings {
   support_whatsapp: string;
   /** AF-026: "" when not set. */
   support_email: string;
+  /** AF-030: sessions may be held on Google Meet with a pasted link (default on). Older servers omit it. */
+  meet_delivery_enabled?: boolean;
 }
 
 export function useAdminSettings() {

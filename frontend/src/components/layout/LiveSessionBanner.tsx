@@ -10,8 +10,10 @@ import { liveSessionPath } from "../../lib/sessionNav";
 import { liveEntryLabelKey } from "../../lib/joinableLive";
 import { useAuthStore } from "../../stores/authStore";
 import { Button } from "../ui/Button";
-import { MeetJoinButton } from "../google/MeetJoinButton";
 import { sessionTitle } from "../../lib/sessionTitle";
+import { useMeetDeliveryEnabled } from "../../data/google";
+import { joinPath, meetInEffect } from "../../lib/joinLink";
+import { can } from "../../lib/permissions";
 
 function minutesSinceScheduled(iso: string): number {
   return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
@@ -24,6 +26,7 @@ export function LiveSessionBanner() {
   const { hasLiveSession, primaryLiveSession, pollVersion } = useLiveSessions();
   const user = useAuthStore((s) => s.user);
   const [dismissed, setDismissed] = useState(false);
+  const meetOn = useMeetDeliveryEnabled();
 
   useEffect(() => {
     setDismissed(false);
@@ -36,6 +39,12 @@ export function LiveSessionBanner() {
   const minutes = minutesSinceScheduled(primaryLiveSession.scheduled_at);
   // AF-019 phase 5: «استماع» where she would only listen, «انضم» otherwise.
   const entryLabel = t(liveEntryLabelKey(primaryLiveSession, user));
+  // AF-030: a student always goes through the join link (it records her); staff
+  // only when the حلقة is on Google Meet.
+  const code = primaryLiveSession.join_code;
+  const viaLink =
+    !!code && (meetInEffect(primaryLiveSession, meetOn) || (can(user, "room_join") && user?.id !== primaryLiveSession.teacher_id));
+  const target = viaLink && code ? joinPath(code) : liveSessionPath(primaryLiveSession.id);
 
   return (
     <div
@@ -53,25 +62,16 @@ export function LiveSessionBanner() {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2 self-stretch sm:self-auto">
-          {primaryLiveSession.venue === "google_meet" ? (
-            <MeetJoinButton
-              session={primaryLiveSession}
-              label={entryLabel}
-              size="sm"
-              className="min-h-9 w-full sm:w-auto"
-              wrapperClassName="flex-1 sm:flex-none"
-            />
-          ) : (
-            <Button
-              type="button"
-              size="sm"
-              variant="primary"
-              className="min-h-9 flex-1 sm:flex-none"
-              onClick={() => navigate(liveSessionPath(primaryLiveSession.id))}
-            >
-              {entryLabel}
-            </Button>
-          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="primary"
+            className="min-h-9 flex-1 sm:flex-none"
+            data-testid="live-banner-join"
+            onClick={() => navigate(target)}
+          >
+            {entryLabel}
+          </Button>
           <Button
             type="button"
             variant="ghost"

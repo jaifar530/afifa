@@ -36,7 +36,8 @@ import { DeleteRoomModal } from "../../components/rooms/DeleteRoomModal";
 import { EnrollStudentModal } from "../../components/enrollment/EnrollStudentModal";
 import { InviteStudentsModal } from "../../components/enrollment/InviteStudentsModal";
 import { RoomInvitesCard } from "../../components/enrollment/RoomInvitesCard";
-import { RoomVenueCard } from "../../components/google/RoomVenueCard";
+import { JoinLinkCard, seriesWhenText } from "../../components/join/JoinLinkCard";
+import { DeliveryModeCard } from "../../components/delivery/DeliveryModeCard";
 import { RemoveStudentModal } from "../../components/enrollment/RemoveStudentModal";
 import { SessionFormModal } from "../../components/sessions/SessionFormModal";
 import { RecitationFormModal } from "../../components/recitations/RecitationFormModal";
@@ -97,7 +98,7 @@ export function RoomDetailPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const mayPurge = can(user, "room_purge");
   const { sessions: liveSessions } = useLiveSessions();
@@ -544,7 +545,22 @@ export function RoomDetailPage() {
             onCancelPendingRequest={() => setStudentConfirm("cancel")}
           />
           {showActions && mayInvite ? <RoomInvitesCard room={room} onInviteOpen={() => setInviteOpen(true)} /> : null}
-          {showActions && user ? <RoomVenueCard room={room} userId={user.id} isArchived={isArchived} /> : null}
+          {/* AF-030: the series' join link (staff and approved students; the server sends the code only to them). */}
+          {!isArchived ? (
+            <JoinLinkCard
+              roomId={room.id}
+              joinCode={room.join_code}
+              seriesName={room.name}
+              whenText={
+                nextSession
+                  ? seriesWhenText(t, nextSession.scheduled_at, room.timezone, i18n.language, !!room.course_id)
+                  : null
+              }
+              staff={!joinedAsStudent}
+              mayRegenerate={user?.role === "admin"}
+            />
+          ) : null}
+          {showActions ? <DeliveryModeCard roomId={room.id} isArchived={isArchived} placeName={room.place_name} /> : null}
           {!isArchived ? (
           <div className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
