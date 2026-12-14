@@ -389,7 +389,7 @@ async fn t_each_stage_at_its_minute() {
         "AF-030's sentence: {text}"
     );
     let (t_subject, t_html, _, _) = f.mails(T1, s).await.remove(0);
-    assert_eq!(t_subject, "تذكير: حلقتكِ اليوم الساعة ٧:٠٠ م، ٢ طالبة");
+    assert_eq!(t_subject, "تذكير: حلقتكِ اليوم الساعة ٧:٠٠ م، طالبتان");
     assert!(
         t_html.contains("افتحي الحلقة") && t_html.contains(&format!("href=\"{join}\"")),
         "{t_html}"
@@ -755,6 +755,14 @@ fn t_templates_render_every_stage() {
                     .with("day", "today")
                     .with("minutes", "15")
                     .with("count", "2")
+                    .with(
+                        "students_phrase",
+                        match locale {
+                            "ar" => "طالبتان",
+                            "fr" => "2 étudiantes",
+                            _ => "2 students",
+                        },
+                    )
                     .with("join_url", "https://afifa.example/j/abcd-efgh")
                     .with("meet_url", MEET);
                 if teacher {
@@ -775,7 +783,12 @@ fn t_templates_render_every_stage() {
                     .contains("href=\"https://afifa.example/j/abcd-efgh\""));
                 assert!(!r.subject.is_empty());
                 if stage == "a" && teacher {
-                    assert!(r.subject.contains('2'), "{}", r.subject);
+                    let phrase = match locale {
+                        "ar" => "طالبتان",
+                        "fr" => "2 étudiantes",
+                        _ => "2 students",
+                    };
+                    assert!(r.subject.contains(phrase), "{}", r.subject);
                 }
             }
         }

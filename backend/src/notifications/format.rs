@@ -203,6 +203,24 @@ pub fn minutes_phrase(n: usize, locale: &str) -> String {
     }
 }
 
+/// AF-036: «n students» for the أميرة's stage A subject. Arabic: «لا طالبات»
+/// (0), «طالبة واحدة» (1), «طالبتان» (2), «n طالبات» (3 to 10), «n طالبة»
+/// otherwise, with Arabic digits; English "1 student" / "n students", French
+/// "1 étudiante" / "n étudiantes".
+pub fn students_phrase(n: usize, locale: &str) -> String {
+    match (locale, n) {
+        ("ar", 0) => "لا طالبات".to_string(),
+        ("ar", 1) => "طالبة واحدة".to_string(),
+        ("ar", 2) => "طالبتان".to_string(),
+        ("ar", 3..=10) => format!("{} طالبات", format_count(n, locale)),
+        ("ar", _) => format!("{} طالبة", format_count(n, locale)),
+        ("fr", 1) => "1 étudiante".to_string(),
+        ("fr", _) => format!("{n} étudiantes"),
+        (_, 1) => "1 student".to_string(),
+        (_, _) => format!("{n} students"),
+    }
+}
+
 /// The name of a role (`users.role`) in an e-mail. AF-031 (plan 3.6): the
 /// admin is «مدير النظام» (no longer «الإدارة», which stays the collective
 /// word in sentences), platform staff «مشرفة المنصة», the supervisor
@@ -476,7 +494,22 @@ mod wording_tests {
 
 #[cfg(test)]
 mod minutes_phrase_tests {
-    use super::minutes_phrase;
+    use super::{minutes_phrase, students_phrase};
+
+    #[test]
+    fn arabic_counts_students_as_a_reader_says_them() {
+        assert_eq!(students_phrase(0, "ar"), "لا طالبات");
+        assert_eq!(students_phrase(1, "ar"), "طالبة واحدة");
+        assert_eq!(students_phrase(2, "ar"), "طالبتان");
+        assert_eq!(students_phrase(3, "ar"), "٣ طالبات");
+        assert_eq!(students_phrase(10, "ar"), "١٠ طالبات");
+        assert_eq!(students_phrase(11, "ar"), "١١ طالبة");
+        assert_eq!(students_phrase(15, "ar"), "١٥ طالبة");
+        assert_eq!(students_phrase(1, "en"), "1 student");
+        assert_eq!(students_phrase(15, "en"), "15 students");
+        assert_eq!(students_phrase(1, "fr"), "1 étudiante");
+        assert_eq!(students_phrase(15, "fr"), "15 étudiantes");
+    }
 
     #[test]
     fn arabic_counts_minutes_as_a_reader_says_them() {

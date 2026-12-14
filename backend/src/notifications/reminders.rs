@@ -540,6 +540,11 @@ fn mail_vars(r: &Recipient, stage: Stage, config: &AppConfig, now: DateTime<Utc>
             super::format::minutes_phrase(minutes_left(r.scheduled_at, now) as usize, locale),
         )
         .with("count", format_count(r.students.max(0) as usize, locale))
+        // The أميرة's stage A subject: «١٥ طالبة», «٣ طالبات», «طالبتان».
+        .with(
+            "students_phrase",
+            super::format::students_phrase(r.students.max(0) as usize, locale),
+        )
         .with(
             "session_url",
             format!(

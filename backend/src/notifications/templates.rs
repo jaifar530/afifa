@@ -420,13 +420,13 @@ fn staged_session_reminder(locale: &str, vars: &TemplateVars, stage_b: bool) -> 
     let for_teacher = vars.values.get("audience").map(String::as_str) == Some("teacher");
     let subject = match (locale, stage_b, for_teacher) {
         ("ar", false, false) => "تذكير: حلقتكِ {{day}} الساعة {{time}}",
-        ("ar", false, true) => "تذكير: حلقتكِ {{day}} الساعة {{time}}، {{count}} طالبة",
+        ("ar", false, true) => "تذكير: حلقتكِ {{day}} الساعة {{time}}، {{students_phrase}}",
         ("ar", true, _) => "تبدأ حلقتكِ بعد {{minutes_phrase}}",
         ("fr", false, false) => "Rappel : votre séance {{day}} à {{time}}",
-        ("fr", false, true) => "Rappel : votre séance {{day}} à {{time}}, {{count}} étudiantes",
+        ("fr", false, true) => "Rappel : votre séance {{day}} à {{time}}, {{students_phrase}}",
         ("fr", true, _) => "Votre séance commence dans {{minutes_phrase}}",
         (_, false, false) => "Reminder: your session {{day}} at {{time}}",
-        (_, false, true) => "Reminder: your session {{day}} at {{time}}, {{count}} students",
+        (_, false, true) => "Reminder: your session {{day}} at {{time}}, {{students_phrase}}",
         (_, true, _) => "Your session starts in {{minutes_phrase}}",
     };
     let (heading, series, time, students, cta) = match (locale, for_teacher) {
