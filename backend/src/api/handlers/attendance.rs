@@ -92,7 +92,7 @@ async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: D
         .as_ref()
         .map(|r| r.late_after_minutes)
         .unwrap_or(rules::DEFAULT_LATE_AFTER_MINUTES);
-    let mut rows = attendance::load_rows(&state.db, id).await?;
+    let mut rows = attendance::load_rows(&state.db, id, kind).await?;
     for row in &mut rows {
         if row.status.is_none() {
             row.proposed = rules::proposal(kind, facts.scheduled_at, late_after, row.joined_at);

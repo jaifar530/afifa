@@ -400,6 +400,10 @@ async fn t_meet_proposal_follows_the_course_late_limit() {
 
 /// A حلقة switched while it ran: one rule for both halves, her earliest
 /// arrival whichever way it came; the sheet carries `venue_switched_at`.
+/// The openings on the sheet are those in the mode it is held in now, so a
+/// Meet sheet shows her room entry, then her Meet openings (plan 6.2:
+/// «دخلت الغرفة 16:01، ثم فتحت رابط Meet 16:25»), and «لم تفتح الرابط» for a
+/// student who stayed in the room.
 #[tokio::test]
 async fn t_switched_session_uses_the_earliest_arrival_either_way() {
     let _g = lock().lock().await;
@@ -408,19 +412,21 @@ async fn t_switched_session_uses_the_earliest_arrival_either_way() {
     let t0 = (Utc::now() - Duration::minutes(20)).trunc_subsecs(0);
     let (room, s) = f.free_room(t0, "in_progress").await;
 
-    // St1 entered the Afifa room 2 minutes after the start (as the WebSocket
-    // join writes it); St3 entered 12 minutes after.
-    for (w, at) in [
-        (St1, t0 + Duration::minutes(2)),
-        (St3, t0 + Duration::minutes(12)),
+    // St1 opens the link a minute in and enters the Afifa room a minute
+    // later (the room entry as the WebSocket join writes it); St3 opens it
+    // 11 minutes in and enters at 12.
+    for (w, opened, entered) in [
+        (St1, t0 + Duration::minutes(1), t0 + Duration::minutes(2)),
+        (St3, t0 + Duration::minutes(11), t0 + Duration::minutes(12)),
     ] {
+        assert_eq!(f.open_at(room, w, opened).await, "enter");
         sqlx::query(
             "UPDATE session_attendance SET attended = true, joined_at = $3, attendance_source = 'livekit' \
              WHERE session_id = $1 AND student_id = $2",
         )
         .bind(s)
         .bind(f.id(w))
-        .bind(at)
+        .bind(entered)
         .execute(&f.pool)
         .await
         .unwrap();
@@ -428,6 +434,12 @@ async fn t_switched_session_uses_the_earliest_arrival_either_way() {
     let sheet = f.sheet(s).await;
     assert_eq!(sheet["kind"], "live");
     assert!(sheet["venue_switched_at"].is_null());
+    assert_eq!(f.row(&sheet, St1)["link_openings"], 1);
+    assert_eq!(
+        time_of(&f.row(&sheet, St1)["first_link_opening_at"]),
+        Some(t0 + Duration::minutes(1))
+    );
+    assert_eq!(f.row(&sheet, St1)["proposed"], "present");
     assert_eq!(f.row(&sheet, St3)["proposed"], "late");
 
     // The أميرة moves the running حلقة to Meet.
@@ -441,7 +453,8 @@ async fn t_switched_session_uses_the_earliest_arrival_either_way() {
             .unwrap();
     assert!(switched_at.is_some());
 
-    // St1 and St2 open the link now (about 20 minutes after the start).
+    // St1 and St2 open the link now (about 20 minutes after the start); St3
+    // stays in the room and never opens it again.
     let now = Utc::now().trunc_subsecs(0);
     assert_eq!(f.open_at(room, St1, now).await, "enter");
     assert_eq!(f.open_at(room, St2, now).await, "enter");
@@ -456,23 +469,24 @@ async fn t_switched_session_uses_the_earliest_arrival_either_way() {
         "the source stays the room"
     );
     assert_eq!(time_of(&st1["joined_at"]), Some(t0 + Duration::minutes(2)));
-    assert_eq!(st1["link_openings"], 1);
+    assert_eq!(st1["link_openings"], 1, "her Meet openings only: {st1}");
     assert_eq!(time_of(&st1["first_link_opening_at"]), Some(now));
+    assert_eq!(st1["join_clicks"], 2, "every opening is still a click");
+    let st2 = f.row(&sheet, St2);
+    assert_eq!(st2["proposed"], "late", "first arrival 20 minutes in");
+    assert_eq!(st2["attendance_source"], "meet_click");
+    assert_eq!(st2["link_openings"], 1);
+    let st3 = f.row(&sheet, St3);
     assert_eq!(
-        f.row(&sheet, St2)["proposed"],
-        "late",
-        "first arrival 20 minutes in"
-    );
-    assert_eq!(f.row(&sheet, St2)["attendance_source"], "meet_click");
-    assert_eq!(
-        f.row(&sheet, St3)["proposed"],
-        "late",
+        st3["proposed"], "late",
         "her room arrival stands on a Meet sheet"
     );
-    assert_eq!(f.row(&sheet, St3)["link_openings"], 0);
+    assert_eq!(st3["link_openings"], 0, "she never opened Meet: {st3}");
+    assert!(st3["first_link_opening_at"].is_null());
     assert_eq!(f.row(&sheet, St4)["proposed"], "absent");
 
-    // Back to the Afifa room: the same arrivals, the same proposals.
+    // Back to the Afifa room: the same arrivals, the same proposals; the
+    // openings are those of the room link again.
     f.set_venue(s, json!({ "venue": "livekit" })).await;
     let sheet = f.sheet(s).await;
     assert_eq!(sheet["kind"], "live", "{sheet}");
@@ -485,14 +499,19 @@ async fn t_switched_session_uses_the_earliest_arrival_either_way() {
     ] {
         assert_eq!(f.row(&sheet, w)["proposed"], proposed, "{w:?}");
     }
+    assert_eq!(
+        time_of(&f.row(&sheet, St1)["first_link_opening_at"]),
+        Some(t0 + Duration::minutes(1))
+    );
+    assert_eq!(f.row(&sheet, St2)["link_openings"], 0);
     // An opening of the link on the Afifa room is logged and counted; her
     // arrival is still the Meet opening.
     let later = Utc::now().trunc_subsecs(0);
     assert_eq!(f.open_at(room, St2, later).await, "enter");
     let sheet = f.sheet(s).await;
     let st2 = f.row(&sheet, St2);
-    assert_eq!(st2["link_openings"], 2);
-    assert_eq!(time_of(&st2["first_link_opening_at"]), Some(now));
+    assert_eq!(st2["link_openings"], 1);
+    assert_eq!(time_of(&st2["first_link_opening_at"]), Some(later));
     assert_eq!(time_of(&st2["joined_at"]), Some(now));
     assert_eq!(st2["proposed"], "late");
 }

@@ -75,6 +75,16 @@ impl SheetKind {
             SheetKind::InPerson => "in_person",
         }
     }
+
+    /// AF-030: the mode of the join link this kind of sheet is held in
+    /// (`join_link_hits.mode`).
+    pub fn join_mode(self) -> crate::join_link::Mode {
+        match self {
+            SheetKind::Live => crate::join_link::Mode::Livekit,
+            SheetKind::Meet => crate::join_link::Mode::GoogleMeet,
+            SheetKind::InPerson => crate::join_link::Mode::InPerson,
+        }
+    }
 }
 
 /// D29-D31, AF-030 (plan 6.2): what the sheet proposes for an undecided

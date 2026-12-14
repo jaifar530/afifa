@@ -180,18 +180,26 @@ pub struct SheetRow {
     pub marked_by_name: Option<String>,
     pub marked_at: Option<DateTime<Utc>>,
     /// AF-030 (plan 6.2): her openings of the join link for this حلقة that
-    /// counted as an arrival (outcome `enter` or `wait_start`), and the
-    /// first of them.
+    /// counted as an arrival (outcome `enter` or `wait_start`) in the mode
+    /// the sheet is held in now, and the first of them. On a حلقة switched
+    /// to Meet these are her Meet openings, next to her room entry
+    /// («دخلت الغرفة 16:01، ثم فتحت رابط Meet 16:25»).
     pub link_openings: i64,
     pub first_link_opening_at: Option<DateTime<Utc>>,
 }
 
-/// SQL (on `session_attendance sa`, `join_link_hits h`): the openings of the
-/// join link that count on the sheet ([`SheetRow::link_openings`]).
+/// SQL (on `session_attendance sa`, `join_link_hits h`, the mode bound as
+/// `$2`): the openings of the join link that count on the sheet
+/// ([`SheetRow::link_openings`]).
 const OPENINGS_WHERE: &str = "h.session_id = sa.session_id AND h.user_id = sa.student_id \
-     AND h.outcome IN ('enter', 'wait_start')";
+     AND h.outcome IN ('enter', 'wait_start') AND h.mode = $2";
 
-pub async fn load_rows(db: &PgPool, session_id: Uuid) -> Result<Vec<SheetRow>, sqlx::Error> {
+/// The rows of the sheet of `session_id`, held as `kind` (for the openings).
+pub async fn load_rows(
+    db: &PgPool,
+    session_id: Uuid,
+    kind: SheetKind,
+) -> Result<Vec<SheetRow>, sqlx::Error> {
     sqlx::query_as::<_, SheetRow>(&format!(
         "SELECT sa.student_id, u.name AS student_name, {full} AS student_full_name, sa.status, \
          sa.attendance_note, sa.joined_at, sa.left_at, sa.join_clicks, sa.attendance_source, \
@@ -204,6 +212,7 @@ pub async fn load_rows(db: &PgPool, session_id: Uuid) -> Result<Vec<SheetRow>, s
         full = crate::name_parts::sql_full_name("u.")
     ))
     .bind(session_id)
+    .bind(kind.join_mode().key())
     .fetch_all(db)
     .await
 }
