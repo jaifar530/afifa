@@ -3778,7 +3778,9 @@
       "google_error": "Could not connect to Google. Try again.",
       "forbidden": "You may not do this.",
       "generic": "Could not create the link. Try again."
-    }
+    },
+    "useSeries": "The series' link",
+    "useSeriesHint": "No link of its own; the session uses the series' link."
   },
   "googleConnection": {
     "title": "Google connection",

@@ -3778,7 +3778,9 @@
       "google_error": "Impossible de se connecter à Google. Réessayez.",
       "forbidden": "Vous n'avez pas le droit de faire cela.",
       "generic": "Impossible de créer le lien. Réessayez."
-    }
+    },
+    "useSeries": "Le lien de la série",
+    "useSeriesHint": "Pas de lien propre ; la séance utilise le lien de la série."
   },
   "googleConnection": {
     "title": "Connexion Google",

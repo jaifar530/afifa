@@ -5,6 +5,9 @@
 // information only here (switching online ↔ in person stays in the AF-024
 // series form); the Meet card needs a pasted link and is hidden while the
 // admin's switch is off.
+// AF-035 (plan 5.5): new lines under the three names, and under Google Meet
+// the two sources of the link (`MeetLinkPicker`) when row A is offered;
+// otherwise AF-030's field exactly as before.
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +16,9 @@ import axios from "axios";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/Button";
 import { useRoomVenue, useSetRoomVenue } from "../../data/venue";
+import { useGoogleStatus } from "../../data/google";
+import { useAuthStore } from "../../stores/authStore";
+import { MeetLinkPicker, meetAutoAvailability } from "./MeetLinkPicker";
 import { normalizeMeetLink } from "../../lib/meetLink";
 import type { SessionVenue } from "../../types";
 import { MeetLinkField } from "./MeetLinkField";
@@ -69,12 +75,16 @@ export interface DeliveryModeCardProps {
   isArchived?: boolean;
   /** The place of a حضوري series, for the information line. */
   placeName?: string | null;
+  /** AF-035: the series' أميرة (row A uses her Google account). */
+  teacherId?: string | null;
 }
 
-export function DeliveryModeCard({ roomId, isArchived = false, placeName }: DeliveryModeCardProps) {
+export function DeliveryModeCard({ roomId, isArchived = false, placeName, teacherId }: DeliveryModeCardProps) {
   const { t } = useTranslation();
   const query = useRoomVenue(roomId);
   const data = query.data;
+  const viewerId = useAuthStore((s) => s.user?.id ?? null);
+  const googleStatus = useGoogleStatus(!!data && data.meet_delivery_enabled && data.delivery_mode !== "in_person");
   const [draft, setDraft] = useState("");
   const [meetChosen, setMeetChosen] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -119,6 +129,12 @@ export function DeliveryModeCard({ roomId, isArchived = false, placeName }: Deli
   const normalized = normalizeMeetLink(draft);
   const linkChanged = (normalized ?? draft.trim()) !== (data.meet_link ?? "");
   const canSaveMeet = normalized !== null && (stored !== "google_meet" || linkChanged);
+  const availability = meetAutoAvailability({
+    status: googleStatus.data,
+    viewerId,
+    teacherId,
+    source: data.meet_link_source,
+  });
 
   const chooseAfifa = () => {
     setMessage(null);
@@ -187,7 +203,19 @@ export function DeliveryModeCard({ roomId, isArchived = false, placeName }: Deli
         </p>
       ) : null}
 
-      {shown === "google_meet" ? (
+      {shown === "google_meet" && availability.shown ? (
+        <MeetLinkPicker
+          scope="room"
+          roomId={roomId}
+          link={data.meet_link}
+          source={data.meet_link_source ?? (data.meet_link ? "pasted" : null)}
+          space={data.meet_space}
+          availability={availability}
+          venueIsMeet={stored === "google_meet"}
+          disabled={isArchived || busy}
+          onSave={(input) => save.mutateAsync({ venue: "google_meet", ...input })}
+        />
+      ) : shown === "google_meet" ? (
         <form
           className="mt-4 space-y-3"
           onSubmit={(e) => {

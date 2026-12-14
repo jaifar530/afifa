@@ -138,3 +138,24 @@ export function useCreateMeetSpace(
     onError: (_message, err) => onError?.(meetLinkErrorMessage(err), err),
   });
 }
+
+/**
+ * AF-035: where the Meet link in effect for a حلقة comes from, and which
+ * room «رابط جديد الآن» replaces: this حلقة's own Google-made room when it has
+ * its own link, otherwise the series' (so a leaked series room is the one
+ * closed). Staff only (both venue endpoints are).
+ */
+export function useMeetLinkInEffect(sessionId: string, roomId: string, enabled = true) {
+  const sessionVenue = useSessionVenue(sessionId, enabled);
+  const ownLink = !!sessionVenue.data?.meet_link;
+  const roomVenue = useRoomVenue(roomId, enabled && !!sessionVenue.data && !ownLink);
+  if (!sessionVenue.data) return { source: null, target: null } as const;
+  if (ownLink) {
+    return {
+      source: sessionVenue.data.meet_link_source ?? "pasted",
+      target: { kind: "session", id: sessionId } as MeetSpaceTarget,
+    } as const;
+  }
+  const roomSource = roomVenue.data?.meet_link ? roomVenue.data.meet_link_source ?? "pasted" : null;
+  return { source: roomSource, target: { kind: "room", id: roomId } as MeetSpaceTarget } as const;
+}

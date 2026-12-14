@@ -644,7 +644,12 @@ export function SessionDetailPage() {
       ) : null}
 
       {manage && !inPerson && (status === "scheduled" || status === "in_progress") ? (
-        <SessionDeliveryCard sessionId={detail.id} roomId={detail.room_id} seriesVenue={roomQuery.data?.venue ?? null} />
+        <SessionDeliveryCard
+          sessionId={detail.id}
+          roomId={detail.room_id}
+          seriesVenue={roomQuery.data?.venue ?? null}
+          teacherId={detail.teacher_id}
+        />
       ) : null}
 
       {inPerson ? (
