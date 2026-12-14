@@ -16,6 +16,7 @@ import { useAdminSettings, useUpdateAdminSettings, type AdminSettings } from "..
 import { InstitutionsCard } from "../../components/admin/InstitutionsCard";
 import { PlacesCard } from "../../components/courses/PlacesCard";
 import { RecordingUsageCard } from "../../components/admin/RecordingUsageCard";
+import { usePublicConfig } from "../../lib/publicConfig";
 
 function SwitchRow({
   id,
@@ -68,6 +69,8 @@ function SwitchRow({
 export function AdminSettingsPage() {
   const { t } = useTranslation();
   const query = useAdminSettings();
+  // AF-027: the recordings space only matters while recording is switched on.
+  const recordingOn = usePublicConfig()?.recording_enabled === true;
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const update = useUpdateAdminSettings(
     () => setMessage({ kind: "ok", text: t("adminSettings.saved") }),
@@ -136,7 +139,7 @@ export function AdminSettingsPage() {
       {query.data ? <SupportContactCard settings={query.data} /> : null}
       <InstitutionsCard />
       <PlacesCard />
-      <RecordingUsageCard />
+      {recordingOn ? <RecordingUsageCard /> : null}
     </PageShell>
   );
 }

@@ -45,8 +45,10 @@ vi.mock("../../lib/api", () => ({
   userFacingApiError: () => "generic error",
 }));
 const clearCache = vi.fn();
+let recordingEnabled = true;
 vi.mock("../../lib/publicConfig", () => ({
   clearPublicConfigCache: () => clearCache(),
+  usePublicConfig: () => ({ recording_enabled: recordingEnabled }),
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "ar" } }),
@@ -71,6 +73,7 @@ function renderPage() {
 describe("AdminSettingsPage", () => {
   beforeEach(() => {
     stored = { ...EMPTY };
+    recordingEnabled = true;
     get.mockImplementation(defaultGet);
     get.mockClear();
     put.mockClear();
@@ -151,6 +154,14 @@ describe("AdminSettingsPage", () => {
     });
     renderPage();
     expect(await screen.findByRole("alert")).toHaveTextContent("adminSettings.loadError");
+  });
+
+  it("AF-027: no recordings card while recording is switched off", async () => {
+    recordingEnabled = false;
+    renderPage();
+    await screen.findByTestId("male-registration-switch");
+    expect(screen.queryByTestId("recording-usage-card")).toBeNull();
+    expect(get).not.toHaveBeenCalledWith("admin/recordings/usage", expect.anything());
   });
 
   it("shows the recordings usage", async () => {
