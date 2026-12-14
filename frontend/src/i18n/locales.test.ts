@@ -644,3 +644,67 @@ describe("AF-030 join link, delivery and switch strings", () => {
     }
   });
 });
+
+describe("AF-035 / AF-036 / AF-039 strings", () => {
+  function leaves(node: unknown, prefix: string, out: string[]): string[] {
+    if (typeof node === "string") out.push(prefix);
+    else if (node && typeof node === "object") {
+      for (const [k, v] of Object.entries(node as Record<string, unknown>)) leaves(v, prefix ? `${prefix}.${k}` : k, out);
+    }
+    return out;
+  }
+
+  it("has every new key in Arabic, English and French", () => {
+    const roots = ["meetLink", "googleConnection", "adminGoogleSettings", "adminReminders"];
+    const keys = roots.flatMap((r) => leaves(lookup(ar, r), r, []));
+    keys.push(
+      "session.previousEnded",
+      "session.previousEndedUntitled",
+      "admin.google.grants",
+      "delivery.inPersonHint",
+      "delivery.afifaHint",
+      "delivery.meetHint",
+      ...[
+        "session_auto_completed",
+        "meet_space_created",
+        "meet_space_replaced",
+        "meet_space_retired",
+        "google_connected",
+        "google_disconnected",
+      ].map((a) => `auditLog.actions.${a}`),
+      ...["autoCompletedNext", "stillConnected", "googleScopeCalendar", "googleScopeMeet", "meetSpaceForSession", "meetSpaceForSeries"].map(
+        (d) => `auditLog.details.${d}`,
+      ),
+      ...[
+        "session_reminder_a",
+        "session_reminder_a_time",
+        "session_reminder_b",
+        "session_reminder_b_minutes",
+        "reminder_forecast",
+        "reminder_forecast_detail",
+        "email_month_80",
+        "email_month_80_detail",
+        "google_grants",
+        "google_grants_guard",
+      ].map((k) => `inbox.kinds.${k}`),
+    );
+    expect(keys.length).toBeGreaterThan(120);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it("takes the plan's Arabic word for word (5.5, 5.9.9)", () => {
+    expect(lookup(ar, "meetLink.auto")).toBe("تنشئه عفيفة في حسابكِ على Google");
+    expect(lookup(ar, "meetLink.paste")).toBe("ألصق رابطي");
+    expect(lookup(ar, "meetLink.connectAndCreate")).toBe("اربطي Google وأنشئي الرابط");
+    expect(lookup(ar, "meetLink.newNow")).toBe("رابط جديد الآن");
+    expect(lookup(ar, "meetLink.backToMeet")).toBe("العودة إلى Google Meet");
+    expect(lookup(ar, "session.previousEnded")).toBe("أُنهيت حلقتكِ السابقة «{{title}}» تلقائيًا لأن وقتها انتهى.");
+    expect(lookup(en, "session.previousEnded")).toBe("Your previous session “{{title}}” was ended automatically because its time was over.");
+    expect(lookup(ar, "admin.google.grants")).toBe("أميرات منحن إذن Google: {{n}} من 100 (حد Google إلى أن تنتهي المراجعة)");
+  });
+});
