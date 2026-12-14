@@ -22,7 +22,7 @@ use crate::api::types::{
 };
 use crate::api::AppState;
 use crate::authz::{self, Permission, Refused, Role};
-use crate::notifications::{enqueue, enqueue_session_summaries, format_session_time_dual, TemplateVars};
+use crate::notifications::{enqueue, format_session_time_dual, TemplateVars};
 use crate::services::ics::{build_session_ics, ics_calendar_response, SessionIcsInput};
 use crate::timezone::{default_timezone, parse_tz};
 
@@ -1046,7 +1046,7 @@ pub async fn update_session(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateSessionRequest>,
-) -> Result<Json<SessionPublic>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<UpdatedSession>, (StatusCode, Json<serde_json::Value>)> {
     let session = fetch_session_public(&state, id)
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
@@ -1131,30 +1131,27 @@ pub async fn update_session(
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
 
         // Serialize "start session" transitions per teacher to prevent race conditions where
-        // two concurrent requests both pass the in-progress check.
-        sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-            .bind(session.teacher_id.to_string())
-            .execute(&mut *tx)
+        // two concurrent requests both pass the in-progress check. AF-039:
+        // inside the lock, her forgotten حلقات (past their scheduled end) are
+        // completed; one still inside its time refuses the start as before.
+        crate::session_life::lock_teacher(&mut tx, session.teacher_id)
             .await
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
-
-        let active_session_id: Option<Uuid> = sqlx::query_scalar(
-            "SELECT s.id \
-             FROM sessions s \
-             INNER JOIN rooms r ON r.id = s.room_id \
-             WHERE r.teacher_id = $1 \
-               AND s.status::text = 'in_progress' \
-               AND s.id <> $2 \
-             ORDER BY s.scheduled_at DESC \
-             LIMIT 1",
+        let check = crate::session_life::clear_for_start(
+            &mut tx,
+            &state.rooms,
+            session.teacher_id,
+            id,
+            crate::audit::Who::from(&auth),
+            Utc::now(),
         )
-        .bind(session.teacher_id)
-        .bind(id)
-        .fetch_optional(&mut *tx)
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
 
-        if let Some(active_id) = active_session_id {
+        if let crate::session_life::StartCheck::Busy {
+            active_session_id: active_id,
+        } = check
+        {
             return Err((
                 StatusCode::CONFLICT,
                 Json(json!({
@@ -1198,9 +1195,8 @@ pub async fn update_session(
 
         notify_session_update(&state, &session, &updated).await;
 
-        if matches!(updated.status.as_str(), "completed" | "cancelled") {
-            crate::api::ws::signaling::on_session_ended(&state, id).await;
-        }
+        // AF-039: the ordinary end of each forgotten حلقة.
+        crate::session_life::after_auto_completed(&state, check.ended()).await;
 
         if updated.status == "in_progress" && session.status != "in_progress" {
             crate::services::product_events::track(
@@ -1216,7 +1212,10 @@ pub async fn update_session(
             .await;
         }
 
-        return Ok(Json(updated));
+        return Ok(Json(UpdatedSession {
+            ended_previous: crate::session_life::ended_previous(check.ended()),
+            session: updated,
+        }));
     }
     let mut tx = state
         .db
@@ -1263,13 +1262,6 @@ pub async fn update_session(
 
     notify_session_update(&state, &session, &updated).await;
 
-    if matches!(
-        updated.status.as_str(),
-        "completed" | "cancelled"
-    ) {
-        crate::api::ws::signaling::on_session_ended(&state, id).await;
-    }
-
     if status_bind == Some("completed") && session.status != "completed" {
         crate::services::product_events::track(
             &state.db,
@@ -1282,25 +1274,26 @@ pub async fn update_session(
             }),
         )
         .await;
-
-        if let Err(e) = enqueue_session_summaries(
-            &state.db,
-            &state.config,
-            id,
-            session.room_id,
-            &session.room_name,
-        )
-        .await
-        {
-            tracing::error!(
-                error = %e,
-                session_id = %id,
-                "failed to enqueue session summary emails"
-            );
-        }
+        // AF-039: the one end path (live room, recording, LiveKit room,
+        // summary e-mails; AF-035's Meet close).
+        crate::session_life::on_completed(&state, id, crate::session_life::EndKind::Page).await;
+    } else if updated.status == "cancelled" {
+        crate::api::ws::signaling::on_session_ended(&state, id).await;
     }
 
-    Ok(Json(updated))
+    Ok(Json(UpdatedSession {
+        session: updated,
+        ended_previous: None,
+    }))
+}
+
+/// AF-039: the answer of `PUT /api/sessions/{id}`: the session, and the
+/// forgotten حلقة its start completed (`null` otherwise).
+#[derive(serde::Serialize)]
+pub struct UpdatedSession {
+    #[serde(flatten)]
+    pub session: SessionPublic,
+    pub ended_previous: Option<crate::session_life::EndedPrevious>,
 }
 
 pub async fn delete_session(

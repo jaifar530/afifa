@@ -919,7 +919,8 @@ async fn complete_stuck(state: &AppState, now: DateTime<Utc>, only: Option<Vec<U
     };
     for sid in &ids {
         tracing::info!(session_id = %sid, "session auto-completed 30 minutes after its end (no live room)");
-        crate::api::ws::signaling::on_session_ended(state, *sid).await;
+        // AF-039: the one end path (no summaries for this job, as before).
+        crate::session_life::on_completed(state, *sid, crate::session_life::EndKind::Stale).await;
     }
     ids
 }

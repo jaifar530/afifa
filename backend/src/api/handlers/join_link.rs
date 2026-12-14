@@ -136,6 +136,9 @@ pub struct JoinAnswer {
     /// on) or `permission_disabled` (her switch to run حلقات is off).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_refused: Option<&'static str>,
+    /// AF-039: her start completed a forgotten حلقة of hers (past its
+    /// scheduled end): `{id, title, scheduled_at}`; null otherwise.
+    pub ended_previous: Option<crate::session_life::EndedPrevious>,
     /// Staff only (`teacher`, `observer`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub room_id: Option<Uuid>,
@@ -352,14 +355,46 @@ pub async fn open_link(
     };
 
     let mut started = false;
+    let mut auto_ended: Vec<crate::session_life::AutoEnded> = Vec::new();
     if write {
         let mut tx = state.db.begin().await.map_err(server)?;
         if start_now {
             if let Some(s) = picked {
-                started =
-                    crate::google::handlers::start_meet_session(&mut *tx, s.id, access.teacher_id)
-                        .await
-                        .map_err(server)?;
+                // AF-039: the start takes the أميرة's lock (as the session
+                // PUT does) and completes her forgotten حلقات first; one
+                // still inside its time refuses the start as before.
+                crate::session_life::lock_teacher(&mut tx, access.teacher_id)
+                    .await
+                    .map_err(server)?;
+                let email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+                    .bind(actor.id)
+                    .fetch_one(&mut *tx)
+                    .await
+                    .map_err(server)?;
+                let who = crate::audit::Who::User {
+                    id: actor.id,
+                    email: &email,
+                    role: actor.role,
+                };
+                let check = crate::session_life::clear_for_start(
+                    &mut tx,
+                    &state.rooms,
+                    access.teacher_id,
+                    s.id,
+                    who,
+                    now,
+                )
+                .await
+                .map_err(server)?;
+                started = match check {
+                    crate::session_life::StartCheck::Busy { .. } => false,
+                    crate::session_life::StartCheck::Clear { ended } => {
+                        auto_ended = ended;
+                        crate::google::handlers::start_meet_session(&mut *tx, s.id, access.teacher_id)
+                            .await
+                            .map_err(server)?
+                    }
+                };
                 if started {
                     status = Some("in_progress".to_string());
                 } else {
@@ -400,6 +435,7 @@ pub async fn open_link(
         .map_err(server)?;
         tx.commit().await.map_err(server)?;
     }
+    crate::session_life::after_auto_completed(state, &auto_ended).await;
     if started {
         crate::services::product_events::track(
             &state.db,
@@ -447,6 +483,7 @@ pub async fn open_link(
         url,
         needs_start,
         start_refused,
+        ended_previous: crate::session_life::ended_previous(&auto_ended),
         room_id: staff.then_some(room.id),
         can_manage: staff
             .then(|| access.may(Permission::RoomEdit) || access.may(Permission::SessionsManage)),
