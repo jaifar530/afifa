@@ -372,7 +372,7 @@ pub async fn create_or_replace(
         .execute(&mut *lock)
         .await
         .map_err(server_error)?;
-    let current = active_space(&state.db, target).await.map_err(server_error)?;
+    let current = active_space(&mut *lock, target).await.map_err(server_error)?;
     if let Some(cur) = current.as_ref().filter(|c| c.created_at >= now) {
         let answer = MeetSpaceAnswer {
             meet_link_source: SOURCE_GOOGLE,
@@ -384,7 +384,7 @@ pub async fn create_or_replace(
         lock.commit().await.map_err(server_error)?;
         return Ok(answer);
     }
-    let running = running_on(&state.db, target).await.map_err(server_error)?;
+    let running = running_on(&mut *lock, target).await.map_err(server_error)?;
 
     // 1. Make it, open (the call the owner's trial proved).
     let made = match state.meet.create_space(&cred, ACCESS_OPEN).await {
@@ -450,7 +450,7 @@ pub async fn create_or_replace(
     .bind(rest_closed)
     .bind(&last_error)
     .bind(Utc::now())
-    .fetch_one(&state.db)
+    .fetch_one(&mut *lock)
     .await
     .map_err(server_error)?;
     lock.commit().await.map_err(server_error)?;

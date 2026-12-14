@@ -1299,6 +1299,29 @@ async fn t_ship_off_makes_no_outbound_call() {
     assert_eq!(f.fake.calls().len(), 0, "no outbound call: {:?}", f.fake.calls());
 }
 
+// ───────────────────────── the stack's fake ─────────────────────────
+
+/// The standalone fake for the local stack answers every endpoint (its own
+/// self-check, standard library only). Skipped when no Python 3 is found.
+#[test]
+fn t_python_fake_google_answers_every_endpoint() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/fake-google");
+    for python in ["python3", "python"] {
+        let out = match std::process::Command::new(python).arg("-I").arg("check_fake.py").current_dir(&dir).output() {
+            Ok(o) => o,
+            Err(_) => continue,
+        };
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        if !out.status.success() && stdout.is_empty() && String::from_utf8_lossy(&out.stderr).contains("not found") {
+            continue;
+        }
+        assert!(out.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&out.stderr));
+        assert!(stdout.contains("checks passed"), "{stdout}");
+        return;
+    }
+    eprintln!("no Python 3 found: the fake's self-check was not run");
+}
+
 // ───────────────────────── the Meet client against the fake ─────────────────────────
 
 #[tokio::test]

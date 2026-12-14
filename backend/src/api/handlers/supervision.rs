@@ -395,7 +395,9 @@ pub struct TeacherCard {
 fn card_select() -> String {
     format!(
         "SELECT u.id, u.name, {full} AS full_name, u.email, u.phone, u.country_code, u.qiraat_taught, u.last_seen_at, \
-         EXISTS (SELECT 1 FROM google_credentials g WHERE g.user_id = u.id AND g.status = 'active') AS calendar_connected,          u.university_code AS institution_code, \
+         EXISTS (SELECT 1 FROM google_credentials g WHERE g.user_id = u.id AND g.status = 'active' \
+                 AND (' ' || g.scopes || ' ') LIKE '% https://www.googleapis.com/auth/calendar.events.owned %') AS calendar_connected, \
+         u.university_code AS institution_code, \
          ts.supervisor_id, su.name AS supervisor_name, \
          (SELECT COUNT(*)::bigint FROM rooms r WHERE r.teacher_id = u.id AND r.is_active) AS rooms_count, \
          (SELECT COUNT(DISTINCT e.student_id)::bigint FROM enrollments e INNER JOIN rooms r ON r.id = e.room_id \
