@@ -30,6 +30,10 @@ export interface SheetRow {
   left_at: string | null;
   join_clicks: number;
   attendance_source: string | null;
+  /** AF-030: openings of the join link for this حلقة (older servers omit it). */
+  link_openings?: number;
+  /** AF-030: the first of them. */
+  first_link_opening_at?: string | null;
   marked_by_name: string | null;
   marked_at: string | null;
 }
@@ -67,6 +71,8 @@ export interface AttendanceSheet {
   edit_until: string | null;
   can_confirm_now: boolean;
   rows: SheetRow[];
+  /** AF-030: the last switch during the حلقة (Afifa room ↔ Google Meet). */
+  venue_switched_at?: string | null;
 }
 
 export interface OpenAttendanceItem {

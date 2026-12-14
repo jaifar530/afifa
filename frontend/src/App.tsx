@@ -59,6 +59,7 @@ import { ProfileCompletePage } from "./pages/profile/ProfileCompletePage";
 import { ProfileNamePage } from "./pages/profile/ProfileNamePage";
 import { UniversityEmailPage } from "./pages/profile/UniversityEmailPage";
 import { ShareAcceptPage } from "./pages/share/ShareAcceptPage";
+import { JoinLinkPage } from "./pages/join/JoinLinkPage";
 import { MushafPage } from "./pages/mushaf/MushafPage";
 import { VerifyCertificatePage } from "./pages/certificates/VerifyCertificatePage";
 import { CertificatesPage } from "./pages/certificates/CertificatesPage";
@@ -158,6 +159,22 @@ const router = createBrowserRouter([
           <ProfileCompletionGuard>
             <UniversityEmailGuard>
               <ShareAcceptPage />
+            </UniversityEmailGuard>
+          </ProfileCompletionGuard>
+        </NameRequiredGuard>
+      </ProtectedRoute>
+    ),
+  },
+  {
+    // AF-030: the series join link. Outside the app layout; sign-in and the
+    // three profile steps first, then back here (`?next=`).
+    path: "/j/:code",
+    element: (
+      <ProtectedRoute>
+        <NameRequiredGuard>
+          <ProfileCompletionGuard>
+            <UniversityEmailGuard>
+              <JoinLinkPage />
             </UniversityEmailGuard>
           </ProfileCompletionGuard>
         </NameRequiredGuard>

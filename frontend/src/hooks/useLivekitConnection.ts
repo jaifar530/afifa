@@ -143,7 +143,8 @@ export interface UseLivekitConnectionOptions {
   autoConnect?: boolean;
 }
 
-export type LivekitAccessBlock = "forbidden" | "not_live";
+/** AF-030: `venue_is_meet` = the حلقة is on Google Meet (token refused with 409). */
+export type LivekitAccessBlock = "forbidden" | "not_live" | "venue_is_meet";
 
 export interface UseLivekitConnectionResult {
   status: LivekitConnectionStatus;
@@ -635,6 +636,13 @@ export function useLivekitConnection(
           }
           if (httpStatus === 404) {
             setAccessBlock("not_live");
+            setError(null);
+            setStatus("error");
+            return;
+          }
+          const code = (connectErr.response?.data as { code?: unknown; error?: unknown } | undefined) ?? {};
+          if (httpStatus === 409 && (code.code === "venue_is_meet" || code.error === "venue_is_meet")) {
+            setAccessBlock("venue_is_meet");
             setError(null);
             setStatus("error");
             return;

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAdminGoogle, useRetryGoogleJob } from "../../data/google";
+import { useAdminSettings } from "../../data/adminSettings";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { PageCard } from "../layout/PageCard";
 import { Button } from "../ui/Button";
@@ -49,6 +50,8 @@ export function AdminGoogleCard() {
   const { t } = useTranslation();
   const dates = useLocaleDate();
   const query = useAdminGoogle();
+  // AF-030: Meet is the admin's switch now (a pasted link), not GOOGLE_MEET_ENABLED.
+  const settings = useAdminSettings();
   const [error, setError] = useState<string | null>(null);
   const retry = useRetryGoogleJob((message) => setError(message));
   const data = query.data;
@@ -72,10 +75,11 @@ export function AdminGoogleCard() {
               <span className="inline-flex items-center gap-2">
                 {t("adminGoogle.calendar")} <OnOff on={data.calendar_enabled} />
               </span>
-              <span className="inline-flex items-center gap-2">
-                {t("adminGoogle.meet")} <OnOff on={data.meet_enabled} />
+              <span className="inline-flex items-center gap-2" data-testid="admin-google-meet">
+                {t("adminGoogle.meet")} <OnOff on={settings.data?.meet_delivery_enabled ?? data.meet_enabled} />
               </span>
             </div>
+            <p className="text-xs text-[var(--color-text-muted)]">{t("adminGoogle.meetHint")}</p>
 
             {data.missing_settings.length > 0 ? (
               <p className="text-xs text-[var(--color-text-muted)]">

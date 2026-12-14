@@ -24,6 +24,7 @@ import {
   type SheetRow,
 } from "../../data/attendance";
 import { formatDayTime, formatTime } from "./format";
+import { useJoinHits } from "../../data/join";
 
 const MAX_REASON = 300;
 
@@ -51,14 +52,39 @@ export function sheetLabel(t: T, title: string | null | undefined, sequenceNo: n
   return t("sessions.untitledTitle");
 }
 
-function evidence(t: T, sheet: AttendanceSheet, row: SheetRow, language: string): string | null {
+/**
+ * What the proposal rests on, per student. AF-030: the openings of the join
+ * link («فتحت الرابط 2 مرة، أولها 16:02»), and for a switched حلقة both facts
+ * («دخلت الغرفة 16:01 · فتحت الرابط …»).
+ */
+export function evidence(t: T, sheet: AttendanceSheet, row: SheetRow, language: string): string | null {
+  const time = (iso: string) => formatTime(iso, sheet.timezone, language);
+  const openings = typeof row.link_openings === "number" ? row.link_openings : null;
+  const opened =
+    openings && openings > 0
+      ? t("attendance.evidence.opened", {
+          n: openings,
+          time: row.first_link_opening_at ? time(row.first_link_opening_at) : "—",
+        })
+      : null;
+  const switched = !!sheet.venue_switched_at;
   if (sheet.kind === "live") {
-    return row.joined_at
-      ? t("attendance.evidence.joinedAt", { time: formatTime(row.joined_at, sheet.timezone, language) })
+    const room = row.joined_at
+      ? t(switched ? "attendance.evidence.inRoom" : "attendance.evidence.joinedAt", { time: time(row.joined_at) })
       : t("attendance.evidence.notJoined");
+    return opened ? `${room} · ${opened}` : room;
   }
   if (sheet.kind === "meet") {
-    return row.join_clicks > 0 ? t("attendance.evidence.clicked") : t("attendance.evidence.notClicked");
+    // An older server: the clicks of AF-009.
+    if (openings === null) {
+      return row.join_clicks > 0 ? t("attendance.evidence.clicked") : t("attendance.evidence.notClicked");
+    }
+    const parts: string[] = [];
+    if (switched && row.joined_at && row.attendance_source === "livekit") {
+      parts.push(t("attendance.evidence.inRoom", { time: time(row.joined_at) }));
+    }
+    parts.push(opened ?? t("attendance.evidence.notOpened"));
+    return parts.join(" · ");
   }
   return null;
 }
@@ -154,6 +180,22 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
           <p className="text-xs text-[var(--color-text-muted)]">
             {t(`attendance.kind.${sheet.kind}`, { n: sheet.late_after_minutes })}
           </p>
+          {sheet.kind === "meet" ? (
+            // AF-030 (plan 6.3): a redirect proves a click, not presence.
+            <p
+              className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900"
+              role="note"
+              data-testid="attendance-meet-proposal"
+            >
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {t("attendance.meetProposal")}
+            </p>
+          ) : null}
+          {sheet.venue_switched_at ? (
+            <p className="text-xs text-[var(--color-text-muted)]" data-testid="attendance-switched">
+              {t("attendance.switched", { time: formatTime(sheet.venue_switched_at, sheet.timezone, lang) })}
+            </p>
+          ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-[var(--color-text-muted)]" data-testid="attendance-counts">
@@ -315,7 +357,59 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
           {message.text}
         </p>
       ) : null}
+
+      {sheet.kind !== "in_person" && sheet.state !== "cancelled" ? (
+        <JoinHitsList sessionId={sessionId} timezone={sheet.timezone} lang={lang} />
+      ) : null}
     </section>
+  );
+}
+
+const OUTCOME_KEYS: Record<string, string> = {
+  not_open: "join.notOpenTitle",
+  ended: "join.ended",
+  cancelled: "join.cancelled",
+  none: "join.none",
+  not_enrolled: "join.notEnrolled",
+  in_person: "delivery.inPerson",
+};
+
+/** AF-030: «سجل فتح الرابط» (`GET /api/sessions/{id}/join-hits`), read when opened. */
+function JoinHitsList({ sessionId, timezone, lang }: { sessionId: string; timezone: string; lang: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const hits = useJoinHits(sessionId, open);
+  return (
+    <details
+      className="rounded-xl border border-border p-3 text-sm"
+      data-testid="attendance-join-hits"
+      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
+    >
+      <summary className="cursor-pointer font-medium text-[var(--color-text)]">{t("attendance.hits.title")}</summary>
+      {!open ? null : hits.isPending ? (
+        <p className="mt-2 text-[var(--color-text-muted)]">{t("common.loading")}</p>
+      ) : hits.isError ? (
+        <p className="mt-2 text-red-700" role="alert">
+          {t("attendance.errors.load")}
+        </p>
+      ) : (hits.data ?? []).length === 0 ? (
+        <p className="mt-2 text-[var(--color-text-muted)]">{t("attendance.hits.empty")}</p>
+      ) : (
+        <ul className="mt-2 space-y-1">
+          {(hits.data ?? []).map((h, i) => {
+            const where =
+              h.outcome === "enter" || h.outcome === "wait_start"
+                ? t(h.mode === "google_meet" ? "delivery.meet" : h.mode === "in_person" ? "delivery.inPerson" : "delivery.afifa")
+                : t(OUTCOME_KEYS[h.outcome] ?? "join.error");
+            return (
+              <li key={`${h.user_id}-${h.hit_at}-${i}`} className="text-[var(--color-text-muted)]">
+                {t("attendance.hits.row", { name: h.name, time: formatTime(h.hit_at, timezone, lang), where })}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </details>
   );
 }
 

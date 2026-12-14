@@ -4,6 +4,7 @@
 // AF-024, the university e-mail check at sign-up (on by default; it only asks
 // students whose institution has e-mail domains).
 // AF-026: support contact (switch, WhatsApp number, e-mail) for the floating button and the home page.
+// AF-030: «السماح بعقد الحلقات على Google Meet» (on by default).
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -80,6 +81,7 @@ export function AdminSettingsPage() {
   const open = query.data?.male_registration_open ?? false;
   // Older servers do not send it: shown as on (the default), and not sent.
   const universityCheck = query.data?.university_email_check ?? true;
+  const meetDelivery = query.data?.meet_delivery_enabled ?? true;
 
   function toggle(patch: Partial<AdminSettings>) {
     if (!query.data || update.isPending) return;
@@ -123,6 +125,17 @@ export function AdminSettingsPage() {
                 disabled={!query.data || update.isPending || query.data.university_email_check === undefined}
                 onToggle={() => toggle({ university_email_check: !universityCheck })}
                 testId="university-email-switch"
+              />
+            </div>
+            <div className="border-t border-gray-100 pt-6">
+              <SwitchRow
+                id="meet-delivery-switch-label"
+                label={t("adminSettings.meetSwitch")}
+                help={t("adminSettings.meetSwitchHelp")}
+                on={meetDelivery}
+                disabled={!query.data || update.isPending || query.data.meet_delivery_enabled === undefined}
+                onToggle={() => toggle({ meet_delivery_enabled: !meetDelivery })}
+                testId="meet-delivery-switch"
               />
             </div>
           </div>

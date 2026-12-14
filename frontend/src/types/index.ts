@@ -187,6 +187,11 @@ export interface Room {
   /** AF-009: where sessions happen. */
   venue?: SessionVenue | null;
   /**
+   * AF-030: the series' join link code in its dashed form (`k7m2-p9xd`). Only
+   * for the room's staff and its approved students; null or absent otherwise.
+   */
+  join_code?: string | null;
+  /**
    * AF-019 phase 5: what the signed-in user may do on this halaqah (server
    * `authz::Permission` names); read with `roomCan()`.
    */
@@ -303,8 +308,15 @@ export interface SessionPublic {
   room_timezone: string;
   /** AF-009: session override, else the room's venue. */
   venue?: SessionVenue | null;
-  /** AF-009: Google Meet link (only for the teacher, enrolled students and admins). */
+  /**
+   * AF-009: the Calendar-made Meet link. AF-030: no longer read by any screen
+   * (null for students); kept so older answers still type-check.
+   */
   meet_url?: string | null;
+  /** AF-030: a pasted Meet link exists for this حلقة (its own or the series'). */
+  has_meet_link?: boolean;
+  /** AF-030: the series' join link code (`k7m2-p9xd`), for its staff and approved students only. */
+  join_code?: string | null;
   /** AF-024: the week number of a course series' حلقة («الحلقة N» when untitled). */
   sequence_no?: number | null;
   /** AF-024: `in_person` = held at a place; no online join. */
@@ -480,4 +492,99 @@ export interface StudentProgress {
   recent_recitations: number;
   last_recitation_date: string | null;
   streak_days: number;
+}
+
+// ─── AF-030: the join link (`/j/<code>`), delivery mode, pasted Meet link ───
+
+/** What opening the join link leads to (`POST /api/join/{code}`, `GET …/status`). */
+export type JoinState = "enter" | "wait_start" | "not_open" | "ended" | "cancelled" | "none" | "in_person";
+
+/** The mode in effect for the picked حلقة. */
+export type JoinMode = "livekit" | "google_meet" | "in_person";
+
+/** Who is opening the link, relative to the room. */
+export type JoinRelation = "student" | "teacher" | "observer";
+
+export interface JoinSession {
+  id: string;
+  title: string | null;
+  scheduled_at: string;
+  duration_minutes: number;
+  status: SessionStatus;
+  timezone: string;
+}
+
+export interface JoinNext {
+  id: string;
+  scheduled_at: string;
+  timezone: string;
+}
+
+/** Answer of `POST /api/join/{code}` and `GET /api/join/{code}/status` (contract 2.1). */
+export interface JoinAnswer {
+  state: JoinState;
+  mode: JoinMode | null;
+  relation: JoinRelation;
+  series_title: string;
+  session: JoinSession | null;
+  /** `not_open`: scheduled_at - 15 min. */
+  opens_at: string | null;
+  /** `ended`, `cancelled`: the next حلقة, if any. */
+  next: JoinNext | null;
+  /** `in_person`: where it is held. */
+  place_name: string | null;
+  /** Only in POST, only for `enter` + `google_meet`. Never in the status answer. */
+  url: string | null;
+  /** The room's teacher on a Meet حلقة still `scheduled`: she starts it with `{"start": true}`. */
+  needs_start: boolean;
+  /** Staff only (teacher/observer). */
+  room_id?: string;
+  can_manage?: boolean;
+}
+
+/** `GET /api/rooms/{id}/join-link` and its regenerate. */
+export interface JoinLinkInfo {
+  code: string;
+  /** Dashed form, `k7m2-p9xd`. */
+  display: string;
+  url: string;
+}
+
+/** `GET/PUT /api/rooms/{id}/venue` (contract 2.3). */
+export interface RoomVenueSettings {
+  room_id: string;
+  venue: SessionVenue;
+  delivery_mode: "online" | "in_person";
+  /** The series' pasted Meet link (staff only). */
+  meet_link: string | null;
+  meet_delivery_enabled: boolean;
+}
+
+/** `GET/PUT /api/sessions/{id}/venue` (contract 2.3). */
+export interface SessionVenueSettings {
+  session_id: string;
+  status: SessionStatus;
+  /** This حلقة's own choice; null follows the series. */
+  venue_override: SessionVenue | null;
+  /** The mode in effect. */
+  venue: SessionVenue;
+  /** This حلقة's own pasted link. */
+  meet_link: string | null;
+  /** The series' pasted link. */
+  room_meet_link: string | null;
+  /** The last switch during the حلقة. */
+  venue_changed_at: string | null;
+  join_code: string;
+  /** PUT only: the change was a switch of a running حلقة. */
+  switched?: boolean;
+}
+
+/** `GET /api/sessions/{id}/join-hits`. */
+export interface JoinHit {
+  user_id: string;
+  name: string;
+  relation: "student" | "teacher" | "observer" | "none";
+  mode: JoinMode | null;
+  outcome: string;
+  hit_at: string;
 }

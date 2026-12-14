@@ -83,6 +83,13 @@ export interface UseSessionWebSocketOptions {
   /** Session plan row status changed (broadcast to room). */
   onPlanStatusChanged?: (evt: PlanStatusChangedMessage) => void;
   onError?: (message: string) => void;
+  /**
+   * AF-030: the حلقة moved (`venue-changed`). The message carries the join
+   * code, never a Meet address.
+   */
+  onVenueChanged?: (venue: "google_meet" | "livekit", joinCode: string | null) => void;
+  /** AF-030: join refused because the حلقة is on Google Meet (`code: "venue_is_meet"`) — do not reconnect. */
+  onVenueIsMeet?: () => void;
   /** Server closed this socket because the same user joined elsewhere — do not reconnect. */
   onAnotherTab?: () => void;
   /** Join rejected (e.g. room full) — do not reconnect. */
@@ -642,8 +649,28 @@ export function useSessionWebSocket(options: UseSessionWebSocketOptions): UseSes
             }
             break;
           }
+          case "venue-changed": {
+            const venue = msg.venue;
+            if (venue === "google_meet" || venue === "livekit") {
+              const code = typeof msg.join_code === "string" ? msg.join_code : null;
+              o.onVenueChanged?.(venue, code);
+            }
+            break;
+          }
           case "error": {
             const m = msg.message as string | undefined;
+            // AF-030: the حلقة is on Google Meet; the server closes the socket.
+            if (msg.code === "venue_is_meet") {
+              intentionalClose.current = true;
+              clearPing();
+              if (wsRef.current) {
+                wsRef.current.close();
+                wsRef.current = null;
+              }
+              setStatus("disconnected");
+              o.onVenueIsMeet?.();
+              break;
+            }
             if (!m) break;
             if (m === "Connected from another tab") {
               intentionalClose.current = true;
