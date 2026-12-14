@@ -1874,3 +1874,52 @@ async fn t_fix1_no_transaction_held_while_google_makes_a_room() {
     assert_ne!(f.active(room).await.id, sp.id, "a new room");
     f.fake.set_create_delay(0);
 }
+
+/// Review 7: a disconnect makes her rooms `unmanaged`; when she connects
+/// again with the Meet permission, each room Google still knows under it is
+/// managed again and closed at rest (left alone while a حلقة runs in it); a
+/// room Google no longer has stays unmanaged.
+#[tokio::test]
+async fn t_fix1_reconnecting_takes_her_unmanaged_rooms_back() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    let idle = f.google_room().await;
+    f.session(idle, 60, "scheduled").await;
+    let busy = f.google_room().await;
+    f.session(busy, -10, "in_progress").await;
+    let gone = f.google_room().await;
+    let (sp_idle, sp_busy, sp_gone) = (f.active(idle).await, f.active(busy).await, f.active(gone).await);
+    let r = f
+        .req(Method::DELETE, "/api/google", None, f.teacher, "teacher")
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.text);
+    for room in [idle, busy, gone] {
+        assert_eq!(f.spaces(room).await[0].state, "unmanaged");
+    }
+    // Meanwhile: she opened one in Meet, one runs a حلقة, one was deleted.
+    f.fake.set_access(&sp_idle.space_name, "OPEN");
+    f.fake.set_access(&sp_busy.space_name, "OPEN");
+    f.fake.delete_space(&sp_gone.space_name);
+    let r = f.connect(f.teacher, MEET_SCOPE).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let back = f.spaces(idle).await;
+    assert_eq!(back[0].state, "active", "managed again");
+    assert_eq!(back[0].last_error, None);
+    assert_eq!(f.fake.access_of(&sp_idle.space_name).as_deref(), Some("TRUSTED"));
+    assert!(back[0].rest_closed);
+    assert_eq!(f.spaces(busy).await[0].state, "active");
+    assert_eq!(
+        f.fake.access_of(&sp_busy.space_name).as_deref(),
+        Some("OPEN"),
+        "a running حلقة keeps it open"
+    );
+    assert_eq!(f.spaces(gone).await[0].state, "unmanaged");
+    // Students of the idle series wait on Afifa's page again.
+    sqlx::query("UPDATE sessions SET scheduled_at = now() + interval '5 minutes' WHERE room_id = $1")
+        .bind(idle)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let j = f.join_student(idle).await;
+    assert_eq!(j.json["state"], "wait_start", "{}", j.text);
+}

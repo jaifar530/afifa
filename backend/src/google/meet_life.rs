@@ -904,6 +904,101 @@ async fn replace_lost(
     Ok(true)
 }
 
+/// Fix pass 1 (review 7, plan 5.4 "until she reconnects"): after a
+/// successful connect with the Meet permission, each `unmanaged` room of
+/// hers is asked of Google with the new credential. When Google answers (so
+/// the room is in the account she connected), the room is managed again
+/// (`active`) and closed to the rest access, unless a حلقة runs in it. A
+/// room whose target has another active room, or whose link is no longer
+/// the target's, stays as it is. Returns how many came back.
+pub async fn after_connect(state: &AppState, owner: Uuid, now: DateTime<Utc>) -> usize {
+    match after_connect_inner(state, owner, now).await {
+        Ok(n) => n,
+        Err(e) => {
+            tracing::warn!(error = %e, "Meet rooms after a connect: database error");
+            0
+        }
+    }
+}
+
+async fn after_connect_inner(
+    state: &AppState,
+    owner: Uuid,
+    now: DateTime<Utc>,
+) -> Result<usize, sqlx::Error> {
+    if !state.config.google.meet_api_ready() {
+        return Ok(0);
+    }
+    // Her unmanaged rooms whose link is still the one of their target and
+    // whose target has no active room.
+    let rooms: Vec<SpaceRow> = sqlx::query_as(&format!(
+        "SELECT {cols} FROM meet_spaces m WHERE m.owner_id = $1 AND m.state = 'unmanaged' \
+           AND NOT EXISTS (SELECT 1 FROM meet_spaces a WHERE a.room_id = m.room_id \
+             AND a.session_id IS NOT DISTINCT FROM m.session_id AND a.state = 'active') \
+           AND CASE WHEN m.session_id IS NULL \
+             THEN EXISTS (SELECT 1 FROM rooms r WHERE r.id = m.room_id AND r.meet_link_source = 'google' \
+                    AND r.meet_link = m.meeting_uri) \
+             ELSE EXISTS (SELECT 1 FROM sessions s WHERE s.id = m.session_id AND s.meet_link_source = 'google' \
+                    AND s.meet_link = m.meeting_uri) END \
+         ORDER BY m.created_at",
+        cols = SPACE_COLS
+            .split(", ")
+            .map(|c| format!("m.{}", c.trim()))
+            .collect::<Vec<_>>()
+            .join(", "),
+    ))
+    .bind(owner)
+    .fetch_all(&state.db)
+    .await?;
+    if rooms.is_empty() {
+        return Ok(0);
+    }
+    let Some(cred) = owner_credential(&state.db, owner).await? else {
+        return Ok(0);
+    };
+    let settings = settings::load(&state.db).await?;
+    let mut back = 0;
+    for space in rooms {
+        let g = match state.meet.get_space(&cred, &space.space_name).await {
+            Ok(g) => g,
+            Err(MeetError::DeadCredential) => {
+                meet_space::mark_dead(state, owner).await;
+                break;
+            }
+            Err(e) => {
+                tracing::info!(space = %space.space_name, error = %e, "unmanaged Meet room not taken back");
+                continue;
+            }
+        };
+        set_state(&state.db, space.id, "active", None).await?;
+        back += 1;
+        tracing::info!(space = %space.space_name, "Meet room managed again after she reconnected");
+        let mut access = g.access_type().unwrap_or("UNKNOWN").to_string();
+        let mut rest_closed = Some(false);
+        let mut error = None;
+        if !space_in_use(&state.db, space.id, None).await? {
+            // Closed (or, with `none`, made sure it is OPEN) as at rest.
+            let wanted = settings.rest_access().unwrap_or(ACCESS_OPEN);
+            if access == wanted {
+                rest_closed = Some(settings.rest_access().is_some());
+            } else {
+                match state.meet.patch_access(&cred, &space.space_name, wanted).await {
+                    Ok(s) => {
+                        access = s.access_type().unwrap_or(wanted).to_string();
+                        rest_closed = Some(settings.rest_access().is_some() && access == wanted);
+                    }
+                    Err(e) => {
+                        tracing::warn!(space = %space.space_name, error = %e, "could not close a Meet room taken back");
+                        error = Some(e.code());
+                    }
+                }
+            }
+        }
+        note_access(&state.db, space.id, &access, rest_closed, error, now).await?;
+    }
+    Ok(back)
+}
+
 /// Plan 5.4, «تغيّرت أميرة السلسلة» (after [`meet_space::on_teacher_changed`]
 /// retired the old أميرة's rooms and cleared their links): when the new
 /// أميرة could have a room made for her ([`meet_space::create_offered`]),

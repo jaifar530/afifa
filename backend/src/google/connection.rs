@@ -417,6 +417,11 @@ pub async fn perform_connect(
     }
     tx.commit().await.map_err(server_error)?;
     super::meet::forget_token(state, auth.id);
+    // Fix pass 1 (review 7): her rooms made unmanaged by a dead or removed
+    // permission are taken back when Google knows them under this one.
+    if oauth::scope_contains(Some(&scopes), MEET_SCOPE) {
+        super::meet_life::after_connect(state, auth.id, Utc::now()).await;
+    }
     Ok(())
 }
 
