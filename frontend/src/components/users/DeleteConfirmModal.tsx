@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { useDeleteUser } from "../../data/users";
+import { ACCOUNT_ERROR_KEYS, registerErrorCode } from "../../lib/registerErrors";
 
 interface DeleteConfirmModalProps {
   open: boolean;
@@ -30,7 +31,11 @@ export function DeleteConfirmModal({
       onDeleted();
       onClose();
     },
-    (message) => setError(message),
+    (message, err) => {
+      const code = registerErrorCode(err);
+      const key = code ? ACCOUNT_ERROR_KEYS[code] : undefined;
+      setError(key ? t(key) : message);
+    },
   );
 
   const loading = deleteMutation.isPending;

@@ -469,6 +469,7 @@
       "teacherHasRooms": "Cette enseignante a des halaqat. Transférez-les à une autre enseignante ou supprimez-les d'abord.",
       "ownRole": "Vous ne pouvez pas changer le rôle de votre propre compte.",
       "adminLocked": "Le rôle d'administration ne se change pas ici ; il est géré sur le serveur.",
+      "staffManageRequired": "Seul le super administrateur ajoute des membres de l'équipe de la plateforme ou change leur rôle.",
       "invalidRole": "Seuls les rôles étudiante, enseignante et superviseure sont disponibles ici.",
       "supervisorHasTeachers": "Cette superviseure suit {{count}} enseignante(s). Choisissez une superviseure pour les reprendre, ou laissez-les sans superviseure.",
       "invalidReassign": "Choisissez une autre superviseure dans la liste.",
@@ -589,6 +590,7 @@
       "rules": "Un compte a un seul rôle. Une enseignante qui a des halaqat ne peut devenir étudiante qu'après leur transfert ; les enseignantes d'une superviseure passent à une autre superviseure ou restent sans superviseure ; une étudiante inscrite perd ses inscriptions après confirmation.",
       "submit": "Changer le rôle",
       "toSupervisorNote": "Elle garde ses halaqat et quitte sa propre superviseure, si elle en a une.",
+      "toPlatformStaffNote": "Avec ce rôle, elle gère les opérations quotidiennes de la plateforme (utilisateurs, halaqat, cours, assistance) et se connecte avec Google. Une enseignante qui a des halaqat doit d'abord les transférer.",
       "teachersTitle": "Ses enseignantes",
       "reassign": "Les confier à une autre superviseure",
       "unassign": "Les laisser sans superviseure",
@@ -615,9 +617,15 @@
       },
       "roleTeacher": "Enseignante",
       "roleSupervisor": "Superviseure",
+      "rolePlatformStaff": "Équipe de la plateforme",
+      "confirmPlatformStaff": "Vérifiez l'adresse : la personne qui possède cet e-mail rejoint l'équipe de la plateforme, avec tous les droits des opérations quotidiennes, dès sa connexion avec Google.",
+      "confirmPlatformStaffHint": "En cas d'erreur, revenez la corriger avant d'envoyer.",
+      "confirmSend": "L'adresse est correcte : envoyer",
+      "confirmEdit": "Corriger l'adresse",
       "supervisorLabel": "Sa superviseure (facultatif)",
       "noSupervisor": "Sans superviseure",
-      "changeRoleToSupervisor": "Passer son rôle à superviseure"
+      "changeRoleToSupervisor": "Passer son rôle à superviseure",
+      "changeRoleToPlatformStaff": "Passer son rôle à l'équipe de la plateforme"
     },
     "tabsSupervisors": "Superviseures",
     "tabsPlatformStaff": "Équipe de la plateforme",
@@ -654,6 +662,14 @@
         "hint": "Changer l'établissement annule la vérification de l'e-mail universitaire et est inscrit au journal d'audit.",
         "saved": "L'établissement a été changé."
       }
+    },
+    "locked": {
+      "admin": "Un compte de super administrateur ne se modifie, ne reçoit de message ni ne se supprime ici ; il se gère sur le serveur.",
+      "platformStaff": "Les comptes de l'équipe de la plateforme sont gérés par le super administrateur : vous ne pouvez pas modifier ce compte, changer son rôle, lui écrire ni le supprimer."
+    },
+    "accountErrors": {
+      "accountLocked": "Ce compte dépasse vos droits ; le super administrateur le gère.",
+      "userHasHistory": "Ce compte a un historique sur la plateforme (inscriptions, présences, récitations, certificats ou halaqat) et seul le super administrateur peut le supprimer. Gardez-le tel quel, ou archivez ses halaqat à la place."
     }
   },
   "rooms": {

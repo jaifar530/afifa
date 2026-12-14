@@ -7,6 +7,9 @@
 // the admin says where they go: to another supervisor (`reassign_to`) or to
 // no one (`unassign`); the server answers `409 supervisor_has_teachers` with
 // the count until then.
+// AF-031: the rank rule. A super admin's role never changes here; a مشرفة
+// المنصة's only with `staff_manage`, which also offers «مشرفة المنصة» as a
+// new role.
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,6 +22,8 @@ import { useSupervisionBoard } from "../../data/supervision";
 import { userFacingApiError } from "../../lib/api";
 import { registerErrorCode } from "../../lib/registerErrors";
 import { roleTranslationKey } from "../../lib/roleLabels";
+import { accountLockReason, assignableRoles } from "../../lib/permissions";
+import { useAuthStore } from "../../stores/authStore";
 import type { Role } from "../../types";
 import { SupervisorSelect } from "../supervision/SupervisorSelect";
 import { ROLE_CHANGE_ERROR_KEYS } from "./UserFormModal";
@@ -50,6 +55,7 @@ function teachersCountOf(err: unknown): number | null {
 
 export function RoleChangeModal({ open, target, suggestedRole, onClose, onChanged }: RoleChangeModalProps) {
   const { t } = useTranslation();
+  const viewer = useAuthStore((s) => s.user);
   const [role, setRole] = useState<ChangeableRole>("teacher");
   const [error, setError] = useState<string | null>(null);
   const [confirmDrop, setConfirmDrop] = useState(false);
@@ -124,7 +130,8 @@ export function RoleChangeModal({ open, target, suggestedRole, onClose, onChange
     });
   }
 
-  const locked = target?.role === "admin";
+  const lockReason = target ? accountLockReason(viewer, target.role) : null;
+  const locked = lockReason !== null;
   const unchanged = target?.role === role;
 
   return (
@@ -143,7 +150,7 @@ export function RoleChangeModal({ open, target, suggestedRole, onClose, onChange
           </p>
           {locked ? (
             <p className="text-sm text-[var(--color-text-muted)]" role="note">
-              {t("users.roleChange.adminLocked")}
+              {target.role === "admin" ? t("users.roleChange.adminLocked") : t(lockReason ?? "")}
             </p>
           ) : (
             <div>
@@ -161,13 +168,17 @@ export function RoleChangeModal({ open, target, suggestedRole, onClose, onChange
                   setConfirmDrop(false);
                   setError(null);
                 }}
-                options={[
-                  { value: "student", label: t("auth.student") },
-                  { value: "teacher", label: t("auth.teacher") },
-                  { value: "supervisor", label: t("auth.supervisor") },
-                ]}
+                options={assignableRoles(viewer).map((value) => ({
+                  value,
+                  label: t(roleTranslationKey(value)),
+                }))}
               />
               <p className="mt-2 text-xs text-[var(--color-text-muted)]">{t("users.roleDialog.rules")}</p>
+              {role === "platform_staff" && target.role !== "platform_staff" ? (
+                <p className="mt-2 text-xs text-[var(--color-text-muted)]" role="note">
+                  {t("users.roleDialog.toPlatformStaffNote")}
+                </p>
+              ) : null}
               {target.role === "teacher" && role === "supervisor" ? (
                 <p className="mt-2 text-xs text-[var(--color-text-muted)]" role="note">
                   {t("users.roleDialog.toSupervisorNote")}

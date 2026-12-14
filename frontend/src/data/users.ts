@@ -284,12 +284,17 @@ export function useInviteStaff(
   });
 }
 
-export function useDeleteUser(onSuccess?: () => void, onError?: (message: string) => void) {
+/**
+ * `DELETE /api/users/{id}`. AF-031 refusals: `403 account_locked` (rank rule)
+ * and `409 user_has_history` (only the super admin deletes an account with
+ * history).
+ */
+export function useDeleteUser(onSuccess?: () => void, onError?: (message: string, error: unknown) => void) {
   return useApiMutation<unknown, string>({
     mutationFn: (id) => api.request({ method: "delete", url: `users/${id}` }),
     invalidates: [userKeys.lists(), userKeys.stats()],
     onSuccess: () => onSuccess?.(),
-    onError: (message) => onError?.(message),
+    onError: (message, error) => onError?.(message, error),
   });
 }
 

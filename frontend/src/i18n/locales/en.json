@@ -469,6 +469,7 @@
       "teacherHasRooms": "This teacher has halaqat. Move them to another teacher or delete them first.",
       "ownRole": "You cannot change the role of your own account.",
       "adminLocked": "The admin role is not changed here; it is managed on the server.",
+      "staffManageRequired": "Only the super admin adds platform staff or changes their role.",
       "invalidRole": "Only the student, teacher or supervisor role is available here.",
       "supervisorHasTeachers": "This supervisor follows {{count}} teacher(s). Choose a supervisor to move them to, or leave them without one.",
       "invalidReassign": "Choose another supervisor from the list.",
@@ -589,6 +590,7 @@
       "rules": "An account has one role. A teacher with halaqat cannot become a student until her halaqat are moved; a supervisor's teachers go to another supervisor or are left without one; a student enrolled in halaqat loses those enrolments after you confirm.",
       "submit": "Change role",
       "toSupervisorNote": "She keeps her halaqat and leaves her own supervisor, if she has one.",
+      "toPlatformStaffNote": "With this role she runs the daily operations of the platform (users, halaqat, courses, support) and signs in with Google. A teacher with halaqat moves them first.",
       "teachersTitle": "Her teachers",
       "reassign": "Move them to another supervisor",
       "unassign": "Leave them without a supervisor",
@@ -615,9 +617,15 @@
       },
       "roleTeacher": "Teacher",
       "roleSupervisor": "Supervisor",
+      "rolePlatformStaff": "Platform staff",
+      "confirmPlatformStaff": "Check the address: whoever owns this e-mail becomes platform staff, with all the daily operations rights, when she signs in with Google.",
+      "confirmPlatformStaffHint": "If anything is wrong, go back and correct it before sending.",
+      "confirmSend": "The address is right: send",
+      "confirmEdit": "Correct the address",
       "supervisorLabel": "Her supervisor (optional)",
       "noSupervisor": "No supervisor",
-      "changeRoleToSupervisor": "Change her role to supervisor"
+      "changeRoleToSupervisor": "Change her role to supervisor",
+      "changeRoleToPlatformStaff": "Change her role to platform staff"
     },
     "tabsSupervisors": "Supervisors",
     "tabsPlatformStaff": "Platform staff",
@@ -654,6 +662,14 @@
         "hint": "Changing the institution clears the university e-mail check and is written to the audit log.",
         "saved": "The institution was changed."
       }
+    },
+    "locked": {
+      "admin": "A super admin account is not edited, e-mailed or deleted here; it is managed on the server.",
+      "platformStaff": "Platform staff accounts are managed by the super admin: you cannot edit this account, change its role, e-mail it or delete it."
+    },
+    "accountErrors": {
+      "accountLocked": "This account is outside your rights; the super admin manages it.",
+      "userHasHistory": "This account has a history on the platform (enrolments, attendance, recitations, certificates or halaqat), and only the super admin can delete it. Keep it as it is, or archive its halaqat instead."
     }
   },
   "rooms": {
