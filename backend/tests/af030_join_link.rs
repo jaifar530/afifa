@@ -34,6 +34,17 @@ const PW: &str = "long-enough-password";
 const MUSCAT: chrono_tz::Tz = chrono_tz::Asia::Muscat;
 const LINK: &str = "https://meet.google.com/abc-defg-hij";
 
+/// AF-035 (plan 5.8 point 6): the Meet address a student is given carries
+/// Google's account hint (`authuser=<her e-mail>`); the address before it is
+/// the link. The أميرة and observers get the bare link.
+#[track_caller]
+fn assert_student_url(url: &Value, link: &str) {
+    let url = url.as_str().expect("a Meet address");
+    let (base, query) = url.split_once('?').expect("an account hint");
+    assert_eq!(base, link);
+    assert!(query.starts_with("authuser=") && query.contains("%40"), "{url}");
+}
+
 fn lock() -> &'static tokio::sync::Mutex<()> {
     static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
     LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
@@ -576,14 +587,14 @@ async fn t_student_meet_is_recorded_and_sent_to_meet() {
         "a scheduled Meet حلقة in its window: enter"
     );
     assert_eq!(r.json["mode"], "google_meet");
-    assert_eq!(r.json["url"], LINK);
+    assert_student_url(&r.json["url"], LINK);
     let (attended, joined, clicks, source, _) = f.row(s, St1).await.unwrap();
     assert!(attended);
     let first = joined.unwrap();
     assert_eq!((clicks, source.as_deref()), (1, Some("meet_click")));
 
     let r = f.join(room, St1).await;
-    assert_eq!(r.json["url"], LINK);
+    assert_student_url(&r.json["url"], LINK);
     let (_, joined, clicks, source, _) = f.row(s, St1).await.unwrap();
     assert_eq!(
         (joined, clicks, source.as_deref()),
@@ -679,7 +690,8 @@ async fn t_ended_cancelled_and_edges_at_a_moved_clock() {
         .open(room, St1, true, mct(2030, 1, 7, 15, 45))
         .await
         .unwrap();
-    assert_eq!((a.state, a.url.as_deref()), ("enter", Some(LINK)));
+    assert_eq!(a.state, "enter");
+    assert_student_url(&json!(a.url), LINK);
     assert_eq!(
         f.row(afternoon, St1).await.unwrap().1,
         Some(mct(2030, 1, 7, 15, 45))
@@ -967,7 +979,7 @@ async fn t_meet_opening_never_downgrades_the_source() {
         .await
         .unwrap();
         let r = f.join(room, w).await;
-        assert_eq!(r.json["url"], LINK);
+        assert_student_url(&r.json["url"], LINK);
         let (attended, joined, clicks, src, _) = f.row(s, w).await.unwrap();
         assert!(attended);
         assert_eq!(
@@ -1041,7 +1053,7 @@ async fn t_meet_opening_and_the_077_triggers() {
         .await
         .unwrap();
     let r = f.join(room2, St1).await;
-    assert_eq!(r.json["url"], LINK);
+    assert_student_url(&r.json["url"], LINK);
     let (attended, _, clicks, _, status) = f.row(c, St1).await.unwrap();
     assert_eq!(
         (attended, clicks, status.as_deref()),
@@ -1190,7 +1202,7 @@ async fn t_room_venue_get_and_put() {
         json!({ "room_id": room, "venue": "livekit", "delivery_mode": "online", "meet_link": null,
                 "meet_delivery_enabled": true,
                 // AF-035: the source of the link and Afifa's Meet room (none here).
-                "meet_link_source": null, "meet_space": null })
+                "meet_link_source": null, "meet_space": null, "meet_create_offered": false })
     );
     // Meet without a link.
     let r = f
@@ -1357,7 +1369,7 @@ async fn t_session_venue_get_put_switch_and_series() {
         json!({ "session_id": s, "status": "scheduled", "venue_override": null, "venue": "livekit",
                 "meet_link": null, "room_meet_link": null, "venue_changed_at": null, "join_code": link,
                 // AF-035: the source of the link and Afifa's Meet room (none here).
-                "meet_link_source": null, "meet_space": null })
+                "meet_link_source": null, "meet_space": null, "meet_create_offered": false })
     );
     // This حلقة on Meet, with its own link.
     let r = f
@@ -1386,8 +1398,8 @@ async fn t_session_venue_get_put_switch_and_series() {
         .execute(&f.pool)
         .await
         .unwrap();
-    assert_eq!(
-        f.join(room, St1).await.json["url"],
+    assert_student_url(
+        &f.join(room, St1).await.json["url"],
         "https://meet.google.com/xyz-abcd-efg"
     );
     // Absent venue keeps the override; null follows the series.

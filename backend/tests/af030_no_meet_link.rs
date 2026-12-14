@@ -315,8 +315,10 @@ async fn no_raw_link_in_payloads(google: bool) {
         )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    // AF-035 (plan 5.8 point 6): with Google's account hint after it.
     assert_eq!(
-        r.json["url"], SESSION_LINK,
+        r.json["url"].as_str().and_then(|u| u.split_once('?')).map(|(b, q)| (b, q.starts_with("authuser="))),
+        Some((SESSION_LINK, true)),
         "the join answer is the one place a student gets it"
     );
 

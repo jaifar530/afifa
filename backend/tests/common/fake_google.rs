@@ -242,6 +242,33 @@ impl FakeGoogleApi {
         self.st.lock().unwrap().spaces.values().cloned().collect()
     }
 
+    /// AF-035 B2: the room's access changed in Meet itself (no call recorded).
+    pub fn set_access(&self, name: &str, access: &str) {
+        if let Some(v) = self.st.lock().unwrap().spaces.get_mut(name) {
+            v["config"]["accessType"] = json!(access);
+        }
+    }
+
+    /// AF-035 B2: Google gives the room another address.
+    pub fn set_meeting_uri(&self, name: &str, uri: &str) {
+        if let Some(v) = self.st.lock().unwrap().spaces.get_mut(name) {
+            v["meetingUri"] = json!(uri);
+        }
+    }
+
+    /// AF-035 B2: the room no longer exists at Google (404 from then on).
+    pub fn delete_space(&self, name: &str) {
+        let mut st = self.st.lock().unwrap();
+        st.spaces.remove(name);
+        st.active.remove(name);
+    }
+
+    /// The access type the fake holds for a room.
+    pub fn access_of(&self, name: &str) -> Option<String> {
+        self.space(name)
+            .and_then(|v| v["config"]["accessType"].as_str().map(str::to_string))
+    }
+
     /// A meeting in a room (running when `end` is None).
     pub fn add_conference(
         &self,
