@@ -136,6 +136,13 @@ pub fn spawn_background_tasks(state: AppState) -> Result<()> {
 
     crate::google::spawn_background(state.clone());
 
+    // AF-030 review L8: Meet حلقات in progress keep no LiveKit room after a
+    // restart (the delayed close of a switch does not survive one).
+    let l8 = state.clone();
+    tokio::spawn(async move {
+        crate::join_link::switch::close_meet_livekit_rooms_at_start(&l8).await;
+    });
+
     // AF-007: recording status (from LiveKit) and retention, only when on.
     if crate::recording::available(&state) {
         crate::recording::jobs::spawn(state.clone());

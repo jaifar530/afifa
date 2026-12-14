@@ -141,6 +141,54 @@ async fn change_switch(
     Ok(())
 }
 
+/// AF-030's Meet switch ([`change_switch`] for its key), plus review L2
+/// (AF-035 build notes D6): a real change runs the switch protocol on every
+/// running حلقة whose mode in effect changes with it (notice, and towards
+/// Meet the grace close), in the same transaction as the setting.
+async fn change_meet_delivery(
+    state: &AppState,
+    auth: &AuthenticatedUser,
+    ip: std::net::IpAddr,
+    on: bool,
+) -> Result<(), StatusError> {
+    let key = crate::join_link::MEET_DELIVERY_KEY;
+    let mut tx = state.db.begin().await.map_err(server_error)?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(key)
+        .execute(&mut *tx)
+        .await
+        .map_err(server_error)?;
+    let before = get_bool(&mut *tx, key, crate::join_link::MEET_DELIVERY_DEFAULT)
+        .await
+        .map_err(server_error)?;
+    let mut moved = Vec::new();
+    if before != on {
+        set_bool(&mut *tx, key, on, auth.id).await.map_err(server_error)?;
+        audit::record(
+            &mut tx,
+            audit::Who::from(auth),
+            audit::Action::SettingChanged,
+            audit::Target::setting(key),
+            serde_json::json!({ "key": key, "from": before, "to": on }),
+            audit::known_ip(ip),
+        )
+        .await
+        .map_err(server_error)?;
+        moved = crate::join_link::switch::admin_switch_changed(
+            &mut tx,
+            audit::Who::from(auth),
+            audit::known_ip(ip),
+            auth.id,
+            on,
+        )
+        .await
+        .map_err(server_error)?;
+    }
+    tx.commit().await.map_err(server_error)?;
+    crate::join_link::switch::after_admin_switch(state, &moved).await;
+    Ok(())
+}
+
 /// Changes the settings that are present in the body; answers with all of them.
 /// The number and address are checked first, so a refused value changes nothing:
 /// `400 {"error": "invalid_whatsapp" | "invalid_email"}`.
@@ -184,15 +232,7 @@ pub async fn put_settings(
         .await?;
     }
     if let Some(on) = req.meet_delivery_enabled {
-        change_switch(
-            &state,
-            &auth,
-            ip,
-            crate::join_link::MEET_DELIVERY_KEY,
-            crate::join_link::MEET_DELIVERY_DEFAULT,
-            on,
-        )
-        .await?;
+        change_meet_delivery(&state, &auth, ip, on).await?;
     }
     if req.support_enabled.is_some() || whatsapp.is_some() || email.is_some() {
         change_support_contact(&state, &auth, ip, req.support_enabled, whatsapp, email).await?;
