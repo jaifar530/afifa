@@ -716,19 +716,17 @@ async fn t_start_opens_the_room_and_lets_students_through_with_the_hint() {
 }
 
 #[tokio::test]
-async fn t_pasted_and_unmanaged_links_keep_afa030s_enter_with_the_hint() {
+async fn t_pasted_links_keep_afa030s_answer_and_unmanaged_rooms_enter_with_the_hint() {
     let _g = lock().lock().await;
     let Some(f) = Fx::new().await else { return };
-    // A pasted link: enter as soon as the window opens.
+    // A pasted link: enter as soon as the window opens, exactly as AF-030
+    // (fix pass 1, review 4: no account hint, no same-account line).
     let room = f.pasted_room().await;
     f.session(room, 5, "scheduled").await;
     let r = f.join_student(room).await;
     assert_eq!(r.json["state"], "enter", "{}", r.text);
-    assert_eq!(
-        r.json["url"].as_str(),
-        Some(expected_url(PASTED, &f.student_email).as_str())
-    );
-    assert_eq!(r.json["same_account_email"], f.student_email.as_str());
+    assert_eq!(r.json["url"].as_str(), Some(PASTED));
+    assert!(r.json.get("same_account_email").is_none(), "{}", r.text);
     // After the start, the same (no Google call for a pasted link).
     let calls = f.meet_calls();
     let s = f.start(room).await;
@@ -736,10 +734,27 @@ async fn t_pasted_and_unmanaged_links_keep_afa030s_enter_with_the_hint() {
     assert_eq!(f.meet_calls(), calls);
     let r = f.join_student(room).await;
     assert_eq!(r.json["state"], "enter");
-    assert_eq!(
-        r.json["url"].as_str(),
-        Some(expected_url(PASTED, &f.student_email).as_str())
-    );
+    assert_eq!(r.json["url"].as_str(), Some(PASTED));
+    assert!(r.json.get("same_account_email").is_none(), "{}", r.text);
+    // A حلقة's own pasted link over the series' Google-made one: pasted
+    // is the link in effect, so no hint either.
+    let groom = f.google_room().await;
+    let own = f.session(groom, 5, "scheduled").await;
+    sqlx::query("UPDATE sessions SET meet_link = $2, meet_link_source = 'pasted' WHERE id = $1")
+        .bind(own)
+        .bind(PASTED)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let r = f.join_student(groom).await;
+    assert_eq!(r.json["state"], "enter", "{}", r.text);
+    assert_eq!(r.json["url"].as_str(), Some(PASTED));
+    assert!(r.json.get("same_account_email").is_none(), "{}", r.text);
+    sqlx::query("UPDATE sessions SET status = 'cancelled' WHERE id = $1")
+        .bind(own)
+        .execute(&f.pool)
+        .await
+        .unwrap();
 
     // An unmanaged Google-made room (she disconnected): enter, like pasted.
     let room2 = f.google_room().await;

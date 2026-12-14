@@ -142,9 +142,11 @@ pub struct JoinAnswer {
     /// AF-035: her start opened the حلقة's Meet room made by Afifa: `ok` |
     /// `failed` | `unmanaged`; null otherwise (no start, or not such a room).
     pub meet_open: Option<&'static str>,
-    /// AF-035 (plan 5.8 point 6): a student on a Meet حلقة: the e-mail of her
-    /// Afifa account, the one to use in Google (`join.sameAccount`); the Meet
-    /// address she is given carries it as Google's `authuser` hint.
+    /// AF-035 (plan 5.8 point 6): a student on a Meet حلقة whose link in
+    /// effect Afifa made in Google: the e-mail of her Afifa account, the one
+    /// to use in Google (`join.sameAccount`); the Meet address she is given
+    /// carries it as Google's `authuser` hint. Absent for a pasted link
+    /// (fix pass 1, review 4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub same_account_email: Option<String>,
     /// Staff only (`teacher`, `observer`).
@@ -169,6 +171,8 @@ struct RoomRow {
     delivery_mode: String,
     venue: String,
     meet_link: Option<String>,
+    /// `pasted` | `google` (AF-035).
+    meet_link_source: Option<String>,
     is_active: bool,
     place_name: Option<String>,
 }
@@ -182,6 +186,8 @@ struct SessionRow {
     status: String,
     venue: Option<String>,
     meet_link: Option<String>,
+    /// `pasted` | `google` | null (AF-035).
+    meet_link_source: Option<String>,
     place_name: Option<String>,
 }
 
@@ -265,7 +271,7 @@ pub async fn open_link(
     let code = join_link::normalize_code(raw_code).ok_or(Refusal::UnknownLink)?;
     let room: Option<RoomRow> = sqlx::query_as(
         "SELECT r.id, r.name, r.timezone, r.delivery_mode, r.venue, NULLIF(btrim(r.meet_link), '') AS meet_link, \
-                r.is_active, (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+                r.meet_link_source, r.is_active, (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
          FROM rooms r WHERE r.join_code = $1",
     )
     .bind(&code)
@@ -304,7 +310,7 @@ pub async fn open_link(
 
     let sessions: Vec<SessionRow> = sqlx::query_as(
         "SELECT s.id, s.title, s.scheduled_at, s.duration_minutes, s.status::text AS status, s.venue, \
-                NULLIF(btrim(s.meet_link), '') AS meet_link, \
+                NULLIF(btrim(s.meet_link), '') AS meet_link, s.meet_link_source, \
                 (SELECT p.name_ar FROM places p WHERE p.id = s.place_id) AS place_name \
          FROM sessions s \
          WHERE s.room_id = $1 AND (s.status::text = 'in_progress' OR s.scheduled_at >= $2)",
@@ -366,9 +372,21 @@ pub async fn open_link(
         state_of(resolution.pick, mode)
     };
     let mut status = picked.map(|s| s.status.clone());
-    // AF-035 (plan 5.8 point 6): the student's own account, on Meet answers.
+    // AF-035 (plan 5.8 point 6): the student's own account, on Meet answers
+    // whose link in effect Afifa made in Google (managed or not). Fix pass
+    // 1 (review 4): AF-030's pasted links are answered exactly as before,
+    // without the line and without Google's `authuser` hint, until live
+    // test T9 decides on the hint.
+    let google_made = picked.is_some_and(|s| {
+        let source = match s.meet_link {
+            Some(_) => s.meet_link_source.as_deref(),
+            None if room.meet_link.is_some() => room.meet_link_source.as_deref(),
+            None => None,
+        };
+        source == Some(crate::google::meet_space::SOURCE_GOOGLE)
+    });
     let same_account_email: Option<String> =
-        if role == LiveRole::Student && mode == Some(Mode::GoogleMeet) {
+        if role == LiveRole::Student && mode == Some(Mode::GoogleMeet) && google_made {
             sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
                 .bind(actor.id)
                 .fetch_optional(&state.db)

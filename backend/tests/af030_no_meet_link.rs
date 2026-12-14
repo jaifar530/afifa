@@ -315,12 +315,20 @@ async fn no_raw_link_in_payloads(google: bool) {
         )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    // AF-035 (plan 5.8 point 6): with Google's account hint after it.
-    assert_eq!(
-        r.json["url"].as_str().and_then(|u| u.split_once('?')).map(|(b, q)| (b, q.starts_with("authuser="))),
-        Some((SESSION_LINK, true)),
-        "the join answer is the one place a student gets it"
-    );
+    if google {
+        // AF-035 (plan 5.8 point 6): a Google-made link carries Google's
+        // account hint after it (fix pass 1, review 4: only such a link).
+        assert_eq!(
+            r.json["url"].as_str().and_then(|u| u.split_once('?')).map(|(b, q)| (b, q.starts_with("authuser="))),
+            Some((SESSION_LINK, true)),
+            "the join answer is the one place a student gets it"
+        );
+    } else {
+        assert_eq!(
+            r.json["url"], SESSION_LINK,
+            "the join answer is the one place a student gets it"
+        );
+    }
 
     // Session and room payloads, as students (approved, pending, none) and staff.
     let uris = [
