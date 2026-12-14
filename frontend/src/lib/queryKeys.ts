@@ -37,6 +37,8 @@ export const roomKeys = {
     role?: string;
   }) => ["rooms", "list", filters] as const,
   archived: () => ["rooms", "archived"] as const,
+  /** AF-035: accounts the أميرة tied to the سلسلة's students. */
+  meetIdentities: (roomId: string) => ["rooms", "meet-identities", roomId] as const,
   details: () => ["rooms", "detail"] as const,
   detail: (id: string) => ["rooms", "detail", id] as const,
   myEnrollment: (roomId: string) => ["rooms", roomId, "my-enrollment"] as const,

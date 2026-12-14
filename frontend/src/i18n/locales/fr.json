@@ -3351,7 +3351,8 @@
       "forbidden": "Vous n'êtes pas autorisée à modifier ces présences.",
       "not_found": "La séance n'existe pas, ou est hors de votre périmètre.",
       "generic": "Enregistrement impossible. Réessayez.",
-      "load": "Impossible de charger les présences."
+      "load": "Impossible de charger les présences.",
+      "records_expired": "Plus de 30 jours se sont écoulés ; la liste de Google n'est plus disponible."
     },
     "banner": {
       "openTitle": "Présences non validées ({{count}})",
@@ -3660,7 +3661,9 @@
     "change": "Modifier",
     "toSession": "Page de la séance",
     "noMeetLink": "Le lien Google Meet n'est pas arrivé. Réessayez.",
-    "enterSession": "Rejoindre la séance"
+    "enterSession": "Rejoindre la séance",
+    "sameAccount": "Entrez dans Google Meet avec le même compte Google que pour Afifa ({{email}}) afin que votre présence soit enregistrée automatiquement.",
+    "waitingTeacherPhone": "La séance n'a pas encore commencé. Le bouton pour entrer apparaîtra ici à son début."
   },
   "delivery": {
     "title": "Déroulement de la séance",
@@ -3864,5 +3867,71 @@
     "invalidB": "Saisissez un nombre entier de 5 à 60.",
     "emailMonth": "E-mails ce mois-ci : {{sent}} sur {{budget}}",
     "save": "Enregistrer les rappels"
+  },
+  "att": {
+    "meet": {
+      "summary": "{{n}} sur {{total}} présentes · depuis Google Meet",
+      "left": "Votre décision est attendue : {{n}} sur {{total}} restantes",
+      "unknownHeading": "Dans la réunion et non reconnues ({{n}})",
+      "guest": "Invitée sans compte Google",
+      "unregistered": "Un compte Google non inscrit sur Afifa",
+      "otherUser": "Inscrite sur Afifa, mais pas élève de cette série",
+      "maybe": "Peut-être : {{name}}",
+      "yesHer": "Oui, c'est elle",
+      "choose": "Choisir une élève",
+      "notMine": "Pas une de mes élèves",
+      "thisIsMe": "C'est moi",
+      "remember": "Retenir ce compte pour elle dans cette série",
+      "missingHeading": "Élèves non vues dans la réunion ({{n}})",
+      "openedNotSeen": "A ouvert le lien Afifa à {{time}} et n'a pas été vue dans Meet",
+      "neverOpened": "N'a pas ouvert le lien",
+      "shortStay": "Présente {{m}} minutes sur {{of}}",
+      "inMeet": "Dans Google Meet de {{from}} à {{to}} ({{m}} min)",
+      "viaRemembered": "Par un autre compte que vous avez confirmé",
+      "notHer": "Ce n'est pas elle",
+      "autoConfirmed": "Confirmée automatiquement depuis Google Meet",
+      "autoConfirmedNote": "La présence d'aujourd'hui a été confirmée automatiquement : {{present}} présentes, {{absent}} absentes.",
+      "autoClosed": "Clôturée automatiquement sans relecture",
+      "reminderLeft": "{{n}} élèves de la présence d'aujourd'hui attendent encore votre décision.",
+      "notRegisteredNote": "Une participante non inscrite était dans votre séance. Si vous ne la connaissez pas, créez un nouveau lien.",
+      "waiting": "En attente de la liste de présence de Google…",
+      "none": "Aucune liste n'est arrivée de Google ; voici ce que le lien Afifa a enregistré.",
+      "refetch": "Récupérer à nouveau depuis Google",
+      "editedByTeacher": "Modifiée par la responsable",
+      "confirm": "Valider",
+      "confirmNothingLeft": "Valider (rien ne reste)",
+      "fullSheet": "Feuille complète",
+      "leftoversView": "Ce qui attend votre décision",
+      "undo": "Annuler",
+      "assigned": "Attribuée à {{name}}.",
+      "chooseHint": "Élèves dont la présence n'est pas encore comptée",
+      "close": "Fermer",
+      "nextTry": "Prochain essai : {{time}}",
+      "staffVisitors": "Visiteuse de l'administration : {{names}}",
+      "unregisteredCount": "Non inscrites : {{n}}",
+      "times": "{{from}} – {{to}} ({{m}} min)",
+      "stillIn": "maintenant",
+      "refetched": "La liste a été récupérée à nouveau depuis Google.",
+      "presentList": "Présentes depuis Google Meet",
+      "source": {
+        "meet": "Depuis Google Meet",
+        "teacher": "Par la responsable",
+        "room": "Depuis la salle Afifa"
+      },
+      "editedByName": "Modifiée par la responsable · {{name}} · {{time}}",
+      "remembered": {
+        "title": "Comptes Google retenus pour les élèves de cette série",
+        "hint": "La présence d'une élève est reconnue par ces comptes dans Google Meet. Retirez ceux ajoutés par erreur.",
+        "knownAs": "Dans Google Meet sous le nom {{name}}",
+        "since": "Depuis le {{date}}",
+        "remove": "Retirer",
+        "removeConfirm": "Retirer ce compte de {{name}} ? Sa présence ne sera plus reconnue par celui-ci.",
+        "removed": "Le compte a été retiré."
+      }
+    }
+  },
+  "course": {
+    "minPresence": "Durée minimale dans Google Meet pour être comptée présente (% de la durée de la séance)",
+    "minPresenceInvalid": "Saisissez un nombre entier de 0 à 100."
   }
 }

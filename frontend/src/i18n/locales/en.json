@@ -3351,7 +3351,8 @@
       "forbidden": "You are not allowed to change this attendance.",
       "not_found": "The session does not exist, or is outside your scope.",
       "generic": "Could not save. Try again.",
-      "load": "Could not load the attendance."
+      "load": "Could not load the attendance.",
+      "records_expired": "More than 30 days have passed; Google's list is no longer available."
     },
     "banner": {
       "openTitle": "Attendance not confirmed yet ({{count}})",
@@ -3660,7 +3661,9 @@
     "change": "Change",
     "toSession": "Session page",
     "noMeetLink": "The Google Meet link did not arrive. Try again.",
-    "enterSession": "Join the session"
+    "enterSession": "Join the session",
+    "sameAccount": "Enter Google Meet with the same Google account you use for Afifa ({{email}}) so that your attendance is recorded automatically.",
+    "waitingTeacherPhone": "The session has not started yet. The button to enter will appear here when it does."
   },
   "delivery": {
     "title": "How the session is held",
@@ -3864,5 +3867,71 @@
     "invalidB": "Enter a whole number from 5 to 60.",
     "emailMonth": "E-mails this month: {{sent}} of {{budget}}",
     "save": "Save reminders"
+  },
+  "att": {
+    "meet": {
+      "summary": "{{n}} of {{total}} present · from Google Meet",
+      "left": "Needs your decision: {{n}} of {{total}} left",
+      "unknownHeading": "In the meeting and not recognised ({{n}})",
+      "guest": "Guest without a Google account",
+      "unregistered": "A Google account not registered in Afifa",
+      "otherUser": "Registered in Afifa, not a student of this series",
+      "maybe": "Perhaps: {{name}}",
+      "yesHer": "Yes, that is her",
+      "choose": "Choose a student",
+      "notMine": "Not one of my students",
+      "thisIsMe": "This is me",
+      "remember": "Remember this account for her in this series",
+      "missingHeading": "Students not seen in the meeting ({{n}})",
+      "openedNotSeen": "Opened the Afifa link at {{time}} and was not seen in Meet",
+      "neverOpened": "Did not open the link",
+      "shortStay": "Stayed {{m}} of {{of}} minutes",
+      "inMeet": "In Google Meet from {{from}} to {{to}} ({{m}} min)",
+      "viaRemembered": "Through another account you confirmed",
+      "notHer": "That is not her",
+      "autoConfirmed": "Confirmed automatically from Google Meet",
+      "autoConfirmedNote": "Today's attendance was confirmed automatically: {{present}} present, {{absent}} absent.",
+      "autoClosed": "Closed automatically without review",
+      "reminderLeft": "{{n}} students in today's attendance still need your decision.",
+      "notRegisteredNote": "Someone who is not registered was in your session. If you do not know her, make a new link.",
+      "waiting": "Waiting for the attendance list from Google…",
+      "none": "No list came from Google; this is what the Afifa link recorded.",
+      "refetch": "Fetch again from Google",
+      "editedByTeacher": "Changed by the circle leader",
+      "confirm": "Confirm",
+      "confirmNothingLeft": "Confirm (nothing left)",
+      "fullSheet": "Full sheet",
+      "leftoversView": "What needs your decision",
+      "undo": "Undo",
+      "assigned": "Assigned to {{name}}.",
+      "chooseHint": "Students not accounted for yet",
+      "close": "Close",
+      "nextTry": "Next try: {{time}}",
+      "staffVisitors": "Visitor from the administration: {{names}}",
+      "unregisteredCount": "Not registered: {{n}}",
+      "times": "{{from}} – {{to}} ({{m}} min)",
+      "stillIn": "now",
+      "refetched": "The list was fetched again from Google.",
+      "presentList": "Present from Google Meet",
+      "source": {
+        "meet": "From Google Meet",
+        "teacher": "By the circle leader",
+        "room": "From the Afifa room"
+      },
+      "editedByName": "Changed by the circle leader · {{name}} · {{time}}",
+      "remembered": {
+        "title": "Google accounts remembered for this series' students",
+        "hint": "A student's attendance is recognised through these accounts in Google Meet. Remove any added by mistake.",
+        "knownAs": "In Google Meet as {{name}}",
+        "since": "Since {{date}}",
+        "remove": "Remove",
+        "removeConfirm": "Remove this account from {{name}}? Her attendance will no longer be recognised through it.",
+        "removed": "The account was removed."
+      }
+    }
+  },
+  "course": {
+    "minPresence": "Minimum stay in Google Meet to count as attended (% of the session's length)",
+    "minPresenceInvalid": "Enter a whole number from 0 to 100."
   }
 }

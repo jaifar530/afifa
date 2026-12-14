@@ -621,6 +621,8 @@ export interface RoomVenueSettings {
   meet_link_source?: MeetLinkSource | null;
   /** AF-035: the series' Google-made room (staff only), or null. */
   meet_space?: MeetSpaceInfo | null;
+  /** AF-035 (B2, staff only): Afifa may make a room in the أميرة's account now. Older servers omit it. */
+  meet_create_offered?: boolean;
 }
 
 /** `GET/PUT /api/sessions/{id}/venue` (contract 2.3). */
@@ -644,6 +646,8 @@ export interface SessionVenueSettings {
   meet_link_source?: MeetLinkSource | null;
   /** AF-035: this حلقة's own Google-made room (staff only), or null. */
   meet_space?: MeetSpaceInfo | null;
+  /** AF-035 (B2, staff only): Afifa may make a room in the أميرة's account now. Older servers omit it. */
+  meet_create_offered?: boolean;
 }
 
 /** `GET /api/sessions/{id}/join-hits`. */

@@ -3399,7 +3399,8 @@
       "forbidden": "ليست لديكِ صلاحية تعديل هذا الحضور.",
       "not_found": "الحلقة غير موجودة، أو ليست ضمن صلاحيتكِ.",
       "generic": "تعذّر الحفظ. حاولي مرة أخرى.",
-      "load": "تعذّر تحميل الحضور."
+      "load": "تعذّر تحميل الحضور.",
+      "records_expired": "مضت 30 يومًا على الحلقة، فلم تعد قائمة Google متاحة."
     },
     "banner": {
       "openTitle": "حضور لم يُعتمد بعد ({{count}})",
@@ -3708,7 +3709,9 @@
     "change": "تغيير",
     "toSession": "صفحة الحلقة",
     "noMeetLink": "لم يصل رابط Google Meet. حاولي مرة أخرى.",
-    "enterSession": "ادخلي إلى الحلقة"
+    "enterSession": "ادخلي إلى الحلقة",
+    "sameAccount": "ادخلي Google Meet بحساب Google نفسه الذي تدخلين به عفيفة ({{email}}) حتى يُسجَّل حضوركِ تلقائيًا.",
+    "waitingTeacherPhone": "لم تبدأ الأميرة الحلقة بعد. سيظهر زر الدخول هنا عند بدئها."
   },
   "delivery": {
     "title": "طريقة الحلقة",
@@ -3912,5 +3915,71 @@
     "invalidB": "أدخلي عددًا صحيحًا من 5 إلى 60.",
     "emailMonth": "رسائل البريد هذا الشهر: {{sent}} من {{budget}}",
     "save": "حفظ التذكير"
+  },
+  "att": {
+    "meet": {
+      "summary": "{{n}} من {{total}} حاضرات · من Google Meet",
+      "left": "يحتاج قراركِ: بقيت {{n}} من {{total}}",
+      "unknownHeading": "في الاجتماع ولم نتعرّف عليهن ({{n}})",
+      "guest": "ضيفة بلا حساب Google",
+      "unregistered": "حساب Google غير مسجّل في عفيفة",
+      "otherUser": "مسجّلة في عفيفة وليست من طالبات هذه السلسلة",
+      "maybe": "ربما: {{name}}",
+      "yesHer": "نعم، هي",
+      "choose": "اختاري طالبة",
+      "notMine": "ليست من طالباتي",
+      "thisIsMe": "هذه أنا",
+      "remember": "تذكّري هذا الحساب لها في هذه السلسلة",
+      "missingHeading": "طالبات لم يظهرن في الاجتماع ({{n}})",
+      "openedNotSeen": "فتحت رابط عفيفة {{time}} ولم تظهر في Meet",
+      "neverOpened": "لم تفتح الرابط",
+      "shortStay": "حضرت {{m}} دقيقة من {{of}}",
+      "inMeet": "في Google Meet من {{from}} إلى {{to}} ({{m}} د)",
+      "viaRemembered": "بحساب آخر أكّدتِه",
+      "notHer": "ليست هي",
+      "autoConfirmed": "اعتُمد تلقائيًا من Google Meet",
+      "autoConfirmedNote": "اعتُمد حضور حلقة اليوم تلقائيًا: {{present}} حاضرة، {{absent}} غائبة.",
+      "autoClosed": "أُغلق تلقائيًا دون مراجعة",
+      "reminderLeft": "بقيت {{n}} طالبات تحتاج قراركِ في حضور حلقة اليوم.",
+      "notRegisteredNote": "دخلت حلقتكِ مشاركة غير مسجّلة. إن لم تعرفيها فأنشئي رابطًا جديدًا.",
+      "waiting": "ننتظر قائمة الحضور من Google…",
+      "none": "لم تصل قائمة من Google؛ هذا ما سجّله رابط عفيفة.",
+      "refetch": "أعيدي الجلب من Google",
+      "editedByTeacher": "عدّلتها الأميرة",
+      "confirm": "اعتماد",
+      "confirmNothingLeft": "اعتماد (لا شيء متبقٍّ)",
+      "fullSheet": "كل الكشف",
+      "leftoversView": "ما يحتاج قراركِ",
+      "undo": "تراجع",
+      "assigned": "نُسبت إلى {{name}}.",
+      "chooseHint": "طالبات لم يُحتسب حضورهن بعد",
+      "close": "إغلاق",
+      "nextTry": "المحاولة التالية: {{time}}",
+      "staffVisitors": "زائرة من الإدارة: {{names}}",
+      "unregisteredCount": "غير مسجّلات: {{n}}",
+      "times": "{{from}} – {{to}} ({{m}} د)",
+      "stillIn": "الآن",
+      "refetched": "جُلبت القائمة من Google من جديد.",
+      "presentList": "الحاضرات من Google Meet",
+      "source": {
+        "meet": "من Google Meet",
+        "teacher": "بيد الأميرة",
+        "room": "من غرفة عفيفة"
+      },
+      "editedByName": "عدّلتها الأميرة · {{name}} · {{time}}",
+      "remembered": {
+        "title": "حسابات Google المحفوظة لطالبات هذه السلسلة",
+        "hint": "يُعرف حضور الطالبة من هذه الحسابات تلقائيًا في Google Meet. أزيلي ما أُضيف خطأً.",
+        "knownAs": "في Google Meet باسم {{name}}",
+        "since": "منذ {{date}}",
+        "remove": "إزالة",
+        "removeConfirm": "إزالة هذا الحساب من {{name}}؟ لن يُعرف حضورها منه بعد الآن.",
+        "removed": "أُزيل الحساب."
+      }
+    }
+  },
+  "course": {
+    "minPresence": "أقل مدة حضور في Google Meet لتُحسب الطالبة حاضرة (% من مدة الحلقة)",
+    "minPresenceInvalid": "أدخلي عددًا صحيحًا من 0 إلى 100."
   }
 }
