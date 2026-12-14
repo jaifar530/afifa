@@ -1,12 +1,73 @@
 """AF-028 design 1, «المجلس» (the film): video hero in the initiative's own illustrated style,
 facts as speech bubbles, FAQ as a conversation. Structure only; texts come from the content files."""
-from common import (ARCH, P, SECTIONS, burger, contact_items, e, film, font_face, head, icon, menu_panel, numf, other,
+from common import (ARCH, P, SECTIONS, V1, burger, contact_items, e, film, font_face, head, icon, menu_panel, numf, other,
                     preview_bar, scripts, star, support_fab, url)
 
 FACES = "".join([
     font_face("Baloo Bhaijaan 2", "baloo-bhaijaan-2-arabic-wght-normal.woff2", "400 800", "arabic"),
     font_face("Baloo Bhaijaan 2", "baloo-bhaijaan-2-latin-wght-normal.woff2", "400 800", "latin"),
 ])
+
+
+def where(X: dict) -> str:
+    """Where the circles meet: six places in a row. d1.js turns the row into a pinned stage in which the
+    same circle of four stays put while the places travel past behind it. The places are the founder's
+    list (extra*.json, "where"); the pictures carry no lettering, every name is text."""
+    w, m = X["where"], f"{P}/media"
+
+    def plate(name: str, alt: str) -> str:
+        return (
+            f'<img class="jr-plate" src="{m}/where-{name}-1600.webp" srcset="{m}/where-{name}-960.webp 960w, '
+            f'{m}/where-{name}-1600.webp 1600w" sizes="(max-width: 860px) 220vw, 1400px" width="1600" height="905" '
+            f'alt="{e(alt)}" loading="lazy" decoding="async">'
+            f'<img class="jr-grp" src="{m}/where-circle-800.webp" width="800" height="437" alt="" loading="lazy" decoding="async">'
+        )
+
+    def place(name: str, pic: str, indent: str) -> str:
+        return (
+            f'{indent}<li class="jr-place">\n{indent}  <div class="jr-pic">{pic}</div>\n'
+            f'{indent}  <p class="jr-name">{e(name)}</p>\n{indent}</li>'
+        )
+
+    tiles = "".join(
+        f'<span class="jr-tile jr-tile-{k}"><img src="{m}/where-s{k}-320.webp" width="320" height="400" alt="" '
+        f'loading="lazy" decoding="async"></span>' for k in (1, 2, 3, 4)
+    )
+    call = f'<div class="jr-call" role="img" aria-label="{e(w["alt_online"])}">{tiles}</div>'
+    campus = "\n".join(
+        place(n, plate(k, a), "                  ")
+        for n, k, a in zip(w["campus_places"], ("lounge", "musalla", "garden", "library"), w["alt_campus"])
+    )
+    stops = "".join(f'<span class="jr-stop"><i></i><b>{e(s)}</b></span>' for s in (w["online"], w["residence"], *w["campus_places"]))
+    return f"""      <script>if(window.innerHeight>=560&&!matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("jr-on");</script>
+      <div class="jr" id="where" data-jr>
+        <div class="jr-pin">
+          <div class="wrap jr-in">
+            <div class="jr-head">
+              <h3 id="t-where">{e(w["title"])}</h3>
+              <p>{e(w["lead"])}</p>
+            </div>
+            <div class="jr-frame">
+              <ol class="jr-list" aria-label="{e(w["list_label"])}">
+{place(w["online"], call, "                ")}
+{place(w["residence"], plate("res", w["alt_residence"]), "                ")}
+                <li class="jr-campus">
+                  <p class="jr-campus-title" id="t-campus">{e(w["campus"])}</p>
+                  <ol class="jr-sub" aria-labelledby="t-campus">
+{campus}
+                  </ol>
+                </li>
+              </ol>
+              <img class="jr-circle" src="{m}/where-circle-1400.webp" srcset="{m}/where-circle-800.webp 800w, {m}/where-circle-1400.webp 1400w" sizes="(max-width: 860px) 92vw, 640px" width="1400" height="764" alt="" loading="lazy" decoding="async">
+            </div>
+            <div class="jr-path" aria-hidden="true">
+              <span class="jr-span">{e(w["campus"])}</span>
+              <span class="jr-rail"><i class="jr-fill"></i><i class="jr-mark"></i></span>
+              {stops}
+            </div>
+          </div>
+        </div>
+      </div>"""
 
 
 def render(C: dict, X: dict, lang: str) -> str:
@@ -70,7 +131,7 @@ def render(C: dict, X: dict, lang: str) -> str:
     circle = film(X, "circle", "circle_alt", 1280, 724, "(max-width: 900px) 100vw, 620px", 1280, 854, "circle-720.mp4", "circle-480.mp4")
     remote = film(X, "remote", "remote_alt", 1280, 724, "(max-width: 900px) 100vw, 620px", 1280, 854, "remote-720.mp4", "remote-480.mp4")
 
-    return f"""{head(1, lang, C, X, "d1.css", ["baloo-bhaijaan-2-arabic-wght-normal.woff2" if rtl else "baloo-bhaijaan-2-latin-wght-normal.woff2"], "#F6EEDD", FACES)}
+    return f"""{head(1, lang, C, X, "d1.css", ["baloo-bhaijaan-2-arabic-wght-normal.woff2" if rtl else "baloo-bhaijaan-2-latin-wght-normal.woff2"], "#F6EEDD", FACES, v=V1)}
 <body>
   <a class="skip" href="#main">{e(ui["skip"])}</a>
   <header class="hdr">
@@ -184,6 +245,9 @@ def render(C: dict, X: dict, lang: str) -> str:
             <figcaption>{e(sv["place"]["items"][0]["text"])}</figcaption>
           </figure>
         </div>
+      </div>
+{where(X)}
+      <div class="wrap">
         <div class="svc">
           <article id="audience">
             <h3>{e(sv["audience"]["title"])}</h3>
@@ -288,6 +352,7 @@ def render(C: dict, X: dict, lang: str) -> str:
 {support_fab(C)}
 {preview_bar(1, lang, X)}
 {scripts("common.js")}
+{scripts("d1.js", v=V1)}
 </body>
 </html>
 """

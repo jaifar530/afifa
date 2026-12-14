@@ -24,5 +24,22 @@
   },
   "d3": {
     "index": "Contents"
+  },
+  "where": {
+    "title": "The amira chooses the place",
+    "lead": "A circle meets online, or in person at a place its amira chooses from a set list: her residence, or her university campus.",
+    "list_label": "Where a circle meets",
+    "online": "Online",
+    "residence": "The amira's residence",
+    "campus": "On the university campus",
+    "campus_places": ["The students' lounge", "The prayer room", "The university garden", "The library"],
+    "alt_online": "Illustration: four students, each at her own screen",
+    "alt_residence": "Illustration: the circle in a sitting room at the amira's residence",
+    "alt_campus": [
+      "Illustration: the circle in the students' lounge",
+      "Illustration: the circle in the prayer room",
+      "Illustration: the circle in the university garden",
+      "Illustration: the circle in the library"
+    ]
   }
 }

@@ -10,7 +10,8 @@ HERE = Path(__file__).resolve().parent
 LANDING = HERE.parent
 SITE = LANDING / "site"
 P = "/landing/p"  # served by the existing /landing/* route (cached for a day)
-V = "3"  # bump after changing any css/js under site/landing/p
+V = "3"  # bump after changing any css/js under site/landing/p that /2 or /3 load
+V1 = "4"  # the same for the files only /1 loads (d1.css, d1.js): /2 and /3 stay byte-identical
 AR_DIGITS = "٠١٢٣٤٥٦٧٨٩"
 SECTIONS = ("home", "about", "services", "harvest", "contact", "faq")
 
@@ -85,7 +86,7 @@ def font_face(family: str, file: str, weight: str, lang_range: str) -> str:
     )
 
 
-def head(n: int, lang: str, C: dict, X: dict, css: str, preload: list[str], theme: str, faces: str) -> str:
+def head(n: int, lang: str, C: dict, X: dict, css: str, preload: list[str], theme: str, faces: str, v: str = V) -> str:
     """<head> of a preview: noindex, no canonical/hreflang/og (these are previews)."""
     rtl = lang == "ar"
     name = X["preview"]["names"][n - 1]
@@ -107,7 +108,7 @@ def head(n: int, lang: str, C: dict, X: dict, css: str, preload: list[str], them
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 {pre}
   <style>{faces}</style>
-  <link rel="stylesheet" href="{P}/{css}?v={V}">
+  <link rel="stylesheet" href="{P}/{css}?v={v}">
   <script>document.documentElement.classList.add("js");</script>
 </head>"""
 
@@ -217,5 +218,5 @@ def preview_bar(n: int, lang: str, X: dict) -> str:
   </nav>"""
 
 
-def scripts(*names: str) -> str:
-    return "\n".join(f'  <script src="{P}/{name}?v={V}" defer></script>' for name in names)
+def scripts(*names: str, v: str = V) -> str:
+    return "\n".join(f'  <script src="{P}/{name}?v={v}" defer></script>' for name in names)
