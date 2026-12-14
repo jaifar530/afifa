@@ -1923,3 +1923,51 @@ async fn t_fix1_reconnecting_takes_her_unmanaged_rooms_back() {
     let j = f.join_student(idle).await;
     assert_eq!(j.json["state"], "wait_start", "{}", j.text);
 }
+
+/// Review 9: a running حلقة cancelled on its page goes through the end path:
+/// its Google-made room is closed (and no attendance reading is asked for a
+/// cancelled حلقة).
+#[tokio::test]
+async fn t_fix1_cancelling_a_running_halaqa_closes_its_room() {
+    let _g = lock().lock().await;
+    let Some(f) = Fx::new().await else { return };
+    let room = f.google_room().await;
+    let session = f.session(room, 5, "scheduled").await;
+    let sp = f.active(room).await;
+    f.start(room).await;
+    assert_eq!(f.fake.access_of(&sp.space_name).as_deref(), Some("OPEN"));
+    let r = f
+        .req(
+            Method::PUT,
+            &format!("/api/sessions/{session}"),
+            Some(json!({"status": "cancelled"})),
+            f.teacher,
+            "teacher",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(f.status_of(session).await.0, "cancelled");
+    assert_eq!(
+        f.fake.access_of(&sp.space_name).as_deref(),
+        Some("TRUSTED"),
+        "closed as at any end"
+    );
+    assert_eq!(f.fake.count("end_active_conference"), 0);
+    let st: Option<String> =
+        sqlx::query_scalar("SELECT meet_attendance_state FROM sessions WHERE id = $1")
+            .bind(session)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(st, None);
+    // No summary e-mails for a cancelled حلقة.
+    let summaries: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM notifications WHERE template_key = 'session_summary' \
+         AND recipient_user_id = $1",
+    )
+    .bind(f.student)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(summaries, 0);
+}

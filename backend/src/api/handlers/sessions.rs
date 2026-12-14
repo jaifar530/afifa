@@ -1285,6 +1285,12 @@ pub async fn update_session(
         // AF-039: the one end path (live room, recording, LiveKit room,
         // summary e-mails; AF-035's Meet close).
         crate::session_life::on_completed(&state, id, crate::session_life::EndKind::Page).await;
+    } else if updated.status == "cancelled" && session.status == "in_progress" {
+        // AF-035 fix pass 1 (review 9): a running حلقة cancelled is ended
+        // like any end (live room, LiveKit room, its Google-made Meet room
+        // closed), without the summaries; the cancel bookkeeping above
+        // (reminders released, calendar) stays.
+        crate::session_life::on_completed(&state, id, crate::session_life::EndKind::Cancelled).await;
     } else if updated.status == "cancelled" {
         crate::api::ws::signaling::on_session_ended(&state, id).await;
     }

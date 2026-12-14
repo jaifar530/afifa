@@ -226,13 +226,18 @@ pub enum EndKind {
     /// AF-030's stale-completion job (30 minutes after its end, nobody in
     /// its room): no summary e-mails, as before.
     Stale,
+    /// AF-035 fix pass 1 (review 9): a running حلقة cancelled on its page
+    /// (`PUT /api/sessions/{id}` with `cancelled`): the live room, LiveKit
+    /// and the Meet room are ended as for any end; no summary e-mails.
+    Cancelled,
 }
 
 /// What follows the completion of `session_id` (already `completed` in the
-/// database): the live room hears `session-ended` and leaves memory, the
-/// recording stops, open attendance rows are closed, the LiveKit room is
-/// deleted (in the background, logged), and the summary e-mails are queued
-/// (not for [`EndKind::Stale`]).
+/// database, or `cancelled` while it ran: [`EndKind::Cancelled`]): the live
+/// room hears `session-ended` and leaves memory, the recording stops, open
+/// attendance rows are closed, the LiveKit room is deleted (in the
+/// background, logged), and the summary e-mails are queued (not for
+/// [`EndKind::Stale`] nor [`EndKind::Cancelled`]).
 pub async fn on_completed(state: &AppState, session_id: Uuid, kind: EndKind) {
     crate::api::ws::signaling::on_session_ended(state, session_id).await;
     let livekit = state.livekit.clone();
@@ -245,7 +250,7 @@ pub async fn on_completed(state: &AppState, session_id: Uuid, kind: EndKind) {
             Err(_) => tracing::warn!(%session_id, "LiveKit delete room at the end timed out"),
         }
     });
-    if kind != EndKind::Stale {
+    if !matches!(kind, EndKind::Stale | EndKind::Cancelled) {
         let room: Result<Option<(Uuid, String)>, sqlx::Error> = sqlx::query_as(
             "SELECT r.id, r.name FROM sessions s JOIN rooms r ON r.id = s.room_id WHERE s.id = $1",
         )
