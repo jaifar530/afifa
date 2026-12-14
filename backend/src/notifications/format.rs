@@ -123,6 +123,34 @@ fn format_local_body(scheduled_at: DateTime<Utc>, locale: &str, display_tz: &str
     }
 }
 
+/// AF-036: the time of day only, in `tz` (`٧:٣٠ م`, `7:30 PM`, `19:30`).
+pub fn format_clock(at: DateTime<Utc>, locale: &str, tz: chrono_tz::Tz) -> String {
+    let local = at.with_timezone(&tz);
+    let (hour, minute) = (local.hour(), local.minute());
+    let h12 = match hour % 12 {
+        0 => 12,
+        h => h,
+    };
+    match locale {
+        "fr" => format!("{hour:02}:{minute:02}"),
+        "en" => format!("{h12}:{minute:02} {}", if hour < 12 { "AM" } else { "PM" }),
+        _ => to_arabic_numerals(&format!("{h12}:{minute:02} {}", if hour < 12 { "ص" } else { "م" })),
+    }
+}
+
+/// AF-036: a day further than tomorrow, for a reminder subject («الثلاثاء ٧
+/// مايو», "on Tue 7 May", "le mar. 7 mai").
+pub fn format_day(at: DateTime<Utc>, locale: &str, tz: chrono_tz::Tz) -> String {
+    let local = at.with_timezone(&tz);
+    let wd = local.weekday().num_days_from_sunday() as usize;
+    let month = (local.month() as usize).saturating_sub(1);
+    match locale {
+        "fr" => format!("le {} {} {}", FR_WEEKDAYS[wd], local.day(), FR_MONTHS[month]),
+        "en" => format!("on {} {} {}", EN_WEEKDAYS[wd], local.day(), EN_MONTHS[month]),
+        _ => to_arabic_numerals(&format!("{} {} {}", AR_WEEKDAYS[wd], local.day(), AR_MONTHS[month])),
+    }
+}
+
 pub fn format_session_time(
     scheduled_at: DateTime<Utc>,
     locale: &str,

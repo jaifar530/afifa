@@ -445,8 +445,9 @@ async fn t_every_mail_carries_the_join_link_and_never_a_meet_link() {
     let series_join = f.join_url(series).await;
     let in_person_join = f.join_url(in_person).await;
 
-    // Rows 1-3: the reminders (student, the أميرة, the nudge, the course حلقة).
-    maqraa::notifications::run_jobs(&f.pool, &f.cfg, t0)
+    // Rows 1-3: the reminders (student, the أميرة, the course حلقة). AF-036:
+    // stage B, 15 minutes before; the أميرة's nudge is gone (R7).
+    maqraa::notifications::run_jobs(&f.pool, &f.cfg, t0 + Duration::minutes(15))
         .await
         .unwrap();
     let st1 = f.mails(St1).await;
@@ -479,11 +480,12 @@ async fn t_every_mail_carries_the_join_link_and_never_a_meet_link() {
         .unwrap_or_else(|| panic!("{t1:?}"));
     assert!(teacher_reminder.1.contains("رابط الانضمام لطالباتكِ"));
     assert!(!teacher_reminder.1.contains(SENTENCE_AR));
-    let nudge = t1
-        .iter()
-        .find(|(k, b)| k == "teacher_session_nudge" && b.contains(&free_join))
-        .unwrap_or_else(|| panic!("{t1:?}"));
-    assert!(nudge.1.contains("رابط الانضمام لطالباتكِ"));
+    // AF-036 (R7): her button is the join link (it leads her to the start).
+    assert!(teacher_reminder.1.contains(&format!("href=\"{free_join}\"")));
+    assert!(
+        !t1.iter().any(|(k, _)| k == "teacher_session_nudge"),
+        "no nudge any more: {t1:?}"
+    );
 
     // Row 4: a rescheduled حلقة (the route and an approved request).
     let r = f

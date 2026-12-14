@@ -270,7 +270,8 @@ pub fn ends_at(starts_at: DateTime<Utc>, duration_minutes: i32) -> DateTime<Utc>
 
 /// Fix pass 2 (finding 6): حلقات that moved or were cancelled. The course
 /// reminder queued for their old time (linked to its claim) is dropped while
-/// it still waits (`queued`, held by the budget or not), and the claim is
+/// it still waits (`queued`, held by the budget or not; AF-036: also the
+/// reminder stages A and B), and the course claim is
 /// released so the reminder of the new time goes.
 pub async fn release_reminders(conn: &mut PgConnection, session_ids: &[Uuid]) -> Result<(), sqlx::Error> {
     if session_ids.is_empty() {
@@ -280,11 +281,15 @@ pub async fn release_reminders(conn: &mut PgConnection, session_ids: &[Uuid]) ->
         "UPDATE notifications SET status = 'dropped', \
          last_error = 'the session moved or was cancelled before the reminder went' \
          WHERE status = 'queued' AND id IN (SELECT notification_id FROM reminder_claims \
-           WHERE session_id = ANY($1) AND kind = 'course_reminder' AND notification_id IS NOT NULL)",
+           WHERE session_id = ANY($1) AND kind IN ('course_reminder', 'remind_a', 'remind_b') \
+           AND notification_id IS NOT NULL)",
     )
     .bind(session_ids)
     .execute(&mut *conn)
     .await?;
+    // AF-036: the stage claims (`remind_a`, `remind_b`) carry the start in
+    // their key, so a moved حلقة gets new reminders without releasing them;
+    // their e-mails for the old time were dropped above.
     sqlx::query("DELETE FROM reminder_claims WHERE session_id = ANY($1) AND kind = 'course_reminder'")
         .bind(session_ids)
         .execute(&mut *conn)

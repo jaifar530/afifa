@@ -10,30 +10,13 @@ use uuid::Uuid;
 
 use crate::config::AppConfig;
 
-use super::format::{format_count, format_session_time, format_session_time_dual, role_label};
+use super::format::{format_count, format_session_time, role_label};
 use super::job_over_cap;
-use super::queue::{enqueue_in_tx, enqueue_in_tx_until};
+use super::queue::enqueue_in_tx;
 use super::templates::TemplateVars;
-use crate::timezone::default_timezone;
 
 fn parse_display_tz(tz: &str) -> Tz {
     tz.parse().unwrap_or(chrono_tz::Asia::Muscat)
-}
-
-#[derive(sqlx::FromRow)]
-struct ReminderRow {
-    session_id: Uuid,
-    title: Option<String>,
-    scheduled_at: DateTime<Utc>,
-    room_name: String,
-    room_timezone: String,
-    user_id: Uuid,
-    email: String,
-    preferred_language: String,
-    user_timezone: Option<String>,
-    /// AF-030: the series' join code (every reminder carries the join link,
-    /// never a Meet address).
-    join_code: String,
 }
 
 #[derive(sqlx::FromRow)]
@@ -61,115 +44,8 @@ struct AdminRow {
 
 const SIGNUP_LIST_CAP: usize = 50;
 
-const REMINDER_STUDENTS_24H: &str = "\
-SELECT s.id AS session_id, s.title, s.scheduled_at, \
-       r.name AS room_name, r.timezone AS room_timezone, \
-       r.join_code, \
-       u.id AS user_id, u.email, u.preferred_language, u.timezone AS user_timezone \
-FROM sessions s \
-JOIN rooms r ON r.id = s.room_id \
-JOIN enrollments e ON e.room_id = s.room_id AND e.status = 'approved' \
-JOIN users u ON u.id = e.student_id \
-WHERE s.status = 'scheduled' \
-  AND r.course_id IS NULL \
-  AND u.email_verified_at IS NOT NULL \
-  AND s.scheduled_at > $1 + interval '1 hour' \
-  AND s.scheduled_at <= $1 + interval '24 hours' \
-  AND NOT EXISTS ( \
-      SELECT 1 FROM session_reminder_log l \
-      WHERE l.session_id = s.id AND l.recipient_user_id = u.id AND l.kind = '24h' \
-  )";
-
-const REMINDER_TEACHER_24H: &str = "\
-SELECT s.id AS session_id, s.title, s.scheduled_at, \
-       r.name AS room_name, r.timezone AS room_timezone, \
-       r.join_code, \
-       u.id AS user_id, u.email, u.preferred_language, u.timezone AS user_timezone \
-FROM sessions s \
-JOIN rooms r ON r.id = s.room_id \
-JOIN users u ON u.id = r.teacher_id \
-WHERE s.status = 'scheduled' \
-  AND u.email_verified_at IS NOT NULL \
-  AND s.scheduled_at > $1 + interval '1 hour' \
-  AND s.scheduled_at <= $1 + interval '24 hours' \
-  AND NOT EXISTS ( \
-      SELECT 1 FROM session_reminder_log l \
-      WHERE l.session_id = s.id AND l.recipient_user_id = u.id AND l.kind = '24h' \
-  )";
-
-const REMINDER_STUDENTS_1H: &str = "\
-SELECT s.id AS session_id, s.title, s.scheduled_at, \
-       r.name AS room_name, r.timezone AS room_timezone, \
-       r.join_code, \
-       u.id AS user_id, u.email, u.preferred_language, u.timezone AS user_timezone \
-FROM sessions s \
-JOIN rooms r ON r.id = s.room_id \
-JOIN enrollments e ON e.room_id = s.room_id AND e.status = 'approved' \
-JOIN users u ON u.id = e.student_id \
-WHERE s.status = 'scheduled' \
-  AND r.course_id IS NULL \
-  AND u.email_verified_at IS NOT NULL \
-  AND s.scheduled_at > $1 \
-  AND s.scheduled_at <= $1 + interval '1 hour' \
-  AND NOT EXISTS ( \
-      SELECT 1 FROM session_reminder_log l \
-      WHERE l.session_id = s.id AND l.recipient_user_id = u.id AND l.kind = '1h' \
-  )";
-
-const REMINDER_TEACHER_1H: &str = "\
-SELECT s.id AS session_id, s.title, s.scheduled_at, \
-       r.name AS room_name, r.timezone AS room_timezone, \
-       r.join_code, \
-       u.id AS user_id, u.email, u.preferred_language, u.timezone AS user_timezone \
-FROM sessions s \
-JOIN rooms r ON r.id = s.room_id \
-JOIN users u ON u.id = r.teacher_id \
-WHERE s.status = 'scheduled' \
-  AND u.email_verified_at IS NOT NULL \
-  AND s.scheduled_at > $1 \
-  AND s.scheduled_at <= $1 + interval '1 hour' \
-  AND NOT EXISTS ( \
-      SELECT 1 FROM session_reminder_log l \
-      WHERE l.session_id = s.id AND l.recipient_user_id = u.id AND l.kind = '1h' \
-  )";
-
-/// Teacher nudge ~2h before a scheduled session that has at least one enrolled student.
-const REMINDER_TEACHER_NUDGE_2H: &str = "\
-SELECT s.id AS session_id, s.room_id, s.scheduled_at, \
-       r.name AS room_name, r.timezone AS room_timezone, \
-       r.join_code, \
-       u.id AS user_id, u.email, u.preferred_language, u.timezone AS user_timezone \
-FROM sessions s \
-JOIN rooms r ON r.id = s.room_id \
-JOIN users u ON u.id = r.teacher_id \
-WHERE s.status = 'scheduled' \
-  AND u.email_verified_at IS NOT NULL \
-  AND s.scheduled_at > $1 \
-  AND s.scheduled_at <= $1 + interval '2 hours' \
-  AND EXISTS ( \
-      SELECT 1 FROM enrollments e \
-      WHERE e.room_id = s.room_id AND e.status = 'approved' \
-  ) \
-  AND NOT EXISTS ( \
-      SELECT 1 FROM session_reminder_log l \
-      WHERE l.session_id = s.id AND l.recipient_user_id = u.id AND l.kind = 'teacher_nudge_2h' \
-  )";
-
-#[derive(sqlx::FromRow)]
-struct TeacherNudgeRow {
-    session_id: Uuid,
-    room_id: Uuid,
-    scheduled_at: DateTime<Utc>,
-    room_name: String,
-    room_timezone: String,
-    user_id: Uuid,
-    email: String,
-    preferred_language: String,
-    user_timezone: Option<String>,
-    join_code: String,
-}
-
 pub fn spawn_scheduler(pool: PgPool, config: AppConfig) {
+    let (b_pool, b_config) = (pool.clone(), config.clone());
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(600));
         loop {
@@ -179,14 +55,25 @@ pub fn spawn_scheduler(pool: PgPool, config: AppConfig) {
             }
         }
     });
-    tracing::info!("notification scheduler started (10 minute interval)");
+    // AF-036 (13.4): stage B ("15 minutes before") has its own loop, so it
+    // leaves 15 to 13 minutes before the start, not up to 10 minutes late.
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            interval.tick().await;
+            if let Err(e) = super::reminders::run_stage_b(&b_pool, &b_config, Utc::now()).await {
+                tracing::error!(error = %e, "reminder stage B tick failed");
+            }
+        }
+    });
+    tracing::info!("notification scheduler started (10 minute interval; reminder stage B every minute)");
 }
 
 /// What one run of the jobs did (`run-jobs` prints it).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct JobReport {
-    pub session_reminders: usize,
-    pub teacher_nudges: usize,
+    /// AF-036: the reminder stages, the forecast and the month's notice.
+    pub reminders: super::reminders::ReminderCounts,
     pub course: super::course_jobs::CourseJobCounts,
 }
 
@@ -197,47 +84,17 @@ pub struct JobReport {
 pub async fn run_jobs(pool: &PgPool, config: &AppConfig, now: DateTime<Utc>) -> Result<JobReport, sqlx::Error> {
     let mut report = JobReport::default();
     if config.notifications_enabled {
-        run_email_jobs(pool, config, now, &mut report).await?;
+        run_email_jobs(pool, config, now).await?;
     }
+    // AF-036: the reminders write the in-app list also while e-mail is off.
+    report.reminders = super::reminders::run_all(pool, config, now).await?;
     report.course = super::course_jobs::run(pool, config, now).await?;
     Ok(report)
 }
 
-async fn run_email_jobs(
-    pool: &PgPool,
-    config: &AppConfig,
-    now: DateTime<Utc>,
-    report: &mut JobReport,
-) -> Result<(), sqlx::Error> {
-    for (job, sql, kind, teacher) in [
-        ("session_reminder_24h_students", REMINDER_STUDENTS_24H, "24h", false),
-        ("session_reminder_24h_teachers", REMINDER_TEACHER_24H, "24h", true),
-        ("session_reminder_1h_students", REMINDER_STUDENTS_1H, "1h", false),
-        ("session_reminder_1h_teachers", REMINDER_TEACHER_1H, "1h", true),
-    ] {
-        let rows = sqlx::query_as::<_, ReminderRow>(sql).bind(now).fetch_all(pool).await?;
-        if job_over_cap(job, rows.len()) {
-            continue;
-        }
-        for row in rows {
-            if send_reminder(pool, config, row, kind, teacher).await? {
-                report.session_reminders += 1;
-            }
-        }
-    }
-
-    let nudges = sqlx::query_as::<_, TeacherNudgeRow>(REMINDER_TEACHER_NUDGE_2H)
-        .bind(now)
-        .fetch_all(pool)
-        .await?;
-    if !job_over_cap("teacher_session_nudge", nudges.len()) {
-        for row in nudges {
-            if send_teacher_nudge(pool, config, row).await? {
-                report.teacher_nudges += 1;
-            }
-        }
-    }
-
+async fn run_email_jobs(pool: &PgPool, config: &AppConfig, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
+    // AF-036: the `24h`/`1h` session reminders and the أميرة's 2-hour nudge
+    // are replaced by the two stages of `reminders.rs`.
     // Only verified addresses get reminders and nudges (as in production).
     let profile_nudges = sqlx::query_as::<_, ProfileNudgeRow>(
         "SELECT id, name, email, preferred_language \
@@ -259,132 +116,6 @@ async fn run_email_jobs(
     run_signup_digest_sweep(pool, config, now).await?;
 
     Ok(())
-}
-
-async fn send_reminder(
-    pool: &PgPool,
-    config: &AppConfig,
-    row: ReminderRow,
-    kind: &str,
-    to_teacher: bool,
-) -> Result<bool, sqlx::Error> {
-    let mut tx: Transaction<'_, Postgres> = pool.begin().await?;
-
-    // AF-024 (B6): the log row is claimed first; a second run sends nothing.
-    let claimed: Option<Uuid> = sqlx::query_scalar(
-        "INSERT INTO session_reminder_log (session_id, recipient_user_id, kind) \
-         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id",
-    )
-    .bind(row.session_id)
-    .bind(row.user_id)
-    .bind(kind)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if claimed.is_none() {
-        tx.rollback().await?;
-        return Ok(false);
-    }
-
-    let base = config.app_base_url.trim_end_matches('/');
-    let session_title = row.title.unwrap_or_else(|| "Session".to_string());
-    let room_tz = if row.room_timezone.trim().is_empty() {
-        default_timezone()
-    } else {
-        row.room_timezone.as_str()
-    };
-    let session_time = format_session_time_dual(
-        row.scheduled_at,
-        &row.preferred_language,
-        room_tz,
-        row.user_timezone.as_deref(),
-    );
-    let session_url = format!("{base}/sessions/{}", row.session_id);
-
-    let mut vars = TemplateVars::new()
-        .with("session_title", session_title)
-        .with("room_name", row.room_name)
-        .with("session_time", session_time)
-        .with("session_url", session_url)
-        // AF-030 (plan 7.2 row 1): the join link; the أميرة's own reminder
-        // shows it as the link for her students.
-        .with("join_url", crate::join_link::url(&config.public_base_url, &row.join_code));
-    if to_teacher {
-        vars = vars.with("audience", "teacher");
-    }
-
-    // AF-024: a reminder held back by the daily budget is useless once the
-    // session has started.
-    enqueue_in_tx_until(
-        &mut tx,
-        config,
-        "session_reminder",
-        &row.preferred_language,
-        &row.email,
-        Some(row.user_id),
-        vars,
-        row.scheduled_at,
-    )
-    .await?;
-
-    tx.commit().await?;
-    Ok(true)
-}
-
-async fn send_teacher_nudge(
-    pool: &PgPool,
-    config: &AppConfig,
-    row: TeacherNudgeRow,
-) -> Result<bool, sqlx::Error> {
-    let mut tx: Transaction<'_, Postgres> = pool.begin().await?;
-
-    let claimed: Option<Uuid> = sqlx::query_scalar(
-        "INSERT INTO session_reminder_log (session_id, recipient_user_id, kind) \
-         VALUES ($1, $2, 'teacher_nudge_2h') ON CONFLICT DO NOTHING RETURNING id",
-    )
-    .bind(row.session_id)
-    .bind(row.user_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if claimed.is_none() {
-        tx.rollback().await?;
-        return Ok(false);
-    }
-
-    let base = config.app_base_url.trim_end_matches('/');
-    let room_tz = if row.room_timezone.trim().is_empty() {
-        default_timezone()
-    } else {
-        row.room_timezone.as_str()
-    };
-    let session_time = format_session_time_dual(
-        row.scheduled_at,
-        &row.preferred_language,
-        room_tz,
-        row.user_timezone.as_deref(),
-    );
-    let room_url = format!("{base}/rooms/{}", row.room_id);
-
-    let vars = TemplateVars::new()
-        .with("room_name", row.room_name)
-        .with("session_time", session_time)
-        .with("room_url", room_url)
-        // AF-030 (plan 7.2 row 2): the link to send to her students.
-        .with("join_url", crate::join_link::url(&config.public_base_url, &row.join_code));
-
-    enqueue_in_tx_until(
-        &mut tx,
-        config,
-        "teacher_session_nudge",
-        &row.preferred_language,
-        &row.email,
-        Some(row.user_id),
-        vars,
-        row.scheduled_at,
-    )
-    .await?;
-
-    tx.commit().await?;
-    Ok(true)
 }
 
 async fn send_profile_nudge(
@@ -544,5 +275,3 @@ fn build_signup_list_lines(
     lines
 }
 
-// If a session is rescheduled out of the reminder window and later back in, the existing
-// session_reminder_log row prevents a duplicate reminder — session_rescheduled email covers that.

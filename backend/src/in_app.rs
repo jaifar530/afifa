@@ -36,8 +36,22 @@ pub const KIND_CHANGE_REQUEST: &str = "change_request";
 /// AF-024 phase E: her change request was approved or rejected (`status`).
 pub const KIND_CHANGE_REQUEST_DECIDED: &str = "change_request_decided";
 
+/// AF-036: a reminder before a حلقة (stage A, hours before; stage B,
+/// minutes before): `{session_id, room_id, room_name, title, sequence_no,
+/// scheduled_at, timezone, stage, link: "/j/<code>", join_url, audience:
+/// student|teacher, students, minutes}`. Never a Meet address.
+pub const KIND_SESSION_REMINDER_A: &str = "session_reminder_a";
+pub const KIND_SESSION_REMINDER_B: &str = "session_reminder_b";
+/// AF-036 (R9), to the super admins: tomorrow's reminder e-mails exceed the
+/// day's allowance: `{date, total, allowance, a_mails, b_mails,
+/// without_mail, sessions_short}`.
+pub const KIND_REMINDER_FORECAST: &str = "reminder_forecast";
+/// AF-036, to the super admins: the month's e-mails passed 80% of
+/// `EMAIL_MONTHLY_BUDGET`: `{month, sent, budget}`.
+pub const KIND_EMAIL_MONTH_80: &str = "email_month_80";
+
 /// Every kind the website knows how to draw.
-pub const KINDS: [&str; 7] = [
+pub const KINDS: [&str; 11] = [
     KIND_TITLE_REMINDER,
     KIND_ATTENDANCE_DUE,
     KIND_ATTENDANCE_NOTICE,
@@ -45,6 +59,10 @@ pub const KINDS: [&str; 7] = [
     KIND_CHANGE_REQUEST_DECIDED,
     KIND_SERIES_SEAT,
     KIND_PLACE_CHANGED,
+    KIND_SESSION_REMINDER_A,
+    KIND_SESSION_REMINDER_B,
+    KIND_REMINDER_FORECAST,
+    KIND_EMAIL_MONTH_80,
 ];
 
 /// Adds an entry for `user_id`. With a `dedupe_key` a second call for the

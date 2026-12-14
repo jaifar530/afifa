@@ -8,6 +8,7 @@ mod onboarding;
 pub mod preferences;
 mod provider;
 mod queue;
+pub mod reminders;
 mod scheduler;
 mod session_summary;
 mod surah_names;
