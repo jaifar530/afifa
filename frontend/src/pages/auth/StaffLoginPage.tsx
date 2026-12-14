@@ -28,8 +28,10 @@ function useNoIndex() {
 }
 
 /**
- * Password sign-in for staff (admins). It is not linked from any page; the
- * backend allows passwords only for staff roles and limits failed attempts.
+ * Password sign-in for the super admin (AF-031: «دخول مدير النظام»; platform
+ * staff sign in with Google on /login). It is not linked from any page; the
+ * backend allows passwords only for the roles in `PASSWORD_LOGIN_ROLES` and
+ * limits failed attempts.
  */
 export function StaffLoginPage() {
   const { t } = useTranslation();

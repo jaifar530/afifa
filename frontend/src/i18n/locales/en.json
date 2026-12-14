@@ -117,7 +117,7 @@
     "enterButton": "Enter",
     "student": "Student",
     "teacher": "Teacher",
-    "admin": "Admin",
+    "admin": "Super admin",
     "loginTitle": "Log in",
     "registerTitle": "Register",
     "passwordMin": "Password must be at least 8 characters.",
@@ -179,16 +179,16 @@
       "invalidName": "Invalid name: 2–60 characters, no links or email addresses.",
       "emailDomainNotAllowed": "Temporary email addresses are not allowed.",
       "registrationPasswordDisabled": "Sign-up with e-mail and password is off. Use the Google button to create your account.",
-      "adminPasswordOnly": "Admin accounts do not sign in with Google. Use your e-mail and password.",
+      "adminPasswordOnly": "This super admin account does not sign in with Google. Use your e-mail and password on the super admin sign-in page.",
       "accountLinkedElsewhere": "An account with this e-mail is linked to another Google account. Please contact the administration.",
       "tooManyAttempts": "Too many sign-in attempts. Wait 15 minutes and try again.",
-      "useGoogleLoginStaff": "This page is for staff only. Teachers and students sign in with Google."
+      "useGoogleLoginStaff": "This page is for the super admin only. Platform staff, teachers and students sign in with Google."
     },
     "googleUnavailable": "Sign-in is not available yet. Please try again later.",
     "staffLogin": {
-      "title": "Staff sign-in"
+      "title": "Super admin sign-in"
     },
-    "supervisor": "Supervisor",
+    "supervisor": "Teachers' supervisor",
     "platformStaff": "Platform staff"
   },
   "nav": {
@@ -342,7 +342,7 @@
     "totalUsers": "Total users",
     "students": "Students",
     "teachers": "Teachers",
-    "admins": "Admins",
+    "admins": "Super admins",
     "statsLoadError": "Could not load statistics.",
     "studentHint": "Use the menu to navigate halaqat and calendar when available.",
     "adminStatsTitle": "User statistics",
@@ -428,7 +428,7 @@
       "sessionsAttended_one": "{{count}} session attended",
       "sessionsAttended_other": "{{count}} sessions attended"
     },
-    "supervisors": "Supervisors",
+    "supervisors": "Teachers' supervisors",
     "platformStaff": "Platform staff"
   },
   "roomTabs": {
@@ -468,12 +468,12 @@
       "dropAndContinue": "Remove her enrolments and change the role",
       "teacherHasRooms": "This teacher has halaqat. Move them to another teacher or delete them first.",
       "ownRole": "You cannot change the role of your own account.",
-      "adminLocked": "The admin role is not changed here; it is managed on the server.",
+      "adminLocked": "The super admin role is not changed here; it is managed on the server.",
       "staffManageRequired": "Only the super admin adds platform staff or changes their role.",
-      "invalidRole": "Only the student, teacher or supervisor role is available here.",
-      "supervisorHasTeachers": "This supervisor follows {{count}} teacher(s). Choose a supervisor to move them to, or leave them without one.",
-      "invalidReassign": "Choose another supervisor from the list.",
-      "supervisorUseDialog": "This supervisor follows teachers. Change her role with “Change role” to choose what happens to them."
+      "invalidRole": "This role is not available here. Available: student, teacher, teachers' supervisor, and platform staff for the super admin only.",
+      "supervisorHasTeachers": "This teachers' supervisor follows {{count}} teacher(s). Choose another teachers' supervisor to move them to, or leave them without one.",
+      "invalidReassign": "Choose another teachers' supervisor from the list.",
+      "supervisorUseDialog": "This teachers' supervisor follows teachers. Change her role with “Change role” to choose what happens to them."
     },
     "title": "Users",
     "addUser": "Add user",
@@ -493,7 +493,7 @@
     "tabsAll": "All",
     "tabsStudents": "Students",
     "tabsTeachers": "Teachers",
-    "tabsAdmins": "Admins",
+    "tabsAdmins": "Super admins",
     "statsTotal": "Total",
     "userNotFound": "User not found",
     "backToList": "Back to list",
@@ -587,19 +587,19 @@
       "title": "Change role",
       "current": "{{name}} — current role: {{role}}",
       "newRole": "New role",
-      "rules": "An account has one role. A teacher with halaqat cannot become a student until her halaqat are moved; a supervisor's teachers go to another supervisor or are left without one; a student enrolled in halaqat loses those enrolments after you confirm.",
+      "rules": "An account has one role. A teacher with halaqat cannot become a student until her halaqat are moved; a teachers' supervisor's teachers go to another teachers' supervisor or are left without one; a student enrolled in halaqat loses those enrolments after you confirm.",
       "submit": "Change role",
-      "toSupervisorNote": "She keeps her halaqat and leaves her own supervisor, if she has one.",
+      "toSupervisorNote": "She keeps her halaqat and leaves the teachers' supervisor who followed her, if any.",
       "toPlatformStaffNote": "With this role she runs the daily operations of the platform (users, halaqat, courses, support) and signs in with Google. A teacher with halaqat moves them first.",
       "teachersTitle": "Her teachers",
-      "reassign": "Move them to another supervisor",
-      "unassign": "Leave them without a supervisor",
-      "reassignTo": "New supervisor",
-      "noOtherSupervisor": "There is no other supervisor; you can leave them without one."
+      "reassign": "Move them to another teachers' supervisor",
+      "unassign": "Leave them without a teachers' supervisor",
+      "reassignTo": "New teachers' supervisor",
+      "noOtherSupervisor": "There is no other teachers' supervisor; you can leave them without one."
     },
     "staffInvite": {
-      "open": "Invite a teacher or supervisor",
-      "title": "Invite a teacher or supervisor",
+      "open": "Invite to the team",
+      "title": "Invite to the team",
       "intro": "The account is created from the e-mail address, without a password. She signs in with the Google account that has the same address.",
       "emailLanguage": "Invitation e-mail language",
       "submit": "Send invitation",
@@ -613,29 +613,29 @@
       "changeRoleInstead": "Change her role to teacher",
       "errors": {
         "invalidEmail": "The e-mail address is not valid.",
-        "invalidSupervisor": "Choose a supervisor from the list."
+        "invalidSupervisor": "Choose a teachers' supervisor from the list."
       },
       "roleTeacher": "Teacher",
-      "roleSupervisor": "Supervisor",
+      "roleSupervisor": "Teachers' supervisor",
       "rolePlatformStaff": "Platform staff",
       "confirmPlatformStaff": "Check the address: whoever owns this e-mail becomes platform staff, with all the daily operations rights, when she signs in with Google.",
       "confirmPlatformStaffHint": "If anything is wrong, go back and correct it before sending.",
       "confirmSend": "The address is right: send",
       "confirmEdit": "Correct the address",
-      "supervisorLabel": "Her supervisor (optional)",
-      "noSupervisor": "No supervisor",
-      "changeRoleToSupervisor": "Change her role to supervisor",
+      "supervisorLabel": "Her teachers' supervisor (optional)",
+      "noSupervisor": "No teachers' supervisor",
+      "changeRoleToSupervisor": "Change her role to teachers' supervisor",
       "changeRoleToPlatformStaff": "Change her role to platform staff"
     },
-    "tabsSupervisors": "Supervisors",
+    "tabsSupervisors": "Teachers' supervisors",
     "tabsPlatformStaff": "Platform staff",
     "supervisor": {
-      "title": "Supervisor",
-      "none": "No supervisor",
+      "title": "Teachers' supervisor",
+      "none": "No teachers' supervisor",
       "change": "Change",
-      "dialogTitle": "Supervisor of {{name}}",
+      "dialogTitle": "Teachers' supervisor of {{name}}",
       "save": "Save",
-      "saved": "Supervisor saved.",
+      "saved": "Teachers' supervisor saved.",
       "teachersLink": "Her teachers"
     },
     "universityEmail": {
@@ -979,7 +979,7 @@
     "invite_quota": "You have reached your daily limit of 40 invitation e-mails; try again tomorrow.",
     "invite_quota_site": "The platform's daily invitation limit is reached; try again tomorrow.",
     "not_a_teacher": "This account is not a teacher.",
-    "not_a_supervisor": "This account is not a supervisor.",
+    "not_a_supervisor": "This account is not a teachers' supervisor.",
     "same_room": "The student is already in this halaqah.",
     "room_inactive": "This halaqah is archived.",
     "enrollment_not_approved": "Only an approved student can be moved.",
@@ -997,7 +997,7 @@
     "institution_change_needs_admin": "You cannot move to an institution that does not check university e-mail before you finish the check; ask the administration to change it.",
     "too_many_seat_changes": "You changed your series 6 times today; you can change it again tomorrow.",
     "invalid_text": "The text contains characters that are not allowed (control or direction marks). Remove them and try again.",
-    "use_supervisor": "Once registration opens, only the administration or the supervisor can remove students from the series.",
+    "use_supervisor": "Once registration opens, only the administration or the teachers' supervisor can remove students from the series.",
     "use_series_capacity": "The capacity of a course series is changed on the series page.",
     "course_read_only": "The course is finished or archived, so it is read-only.",
     "series_has_history": "A series cannot be deleted once one of its sessions has started or its attendance was confirmed."
@@ -1545,7 +1545,7 @@
       "unmuteScreenAudio": "Unmute screen sound"
     },
     "listen": "Listen",
-    "supervisorBadge": "Supervisor"
+    "supervisorBadge": "Teachers' supervisor"
   },
   "annotation": {
     "kind": {
@@ -2084,7 +2084,7 @@
     "loadError": "Could not load the settings",
     "saveError": "Could not save the settings",
     "universitySwitch": "University e-mail check at sign-up",
-    "universitySwitchHelp": "When on, every student whose place of study has e-mail domains confirms her university address with a code before the platform opens. Places without domains (such as schools) skip the step, and admins, supervisors and teachers are never asked. When off, the step is removed for everyone.",
+    "universitySwitchHelp": "When on, every student whose place of study has e-mail domains confirms her university address with a code before the platform opens. Places without domains (such as schools) skip the step, and the administration, teachers' supervisors and teachers are never asked. When off, the step is removed for everyone.",
     "superAdminOnly": "Changed by the super admin",
     "supportTitle": "Contact and support",
     "supportHelp": "A floating button in the corner of the home page and the platform's pages (not inside a live session room) offers WhatsApp and e-mail, and both values appear in the home page's \"Contact us\" section. An empty value is not shown; with both empty or the switch off, nothing is shown.",
@@ -2133,29 +2133,29 @@
         "off": "Teachers can no longer archive or restore a halaqah."
       },
       "supervisor_manage": {
-        "label": "Supervisors manage their teachers' halaqat",
-        "off": "Supervisors can no longer organise their teachers' halaqat. Viewing them and listening to live sessions stay.",
+        "label": "Teachers' supervisors manage their teachers' halaqat",
+        "off": "Teachers' supervisors can no longer organise their teachers' halaqat. Viewing them and listening to live sessions stay.",
         "description": "Organising their teachers' halaqat: creating one for a teacher, editing and archiving, enrolments, invitations, sessions, and moving students between halaqat."
       },
       "teacher_change_place": {
         "label": "Teachers change the place of their in-person sessions",
-        "off": "Teachers can no longer change the place of their sessions. The supervisor or the admin changes it.",
+        "off": "Teachers can no longer change the place of their sessions. The teachers' supervisor or the administration changes it.",
         "description": "Changing the place of an in-person series or of one of its sessions, with an e-mail to the students."
       },
       "teacher_change_series_time": {
         "label": "Teachers ask to move a whole series",
         "off": "A teacher can ask to move or cancel one session only, not the whole series.",
-        "description": "After registration opens a teacher asks her supervisor to move all her coming sessions to another day or time; nothing changes until it is approved."
+        "description": "After registration opens a teacher asks her teachers' supervisor to move all her coming sessions to another day or time; nothing changes until it is approved."
       },
       "supervisor_edit_attendance": {
-        "label": "Supervisors take attendance for their teachers",
-        "off": "Supervisors will not be able to take or change their teachers' attendance. Viewing stays.",
-        "description": "A supervisor takes and changes the attendance of her teachers' sessions, even after the teacher's time to change it has passed."
+        "label": "Teachers' supervisors take attendance for their teachers",
+        "off": "Teachers' supervisors will not be able to take or change their teachers' attendance. Viewing stays.",
+        "description": "A teachers' supervisor takes and changes the attendance of her teachers' sessions, even after the teacher's time to change it has passed."
       }
     },
     "groups": {
       "teachers": "Teachers",
-      "supervisors": "Supervisors",
+      "supervisors": "Teachers' supervisors",
       "courses": "Courses"
     }
   },
@@ -2177,9 +2177,9 @@
       "user_email_changed": "E-mail changed",
       "room_purged": "Halaqah deleted permanently",
       "admin_created": "Admin account created",
-      "supervisor_assigned": "Teacher assigned to a supervisor",
-      "supervisor_changed": "Teacher moved to another supervisor",
-      "supervisor_unassigned": "Teacher left without a supervisor",
+      "supervisor_assigned": "Teacher assigned to a teachers' supervisor",
+      "supervisor_changed": "Teacher moved to another teachers' supervisor",
+      "supervisor_unassigned": "Teacher left without a teachers' supervisor",
       "enrollment_moved": "Student moved to another halaqah",
       "university_email_verified": "University e-mail confirmed by hand",
       "attendance_changed": "Attendance changed after confirmation",
@@ -2202,7 +2202,7 @@
       "emailSent": "Invitation e-mail sent",
       "emailNotSent": "No e-mail sent",
       "teachersMoved": "Her teachers moved: {{n}}",
-      "teachersUnassigned": "Her teachers left without a supervisor: {{n}}",
+      "teachersUnassigned": "Her teachers left without a teachers' supervisor: {{n}}",
       "universityEmailManual": "Confirmed by hand · {{email}}",
       "universityEmailNone": "Confirmed by hand, no address",
       "attendanceChanged": "from {{from}} to {{to}}",
@@ -2220,14 +2220,14 @@
   "supervision": {
     "board": {
       "title": "Supervision",
-      "intro": "Each column is a supervisor with her teachers. Move a teacher with “Move to”.",
-      "unassigned": "No supervisor",
+      "intro": "Each column is a teachers' supervisor with her teachers. Move a teacher with “Move to”.",
+      "unassigned": "No teachers' supervisor",
       "moveTo": "Move to",
       "moveToAria": "Move {{name}} to…",
       "moved": "{{name}} moved to {{to}}.",
-      "unassignedDone": "{{name}} now has no supervisor.",
+      "unassignedDone": "{{name}} now has no teachers' supervisor.",
       "emptyColumn": "No teachers yet.",
-      "noSupervisors": "There are no supervisors yet. Invite one from the users page, or change a teacher's role to supervisor.",
+      "noSupervisors": "There are no teachers' supervisors yet. Invite one from the users page, or change a teacher's role to teachers' supervisor.",
       "teachersCount": "Teachers: {{count}}",
       "rooms": "Halaqat: {{count}}",
       "students": "Students: {{count}}",
@@ -2282,7 +2282,7 @@
       "calendarOn": "Connected",
       "calendarOff": "Not connected",
       "qiraat": "Qiraat she teaches",
-      "supervisor": "Supervisor",
+      "supervisor": "Teachers' supervisor",
       "tabs": {
         "rooms": "Halaqat",
         "students": "Students",
@@ -3024,7 +3024,7 @@
       "mode": "Attendance",
       "place": "Place",
       "choosePlace": "Choose the place",
-      "noPlaces": "No enabled places for this institution. A supervisor or the admin adds them.",
+      "noPlaces": "No enabled places for this institution. A teachers' supervisor or the administration adds them.",
       "name": "Series name (optional)",
       "namePlaceholder": "Filled from the day and time",
       "saveAsDraft": "Save as a draft (confirm later)",
@@ -3121,7 +3121,7 @@
       "course_has_series": "The time zone cannot change once series are added.",
       "series_add_closed": "After registration opens, a new series is added through your supervisor",
       "use_change_request": "After registration opens, sessions are moved or deleted only through a change request.",
-      "capacity_locked": "Seats are set by the supervisor or the admin.",
+      "capacity_locked": "Seats are set by the teachers' supervisor or the administration.",
       "capacity_below_count": "Seats are fewer than the students enrolled.",
       "place_required": "Choose the place.",
       "place_not_allowed": "This place is not available for this series.",
@@ -3188,7 +3188,7 @@
       "noMatch": "No series matches the filters",
       "noMatchHint": "Change or clear the filters to see every series.",
       "closedNoSeries": "Registration has closed",
-      "closedNoSeriesHint": "You have no series. For late registration, contact the administration or a supervisor.",
+      "closedNoSeriesHint": "You have no series. For late registration, contact the administration or a teachers' supervisor.",
       "oneSeries": "Each student has one series per course. You can move to another series or leave while registration is open.",
       "emailRequired": "You cannot subscribe before verifying your university e-mail.",
       "emailRequiredLink": "Finish verification",
@@ -3197,7 +3197,7 @@
       "window": {
         "notOpen": "Registration opens {{date}}. You can look at the series now and subscribe once it opens.",
         "open": "Registration is open until {{date}}.",
-        "closed": "Registration has closed. For a change, contact a supervisor or the administration."
+        "closed": "Registration has closed. For a change, contact a teachers' supervisor or the administration."
       },
       "filters": {
         "days": "Day",
@@ -3319,24 +3319,24 @@
       "editUntil": "You can change it until {{time}}.",
       "open": "The session ended ({{time}}) and attendance is not confirmed yet.",
       "toldYours": "Your supervisor was told ({{time}}).",
-      "told": "The supervisor was told ({{time}}).",
+      "told": "The teachers' supervisor was told ({{time}}).",
       "willTellYours": "If it is not confirmed before {{time}}, your supervisor is told.",
-      "willTell": "If it is not confirmed before {{time}}, the supervisor is told.",
+      "willTell": "If it is not confirmed before {{time}}, the teachers' supervisor is told.",
       "notDue": "Attendance is confirmed after the session ends ({{time}}).",
       "toldAdmins": "The admins were told ({{time}}).",
       "willTellAdmins": "If it is not confirmed before {{time}}, the admins are told."
     },
     "refusal": {
-      "attendance_edit_window_closed": "The time to change this attendance has passed. The supervisor or the admin can change it.",
+      "attendance_edit_window_closed": "The time to change this attendance has passed. The teachers' supervisor or the administration can change it.",
       "attendance_read_only": "The course has finished; attendance is read only.",
       "session_cancelled": "This session was cancelled.",
-      "permission_disabled": "The admin has turned off attendance by supervisors.",
+      "permission_disabled": "The administration has turned off attendance by teachers' supervisors.",
       "forbidden": "You are not allowed to change this attendance.",
       "generic": "You cannot change this attendance."
     },
     "errors": {
       "attendance_incomplete": "Choose a status for every student before confirming.",
-      "attendance_edit_window_closed": "The time to change this attendance has passed. The supervisor or the admin can change it.",
+      "attendance_edit_window_closed": "The time to change this attendance has passed. The teachers' supervisor or the administration can change it.",
       "attendance_read_only": "The course has finished; attendance is read only.",
       "attendance_too_early": "Attendance cannot be confirmed, or the session marked not held, before it starts.",
       "attendance_not_held": "This session is saved as not held. Confirm attendance to undo that.",
@@ -3345,7 +3345,7 @@
       "reason_required": "Write why the session was not held.",
       "reason_too_long": "The reason is longer than 300 characters.",
       "invalid_status": "Unknown status.",
-      "permission_disabled": "The admin has turned off attendance by supervisors.",
+      "permission_disabled": "The administration has turned off attendance by teachers' supervisors.",
       "forbidden": "You are not allowed to change this attendance.",
       "not_found": "The session does not exist, or is outside your scope.",
       "generic": "Could not save. Try again.",
@@ -3366,7 +3366,7 @@
       "age": "ended {{age}}",
       "students": "Students: {{count}}",
       "reminded": "Reminder sent",
-      "told": "Supervisor told",
+      "told": "Teachers' supervisor told",
       "toldAdmins": "Admins told"
     },
     "overview": {
@@ -3433,12 +3433,12 @@
     "fromTeacher": "From {{name}}",
     "zoneNote": "Times are in {{city}} time",
     "reason": "Reason",
-    "decidedBySupervisor": "Decided by: supervisor {{name}}",
+    "decidedBySupervisor": "Decided by: teachers' supervisor {{name}}",
     "decidedByAdmins": "Decided by: the administration",
     "decidedBy": "Decision: {{name}} · {{at}}",
     "moved": "Sessions moved: {{count}}",
     "askTitle": "Change request",
-    "askHint": "Ask to move this session to another time or to cancel it. Your supervisor decides, or the administration if you have none. Nothing changes until it is approved.",
+    "askHint": "Ask to move this session to another time or to cancel it. Your teachers' supervisor decides, or the administration if you have none. Nothing changes until it is approved.",
     "ask": "Ask for a change",
     "kindLabel": "Request type",
     "kind": {
@@ -3504,7 +3504,7 @@
     },
     "expiredNote": "The request expired {{at}}: the session started or the course ended before a decision.",
     "approveClosed": "It cannot be approved now: the course has ended, or the administration turned off moving whole series. You can still reject it with a reason.",
-    "supervisorReadOnly": "The administration turned off organising for supervisors: it decides your teachers’ requests for now; they are shown here for reading only.",
+    "supervisorReadOnly": "The administration turned off organising for teachers' supervisors: it decides your teachers’ requests for now; they are shown here for reading only.",
     "sameWeekHint": "The new time stays in the same week as the session and cannot fall on another session of the series.",
     "preview": {
       "title": "What approving does",
