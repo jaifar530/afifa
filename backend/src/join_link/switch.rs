@@ -82,7 +82,9 @@ pub fn schedule_close(state: &AppState, session_id: Uuid, stamp: DateTime<Utc>) 
 /// the server's memory, and the LiveKit room is emptied. The حلقة is not
 /// completed.
 pub async fn close_after_switch(state: &AppState, session_id: Uuid, stamp: DateTime<Utc>) -> bool {
-    let row: Result<Option<(String, Option<DateTime<Utc>>)>, sqlx::Error> =
+    // (status, venue_changed_at) of the حلقة now.
+    type Now = (String, Option<DateTime<Utc>>);
+    let row: Result<Option<Now>, sqlx::Error> =
         sqlx::query_as("SELECT status::text, venue_changed_at FROM sessions WHERE id = $1")
             .bind(session_id)
             .fetch_optional(&state.db)

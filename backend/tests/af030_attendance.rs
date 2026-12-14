@@ -574,7 +574,16 @@ async fn t_join_hits_access_and_shape() {
 
     let r = f.get(&url, T1).await;
     let hits = r.json.as_array().unwrap();
-    let got: Vec<(Uuid, &str, &str, Option<&str>, &str, DateTime<Utc>)> = hits
+    // (user_id, name, relation, mode, outcome, hit_at)
+    type Hit<'a> = (
+        Uuid,
+        &'a str,
+        &'a str,
+        Option<&'a str>,
+        &'a str,
+        DateTime<Utc>,
+    );
+    let got: Vec<Hit> = hits
         .iter()
         .map(|h| {
             let keys: Vec<&str> = h.as_object().unwrap().keys().map(String::as_str).collect();
