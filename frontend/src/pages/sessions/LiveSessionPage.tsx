@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Navigate, useBlocker, useNavigate, useParams } from "react-router-dom";
+import { Navigate, useBlocker, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { userFacingApiError } from "../../lib/api";
@@ -15,7 +15,10 @@ import type {
   ErrorSeverity,
 } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
-import { can } from "../../lib/permissions";
+import { can, roomCan } from "../../lib/permissions";
+import { joinPath, meetInEffect } from "../../lib/joinLink";
+import { useMeetDeliveryEnabled } from "../../data/google";
+import { SwitchToMeetDialog, VenueChangedNotice } from "../../components/delivery/SwitchToMeetDialog";
 import { useMushafInteraction, type MushafWordClickData } from "../../hooks/useMushafInteraction";
 import { useSessionState, type SessionParticipant } from "../../hooks/useSessionState";
 import { useObserveAccessCheck } from "../../hooks/useObserveAccessCheck";
@@ -136,12 +139,23 @@ export function LiveSessionPage() {
   );
 }
 
-/** AF-009: a Google Meet session has no audio room; send people to the session page. */
+/**
+ * AF-009: a Google Meet session has no audio room. AF-030: Meet in effect (mode
+ * Meet with a pasted link) sends people through the series' join link, which
+ * records them and opens Meet. Coming from that page the server has just said
+ * "Afifa room", so a stale cache must not send her back (no loop).
+ */
 function MeetVenueGate({ children }: { children: ReactNode }) {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const detail = useSessionDetail(id, !!id);
-  if (id && detail.data?.venue === "google_meet") return <Navigate to={`/sessions/${id}`} replace />;
+  const meetOn = useMeetDeliveryEnabled();
+  const fromJoinLink = (location.state as { fromJoinLink?: boolean } | null)?.fromJoinLink === true;
   if (id && detail.isPending) return <LiveSessionLoading />;
+  if (id && detail.data && !fromJoinLink && meetInEffect(detail.data, meetOn)) {
+    const code = detail.data.join_code;
+    return <Navigate to={code ? joinPath(code) : `/sessions/${id}`} replace />;
+  }
   return <>{children}</>;
 }
 
@@ -207,6 +221,13 @@ function LiveSessionPageInner() {
   }, [id]);
   const [anotherTab, setAnotherTab] = useState(false);
   const [authExpired, setAuthExpired] = useState(false);
+  /** AF-030: the حلقة moved to Google Meet; holds the join code for «انتقلي الآن». */
+  const [movedToMeet, setMovedToMeet] = useState<{ code: string | null } | null>(null);
+  /** AF-030: the server refused the room because the حلقة is on Meet. */
+  const [venueIsMeet, setVenueIsMeet] = useState(false);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  /** Leaving for Meet: the "leave the session?" guard stands aside. */
+  const leavingForMeetRef = useRef(false);
   const [announce, setAnnounce] = useState("");
   const [reconnectedToast, setReconnectedToast] = useState(false);
   const [annotationTarget, setAnnotationTarget] = useState<AnnotationTarget | null>(null);
@@ -509,6 +530,10 @@ function LiveSessionPageInner() {
       if (name) setAnnounce(t("liveSession.userLeftAnnounce", { name }));
     },
     onPlanStatusChanged: handlePlanStatusChanged,
+    onVenueChanged: (venue, joinCode) => {
+      if (venue === "google_meet") setMovedToMeet({ code: joinCode });
+    },
+    onVenueIsMeet: () => setVenueIsMeet(true),
   });
 
   isTeacherRef.current = sessionState.isTeacher;
@@ -522,6 +547,7 @@ function LiveSessionPageInner() {
   const browserSupported = typeof RTCPeerConnection !== "undefined";
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
+      !leavingForMeetRef.current &&
       sessionReady &&
       !anotherTab &&
       !observeAccess.lost &&
@@ -636,6 +662,8 @@ function LiveSessionPageInner() {
 
   const accessBlockedMessageKey = useMemo(() => {
     if (livekit.accessBlock === "not_live") return "live.notLive";
+    // AF-030: handled by the move to the join link.
+    if (livekit.accessBlock === "venue_is_meet") return null;
     if (livekit.accessBlock !== "forbidden") return null;
     if (
       myEnrollmentQuery.data?.status === "pending" ||
@@ -1546,6 +1574,30 @@ function LiveSessionPageInner() {
     void livekit.setMicEnabled(false);
   }, [livekit.setMicEnabled, livekit.stopScreenShare]);
 
+  /** AF-030: leave the room for the join link (it records the move and opens Meet). */
+  const goToJoinLink = useCallback(
+    (code: string | null | undefined) => {
+      leavingForMeetRef.current = true;
+      disconnectWebrtc();
+      sessionState.disconnect();
+      const target = code || sessionDetail?.join_code;
+      navigate(target ? joinPath(target) : `/sessions/${id}`, { replace: true });
+    },
+    [disconnectWebrtc, sessionState, navigate, id, sessionDetail?.join_code],
+  );
+
+  useEffect(() => {
+    if (venueIsMeet || livekit.accessBlock === "venue_is_meet") goToJoinLink(null);
+  }, [venueIsMeet, livekit.accessBlock, goToJoinLink]);
+
+  const meetOn = useMeetDeliveryEnabled();
+  const canSwitchToMeet =
+    isTeacher &&
+    meetOn &&
+    !!sessionDetail &&
+    sessionDetail.delivery_mode !== "in_person" &&
+    roomCan(user, "sessions_manage", sessionDetail);
+
   const confirmLeave = useCallback(() => {
     disconnectWebrtc();
     sessionState.disconnect();
@@ -1702,6 +1754,18 @@ function LiveSessionPageInner() {
 
       {studentPlanNoticeKind ? <StudentPlanPauseSkipNotice kind={studentPlanNoticeKind} /> : null}
 
+      {/* AF-030: the حلقة moved to Google Meet (everyone, the أميرة too). */}
+      {movedToMeet ? <VenueChangedNotice onGo={() => goToJoinLink(movedToMeet.code)} /> : null}
+      {canSwitchToMeet && id ? (
+        <SwitchToMeetDialog
+          open={switchOpen}
+          onOpenChange={setSwitchOpen}
+          sessionId={id}
+          roomId={sessionDetail.room_id}
+          onSwitched={(result) => setMovedToMeet({ code: result.join_code })}
+        />
+      ) : null}
+
       <main
         className={
           browserSupported
@@ -1723,6 +1787,7 @@ function LiveSessionPageInner() {
             livekitStatus={livekit.status}
             isTeacher={isTeacher}
             onEndSession={() => setEndSessionOpen(true)}
+            onSwitchToMeet={canSwitchToMeet ? () => setSwitchOpen(true) : undefined}
             userName={user?.name ?? user?.email ?? null}
           />
         ) : null}
@@ -2034,6 +2099,14 @@ function LiveSessionPageInner() {
         autoFollow={autoFollow}
         onAutoFollowToggle={handleAutoFollowToggle}
         recordingAvailable={recordingAvailable}
+        onSwitchToMeet={
+          canSwitchToMeet
+            ? () => {
+                setMobileOverflowOpen(false);
+                setSwitchOpen(true);
+              }
+            : undefined
+        }
         recordControl={
           recording.canRecord
             ? {
