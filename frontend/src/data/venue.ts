@@ -9,7 +9,7 @@ import i18n from "../i18n";
 import { api } from "../lib/api";
 import { attendanceKeys, courseKeys, roomKeys, sessionKeys } from "../lib/queryKeys";
 import { useApiMutation } from "../lib/useApiMutation";
-import type { RoomVenueSettings, SessionVenue, SessionVenueSettings } from "../types";
+import type { MeetSpaceAnswer, RoomVenueSettings, SessionVenue, SessionVenueSettings } from "../types";
 import { apiErrorCode } from "./join";
 
 /** Localised message for a venue refusal. */
@@ -85,5 +85,56 @@ export function useSetSessionVenue(
     ],
     onSuccess: (data) => onSuccess?.(data),
     onError: (_message, err) => onError?.(venueErrorMessage(err), err),
+  });
+}
+
+// ─── AF-035: Meet rooms made by Afifa ─────────────────────────────────────
+
+/** Localised message for a refused Meet-room or Google call (contract 1.4 codes). */
+export function meetLinkErrorMessage(err: unknown): string {
+  const code = apiErrorCode(err);
+  if (code) {
+    const key = `meetLink.errors.${code}`;
+    if (i18n.exists(key)) return i18n.t(key);
+  }
+  return i18n.t("meetLink.errors.generic");
+}
+
+/** `POST /api/rooms/{id}/meet-space`: create, or replace the active room («رابط جديد»). */
+export async function createRoomMeetSpace(roomId: string): Promise<MeetSpaceAnswer> {
+  return (await api.post<MeetSpaceAnswer>(`rooms/${roomId}/meet-space`, {})).data;
+}
+
+/** `POST /api/sessions/{id}/meet-space`: a room for this حلقة only (it wins over the series'). */
+export async function createSessionMeetSpace(sessionId: string): Promise<MeetSpaceAnswer> {
+  return (await api.post<MeetSpaceAnswer>(`sessions/${sessionId}/meet-space`, {})).data;
+}
+
+export interface MeetSpaceTarget {
+  kind: "room" | "session";
+  id: string;
+}
+
+/**
+ * Create or replace a Google-made room for a series or one حلقة. The venue
+ * caches are read again (the link and its source changed).
+ */
+export function useCreateMeetSpace(
+  roomId: string,
+  sessionId?: string,
+  onSuccess?: (answer: MeetSpaceAnswer, target: MeetSpaceTarget) => void,
+  onError?: (message: string, err: unknown) => void,
+) {
+  return useApiMutation<MeetSpaceAnswer, MeetSpaceTarget>({
+    mutationFn: async (target) =>
+      target.kind === "room" ? createRoomMeetSpace(target.id) : createSessionMeetSpace(target.id),
+    invalidates: [
+      roomKeys.venue(roomId),
+      roomKeys.detail(roomId),
+      sessionKeys.all,
+      ...(sessionId ? [sessionKeys.venue(sessionId)] : []),
+    ],
+    onSuccess: (answer, target) => onSuccess?.(answer, target),
+    onError: (_message, err) => onError?.(meetLinkErrorMessage(err), err),
   });
 }

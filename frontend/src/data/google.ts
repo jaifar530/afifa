@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { loadPublicConfig } from "../lib/publicConfig";
-import { googleKeys } from "../lib/queryKeys";
+import { googleKeys, roomKeys, sessionKeys } from "../lib/queryKeys";
 import { useApiMutation } from "../lib/useApiMutation";
 import type { SessionPublic } from "../types";
 
@@ -49,7 +49,49 @@ export interface AdminGoogle {
   paused_teachers: number;
   lifetime_grants: number;
   last_quota_exceeded_at: string | null;
+  /** AF-035: the lifetime grant counter (older servers omit it). */
+  grants?: AdminGoogleGrants;
+  /** AF-035: the test accounts of `meet_auto_mode` / `calendar_sync_mode`. */
+  testers?: GoogleTester[];
+  /** AF-035: calendar events Google added a Meet to (the worker removes it). */
+  calendar_meet_cleared?: number;
+  /** AF-035: rooms made by Afifa, by state. */
+  meet_spaces?: { active: number; lost: number; unmanaged: number };
 }
+
+/** AF-035 (plan 5.7): users who ever granted a Google permission; never goes down. */
+export interface AdminGoogleGrants {
+  count: number;
+  cap: number;
+  warn_at: number;
+  guard_at: number;
+  guard_lifted: boolean;
+}
+
+export interface GoogleTester {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+}
+
+/** AF-035 (contract 1.4): `GET /api/google/status`, for the signed-in user. */
+export interface GoogleStatus {
+  connected: boolean;
+  google_email: string | null;
+  /** The stored grant covers Calendar. */
+  calendar: boolean;
+  /** The stored grant covers Meet (`meetings.space.created`). */
+  meet: boolean;
+  /** She may connect Meet now: permission, config and `meet_auto_mode`. */
+  meet_offered: boolean;
+  calendar_offered: boolean;
+  google_verified: boolean;
+  /** Offered, not verified, and the guard is reached: she cannot connect now. */
+  meet_paused: boolean;
+}
+
+export type GooglePurpose = "meet" | "calendar";
 
 /** API error code from an AF-009 endpoint (`{"error": "...", "code": "..."}`). */
 export function googleErrorCode(err: unknown): string | null {
@@ -85,6 +127,57 @@ export function useDisconnectCalendar(onSuccess?: () => void, onError?: (message
       await api.delete("google/calendar");
     },
     invalidates: [googleKeys.calendarStatus()],
+    onSuccess: () => onSuccess?.(),
+    onError: (message) => onError?.(message),
+  });
+}
+
+/** AF-035: the signed-in user's Google connection. 404 (older server) → null. */
+export function useGoogleStatus(enabled = true) {
+  return useQuery({
+    queryKey: googleKeys.status(),
+    queryFn: async ({ signal }) => {
+      try {
+        const { data } = await api.get<GoogleStatus>("google/status", { signal });
+        return data;
+      } catch (err) {
+        if ((err as { response?: { status?: number } })?.response?.status === 404) return null;
+        throw err;
+      }
+    },
+    enabled,
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+/** AF-035: POST the code from Google's popup with what it was asked for. */
+export async function connectGoogle(code: string, purpose: GooglePurpose): Promise<GoogleStatus> {
+  const { data } = await api.post<GoogleStatus>(
+    "google/connect",
+    { code, purpose },
+    { headers: { "X-Requested-With": "XmlHttpRequest" } },
+  );
+  return data;
+}
+
+/** AF-035: revoke at Google and forget the credential (Calendar and Meet together). */
+export function useDisconnectGoogle(onSuccess?: () => void, onError?: (message: string) => void) {
+  return useApiMutation({
+    mutationFn: async () => {
+      await api.delete("google");
+    },
+    invalidates: [googleKeys.all, roomKeys.all, sessionKeys.all],
+    onSuccess: () => onSuccess?.(),
+    onError: (message) => onError?.(message),
+  });
+}
+
+/** AF-035: replace the test accounts list (super admin). */
+export function useSetGoogleTesters(onSuccess?: () => void, onError?: (message: string) => void) {
+  return useApiMutation<unknown, string[]>({
+    mutationFn: async (userIds) => (await api.put("admin/google/testers", { user_ids: userIds })).data,
+    invalidates: [googleKeys.admin()],
     onSuccess: () => onSuccess?.(),
     onError: (message) => onError?.(message),
   });

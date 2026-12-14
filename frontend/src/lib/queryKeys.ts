@@ -210,6 +210,8 @@ export const supportKeys = {
 export const googleKeys = {
   all: ["google"] as const,
   calendarStatus: () => ["google", "calendar-status"] as const,
+  /** AF-035: `GET /api/google/status` (Calendar and Meet). */
+  status: () => ["google", "status"] as const,
   admin: () => ["google", "admin"] as const,
   publicConfig: () => ["google", "public-config"] as const,
 };

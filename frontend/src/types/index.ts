@@ -331,6 +331,50 @@ export interface SessionPublic {
   course_id?: string | null;
   /** AF-024: where an in-person حلقة is held (its own place, else the series'). */
   place_name?: string | null;
+  /**
+   * AF-039: only in the answer of a start (`PUT /api/sessions/{id}` with
+   * `status: in_progress`): her earlier حلقة that was past its time and was
+   * ended by this start.
+   */
+  ended_previous?: EndedPrevious | null;
+  /** AF-035: only in the answer of a start: opening a managed Google-made room. */
+  meet_open?: MeetOpenResult | null;
+}
+
+/** AF-039: the حلقة a start ended because its time was over. */
+export interface EndedPrevious {
+  id: string;
+  title: string | null;
+  scheduled_at: string;
+}
+
+/** AF-035: the opening of a Google-made room at the start. */
+export type MeetOpenResult = "ok" | "failed" | "unmanaged";
+
+/** AF-035: where a Meet link came from. */
+export type MeetLinkSource = "pasted" | "google";
+
+/** AF-035 (contract 1.4): a Meet room made by Afifa, staff only. */
+export interface MeetSpaceInfo {
+  /** `active` (managed), `retired`, `lost`, `unmanaged` (her Google connection is gone). */
+  state: "active" | "retired" | "lost" | "unmanaged" | string;
+  /** As Google last reported it (`OPEN`, `TRUSTED`, `RESTRICTED`). */
+  access_type: string;
+  /** false: Google refused the closing patch; the room stays open between حلقات. */
+  rest_closed: boolean;
+  created_at: string;
+  checked_at: string | null;
+  last_error?: string | null;
+}
+
+/** AF-035: `POST /api/rooms/{id}/meet-space` and `POST /api/sessions/{id}/meet-space`. */
+export interface MeetSpaceAnswer {
+  meet_link_source: "google";
+  has_meet_link: true;
+  meet_link: string;
+  space: Omit<MeetSpaceInfo, "last_error">;
+  /** `not_open`: Google did not return OPEN; `not_closed`: the closing patch was refused. */
+  notice: "not_open" | "not_closed" | null;
 }
 
 /** AF-009: `livekit` = Afifa audio room, `google_meet` = Google Meet. */
@@ -549,6 +593,12 @@ export interface JoinAnswer {
   /** Staff only (teacher/observer). */
   room_id?: string;
   can_manage?: boolean;
+  /** AF-039: her start ended an earlier حلقة of hers that was past its time. */
+  ended_previous?: EndedPrevious | null;
+  /** AF-035: after her start, the opening of a managed Google-made room. */
+  meet_open?: MeetOpenResult | null;
+  /** AF-035 (B2): a student's Afifa e-mail, for `join.sameAccount` (W2). */
+  same_account_email?: string | null;
 }
 
 /** `GET /api/rooms/{id}/join-link` and its regenerate. */
@@ -567,6 +617,10 @@ export interface RoomVenueSettings {
   /** The series' pasted Meet link (staff only). */
   meet_link: string | null;
   meet_delivery_enabled: boolean;
+  /** AF-035: where the series' link came from; null without a link. Older servers omit it. */
+  meet_link_source?: MeetLinkSource | null;
+  /** AF-035: the series' Google-made room (staff only), or null. */
+  meet_space?: MeetSpaceInfo | null;
 }
 
 /** `GET/PUT /api/sessions/{id}/venue` (contract 2.3). */
@@ -586,6 +640,10 @@ export interface SessionVenueSettings {
   join_code: string;
   /** PUT only: the change was a switch of a running حلقة. */
   switched?: boolean;
+  /** AF-035: where this حلقة's own link came from (null without its own link). */
+  meet_link_source?: MeetLinkSource | null;
+  /** AF-035: this حلقة's own Google-made room (staff only), or null. */
+  meet_space?: MeetSpaceInfo | null;
 }
 
 /** `GET /api/sessions/{id}/join-hits`. */
