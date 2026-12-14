@@ -169,6 +169,27 @@ export function MeetLeftovers({ sheet, sessionId, lang, edits, setEdits, onShowF
     );
   };
 
+  // W4: a free حلقة (no published مقرر: `tracked` false) is never confirmed;
+  // her picks for the remaining students are saved as they are.
+  const tracked = sheet.tracked !== false;
+  const picked = students.flatMap((s) => {
+    const v = edits[s.student_id];
+    const r = sheet.rows.find((row) => row.student_id === s.student_id);
+    return v && v !== r?.status ? [{ student_id: s.student_id, status: v }] : [];
+  });
+  const saveOnly = () => {
+    setMessage(null);
+    save.mutate(
+      { rows: picked, confirm: false },
+      {
+        onSuccess: () => {
+          setEdits({});
+          setMessage({ kind: "ok", text: t("attendance.saved.saved") });
+        },
+      },
+    );
+  };
+
   return (
     <div className="min-w-0 space-y-4" data-testid="meet-leftovers">
       <div className="flex justify-end">
@@ -314,7 +335,29 @@ export function MeetLeftovers({ sheet, sessionId, lang, edits, setEdits, onShowF
         </p>
       ) : null}
 
-      {editable ? (
+      {!tracked ? (
+        <p className="text-xs text-[var(--color-text-muted)]" data-testid="meet-free-halaqa">
+          {t("attendance.freeHalaqa")}
+        </p>
+      ) : null}
+
+      {editable && !tracked && picked.length > 0 ? (
+        <div className="sticky bottom-0 z-10 -mx-1 bg-[var(--color-surface)] px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+          <Button
+            type="button"
+            size="lg"
+            fullWidth
+            disabled={busy}
+            loading={save.isPending}
+            onClick={saveOnly}
+            data-testid="meet-save"
+          >
+            {t("attendance.save")}
+          </Button>
+        </div>
+      ) : null}
+
+      {editable && tracked ? (
         <div className="sticky bottom-0 z-10 -mx-1 bg-[var(--color-surface)] px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
           <Button
             type="button"

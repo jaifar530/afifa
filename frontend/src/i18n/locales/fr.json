@@ -3313,6 +3313,7 @@
     "confirm": "Valider les présences",
     "confirmNeedsAll": "Les présences se valident quand chaque étudiante a un statut.",
     "confirmAfterStart": "Les présences se valident après le début de la séance.",
+    "freeHalaqa": "Une halaqa libre : cette liste est pour information et ne demande pas de validation.",
     "noStudents": "Aucune étudiante dans cette séance.",
     "notHeld": {
       "button": "Non tenue",

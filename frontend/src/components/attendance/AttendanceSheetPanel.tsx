@@ -154,6 +154,9 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
   const edited = sheet.rows.filter((r) => r.student_id in edits && edits[r.student_id] !== r.status);
   const allDecided = sheet.rows.length > 0 && sheet.rows.every((r) => value(r) !== null);
   const editable = sheet.can_edit;
+  // W4: a free حلقة (no مقرر, so not tracked) can never be confirmed
+  // (`can_confirm_now` needs a مقرر): no «اعتماد الحضور», one quiet line.
+  const freeHalaqa = !sheet.tracked && !sheet.course_id;
   const busy = save.isPending || notHeld.isPending;
   const counts = Object.fromEntries(
     ATTENDANCE_STATUSES.map((s) => [s, sheet.rows.filter((r) => value(r) === s).length]),
@@ -346,7 +349,7 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
               >
                 {sheet.state === "confirmed" ? t("attendance.saveChanges") : t("attendance.save")}
               </Button>
-              {sheet.state !== "confirmed" ? (
+              {sheet.state !== "confirmed" && !freeHalaqa ? (
                 <Button
                   type="button"
                   size="sm"
@@ -359,11 +362,16 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
               ) : null}
             </div>
           ) : null}
-          {editable && sheet.state !== "confirmed" && !allDecided ? (
+          {editable && sheet.state !== "confirmed" && !allDecided && !freeHalaqa ? (
             <p className="text-end text-xs text-[var(--color-text-muted)]">{t("attendance.confirmNeedsAll")}</p>
           ) : null}
-          {editable && !sheet.can_confirm_now ? (
+          {editable && sheet.tracked && !sheet.can_confirm_now ? (
             <p className="text-end text-xs text-[var(--color-text-muted)]">{t("attendance.confirmAfterStart")}</p>
+          ) : null}
+          {editable && freeHalaqa ? (
+            <p className="text-end text-xs text-[var(--color-text-muted)]" data-testid="attendance-free-halaqa">
+              {t("attendance.freeHalaqa")}
+            </p>
           ) : null}
 
           {meetRead && meet ? <MeetFootnotes meet={meet} t={t} /> : null}

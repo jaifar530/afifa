@@ -509,6 +509,47 @@ describe("AF-035 leftovers screen", () => {
   });
 });
 
+describe("W4: a free حلقة on the leftovers screen (tracked: false)", () => {
+  beforeEach(() => {
+    put.mockClear();
+    post.mockClear();
+  });
+
+  it("has no «اعتماد» and no «بعد بداية الحلقة» line, one quiet line instead; the row actions stay", async () => {
+    sheet = base({ tracked: false, course_id: null, can_confirm_now: false, due: false });
+    await open();
+    expect(screen.queryByTestId("meet-confirm")).not.toBeInTheDocument();
+    expect(screen.getByTestId("meet-leftovers")).not.toHaveTextContent("attendance.confirmAfterStart");
+    expect(screen.getByTestId("meet-free-halaqa")).toHaveTextContent("attendance.freeHalaqa");
+    const guestCard = screen.getByTestId("meet-participant-p-guest");
+    expect(within(guestCard).getByText("att.meet.yesHer").closest("button")).toBeEnabled();
+    const fatma = screen.getByTestId("meet-participant-p-fatma");
+    expect(within(fatma).getByText("att.meet.choose").closest("button")).toBeEnabled();
+    expect(within(fatma).getByText("att.meet.notMine").closest("button")).toBeEnabled();
+    // Nothing picked: nothing to save.
+    expect(screen.queryByTestId("meet-save")).not.toBeInTheDocument();
+  });
+
+  it("a pick for a remaining student is saved without confirming", async () => {
+    sheet = base({ tracked: false, course_id: null, can_confirm_now: false, due: false });
+    await open();
+    fireEvent.click(radioIn("meet-student-s14", "excused"));
+    fireEvent.click(screen.getByTestId("meet-save"));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put).toHaveBeenCalledWith("sessions/sess-1/attendance-sheet", {
+      rows: [{ student_id: "s14", status: "excused" }],
+      confirm: false,
+    });
+  });
+
+  it("a tracked حلقة keeps «اعتماد» and no free line", async () => {
+    sheet = base();
+    await open();
+    expect(screen.getByTestId("meet-confirm")).toBeInTheDocument();
+    expect(screen.queryByTestId("meet-free-halaqa")).not.toBeInTheDocument();
+  });
+});
+
 describe("AF-035 sheet states and full-sheet lines", () => {
   beforeEach(() => {
     sheet = base();

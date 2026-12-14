@@ -3313,6 +3313,7 @@
     "confirm": "Confirm attendance",
     "confirmNeedsAll": "Attendance can be confirmed once every student has a status.",
     "confirmAfterStart": "Attendance can be confirmed after the session starts.",
+    "freeHalaqa": "A free halaqa: this list is for your information and needs no confirmation.",
     "noStudents": "No students in this session.",
     "notHeld": {
       "button": "Not held",
