@@ -55,6 +55,8 @@ export interface Course {
   attendance_notice_hour: number;
   teacher_attendance_edit_days: number;
   attendance_certificate_percent: number;
+  /** AF-035: the share of the held time a student must stay in Google Meet (0..100; older servers omit it, 50). */
+  meet_min_presence_percent?: number;
   published_at: string | null;
   archived_at: string | null;
   /** AF-024 phase E: the مقرر this one was cloned from. */
@@ -80,6 +82,8 @@ export interface CourseInput {
   teaching_ends_on?: string;
   default_capacity?: number;
   default_duration_minutes?: number;
+  /** AF-035 (0..100, default 50). */
+  meet_min_presence_percent?: number;
   breaks?: CourseBreak[];
 }
 

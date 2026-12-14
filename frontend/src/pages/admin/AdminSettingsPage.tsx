@@ -9,6 +9,7 @@
 // super admin); without it the switches show their value, disabled, with the
 // line «يغيّرها مدير النظام».
 // AF-030: «السماح بعقد الحلقات على Google Meet» (on by default); a platform switch, super admin only (AF-038).
+// AF-035 / AF-036: the Google card and the reminders card, super admin only.
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,70 +25,17 @@ import { RecordingUsageCard } from "../../components/admin/RecordingUsageCard";
 import { usePublicConfig } from "../../lib/publicConfig";
 import { can } from "../../lib/permissions";
 import { useAuthStore } from "../../stores/authStore";
-
-function SwitchRow({
-  id,
-  label,
-  help,
-  on,
-  disabled,
-  onToggle,
-  testId,
-  note,
-}: {
-  id: string;
-  label: string;
-  help: string;
-  on: boolean;
-  disabled: boolean;
-  onToggle: () => void;
-  testId: string;
-  /** AF-031: why the switch cannot be changed here. */
-  note?: string;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0">
-        <h2 id={id} className="text-base font-semibold text-[var(--color-text)]">
-          {label}
-        </h2>
-        <p className="mt-1 text-sm text-[var(--color-text-muted)]">{help}</p>
-        {note ? (
-          <p id={`${id}-note`} className="mt-1 text-xs font-medium text-[var(--color-text-muted)]" role="note">
-            {note}
-          </p>
-        ) : null}
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-labelledby={id}
-        aria-describedby={note ? `${id}-note` : undefined}
-        data-testid={testId}
-        disabled={disabled}
-        onClick={onToggle}
-        className={cn(
-          "inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition disabled:opacity-60",
-          on
-            ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
-            : "border-gray-200 bg-white text-[var(--color-text)]",
-        )}
-      >
-        <span aria-hidden className={cn("h-2.5 w-2.5 rounded-full", on ? "bg-white" : "bg-gray-300")} />
-        {on ? t("adminSettings.on") : t("adminSettings.off")}
-      </button>
-    </div>
-  );
-}
+import { SwitchRow } from "../../components/admin/SettingSwitchRow";
+import { AdminGoogleSettingsCard } from "../../components/admin/AdminGoogleSettingsCard";
+import { AdminRemindersCard } from "../../components/admin/AdminRemindersCard";
 
 export function AdminSettingsPage() {
   const { t } = useTranslation();
   const query = useAdminSettings();
   // AF-027: the recordings space only matters while recording is switched on.
   const recordingOn = usePublicConfig()?.recording_enabled === true;
-  const mayChangePlatform = can(useAuthStore((s) => s.user), "app_settings");
+  const me = useAuthStore((s) => s.user);
+  const mayChangePlatform = can(me, "app_settings");
   const lockedNote = mayChangePlatform ? undefined : t("adminSettings.superAdminOnly");
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const update = useUpdateAdminSettings(
@@ -180,6 +128,11 @@ export function AdminSettingsPage() {
         ) : null}
       </PageCard>
       {query.data ? <SupportContactCard settings={query.data} /> : null}
+      {/* AF-035 / AF-036: super admin only; an older server without the fields shows neither. */}
+      {mayChangePlatform && query.data?.meet_auto_mode !== undefined ? (
+        <AdminGoogleSettingsCard settings={query.data} showCounts={can(me, "google_admin")} />
+      ) : null}
+      {mayChangePlatform && query.data?.reminder_a_minutes !== undefined ? <AdminRemindersCard settings={query.data} /> : null}
       <InstitutionsCard />
       <PlacesCard />
       {recordingOn && mayChangePlatform ? <RecordingUsageCard /> : null}

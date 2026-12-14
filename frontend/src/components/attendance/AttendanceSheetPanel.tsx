@@ -8,7 +8,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import axios from "axios";
-import { AlertTriangle, CheckCircle2, Info } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronLeft, Hourglass, Info, RefreshCw } from "lucide-react";
 import { Button } from "../ui/Button";
 import { PageCard } from "../layout/PageCard";
 import { cn } from "@/lib/utils";
@@ -16,13 +16,17 @@ import {
   ATTENDANCE_STATUSES,
   attendanceErrorKey,
   initialStatus,
+  meetLeftovers,
   useAttendanceSheet,
+  useMeetAttendanceAction,
   useNotHeld,
   useSaveAttendanceSheet,
   type AttendanceSheet,
   type AttendanceStatus,
+  type MeetSheet,
   type SheetRow,
 } from "../../data/attendance";
+import { MeetFootnotes, MeetLeftovers } from "./MeetLeftovers";
 import { formatDayTime, formatTime } from "./format";
 import { useJoinHits } from "../../data/join";
 
@@ -107,6 +111,8 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
   const [reasonDraft, setReasonDraft] = useState<string | null>(null);
   const [notHeldOpen, setNotHeldOpen] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  /** AF-035: the leftovers first, «كل الكشف» for every row. */
+  const [view, setView] = useState<"leftovers" | "full">("leftovers");
 
   const done = (key: string) => {
     setEdits({});
@@ -132,8 +138,15 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
   }
 
   const sheet = query.data;
+  const meet = sheet.meet ?? null;
+  const meetRead = meet?.state === "read";
+  // AF-035: with Google's list read, a remaining student starts from the
+  // leftovers' proposal, so both views show (and «اعتماد» sends) the same.
+  const meetProposed = new Map<string, AttendanceStatus>(
+    meetRead && meet ? meetLeftovers(meet).students.map((s) => [s.student_id, s.proposed]) : [],
+  );
   const value = (r: SheetRow): AttendanceStatus | null =>
-    r.student_id in edits ? edits[r.student_id] : initialStatus(r);
+    r.student_id in edits ? edits[r.student_id] : (r.status ?? meetProposed.get(r.student_id) ?? initialStatus(r));
   // «اعتماد الحضور» stores every row as shown, proposals included; a plain
   // save stores only what was chosen, so an untouched proposal (absent for
   // someone who has not joined yet) never becomes a saved status.
@@ -156,6 +169,10 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
     );
   };
 
+  // AF-035 (5.9.5): Google's list read, the sheet still open → only what is left.
+  const leftoversFirst =
+    !!meet && meet.state === "read" && (sheet.state === "open" || sheet.state === "not_due") && sheet.rows.length > 0;
+
   const label = sheetLabel(t, sheet.title, sheet.sequence_no);
   const when = formatDayTime(sheet.scheduled_at, sheet.timezone, lang);
 
@@ -172,6 +189,10 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
 
       <StateBanner sheet={sheet} isTeacher={isTeacher} lang={lang} />
 
+      {meet && sheet.state !== "cancelled" ? (
+        <MeetStateLines sheet={sheet} meet={meet} sessionId={sessionId} lang={lang} />
+      ) : null}
+
       {!editable && sheet.refusal && sheet.state !== "cancelled" ? (
         <p className="flex items-start gap-2 text-sm text-[var(--color-text-muted)]" data-testid="attendance-refusal">
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -179,13 +200,36 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
         </p>
       ) : null}
 
-      {sheet.state !== "cancelled" && sheet.rows.length > 0 ? (
+      {leftoversFirst && view === "leftovers" ? (
+        <MeetLeftovers
+          sheet={{ ...sheet, meet: meet as MeetSheet }}
+          sessionId={sessionId}
+          lang={lang}
+          edits={edits}
+          setEdits={setEdits}
+          onShowFull={() => setView("full")}
+        />
+      ) : sheet.state !== "cancelled" && sheet.rows.length > 0 ? (
         <>
+          {leftoversFirst ? (
+            <div className="flex justify-start">
+              <button
+                type="button"
+                onClick={() => setView("leftovers")}
+                className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-[var(--color-primary)] hover:underline"
+                data-testid="meet-back-to-leftovers"
+              >
+                <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden />
+                {t("att.meet.leftoversView")}
+              </button>
+            </div>
+          ) : null}
           <p className="text-xs text-[var(--color-text-muted)]">
             {t(`attendance.kind.${sheet.kind}`, { n: sheet.late_after_minutes })}
           </p>
-          {sheet.kind === "meet" ? (
+          {sheet.kind === "meet" && !meetRead ? (
             // AF-030 (plan 6.3): a redirect proves a click, not presence.
+            // (AF-035: not once Google's own list has been read.)
             <p
               className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900"
               role="note"
@@ -248,6 +292,7 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
                       ) : null}
                     </span>
                   </div>
+                  {meet ? <MeetRowFacts sheet={sheet} row={r} sessionId={sessionId} lang={lang} /> : null}
                   <div
                     role="radiogroup"
                     aria-label={r.student_full_name || r.student_name}
@@ -321,6 +366,8 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
             <p className="text-end text-xs text-[var(--color-text-muted)]">{t("attendance.confirmAfterStart")}</p>
           ) : null}
 
+          {meetRead && meet ? <MeetFootnotes meet={meet} t={t} /> : null}
+
           {editable && (notHeldOpen || sheet.state === "not_held") ? (
             <form
               className="space-y-2 rounded-xl border border-border p-3"
@@ -369,6 +416,177 @@ export function AttendanceSheetPanel({ sessionId, embedded = false }: Props) {
         <JoinHitsList sessionId={sessionId} timezone={sheet.timezone} lang={lang} />
       ) : null}
     </section>
+  );
+}
+
+/** Where a row's status came from (AF-035, 5.9.8): a person, Google Meet, or the Afifa room. */
+export function rowSource(r: SheetRow): "teacher" | "meet" | "room" | null {
+  if (r.marked_by_name) return "teacher";
+  if (r.attendance_source === "google_meet_api") return "meet";
+  if (r.attendance_source === "livekit") return "room";
+  return null;
+}
+
+/**
+ * AF-035 (5.9.7): under a row of the full sheet, who wrote it, Google's facts
+ * («في Google Meet من … إلى …»), «عدّلتها الأميرة» when a person changed a row
+ * Google had facts for, and «بحساب آخر أكّدتِه» with «ليست هي».
+ */
+function MeetRowFacts({
+  sheet,
+  row,
+  sessionId,
+  lang,
+}: {
+  sheet: AttendanceSheet;
+  row: SheetRow;
+  sessionId: string;
+  lang: string;
+}) {
+  const { t } = useTranslation();
+  const [error, setError] = useState<string | null>(null);
+  const action = useMeetAttendanceAction(sessionId, (err) => setError(t(attendanceErrorKey(err))));
+  const tz = sheet.timezone;
+  const source = rowSource(row);
+  const fromGoogle = !!row.meet_first_joined_at;
+  const edited = !!row.marked_by_name && fromGoogle;
+  const lines: ReactNode[] = [];
+  if (edited) {
+    lines.push(
+      <span key="edited" data-testid="meet-row-edited">
+        {t("att.meet.editedByName", {
+          name: `⁨${row.marked_by_name}⁩`,
+          time: row.marked_at ? formatDayTime(row.marked_at, tz, lang) : "—",
+        })}
+      </span>,
+    );
+  } else if (source) {
+    lines.push(
+      <span key="source" data-testid="meet-row-source">
+        {t(`att.meet.source.${source}`)}
+      </span>,
+    );
+  }
+  if (fromGoogle) {
+    lines.push(
+      <span key="in-meet" data-testid="meet-row-in-meet">
+        {t("att.meet.inMeet", {
+          from: formatTime(row.meet_first_joined_at as string, tz, lang),
+          to: row.meet_last_left_at ? formatTime(row.meet_last_left_at, tz, lang) : t("att.meet.stillIn"),
+          m: Math.round((row.present_seconds ?? 0) / 60),
+        })}
+      </span>,
+    );
+  }
+  const remembered = row.matched_by === "remembered";
+  if (lines.length === 0 && !remembered) return null;
+  return (
+    <div className="mt-1 space-y-0.5 text-xs text-[var(--color-text-muted)]" data-testid={`meet-row-facts-${row.student_id}`}>
+      {lines.length > 0 ? <p className="flex min-w-0 flex-wrap gap-x-2 break-words">{lines}</p> : null}
+      {remembered ? (
+        <p className="flex min-w-0 flex-wrap items-center gap-x-2" data-testid="meet-row-remembered">
+          <span>{t("att.meet.viaRemembered")}</span>
+          {sheet.can_edit ? (
+            <button
+              type="button"
+              className="min-h-8 font-semibold text-[var(--color-primary)] hover:underline disabled:opacity-60"
+              disabled={action.isPending}
+              onClick={() => {
+                setError(null);
+                action.mutate({ action: "not-her", student_id: row.student_id });
+              }}
+            >
+              {t("att.meet.notHer")}
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-red-700">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** AF-035: how the sheet was confirmed, Google's list not read yet / not given, and «أعيدي الجلب من Google». */
+function MeetStateLines({
+  sheet,
+  meet,
+  sessionId,
+  lang,
+}: {
+  sheet: AttendanceSheet;
+  meet: MeetSheet;
+  sessionId: string;
+  lang: string;
+}) {
+  const { t } = useTranslation();
+  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const action = useMeetAttendanceAction(sessionId, (err) => setMessage({ kind: "error", text: t(attendanceErrorKey(err)) }));
+  const how = meet.confirmed_how;
+  return (
+    <div className="space-y-2" data-testid="meet-state-lines">
+      {how === "auto_matched" && sheet.state === "confirmed" ? (
+        <Banner tone="green" testId="meet-auto-confirmed">
+          {t("att.meet.autoConfirmed")}
+        </Banner>
+      ) : null}
+      {how === "auto_closed" && sheet.state === "confirmed" ? (
+        <Banner tone="gray" testId="meet-auto-closed">
+          {t("att.meet.autoClosed")}
+        </Banner>
+      ) : null}
+      {meet.state === "waiting" ? (
+        <div
+          className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950"
+          role="status"
+          data-testid="meet-waiting"
+        >
+          <Hourglass className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <p className="min-w-0">
+            {t("att.meet.waiting")}
+            {meet.next_try_at ? (
+              <>
+                {" "}
+                {t("att.meet.nextTry", { time: formatTime(meet.next_try_at, sheet.timezone, lang) })}
+              </>
+            ) : null}
+          </p>
+        </div>
+      ) : null}
+      {meet.state === "none" ? (
+        <p className="flex items-start gap-2 text-sm text-[var(--color-text-muted)]" data-testid="meet-none">
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {t("att.meet.none")}
+        </p>
+      ) : null}
+      {meet.can_refetch ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          loading={action.isPending}
+          data-testid="meet-refetch"
+          onClick={() => {
+            setMessage(null);
+            action.mutate(
+              { action: "refetch" },
+              { onSuccess: () => setMessage({ kind: "ok", text: t("att.meet.refetched") }) },
+            );
+          }}
+        >
+          <RefreshCw className="size-4" aria-hidden />
+          {t("att.meet.refetch")}
+        </Button>
+      ) : null}
+      {message ? (
+        <p role={message.kind === "error" ? "alert" : "status"} className={cn("text-sm", message.kind === "error" ? "text-red-700" : "text-emerald-800")}>
+          {message.text}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // AF-030 (plan 5.3): the pasted Google Meet link with its normalised preview,
-// the guidance lines and the 60-minute warning. The server decides; the
+// the guidance lines and the 60-minute warning (AF-035: `meetLink.sixtyMinutes`). The server decides; the
 // preview mirrors its normaliser (`lib/meetLink.ts`).
 
 import { useId } from "react";
@@ -19,9 +19,20 @@ export interface MeetLinkFieldProps {
   disabled?: boolean;
   /** An empty field is fine (e.g. a حلقة that uses the series' link). */
   optional?: boolean;
+  /** AF-035: the 60-minute line (the picker shows it once under both sources). */
+  showLimit?: boolean;
 }
 
-export function MeetLinkField({ value, onChange, label, hint, guide = true, disabled = false, optional = false }: MeetLinkFieldProps) {
+export function MeetLinkField({
+  value,
+  onChange,
+  label,
+  hint,
+  guide = true,
+  disabled = false,
+  optional = false,
+  showLimit = true,
+}: MeetLinkFieldProps) {
   const { t } = useTranslation();
   const id = useId();
   const trimmed = value.trim();
@@ -74,10 +85,13 @@ export function MeetLinkField({ value, onChange, label, hint, guide = true, disa
         <ul className="list-disc space-y-1 ps-5 text-xs text-[var(--color-text-muted)]" data-testid="meet-link-guide">
           <li>{t("delivery.guide1")}</li>
           <li>{t("delivery.guide2")}</li>
-          <li className="list-none -ms-5 flex items-start gap-2 text-[var(--color-gold-text)]">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            <span>{t("delivery.meetLimit")}</span>
-          </li>
+          {showLimit ? (
+            // AF-035 (plan 5.5): `meetLink.sixtyMinutes` replaces AF-009's line.
+            <li className="list-none -ms-5 flex items-start gap-2 text-[var(--color-gold-text)]">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              <span>{t("meetLink.sixtyMinutes")}</span>
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </div>

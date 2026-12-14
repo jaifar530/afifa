@@ -18,6 +18,8 @@ export const PERMISSIONS = [
   "google_admin",
   "website_listing",
   "calendar_connect",
+  // AF-035: connect Google Meet (the roles that hold `calendar_connect`).
+  "meet_connect",
   "room_create",
   "room_assign_teacher",
   "room_edit",

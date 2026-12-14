@@ -12,6 +12,7 @@ import { PageCard } from "../../../components/layout/PageCard";
 import { EnrolledStudentsList } from "../../../components/enrollment/EnrolledStudentsList";
 import { PendingRequestsList } from "../../../components/enrollment/PendingRequestsList";
 import { EmptyState } from "../../../components/ui/EmptyState";
+import { RememberedAccountsCard } from "../../../components/attendance/RememberedAccountsCard";
 
 /**
  * AF-019: the students and their requests on this halaqah (`enrollments_view`).
@@ -139,6 +140,9 @@ export function RoomStudentsSection({
           </div>
         )}
       </PageCard>
+
+      {/* AF-035 (5.9.7): accounts remembered for the students, each with «إزالة» (staff; hidden when none). */}
+      {showActions && manage ? <RememberedAccountsCard roomId={room.id} /> : null}
 
       {mayMove ? (
         <MoveStudentModal

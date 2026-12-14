@@ -101,7 +101,10 @@ export async function isGoogleLoginEnabled(): Promise<boolean> {
 /** AF-009: the only Calendar scope Afifa asks for (plan D3). */
 export const GOOGLE_CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events.owned";
 
-/** Why the calendar permission popup did not give a code. */
+/** AF-035 (plan 5.1): the only Meet permission Afifa asks for. */
+export const GOOGLE_MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created";
+
+/** Why the permission popup did not give a code. */
 export type CalendarCodeErrorReason = "disabled" | "unavailable" | "closed" | "denied";
 
 export class CalendarCodeError extends Error {
@@ -112,6 +115,9 @@ export class CalendarCodeError extends Error {
   }
 }
 
+/** AF-035: the same error, for any permission popup. */
+export { CalendarCodeError as GoogleCodeError };
+
 /** AF-009: load the config and GIS script early so the popup opens inside the click. */
 export function preloadCalendarPopup(): void {
   void loadPublicConfig()
@@ -119,11 +125,15 @@ export function preloadCalendarPopup(): void {
     .catch(() => undefined);
 }
 
+/** AF-035: the same preload, for the Meet permission. */
+export const preloadGooglePopup = preloadCalendarPopup;
+
 /**
- * AF-009: open Google's permission popup (code model) for the calendar scope and
- * resolve with the one-time code. The backend exchanges it for tokens.
+ * AF-009 / AF-035: open Google's permission popup (code model) for one scope
+ * (`include_granted_scopes`, so an earlier grant is kept) and resolve with the
+ * one-time code. The backend exchanges it for tokens.
  */
-export async function requestCalendarCode(loginHint?: string): Promise<string> {
+export async function requestGoogleCode(scope: string, loginHint?: string): Promise<string> {
   const { google_client_id } = await loadPublicConfig();
   if (!google_client_id) throw new CalendarCodeError("disabled");
   await loadGsiScript();
@@ -132,7 +142,7 @@ export async function requestCalendarCode(loginHint?: string): Promise<string> {
   return new Promise<string>((resolve, reject) => {
     const client = oauth2.initCodeClient({
       client_id: google_client_id,
-      scope: GOOGLE_CALENDAR_SCOPE,
+      scope,
       ux_mode: "popup",
       include_granted_scopes: true,
       ...(loginHint ? { login_hint: loginHint } : {}),
@@ -146,4 +156,14 @@ export async function requestCalendarCode(loginHint?: string): Promise<string> {
     });
     client.requestCode();
   });
+}
+
+/** AF-009: the Calendar permission popup. */
+export function requestCalendarCode(loginHint?: string): Promise<string> {
+  return requestGoogleCode(GOOGLE_CALENDAR_SCOPE, loginHint);
+}
+
+/** AF-035: the Meet permission popup (the Meet scope only). */
+export function requestMeetCode(loginHint?: string): Promise<string> {
+  return requestGoogleCode(GOOGLE_MEET_SCOPE, loginHint);
 }

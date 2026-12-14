@@ -1743,6 +1743,7 @@ function LiveSessionPageInner() {
           onOpenChange={setSwitchOpen}
           sessionId={id}
           roomId={sessionDetail.room_id}
+          teacherId={sessionDetail.teacher_id}
           onSwitched={(result) => setMovedToMeet({ code: result.join_code })}
         />
       ) : null}

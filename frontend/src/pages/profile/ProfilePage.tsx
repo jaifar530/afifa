@@ -383,7 +383,8 @@ export function ProfilePage() {
       </PageCard>
       ) : null}
 
-      {can(user, "calendar_connect") ? <GoogleCalendarCard email={user.email} /> : null}
+      {/* AF-035: «ربط Google» (Calendar and Meet). */}
+      {can(user, "calendar_connect") || can(user, "meet_connect") ? <GoogleCalendarCard email={user.email} /> : null}
     </PageShell>
   );
 }

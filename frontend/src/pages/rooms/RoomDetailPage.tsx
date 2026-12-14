@@ -561,7 +561,7 @@ export function RoomDetailPage() {
               mayRegenerate={mayRegenerateJoinLink(user)}
             />
           ) : null}
-          {showActions ? <DeliveryModeCard roomId={room.id} isArchived={isArchived} placeName={room.place_name} /> : null}
+          {showActions ? <DeliveryModeCard roomId={room.id} isArchived={isArchived} placeName={room.place_name} teacherId={room.teacher_id} /> : null}
           {!isArchived ? (
           <div className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

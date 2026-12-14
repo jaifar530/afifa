@@ -411,7 +411,11 @@ describe("AF-024 phase D strings", () => {
       else if (n && typeof n === "object") Object.values(n as Record<string, unknown>).forEach(walk);
     };
     walk(ar);
-    expect(all.filter((v) => v.includes("تسجيل الحضور"))).toEqual([]);
+    // AF-035: two sentences taken word for word from the plan (5.5) describe
+    // what Afifa does automatically («لتسجيل الحضور تلقائيًا»); they are not a
+    // name for taking attendance, so they are left as the plan wrote them.
+    const planVerbatim = new Set([lookup(ar, "meetLink.explainBody"), lookup(ar, "meetLink.broken")]);
+    expect(all.filter((v) => v.includes("تسجيل الحضور") && !planVerbatim.has(v))).toEqual([]);
     expect(lookup(ar, "attendance.pageTitle")).toBe("أخذ الحضور");
     expect(lookup(ar, "attendance.confirm")).toBe("اعتماد الحضور");
     expect(lookup(ar, "attendance.allPresent")).toBe("الكل حاضرات");
@@ -638,5 +642,134 @@ describe("AF-030 join link, delivery and switch strings", () => {
       expect(lookup(dict, "venue.preparing")).toBeUndefined();
       expect(lookup(dict, "venue.connectFirst")).toBeUndefined();
     }
+  });
+});
+
+describe("AF-035 / AF-036 / AF-039 strings", () => {
+  function leaves(node: unknown, prefix: string, out: string[]): string[] {
+    if (typeof node === "string") out.push(prefix);
+    else if (node && typeof node === "object") {
+      for (const [k, v] of Object.entries(node as Record<string, unknown>)) leaves(v, prefix ? `${prefix}.${k}` : k, out);
+    }
+    return out;
+  }
+
+  it("has every new key in Arabic, English and French", () => {
+    const roots = ["meetLink", "googleConnection", "adminGoogleSettings", "adminReminders"];
+    const keys = roots.flatMap((r) => leaves(lookup(ar, r), r, []));
+    keys.push(
+      "session.previousEnded",
+      "session.previousEndedUntitled",
+      "admin.google.grants",
+      "delivery.inPersonHint",
+      "delivery.afifaHint",
+      "delivery.meetHint",
+      ...[
+        "session_auto_completed",
+        "meet_space_created",
+        "meet_space_replaced",
+        "meet_space_retired",
+        "google_connected",
+        "google_disconnected",
+      ].map((a) => `auditLog.actions.${a}`),
+      ...["autoCompletedNext", "stillConnected", "googleScopeCalendar", "googleScopeMeet", "meetSpaceForSession", "meetSpaceForSeries"].map(
+        (d) => `auditLog.details.${d}`,
+      ),
+      ...[
+        "session_reminder_a",
+        "session_reminder_a_time",
+        "session_reminder_b",
+        "session_reminder_b_minutes",
+        "reminder_forecast",
+        "reminder_forecast_detail",
+        "email_month_80",
+        "email_month_80_detail",
+        "google_grants",
+        "google_grants_guard",
+      ].map((k) => `inbox.kinds.${k}`),
+    );
+    expect(keys.length).toBeGreaterThan(120);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it("takes the plan's Arabic word for word (5.5, 5.9.9)", () => {
+    expect(lookup(ar, "meetLink.auto")).toBe("تنشئه عفيفة في حسابكِ على Google");
+    expect(lookup(ar, "meetLink.paste")).toBe("ألصق رابطي");
+    expect(lookup(ar, "meetLink.connectAndCreate")).toBe("اربطي Google وأنشئي الرابط");
+    expect(lookup(ar, "meetLink.newNow")).toBe("رابط جديد الآن");
+    expect(lookup(ar, "meetLink.backToMeet")).toBe("العودة إلى Google Meet");
+    expect(lookup(ar, "session.previousEnded")).toBe("أُنهيت حلقتكِ السابقة «{{title}}» تلقائيًا لأن وقتها انتهى.");
+    expect(lookup(en, "session.previousEnded")).toBe("Your previous session “{{title}}” was ended automatically because its time was over.");
+    expect(lookup(ar, "admin.google.grants")).toBe("أميرات منحن إذن Google: {{n}} من 100 (حد Google إلى أن تنتهي المراجعة)");
+  });
+});
+
+describe("AF-035 W2 strings (attendance from Meet, join page, course field)", () => {
+  it("has every att.meet, course and new join/attendance key in Arabic, English and French", () => {
+    const keys: string[] = [];
+    const walk = (node: unknown, prefix: string) => {
+      if (typeof node === "string") keys.push(prefix);
+      else if (node && typeof node === "object") {
+        for (const [k, v] of Object.entries(node)) walk(v, prefix ? `${prefix}.${k}` : k);
+      }
+    };
+    walk(lookup(ar, "att"), "att");
+    walk(lookup(ar, "course"), "course");
+    keys.push("join.sameAccount", "join.waitingTeacherPhone", "attendance.errors.records_expired");
+    expect(keys.length).toBeGreaterThan(55);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it("takes the plan's 5.9.9 table word for word, Arabic and English", () => {
+    const table: [string, string, string][] = [
+      ["join.sameAccount", "ادخلي Google Meet بحساب Google نفسه الذي تدخلين به عفيفة ({{email}}) حتى يُسجَّل حضوركِ تلقائيًا.", "Enter Google Meet with the same Google account you use for Afifa ({{email}}) so that your attendance is recorded automatically."],
+      ["join.waitingTeacherPhone", "لم تبدأ الأميرة الحلقة بعد. سيظهر زر الدخول هنا عند بدئها.", "The session has not started yet. The button to enter will appear here when it does."],
+      ["att.meet.summary", "{{n}} من {{total}} حاضرات · من Google Meet", "{{n}} of {{total}} present · from Google Meet"],
+      ["att.meet.left", "يحتاج قراركِ: بقيت {{n}} من {{total}}", "Needs your decision: {{n}} of {{total}} left"],
+      ["att.meet.unknownHeading", "في الاجتماع ولم نتعرّف عليهن ({{n}})", "In the meeting and not recognised ({{n}})"],
+      ["att.meet.guest", "ضيفة بلا حساب Google", "Guest without a Google account"],
+      ["att.meet.unregistered", "حساب Google غير مسجّل في عفيفة", "A Google account not registered in Afifa"],
+      ["att.meet.otherUser", "مسجّلة في عفيفة وليست من طالبات هذه السلسلة", "Registered in Afifa, not a student of this series"],
+      ["att.meet.maybe", "ربما: {{name}}", "Perhaps: {{name}}"],
+      ["att.meet.yesHer", "نعم، هي", "Yes, that is her"],
+      ["att.meet.choose", "اختاري طالبة", "Choose a student"],
+      ["att.meet.notMine", "ليست من طالباتي", "Not one of my students"],
+      ["att.meet.thisIsMe", "هذه أنا", "This is me"],
+      ["att.meet.remember", "تذكّري هذا الحساب لها في هذه السلسلة", "Remember this account for her in this series"],
+      ["att.meet.missingHeading", "طالبات لم يظهرن في الاجتماع ({{n}})", "Students not seen in the meeting ({{n}})"],
+      ["att.meet.openedNotSeen", "فتحت رابط عفيفة {{time}} ولم تظهر في Meet", "Opened the Afifa link at {{time}} and was not seen in Meet"],
+      ["att.meet.neverOpened", "لم تفتح الرابط", "Did not open the link"],
+      ["att.meet.shortStay", "حضرت {{m}} دقيقة من {{of}}", "Stayed {{m}} of {{of}} minutes"],
+      ["att.meet.inMeet", "في Google Meet من {{from}} إلى {{to}} ({{m}} د)", "In Google Meet from {{from}} to {{to}} ({{m}} min)"],
+      ["att.meet.viaRemembered", "بحساب آخر أكّدتِه", "Through another account you confirmed"],
+      ["att.meet.notHer", "ليست هي", "That is not her"],
+      ["att.meet.autoConfirmed", "اعتُمد تلقائيًا من Google Meet", "Confirmed automatically from Google Meet"],
+      ["att.meet.autoConfirmedNote", "اعتُمد حضور حلقة اليوم تلقائيًا: {{present}} حاضرة، {{absent}} غائبة.", "Today's attendance was confirmed automatically: {{present}} present, {{absent}} absent."],
+      ["att.meet.autoClosed", "أُغلق تلقائيًا دون مراجعة", "Closed automatically without review"],
+      ["att.meet.reminderLeft", "بقيت {{n}} طالبات تحتاج قراركِ في حضور حلقة اليوم.", "{{n}} students in today's attendance still need your decision."],
+      ["att.meet.notRegisteredNote", "دخلت حلقتكِ مشاركة غير مسجّلة. إن لم تعرفيها فأنشئي رابطًا جديدًا.", "Someone who is not registered was in your session. If you do not know her, make a new link."],
+      ["att.meet.waiting", "ننتظر قائمة الحضور من Google…", "Waiting for the attendance list from Google…"],
+      ["att.meet.none", "لم تصل قائمة من Google؛ هذا ما سجّله رابط عفيفة.", "No list came from Google; this is what the Afifa link recorded."],
+      ["att.meet.refetch", "أعيدي الجلب من Google", "Fetch again from Google"],
+      ["att.meet.editedByTeacher", "عدّلتها الأميرة", "Changed by the circle leader"],
+      ["course.minPresence", "أقل مدة حضور في Google Meet لتُحسب الطالبة حاضرة (% من مدة الحلقة)", "Minimum stay in Google Meet to count as attended (% of the session's length)"],
+    ];
+    expect(table.length).toBe(31);
+    for (const [key, arabic, english] of table) {
+      expect(lookup(ar, key), key).toBe(arabic);
+      expect(lookup(en, key), key).toBe(english);
+    }
+    // 5.9.5's own words for «اعتماد» with nothing left.
+    expect(lookup(ar, "att.meet.confirmNothingLeft")).toBe("اعتماد (لا شيء متبقٍّ)");
   });
 });
