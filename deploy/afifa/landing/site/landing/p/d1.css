@@ -101,7 +101,7 @@ a { color: var(--blue); }
 .say-2::after, .say-4::after { inset-inline-start: auto; inset-inline-end: 34px; }
 @media (prefers-reduced-motion: no-preference) {
   .js .say { animation: pop .5s cubic-bezier(.2, 1.4, .4, 1) both; }
-  .js .say-1 { animation-delay: .6s; } .js .say-2 { animation-delay: 1.5s; } .js .say-3 { animation-delay: 2.4s; } .js .say-4 { animation-delay: 3.3s; }
+  .js .say-1 { animation-delay: .9s; } .js .say-2 { animation-delay: 1.6s; } .js .say-3 { animation-delay: 2.3s; } .js .say-4 { animation-delay: 3s; }
   @keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.8); } to { opacity: 1; transform: none; } }
 }
 
@@ -148,7 +148,8 @@ a { color: var(--blue); }
 
 .services { background: var(--paper); }
 .svc { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2.5rem 4rem; margin-top: clamp(3rem, 6vw, 5rem); }
-.svc article { border-top: 6px solid var(--sage-soft); padding-top: 1rem; }
+.svc article { position: relative; padding-top: calc(1rem + 6px); }
+.svc article::before { content: ""; position: absolute; inset: 0 0 auto; height: 6px; background: var(--sage-soft); }
 .svc-lead { font-weight: 800; font-size: 1.3rem; color: var(--walnut); }
 .svc dl { display: grid; gap: .8rem; margin-top: .5rem; }
 .svc dt { font-weight: 700; color: var(--walnut); }
@@ -291,6 +292,80 @@ a.c-card .c-value { color: var(--blue); font-weight: 600; }
 .jr-stop.is-done i { border-color: var(--brass); background: var(--brass); }
 .jr-stop.is-cur b { font-weight: 800; color: var(--walnut); }
 
+/* entrances. The hero text arrives in order when the page loads (styles only). Below it, an element marked
+   data-rv comes in once as it scrolls into view: d1.js hides what is still below the fold (.rv-h) and starts
+   its move (.rv-a), so without the script, or with reduced motion, nothing is ever hidden. Every move holds
+   only its starting state and fills backwards: when it is over, nothing of it is left on the element.
+   Opacity and transform only (and the stroke of one small arch); nothing changes size or place in the layout. */
+@media (prefers-reduced-motion: no-preference) {
+  :root { --rv-ease: cubic-bezier(.22, .8, .26, 1); --rv-spring: cubic-bezier(.34, 1.3, .64, 1); --rv-s: 1; }
+  [dir="rtl"] { --rv-s: -1; }
+  @keyframes rv-fade { from { opacity: 0; } }
+  @keyframes rv-rise { from { opacity: 0; transform: translateY(var(--rv-y, 20px)); } }
+  /* --rv-x below zero: from the start side of the line; above zero: from its end side (either reading direction) */
+  @keyframes rv-side { from { opacity: 0; transform: translateX(calc(var(--rv-s) * var(--rv-x, -24px))); } }
+  @keyframes rv-grow { from { opacity: 0; transform: translateY(18px) scale(.95); } }
+  @keyframes rv-pop { from { opacity: 0; transform: translateY(10px) scale(var(--rv-k, .84)); } }
+  @keyframes rv-line { from { transform: scaleX(0); } }
+  @keyframes rv-draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+
+  /* hero: badge, title, subtitle, motto, text, buttons */
+  .hero-text > * { animation: rv-rise .65s var(--rv-ease) backwards; --rv-y: 18px; }
+  .hero-text > .kicker { animation-name: rv-pop; animation-duration: .5s; animation-timing-function: var(--rv-spring); }
+  .hero-text > h1 { --rv-y: 26px; animation-duration: .8s; animation-delay: .1s; }
+  .hero-text > .subtitle { animation-delay: .22s; }
+  .hero-text > .slogan { animation-delay: .32s; }
+  .hero-text > .lead { animation-delay: .42s; }
+  .hero-text > .actions { animation-delay: .54s; }
+
+  .rv-h { opacity: 0; }
+  /* --rv-d: the script's delay when several arrive together, so a row of cards comes in one after another */
+  .rv-a { animation: rv-rise .7s var(--rv-ease) var(--rv-d, 0s) backwards; }
+  .rv-a[data-rv="head"] { --rv-y: 28px; animation-duration: .85s; }
+  .rv-a[data-rv="soft"] { --rv-y: 12px; }
+  .rv-a[data-rv="fade"] { animation-name: rv-fade; animation-duration: .9s; }
+  .rv-a[data-rv="card"] { --rv-y: 26px; }
+  .rv-a[data-rv="card"] .c-ico, .rv-a[data-rv="card"] .frame-ico { animation: rv-pop .5s var(--rv-spring) calc(var(--rv-d, 0s) + .25s) backwards; }
+  /* the ladder of roles: each step comes up from further below */
+  .rv-a[data-rv="step"] { --rv-y: 36px; animation-duration: .8s; }
+  .rv-a[data-rv="rule"] { animation-name: rv-side; --rv-x: -16px; }
+  .rv-a[data-rv="pop"] { animation-name: rv-pop; animation-duration: .55s; animation-timing-function: var(--rv-spring); --rv-k: .9; }
+  /* a picture is set down in its place; its caption follows */
+  .rv-a[data-rv="film"] { animation-name: rv-grow; animation-duration: .9s; }
+  .rv-a[data-rv="film"] figcaption { animation: rv-fade .7s ease calc(var(--rv-d, 0s) + .45s) backwards; }
+  /* a block of text: its lines follow one another; beside a picture on a wide screen they come from the outer side */
+  .rv-a[data-rv="text"], .rv-a[data-rv="goal"], .rv-a[data-rv="line"], .rv-a[data-rv="talk"] { animation: none; }
+  .rv-a[data-rv="text"] > * { animation: rv-rise .7s var(--rv-ease) calc(var(--rv-d, 0s) + var(--rv-n, 0) * 90ms) backwards; --rv-y: 16px; }
+  .rv-a[data-rv="text"] > :nth-child(2), .rv-a[data-rv="line"] > :nth-child(2), .rv-a[data-rv="cta"] > :nth-child(2), .rv-a[data-rv="plate"] div > :nth-child(2) { --rv-n: 1; }
+  .rv-a[data-rv="text"] > :nth-child(3), .rv-a[data-rv="line"] > :nth-child(n+3), .rv-a[data-rv="cta"] > :nth-child(n+3), .rv-a[data-rv="plate"] div > :nth-child(3) { --rv-n: 2; }
+  .rv-a[data-rv="text"] > :nth-child(n+4), .rv-a[data-rv="plate"] div > :nth-child(n+4) { --rv-n: 3; }
+  @media (min-width: 1240px) {
+    .rv-a[data-rv="text"] > * { animation-name: rv-side; --rv-x: -28px; }
+    .scene-flip .rv-a[data-rv="text"] > * { --rv-x: 28px; }
+  }
+  /* a goal: its number lands, its words come to it */
+  .rv-a[data-rv="goal"] .goal-num { animation: rv-pop .5s var(--rv-spring) var(--rv-d, 0s) backwards; }
+  .rv-a[data-rv="goal"] p { animation: rv-side .65s var(--rv-ease) calc(var(--rv-d, 0s) + .12s) backwards; --rv-x: 14px; }
+  /* the founder's plate: the arch is drawn in one stroke while her lines appear */
+  .rv-a[data-rv="plate"] { --rv-y: 26px; animation-duration: .8s; }
+  .rv-a[data-rv="plate"] .plate-arch path { animation: rv-draw 1.2s cubic-bezier(.5, 0, .3, 1) calc(var(--rv-d, 0s) + .3s) backwards; }
+  .rv-a[data-rv="plate"] div > * { animation: rv-rise .65s var(--rv-ease) calc(var(--rv-d, 0s) + .25s + var(--rv-n, 0) * 90ms) backwards; --rv-y: 12px; }
+  /* a service: its line is drawn from the start side, its lines follow */
+  .rv-a[data-rv="line"]::before { animation: rv-line .9s cubic-bezier(.45, 0, .2, 1) var(--rv-d, 0s) backwards; transform-origin: 0 50%; }
+  [dir="rtl"] .rv-a[data-rv="line"]::before { transform-origin: 100% 50%; }
+  .rv-a[data-rv="line"] > * { animation: rv-rise .65s var(--rv-ease) calc(var(--rv-d, 0s) + .18s + var(--rv-n, 0) * 90ms) backwards; --rv-y: 14px; }
+  /* speech: a bubble grows out of its tail, the answer after the question */
+  .qa .q, [dir="rtl"] .qa .a { transform-origin: 34px 100%; }
+  .qa .a, [dir="rtl"] .qa .q { transform-origin: calc(100% - 34px) 100%; }
+  .cta-bubble { transform-origin: 14% 100%; }
+  [dir="rtl"] .cta-bubble { transform-origin: 86% 100%; }
+  .rv-a[data-rv="talk"] .bubble { animation: rv-pop .5s var(--rv-spring) var(--rv-d, 0s) backwards; }
+  .rv-a[data-rv="talk"] .a { animation-delay: calc(var(--rv-d, 0s) + .32s); }
+  .rv-a[data-rv="cta"] { animation-name: rv-pop; animation-duration: .6s; animation-timing-function: var(--rv-spring); --rv-k: .93; }
+  .rv-a[data-rv="cta"] > * { animation: rv-rise .6s var(--rv-ease) calc(var(--rv-d, 0s) + .22s + var(--rv-n, 0) * 100ms) backwards; --rv-y: 12px; }
+}
+@media print { .rv-h { opacity: 1 !important; } }
+
 /* support button (AF-026) */
 .fab { position: fixed; inset-block-end: 18px; inset-inline-end: 18px; z-index: 60; display: grid; justify-items: end; gap: .7rem; }
 .fab[hidden], .fab-card[hidden], .fab-link[hidden] { display: none; }
@@ -379,5 +454,14 @@ a.c-card .c-value { color: var(--blue); font-weight: 600; }
   .tile-num .soon { font-size: 1rem; padding-inline: .6rem; }
   .hdr-acts { gap: .5rem; }
   .btn-sm { padding-inline: .9rem; }
+  /* room for the whole name beside the button and the menu on a narrow phone */
+  .hdr-in { gap: .5rem; }
+  .brand { gap: .45rem; }
+}
+@media (max-width: 370px) { .wrap.hdr-in { width: calc(100% - 1.5rem); } }
+@media (max-width: 350px) {
+  .brand { font-size: 1rem; }
+  .brand img { width: 34px; height: 34px; }
+  .btn-sm { padding-inline: .7rem; font-size: .95rem; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }

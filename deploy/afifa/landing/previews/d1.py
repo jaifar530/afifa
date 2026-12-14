@@ -1,5 +1,6 @@
 """AF-028 design 1, «المجلس» (the film): video hero in the initiative's own illustrated style,
-facts as speech bubbles, FAQ as a conversation. Structure only; texts come from the content files."""
+facts as speech bubbles, FAQ as a conversation. Structure only; texts come from the content files.
+An element marked data-rv comes in once as it scrolls into view (d1.js, d1.css "entrances"); the value names the move."""
 from common import (ARCH, P, SECTIONS, V1, burger, contact_items, e, film, font_face, head, icon, menu_panel, numf, other,
                     preview_bar, scripts, star, support_fab, url)
 
@@ -58,7 +59,7 @@ def where(X: dict) -> str:
       <div class="jr" id="where" data-jr>
         <div class="jr-pin">
           <div class="wrap jr-in">
-            <div class="jr-head">
+            <div class="jr-head" data-rv="fade">
               <h3 id="t-where">{e(w["title"])}</h3>
               <p>{e(w["lead"])}</p>
             </div>
@@ -103,11 +104,11 @@ def render(C: dict, X: dict, lang: str) -> str:
     brief = "\n".join(f"            <p>{e(x)}</p>" for x in ab["brief"])
     fo, tm = ab["founder"], ab["team"]
     goals = "\n".join(
-        f'            <li><span class="goal-num" aria-hidden="true">{num(i)}</span><p>{e(x)}</p></li>'
+        f'            <li data-rv="goal"><span class="goal-num" aria-hidden="true">{num(i)}</span><p>{e(x)}</p></li>'
         for i, x in enumerate(ab["goals"]["items"], 1)
     )
     ranks = "\n".join(
-        f"""            <li class="step step-{i}">
+        f"""            <li class="step step-{i}" data-rv="step">
               <p class="step-name">{e(r["name"])}</p>
               <p class="step-label">{e(r["label"])}</p>
               <p>{e(r["text"])}</p>
@@ -120,14 +121,14 @@ def render(C: dict, X: dict, lang: str) -> str:
 
     activities = "\n".join(f"              <li>{star()}<span>{e(x)}</span></li>" for x in sv["activities"]["items"])
     tiles = "\n".join(
-        f"""          <li>
+        f"""          <li data-rv="pop">
             <p class="tile-num">{e(num(it["value"])) if it["value"] is not None else soon}</p>
             <p class="tile-label">{e(it["label"])}</p>
           </li>"""
         for it in hv["items"]
     )
     frames = "\n".join(
-        f"""          <li>
+        f"""          <li data-rv="card">
             <div class="frame">{icon(it["icon"], "frame-ico")}{soon}</div>
             <h3>{e(it["title"])}</h3>
             <p>{e(it["text"])}</p>
@@ -135,7 +136,7 @@ def render(C: dict, X: dict, lang: str) -> str:
         for it in hl["items"]
     )
     talk = "\n".join(
-        f"""          <div class="qa">
+        f"""          <div class="qa" data-rv="talk">
             <h3 class="bubble q">{e(it["q"])}</h3>
             <p class="bubble a">{e(it["a"])}</p>
           </div>"""
@@ -194,20 +195,20 @@ def render(C: dict, X: dict, lang: str) -> str:
 
     <section class="sec about" id="about" aria-labelledby="t-about">
       <div class="wrap">
-        <h2 id="t-about">{e(ab["title"])}</h2>
+        <h2 id="t-about" data-rv="head">{e(ab["title"])}</h2>
         <div class="scene">
-          <div class="scene-text" id="about-brief">
+          <div class="scene-text" id="about-brief" data-rv="text">
             <h3>{e(ab["brief_title"])}</h3>
 {brief}
           </div>
-          <figure class="scene-film">
+          <figure class="scene-film" data-rv="film">
             {circle}
             <figcaption>{e(sv["place"]["items"][1]["text"])}</figcaption>
           </figure>
         </div>
 
-        <article class="plate" id="founder" aria-labelledby="t-founder">
-          <svg class="plate-arch" viewBox="0 0 240 304" aria-hidden="true"><path d="{ARCH}"/></svg>
+        <article class="plate" id="founder" aria-labelledby="t-founder" data-rv="plate">
+          <svg class="plate-arch" viewBox="0 0 240 304" aria-hidden="true"><path d="{ARCH}" pathLength="1"/></svg>
           <div>
             <p class="plate-label">{e(fo["label"])}</p>
             <h3 id="t-founder">{e(fo["name"])}</h3>
@@ -217,45 +218,45 @@ def render(C: dict, X: dict, lang: str) -> str:
         </article>
 
         <div class="vm">
-          <article class="vm-vision" id="vision">
+          <article class="vm-vision" id="vision" data-rv="card">
             <h3>{e(ab["vision"]["title"])}</h3>
             <p>{e(ab["vision"]["text"])}</p>
           </article>
-          <article class="vm-mission" id="mission">
+          <article class="vm-mission" id="mission" data-rv="card">
             <h3>{e(ab["mission"]["title"])}</h3>
             <p>{e(ab["mission"]["text"])}</p>
           </article>
         </div>
 
         <div class="goals" id="goals">
-          <h3>{e(ab["goals"]["title"])}</h3>
+          <h3 data-rv="rise">{e(ab["goals"]["title"])}</h3>
           <ol>
 {goals}
           </ol>
         </div>
 
         <div class="team" id="team">
-          <h3>{e(tm["title"])}</h3>
-          <p class="team-intro">{e(tm["intro"])}</p>
+          <h3 data-rv="rise">{e(tm["title"])}</h3>
+          <p class="team-intro" data-rv="soft">{e(tm["intro"])}</p>
           <ol class="ladder">
 {ranks}
           </ol>
-          <p class="rule"><strong>{e(tm["rule_title"])}:</strong> {e(tm["rule"])}</p>
+          <p class="rule" data-rv="rule"><strong>{e(tm["rule_title"])}:</strong> {e(tm["rule"])}</p>
         </div>
       </div>
     </section>
 
     <section class="sec services" id="services" aria-labelledby="t-services">
       <div class="wrap">
-        <h2 id="t-services">{e(sv["title"])}</h2>
-        <p class="sec-intro">{e(sv["intro"])}</p>
+        <h2 id="t-services" data-rv="head">{e(sv["title"])}</h2>
+        <p class="sec-intro" data-rv="soft">{e(sv["intro"])}</p>
         <div class="scene scene-flip">
-          <div class="scene-text" id="platform">
+          <div class="scene-text" id="platform" data-rv="text">
             <h3>{e(sv["platform"]["title"])}</h3>
             <p>{e(sv["platform"]["text"])}</p>
             <a class="btn" href="/login">{e(sv["platform"]["button"])}</a>
           </div>
-          <figure class="scene-film">
+          <figure class="scene-film" data-rv="film">
             {remote}
             <figcaption>{e(sv["place"]["items"][0]["text"])}</figcaption>
           </figure>
@@ -264,24 +265,24 @@ def render(C: dict, X: dict, lang: str) -> str:
 {where(X)}
       <div class="wrap">
         <div class="svc">
-          <article id="audience">
+          <article id="audience" data-rv="line">
             <h3>{e(sv["audience"]["title"])}</h3>
             <p class="svc-lead">{e(sv["audience"]["lead"])}</p>
             <p>{e(sv["audience"]["text"])}</p>
           </article>
-          <article id="lessons">
+          <article id="lessons" data-rv="line">
             <h3>{e(sv["lessons"]["title"])}</h3>
             <dl>
 {rows(sv["lessons"]["items"])}
             </dl>
           </article>
-          <article id="place">
+          <article id="place" data-rv="line">
             <h3>{e(sv["place"]["title"])}</h3>
             <dl>
 {rows(sv["place"]["items"])}
             </dl>
           </article>
-          <article id="activities">
+          <article id="activities" data-rv="line">
             <h3>{e(sv["activities"]["title"])}</h3>
             <ul class="acts">
 {activities}
@@ -293,8 +294,8 @@ def render(C: dict, X: dict, lang: str) -> str:
 
     <section class="sec harvest" id="harvest" aria-labelledby="t-harvest">
       <div class="wrap">
-        <h2 id="t-harvest">{e(hv["title"])}</h2>
-        <p class="sec-intro">{e(hv["intro"])}</p>
+        <h2 id="t-harvest" data-rv="head">{e(hv["title"])}</h2>
+        <p class="sec-intro" data-rv="soft">{e(hv["intro"])}</p>
         <ul class="tiles">
 {tiles}
         </ul>
@@ -303,8 +304,8 @@ def render(C: dict, X: dict, lang: str) -> str:
 
     <section class="sec reel" aria-labelledby="t-hl">
       <div class="wrap">
-        <h2 id="t-hl">{e(hl["title"])}</h2>
-        <p class="sec-intro">{e(hl["intro"])}</p>
+        <h2 id="t-hl" data-rv="head">{e(hl["title"])}</h2>
+        <p class="sec-intro" data-rv="soft">{e(hl["intro"])}</p>
         <ul class="frames">
 {frames}
         </ul>
@@ -313,17 +314,17 @@ def render(C: dict, X: dict, lang: str) -> str:
 
     <section class="sec contact" id="contact" aria-labelledby="t-contact">
       <div class="wrap">
-        <h2 id="t-contact">{e(ct["title"])}</h2>
-        <p class="sec-intro">{e(ct["intro"])}</p>
+        <h2 id="t-contact" data-rv="head">{e(ct["title"])}</h2>
+        <p class="sec-intro" data-rv="soft">{e(ct["intro"])}</p>
         <ul class="c-grid">
-{contact_items(C)}
+{contact_items(C, li_attr=' data-rv="card"')}
         </ul>
       </div>
     </section>
 
     <section class="sec faq" id="faq" aria-labelledby="t-faq">
       <div class="wrap narrow">
-        <h2 id="t-faq">{e(fq["title"])}</h2>
+        <h2 id="t-faq" data-rv="head">{e(fq["title"])}</h2>
         <div class="talk">
 {talk}
         </div>
@@ -332,7 +333,7 @@ def render(C: dict, X: dict, lang: str) -> str:
 
     <section class="cta" aria-labelledby="t-cta">
       <div class="wrap">
-        <div class="bubble cta-bubble">
+        <div class="bubble cta-bubble" data-rv="cta">
           <h2 id="t-cta">{e(cta["title"])}</h2>
           <p>{e(cta["text"])}</p>
           <div class="actions">
@@ -346,22 +347,22 @@ def render(C: dict, X: dict, lang: str) -> str:
 
   <footer class="foot">
     <div class="wrap foot-in">
-      <div class="foot-brand">
+      <div class="foot-brand" data-rv="soft">
         <span class="foot-logo"><img src="/landing/logo-240.webp" width="56" height="56" alt="" loading="lazy"></span>
         <p>{e(ft["about"])}</p>
       </div>
-      <nav aria-label="{e(ft["sections_label"])}">
+      <nav aria-label="{e(ft["sections_label"])}" data-rv="soft">
 {foot_menu}
       </nav>
-      <nav aria-label="{e(ft["links_label"])}">
+      <nav aria-label="{e(ft["links_label"])}" data-rv="soft">
         <a href="/privacy">{e(ft["privacy"])}</a>
         <a href="/terms">{e(ft["terms"])}</a>
         <a href="/login">{e(ft["login"])}</a>
         <a href="/register">{e(ft["register"])}</a>
         <a href="https://www.instagram.com/al_afifa.7/" rel="noopener">{e(ft["instagram"])}</a>
       </nav>
-      <p class="rights">{e(ft["rights"])}</p>
-      <p class="note">{e(X["film"]["note_drawn"])}</p>
+      <p class="rights" data-rv="fade">{e(ft["rights"])}</p>
+      <p class="note" data-rv="fade">{e(X["film"]["note_drawn"])}</p>
     </div>
   </footer>
 {support_fab(C)}

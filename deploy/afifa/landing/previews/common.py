@@ -11,7 +11,7 @@ LANDING = HERE.parent
 SITE = LANDING / "site"
 P = "/landing/p"  # served by the existing /landing/* route (cached for a day)
 V = "3"  # bump after changing any css/js under site/landing/p that /2 or /3 load
-V1 = "6"  # the same for the files only /1 loads (d1.css, d1.js): /2 and /3 stay byte-identical
+V1 = "7"  # the same for the files only /1 loads (d1.css, d1.js): /2 and /3 stay byte-identical
 AR_DIGITS = "٠١٢٣٤٥٦٧٨٩"
 SECTIONS = ("home", "about", "services", "harvest", "contact", "faq")
 
@@ -169,22 +169,23 @@ def support_fab(C: dict) -> str:
   </div>"""
 
 
-def contact_items(C: dict, cls: str = "c-card") -> str:
-    """Contact entries. E-mail and WhatsApp carry data-support so common.js can fill them (AF-026)."""
+def contact_items(C: dict, cls: str = "c-card", li_attr: str = "") -> str:
+    """Contact entries. E-mail and WhatsApp carry data-support so common.js can fill them (AF-026).
+    li_attr: extra attributes for each <li> (design 1 marks them for its entrances)."""
     soon = e(C["ui"]["soon"])
     out = []
     for it in C["contact"]["items"]:
         inner = f'<span class="c-ico">{icon(it["icon"])}</span><span class="c-title">{e(it["title"])}</span>'
         if it["href"]:
             out.append(
-                f'          <li><a class="{cls}" href="{e(it["href"])}" rel="noopener">{inner}'
+                f'          <li{li_attr}><a class="{cls}" href="{e(it["href"])}" rel="noopener">{inner}'
                 f'<span class="c-value" dir="ltr">{e(it["value"])}</span></a></li>'
             )
         else:
             kind = {"mail": "email", "whatsapp": "whatsapp"}.get(it["icon"])
             attr = f' data-support="{kind}" data-cls="{cls}"' if kind else ""
             out.append(
-                f'          <li><div class="{cls} is-soon"{attr}>{inner}<span class="c-value"><span class="soon">{soon}</span></span></div></li>'
+                f'          <li{li_attr}><div class="{cls} is-soon"{attr}>{inner}<span class="c-value"><span class="soon">{soon}</span></span></div></li>'
             )
     return "\n".join(out)
 
