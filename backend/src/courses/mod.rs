@@ -48,6 +48,9 @@ pub struct Course {
     pub attendance_notice_hour: i16,
     pub teacher_attendance_edit_days: i32,
     pub attendance_certificate_percent: i16,
+    /// AF-035 (plan 5.9.3): the share of the held time a student must stay in
+    /// a Google-made Meet room to count as attended (0..100, default 50).
+    pub meet_min_presence_percent: i16,
     pub published_at: Option<DateTime<Utc>>,
     pub archived_at: Option<DateTime<Utc>>,
     pub cloned_from_id: Option<Uuid>,
@@ -60,7 +63,7 @@ pub const COURSE_COLUMNS: &str = "c.id, c.name_ar, c.name_en, c.academic_year, c
      c.registration_opens_at, c.registration_closes_at, c.teaching_starts_on, c.teaching_ends_on, \
      c.default_capacity, c.default_duration_minutes, c.late_after_minutes, \
      c.attendance_reminder_after_minutes, c.attendance_notice_hour, c.teacher_attendance_edit_days, \
-     c.attendance_certificate_percent, c.published_at, c.archived_at, c.cloned_from_id, \
+     c.attendance_certificate_percent, c.meet_min_presence_percent, c.published_at, c.archived_at, c.cloned_from_id, \
      c.created_at, c.updated_at";
 
 /// Where a course stands (study 4.2): never stored.
@@ -535,6 +538,7 @@ mod tests {
             attendance_notice_hour: 8,
             teacher_attendance_edit_days: 7,
             attendance_certificate_percent: 75,
+            meet_min_presence_percent: 50,
             published_at: Some(utc("2026-12-01T00:00:00Z")),
             archived_at: None,
             cloned_from_id: None,

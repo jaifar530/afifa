@@ -62,8 +62,22 @@ pub const KIND_GOOGLE_GRANTS: &str = "google_grants";
 /// room|session, reason: not_found|no_permission}`. Never the address.
 pub const KIND_MEET_SPACE_REPLACED: &str = "meet_space_replaced";
 
+/// AF-035 (plan 5.9.4): the sheet confirmed itself from Google Meet's list,
+/// for the أميرة (`att.meet.autoConfirmedNote`): `{session_id, room_id,
+/// present, absent}`. Link `/sessions/{id}/attendance`.
+pub const KIND_MEET_ATTENDANCE_AUTO_CONFIRMED: &str = "meet_attendance_auto_confirmed";
+/// AF-035 (plan 5.9.6): AF-024's reminder moment, for a sheet read from
+/// Google with students left (`att.meet.reminderLeft`): `{session_id,
+/// room_id, left}`. Link `/sessions/{id}/attendance`.
+pub const KIND_MEET_ATTENDANCE_LEFT: &str = "meet_attendance_left";
+/// AF-035 (plan 5.8 point 5): someone not registered was in her حلقة («ليست
+/// من طالباتي», or the sheet closed by itself with unassigned participants;
+/// `att.meet.notRegisteredNote`): `{session_id, room_id}`. Link
+/// `/sessions/{id}/attendance`.
+pub const KIND_MEET_ATTENDANCE_UNREGISTERED: &str = "meet_attendance_unregistered";
+
 /// Every kind the website knows how to draw.
-pub const KINDS: [&str; 13] = [
+pub const KINDS: [&str; 16] = [
     KIND_TITLE_REMINDER,
     KIND_ATTENDANCE_DUE,
     KIND_ATTENDANCE_NOTICE,
@@ -77,6 +91,9 @@ pub const KINDS: [&str; 13] = [
     KIND_EMAIL_MONTH_80,
     KIND_GOOGLE_GRANTS,
     KIND_MEET_SPACE_REPLACED,
+    KIND_MEET_ATTENDANCE_AUTO_CONFIRMED,
+    KIND_MEET_ATTENDANCE_LEFT,
+    KIND_MEET_ATTENDANCE_UNREGISTERED,
 ];
 
 /// Adds an entry for `user_id`. With a `dedupe_key` a second call for the

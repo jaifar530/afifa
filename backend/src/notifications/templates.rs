@@ -933,6 +933,14 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                     "Attendance sheet",
                 ),
             };
+            // AF-035 (plan 5.9.6, `att.meet.reminderLeft`): a sheet read from
+            // Google Meet with students left says how many need her decision.
+            let left = match locale {
+                "ar" => "بقيت {{left_count}} طالبات تحتاج قراركِ في حضور حلقة اليوم.",
+                "fr" => "{{left_count}} étudiantes de la séance d'aujourd'hui attendent encore votre décision.",
+                _ => "{{left_count}} students in today's attendance still need your decision.",
+            };
+            let p2 = if vars.values.contains_key("left_count") { left } else { p2 };
             let sheet_url = vars.values.get("sheet_url").cloned().unwrap_or_default();
             let (html, text) = email_layout(
                 locale,
@@ -2286,6 +2294,22 @@ mod tests {
             let r = render(key, "ar", &vars());
             assert!(!r.html.contains("تسجيل الحضور"), "{key}");
         }
+    }
+
+    /// AF-035 (plan 5.9.6): the reminder of a sheet read from Google Meet with
+    /// students left says how many (`att.meet.reminderLeft`); without the
+    /// count it is AF-024's text.
+    #[test]
+    fn attendance_reminder_left_line() {
+        let r = render("attendance_reminder", "ar", &vars().with("left_count", "3"));
+        assert!(r.text.contains("بقيت 3 طالبات تحتاج قراركِ في حضور حلقة اليوم."), "{}", r.text);
+        assert!(!r.text.contains("اعتماد الحضور"), "the left line replaces the instruction");
+        let r = render("attendance_reminder", "en", &vars().with("left_count", "3"));
+        assert!(r.text.contains("3 students in today's attendance still need your decision."), "{}", r.text);
+        let r = render("attendance_reminder", "fr", &vars().with("left_count", "3"));
+        assert!(r.text.contains("3 étudiantes"), "{}", r.text);
+        let r = render("attendance_reminder", "ar", &vars());
+        assert!(r.text.contains("اعتماد الحضور") && !r.text.contains("بقيت"), "{}", r.text);
     }
 
     #[test]

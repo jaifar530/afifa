@@ -617,6 +617,7 @@ pub fn build_router(state: AppState) -> Router {
             get(handlers::recordings::usage),
         )
         .merge(crate::google::routes())
+        .merge(handlers::meet_attendance::routes())
         .merge(handlers::join_link::routes())
         .with_state(state)
         .layer(cors)

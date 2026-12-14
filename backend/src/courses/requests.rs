@@ -805,6 +805,7 @@ mod tests {
             attendance_notice_hour: 8,
             teacher_attendance_edit_days: 7,
             attendance_certificate_percent: 75,
+            meet_min_presence_percent: 50,
             published_at: Some(utc("2026-11-01T00:00:00Z")),
             archived_at: None,
             cloned_from_id: None,

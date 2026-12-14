@@ -135,6 +135,8 @@ pub fn spawn_background_tasks(state: AppState) -> Result<()> {
     });
 
     crate::google::spawn_background(state.clone());
+    // AF-035 (plan 5.9): the attendance reading from Google Meet.
+    crate::attendance::meet::spawn(state.clone());
 
     // AF-030 review L8: Meet حلقات in progress keep no LiveKit room after a
     // restart (the delayed close of a switch does not survive one).

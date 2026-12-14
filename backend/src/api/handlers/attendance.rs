@@ -38,7 +38,7 @@ use crate::in_app;
 
 type ApiResult<T> = Result<T, CodedError>;
 
-fn denial(d: Denial) -> CodedError {
+pub(crate) fn denial(d: Denial) -> CodedError {
     match d {
         Denial::Forbidden => CodedError::new(StatusCode::FORBIDDEN, "forbidden"),
         Denial::Disabled => CodedError::new(StatusCode::FORBIDDEN, authz::PERMISSION_DISABLED)
@@ -49,7 +49,7 @@ fn denial(d: Denial) -> CodedError {
 
 /// The actor's relation to the حلقة's series (404 for a supervisor outside
 /// her scope, 403 for another teacher or a student).
-async fn relation(state: &AppState, auth: &AuthenticatedUser, facts: &SessionFacts) -> ApiResult<RoomRelation> {
+pub(crate) async fn relation(state: &AppState, auth: &AuthenticatedUser, facts: &SessionFacts) -> ApiResult<RoomRelation> {
     let relation = authz::teacher_relation(&state.db, auth.actor(), facts.teacher_id)
         .await
         .map_err(CodedError::from)?;
@@ -63,7 +63,7 @@ async fn relation(state: &AppState, auth: &AuthenticatedUser, facts: &SessionFac
 /// مشرفة behind `supervisor_edit_attendance`, the admin. Fix pass 1 (finding
 /// 11): on a free room (`course_room` false) the مشرفة only views, as AF-019
 /// gave her; D34 is for course حلقات.
-fn editor_of(auth: &AuthenticatedUser, relation: RoomRelation, course_room: bool) -> Result<Editor, Denial> {
+pub(crate) fn editor_of(auth: &AuthenticatedUser, relation: RoomRelation, course_room: bool) -> Result<Editor, Denial> {
     match relation {
         RoomRelation::Admin => Ok(Editor::Admin),
         RoomRelation::Owner => relation.check(auth.actor(), Permission::AttendanceEdit).map(|_| Editor::Owner),
@@ -75,14 +75,14 @@ fn editor_of(auth: &AuthenticatedUser, relation: RoomRelation, course_room: bool
     }
 }
 
-async fn load(state: &AppState, id: Uuid) -> ApiResult<SessionFacts> {
+pub(crate) async fn load(state: &AppState, id: Uuid) -> ApiResult<SessionFacts> {
     attendance::load_facts(&state.db, id)
         .await?
         .ok_or_else(|| CodedError::new(StatusCode::NOT_FOUND, "not_found"))
 }
 
 /// The sheet as the website draws it.
-async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: DateTime<Utc>) -> ApiResult<Value> {
+pub(crate) async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: DateTime<Utc>) -> ApiResult<Value> {
     let facts = load(state, id).await?;
     let rel = relation(state, auth, &facts).await?;
     let course = attendance::course_of(&state.db, &facts).await?;
@@ -93,9 +93,17 @@ async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: D
         .map(|r| r.late_after_minutes)
         .unwrap_or(rules::DEFAULT_LATE_AFTER_MINUTES);
     let mut rows = attendance::load_rows(&state.db, id, kind).await?;
+    // AF-035 (plan 5.9.8): once Google's list is read, an undecided student
+    // was not in the room (or stayed too little): the proposal is «غائبة»,
+    // whatever the link openings say.
+    let meet_read = attendance::meet::read_for_sheet(&state.db, id).await?;
     for row in &mut rows {
         if row.status.is_none() {
-            row.proposed = rules::proposal(kind, facts.scheduled_at, late_after, row.joined_at);
+            row.proposed = if meet_read {
+                Some(Status::Absent)
+            } else {
+                rules::proposal(kind, facts.scheduled_at, late_after, row.joined_at)
+            };
         }
     }
     let due_at = rules::due_at(facts.scheduled_at, facts.duration_minutes);
@@ -125,6 +133,15 @@ async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: D
         .as_ref()
         .map(|c| c.timezone.clone())
         .unwrap_or_else(|| facts.room_timezone.clone());
+    // AF-035 (build notes 1.4): Google's list for a حلقة in a Google-made room.
+    let meet = attendance::meet::sheet_block(
+        &state.db,
+        id,
+        refusal.is_none(),
+        kind == attendance::SheetKind::Meet,
+        now,
+    )
+    .await?;
     Ok(json!({
         "session_id": facts.id,
         "room_id": facts.room_id,
@@ -162,6 +179,7 @@ async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: D
         "edit_until": edit_until,
         "can_confirm_now": facts.course_id.is_some() && now >= facts.scheduled_at,
         "rows": rows,
+        "meet": meet,
     }))
 }
 

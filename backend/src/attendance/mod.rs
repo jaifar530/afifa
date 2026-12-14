@@ -10,6 +10,8 @@
 //! "Open" (due and not resolved) is decided in SQL by [`open_where`], shared
 //! by the reminder jobs, the banners, the lists and the certificate check.
 
+pub mod meet;
+pub mod meet_rules;
 pub mod rules;
 
 use chrono::{DateTime, Utc};
@@ -186,6 +188,13 @@ pub struct SheetRow {
     /// («دخلت الغرفة 16:01، ثم فتحت رابط Meet 16:25»).
     pub link_openings: i64,
     pub first_link_opening_at: Option<DateTime<Utc>>,
+    /// AF-035 (plan 5.9): Google Meet's facts on her row: her stay in seconds,
+    /// how her account was tied to her (`google_id` | `remembered` |
+    /// `teacher`), her first joining and last leaving.
+    pub present_seconds: Option<i32>,
+    pub matched_by: Option<String>,
+    pub meet_first_joined_at: Option<DateTime<Utc>>,
+    pub meet_last_left_at: Option<DateTime<Utc>>,
 }
 
 /// SQL (on `session_attendance sa`, `join_link_hits h`, the mode bound as
@@ -203,7 +212,8 @@ pub async fn load_rows(
     sqlx::query_as::<_, SheetRow>(&format!(
         "SELECT sa.student_id, u.name AS student_name, {full} AS student_full_name, sa.status, \
          sa.attendance_note, sa.joined_at, sa.left_at, sa.join_clicks, sa.attendance_source, \
-         mu.name AS marked_by_name, sa.marked_at, \
+         mu.name AS marked_by_name, sa.marked_at, sa.present_seconds, sa.matched_by, \
+         sa.meet_first_joined_at, sa.meet_last_left_at, \
          (SELECT COUNT(*) FROM join_link_hits h WHERE {OPENINGS_WHERE}) AS link_openings, \
          (SELECT MIN(h.hit_at) FROM join_link_hits h WHERE {OPENINGS_WHERE}) AS first_link_opening_at \
          FROM session_attendance sa JOIN users u ON u.id = sa.student_id \
@@ -426,6 +436,9 @@ pub async fn write(
                     )
                     .await?;
                 }
+                // AF-035: undecided participants of a Meet reading become
+                // «غير مسجّلة»; the sheet was confirmed by a person.
+                meet::on_confirmed_by_person(&mut tx, session_id, actor_id, now).await?;
                 // The first confirmation is the fact (D28); corrections keep it.
                 sqlx::query(
                     "UPDATE sessions SET attendance_confirmed_at = COALESCE(attendance_confirmed_at, $2), \
@@ -494,7 +507,7 @@ pub async fn write(
 /// "Confirming at any point stops what has not been sent" (D32, D33): the
 /// reminder e-mail still waiting in the queue is dropped, and the in-app
 /// entries about this حلقة are marked read.
-async fn settle_chase(conn: &mut PgConnection, session_id: Uuid, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
+pub(crate) async fn settle_chase(conn: &mut PgConnection, session_id: Uuid, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE notifications SET status = 'dropped', last_error = 'attendance resolved' \
          WHERE status = 'queued' AND id IN ( \
@@ -506,7 +519,7 @@ async fn settle_chase(conn: &mut PgConnection, session_id: Uuid, now: DateTime<U
     .await?;
     sqlx::query(
         "UPDATE in_app_notifications SET read_at = $2 \
-         WHERE read_at IS NULL AND kind IN ('attendance_due', 'attendance_notice') \
+         WHERE read_at IS NULL AND kind IN ('attendance_due', 'attendance_notice', 'meet_attendance_left') \
          AND payload->>'session_id' = $1::text",
     )
     .bind(session_id)
