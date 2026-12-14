@@ -50,6 +50,9 @@ pub struct AdminSettings {
     /// AF-030: حلقات may be held on Google Meet (pasted link). Off: every
     /// حلقة behaves as the Afifa room and the Meet choice is refused.
     pub meet_delivery_enabled: bool,
+    /// AF-035 (build notes 1.2): the Google switches, one flattened block.
+    #[serde(flatten)]
+    pub google: crate::google::settings::GoogleSettings,
 }
 
 #[derive(Deserialize)]
@@ -68,6 +71,9 @@ pub struct AdminSettingsUpdate {
     pub support_email: Option<String>,
     #[serde(default)]
     pub meet_delivery_enabled: Option<bool>,
+    /// AF-035: the Google switches (super admin), one flattened block.
+    #[serde(flatten)]
+    pub google: crate::google::settings::GoogleSettingsUpdate,
 }
 
 /// AF-031: the page and the support contact (`operations_settings`).
@@ -88,6 +94,7 @@ async fn load(state: &AppState) -> Result<AdminSettings, StatusError> {
     let check = university_email::check_enabled(&state.db).await.map_err(server_error)?;
     let (support_enabled, whatsapp, email) = support_contact(&state.db).await.map_err(server_error)?;
     let meet = crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)?;
+    let google = crate::google::settings::load(&state.db).await.map_err(server_error)?;
     Ok(AdminSettings {
         male_registration_open: open,
         university_email_check: check,
@@ -95,6 +102,7 @@ async fn load(state: &AppState) -> Result<AdminSettings, StatusError> {
         support_whatsapp: whatsapp.unwrap_or_default(),
         support_email: email.unwrap_or_default(),
         meet_delivery_enabled: meet,
+        google,
     })
 }
 
@@ -156,10 +164,16 @@ pub async fn put_settings(
     // (AF-031 plan 2: the Meet switches stay with the super admin).
     let touches_switch = req.male_registration_open.is_some()
         || req.university_email_check.is_some()
-        || req.meet_delivery_enabled.is_some();
+        || req.meet_delivery_enabled.is_some()
+        // AF-035: every Google setting is a platform-wide switch.
+        || req.google.touches();
     if touches_switch && !auth.can(crate::authz::Permission::AppSettings) {
         return Err(CodedError::new(StatusCode::FORBIDDEN, APP_SETTINGS_REQUIRED));
     }
+    // AF-035: out-of-range values refuse the whole body before any write.
+    req.google
+        .validate()
+        .map_err(|code| StatusError::new(StatusCode::BAD_REQUEST, code))?;
     let whatsapp = match req.support_whatsapp.as_deref() {
         Some(v) => Some(normalize_whatsapp(v).map_err(|code| StatusError::new(StatusCode::BAD_REQUEST, code))?),
         None => None,
@@ -193,6 +207,11 @@ pub async fn put_settings(
             on,
         )
         .await?;
+    }
+    if req.google.touches() {
+        crate::google::settings::apply(&state.db, &auth, ip, &req.google)
+            .await
+            .map_err(server_error)?;
     }
     if req.support_enabled.is_some() || whatsapp.is_some() || email.is_some() {
         change_support_contact(&state, &auth, ip, req.support_enabled, whatsapp, email).await?;

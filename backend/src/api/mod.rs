@@ -59,6 +59,9 @@ pub struct AppState {
     /// to Google Meet ([`crate::join_link::switch::GRACE`]); a field so tests
     /// can shorten it.
     pub venue_switch_grace: std::time::Duration,
+    /// AF-035: the Google Meet REST API (the real client against
+    /// `GOOGLE_MEET_API_BASE`); a field so tests can put a fake in.
+    pub meet: Arc<dyn crate::google::meet::MeetApi>,
 }
 
 impl AppState {
@@ -83,6 +86,8 @@ impl AppState {
             config.certificates,
         ));
         let recording = crate::recording::RecordingDeps::from_config(&config.recording, livekit.clone());
+        let db_for_meet = db.clone();
+        let config_for_meet = config.google.clone();
         Self {
             db,
             storage,
@@ -104,6 +109,10 @@ impl AppState {
                 std::time::Duration::from_secs(60),
             )),
             venue_switch_grace: crate::join_link::switch::GRACE,
+            meet: Arc::new(crate::google::meet::GoogleMeetClient::new(
+                db_for_meet,
+                config_for_meet,
+            )),
         }
     }
 

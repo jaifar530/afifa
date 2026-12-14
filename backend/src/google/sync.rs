@@ -298,6 +298,7 @@ struct JobRow {
 struct CredRow {
     refresh_token_enc: Vec<u8>,
     status: String,
+    scopes: String,
 }
 
 #[derive(Debug)]
@@ -544,7 +545,7 @@ impl CalendarSync {
 
     async fn process_job(&self, job: &JobRow) -> JobOutcome {
         let cred: Option<CredRow> = match sqlx::query_as(
-            "SELECT refresh_token_enc, status FROM google_credentials WHERE user_id = $1",
+            "SELECT refresh_token_enc, status, scopes FROM google_credentials WHERE user_id = $1",
         )
         .bind(job.organizer_id)
         .fetch_optional(&self.db)
@@ -556,6 +557,11 @@ impl CalendarSync {
         let Some(cred) = cred.filter(|c| c.status == "active") else {
             return JobOutcome::Skipped("credential_inactive".into());
         };
+        // AF-035: a credential granted for Google Meet only has no calendar
+        // to write to; its jobs are skipped and the credential stays as it is.
+        if !oauth::scope_contains_calendar(Some(&cred.scopes)) {
+            return JobOutcome::Skipped("calendar_scope_missing".into());
+        }
         if self.cfg.token_key.is_none() {
             return JobOutcome::Retry {
                 delay: StdDuration::from_secs(300),
@@ -688,63 +694,7 @@ impl CalendarSync {
     }
 
     async fn process_revocations(&self) -> Result<usize, sqlx::Error> {
-        let Some(key) = self.cfg.token_key else {
-            return Ok(0);
-        };
-        let rows: Vec<(Uuid, Option<Uuid>, Vec<u8>, i32)> = sqlx::query_as(
-            "SELECT id, user_id, refresh_token_enc, attempts FROM google_token_revocations \
-             WHERE run_after <= now() ORDER BY created_at LIMIT 20",
-        )
-        .fetch_all(&self.db)
-        .await?;
-        let mut revoked = 0;
-        for (id, owner, blob, attempts) in rows {
-            // The token was encrypted for its owner (associated data).
-            let decrypted = match owner {
-                Some(owner) => crypto::decrypt_str(&key, owner, &blob),
-                None => Err(crypto::CryptoError::Decrypt),
-            };
-            let token = match decrypted {
-                Ok(t) => t,
-                Err(_) => {
-                    tracing::warn!(revocation = %id, "cannot decrypt a token queued for revocation; dropped");
-                    sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
-                        .bind(id)
-                        .execute(&self.db)
-                        .await?;
-                    continue;
-                }
-            };
-            match oauth::revoke_token(&self.http, &self.cfg, &token).await {
-                Ok(()) | Err(OAuthError::InvalidGrant) | Err(OAuthError::Rejected(_)) => {
-                    sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
-                        .bind(id)
-                        .execute(&self.db)
-                        .await?;
-                    revoked += 1;
-                }
-                Err(OAuthError::Transient(e)) => {
-                    if attempts + 1 >= MAX_ATTEMPTS {
-                        tracing::warn!(revocation = %id, error = %e, "token revocation gave up");
-                        sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
-                            .bind(id)
-                            .execute(&self.db)
-                            .await?;
-                    } else {
-                        sqlx::query(
-                            "UPDATE google_token_revocations SET attempts = attempts + 1, last_error = $2, \
-                             run_after = now() + make_interval(secs => $3::double precision) WHERE id = $1",
-                        )
-                        .bind(id)
-                        .bind(e)
-                        .bind(backoff_delay(attempts + 1).as_secs_f64())
-                        .execute(&self.db)
-                        .await?;
-                    }
-                }
-            }
-        }
-        Ok(revoked)
+        process_revocations(&self.db, &self.cfg, &self.http, None).await
     }
 
     // ─────────────── reconcile ───────────────
@@ -1705,6 +1655,77 @@ impl CalendarSync {
         }
         Ok(matched)
     }
+}
+
+/// Revokes at Google the refresh tokens queued by a disconnect (all due ones,
+/// or only `only_user`'s). Shared by the calendar worker and, AF-035, by the
+/// disconnect itself and the revocation loop that runs when Calendar is off
+/// but the Meet API is configured ([`super::spawn_background`]): Meet-only
+/// credentials are revoked without the calendar worker.
+pub async fn process_revocations(
+    db: &PgPool,
+    cfg: &GoogleConfig,
+    http: &reqwest::Client,
+    only_user: Option<Uuid>,
+) -> Result<usize, sqlx::Error> {
+    let Some(key) = cfg.token_key else {
+        return Ok(0);
+    };
+    let rows: Vec<(Uuid, Option<Uuid>, Vec<u8>, i32)> = sqlx::query_as(
+        "SELECT id, user_id, refresh_token_enc, attempts FROM google_token_revocations \
+         WHERE run_after <= now() AND ($1::uuid IS NULL OR user_id = $1) ORDER BY created_at LIMIT 20",
+    )
+    .bind(only_user)
+    .fetch_all(db)
+    .await?;
+    let mut revoked = 0;
+    for (id, owner, blob, attempts) in rows {
+        // The token was encrypted for its owner (associated data).
+        let decrypted = match owner {
+            Some(owner) => crypto::decrypt_str(&key, owner, &blob),
+            None => Err(crypto::CryptoError::Decrypt),
+        };
+        let token = match decrypted {
+            Ok(t) => t,
+            Err(_) => {
+                tracing::warn!(revocation = %id, "cannot decrypt a token queued for revocation; dropped");
+                sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
+                    .bind(id)
+                    .execute(db)
+                    .await?;
+                continue;
+            }
+        };
+        match oauth::revoke_token(http, cfg, &token).await {
+            Ok(()) | Err(OAuthError::InvalidGrant) | Err(OAuthError::Rejected(_)) => {
+                sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
+                    .bind(id)
+                    .execute(db)
+                    .await?;
+                revoked += 1;
+            }
+            Err(OAuthError::Transient(e)) => {
+                if attempts + 1 >= MAX_ATTEMPTS {
+                    tracing::warn!(revocation = %id, error = %e, "token revocation gave up");
+                    sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
+                        .bind(id)
+                        .execute(db)
+                        .await?;
+                } else {
+                    sqlx::query(
+                        "UPDATE google_token_revocations SET attempts = attempts + 1, last_error = $2, \
+                         run_after = now() + make_interval(secs => $3::double precision) WHERE id = $1",
+                    )
+                    .bind(id)
+                    .bind(e)
+                    .bind(backoff_delay(attempts + 1).as_secs_f64())
+                    .execute(db)
+                    .await?;
+                }
+            }
+        }
+    }
+    Ok(revoked)
 }
 
 /// Spawn the 10-second worker loop.

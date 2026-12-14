@@ -13,9 +13,15 @@ use base64::Engine;
 pub const DEFAULT_OAUTH_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 pub const DEFAULT_OAUTH_REVOKE_URL: &str = "https://oauth2.googleapis.com/revoke";
 pub const DEFAULT_CALENDAR_API_BASE: &str = "https://www.googleapis.com/calendar/v3";
+/// AF-035: the Google Meet REST API (`GOOGLE_MEET_API_BASE`).
+pub const DEFAULT_MEET_API_BASE: &str = "https://meet.googleapis.com/v2";
 
 /// The only Calendar scope Afifa asks for (plan D3).
 pub const CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar.events.owned";
+
+/// AF-035 (plan 5.1): the only Meet permission Afifa asks for. It creates a
+/// room and reads and changes only the rooms Afifa made.
+pub const MEET_SCOPE: &str = "https://www.googleapis.com/auth/meetings.space.created";
 
 /// Current version of `GOOGLE_TOKEN_KEY`, stored next to every encrypted token.
 pub const TOKEN_KEY_VERSION: i16 = 1;
@@ -42,6 +48,8 @@ pub struct GoogleConfig {
     pub oauth_revoke_url: String,
     /// `GOOGLE_CALENDAR_API_BASE` (no trailing slash).
     pub calendar_api_base: String,
+    /// AF-035: `GOOGLE_MEET_API_BASE` (no trailing slash).
+    pub meet_api_base: String,
     /// `GOOGLE_OAUTH_REDIRECT_URI` used in the code exchange. GIS popup mode:
     /// `postmessage` (default) or the page origin; live test T1.3 decides.
     pub redirect_uri: String,
@@ -120,6 +128,9 @@ impl GoogleConfig {
             calendar_api_base: env_nonempty("GOOGLE_CALENDAR_API_BASE")
                 .map(|s| s.trim_end_matches('/').to_string())
                 .unwrap_or_else(|| DEFAULT_CALENDAR_API_BASE.to_string()),
+            meet_api_base: env_nonempty("GOOGLE_MEET_API_BASE")
+                .map(|s| s.trim_end_matches('/').to_string())
+                .unwrap_or_else(|| DEFAULT_MEET_API_BASE.to_string()),
             redirect_uri: env_nonempty("GOOGLE_OAUTH_REDIRECT_URI")
                 .unwrap_or_else(|| "postmessage".to_string()),
             meet_poll_delay_secs: 5,
@@ -139,6 +150,7 @@ impl GoogleConfig {
             oauth_token_url: DEFAULT_OAUTH_TOKEN_URL.to_string(),
             oauth_revoke_url: DEFAULT_OAUTH_REVOKE_URL.to_string(),
             calendar_api_base: DEFAULT_CALENDAR_API_BASE.to_string(),
+            meet_api_base: DEFAULT_MEET_API_BASE.to_string(),
             redirect_uri: "postmessage".to_string(),
             meet_poll_delay_secs: 5,
         }
@@ -155,6 +167,13 @@ impl GoogleConfig {
     /// Meet venue can be chosen: the calendar works and Meet is switched on.
     pub fn meet_ready(&self) -> bool {
         self.calendar_ready() && self.meet_enabled
+    }
+
+    /// AF-035 (plan 5.6): Afifa can make Meet rooms through the Meet API: the
+    /// client ID, client secret and token key are present. Independent of the
+    /// calendar; who may use it is the admin switch `meet_auto_mode`.
+    pub fn meet_api_ready(&self) -> bool {
+        self.client_id.is_some() && self.client_secret.is_some() && self.token_key.is_some()
     }
 }
 
@@ -178,6 +197,7 @@ impl fmt::Debug for GoogleConfig {
             .field("oauth_token_url", &self.oauth_token_url)
             .field("oauth_revoke_url", &self.oauth_revoke_url)
             .field("calendar_api_base", &self.calendar_api_base)
+            .field("meet_api_base", &self.meet_api_base)
             .field("redirect_uri", &self.redirect_uri)
             .finish()
     }
@@ -238,6 +258,19 @@ mod tests {
         assert!(cfg.meet_ready());
         cfg.calendar_enabled = false;
         assert!(!cfg.meet_ready(), "Meet needs the calendar");
+    }
+
+    #[test]
+    fn meet_api_needs_the_client_and_the_key_but_not_the_calendar() {
+        let mut cfg = GoogleConfig::disabled();
+        assert!(!cfg.meet_api_ready());
+        cfg.client_id = Some("id".into());
+        cfg.client_secret = Some("secret".into());
+        assert!(!cfg.meet_api_ready(), "no key yet");
+        cfg.token_key = Some([0u8; 32]);
+        assert!(cfg.meet_api_ready());
+        assert!(!cfg.calendar_ready(), "the calendar stays off");
+        assert_eq!(GoogleConfig::disabled().meet_api_base, DEFAULT_MEET_API_BASE);
     }
 
     #[test]

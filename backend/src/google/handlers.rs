@@ -14,10 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use super::config::TOKEN_KEY_VERSION;
-use super::oauth::{self, OAuthError};
+use super::oauth;
 use super::sync::{self, VENUE_LIVEKIT, VENUE_MEET};
-use super::{crypto, http_client};
 use crate::api::extractors::{AuthenticatedUser, ClientIp};
 use crate::api::AppState;
 use crate::authz::{self, Permission};
@@ -103,7 +101,11 @@ async fn status_for(state: &AppState, user_id: Uuid) -> ApiResult<CalendarStatus
     .fetch_one(&state.db)
     .await
     .map_err(server_error)?;
-    let connected = row.as_ref().map(|r| r.status != "revoked").unwrap_or(false);
+    // AF-035: a connection granted for Google Meet only is not a calendar one.
+    let connected = row
+        .as_ref()
+        .map(|r| r.status != "revoked" && oauth::scope_contains_calendar(Some(&r.scopes)))
+        .unwrap_or(false);
     Ok(CalendarStatusResponse {
         enabled: cfg.calendar_ready(),
         // AF-030: Meet no longer needs the calendar; the admin switch decides.
@@ -131,6 +133,9 @@ pub async fn calendar_status(
 
 /// `POST /api/google/calendar/connect` with `{"code": "<one-time code>"}`.
 /// Needs `X-Requested-With: XmlHttpRequest` (Google's code-model CSRF guard).
+/// AF-035: the calendar form of `POST /api/google/connect`
+/// ([`super::connection::perform_connect`]), with AF-009's answer and codes;
+/// `calendar_sync_mode` decides who is offered it (`403 not_offered`).
 pub async fn connect_calendar(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
@@ -138,103 +143,16 @@ pub async fn connect_calendar(
     Json(req): Json<ConnectRequest>,
 ) -> ApiResult<Json<CalendarStatusResponse>> {
     require(&auth, Permission::CalendarConnect)?;
-    let cfg = &state.config.google;
-    if !cfg.calendar_ready() {
-        return Err(err(StatusCode::CONFLICT, "google_calendar_disabled"));
-    }
-    let xrw = headers
-        .get("x-requested-with")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default();
-    if !xrw.eq_ignore_ascii_case("XmlHttpRequest") {
-        return Err(err(StatusCode::BAD_REQUEST, "requested_with_required"));
-    }
-    let code = req.code.trim();
-    if code.is_empty() || code.len() > 2048 {
-        return Err(err(StatusCode::BAD_REQUEST, "invalid_code"));
-    }
-
-    let tokens = match oauth::exchange_code(http_client(), cfg, code).await {
-        Ok(t) => t,
-        Err(OAuthError::InvalidGrant) => return Err(err(StatusCode::BAD_REQUEST, "invalid_code")),
-        Err(OAuthError::Rejected(e)) => {
-            tracing::warn!(error = %e, "Google refused the code exchange");
-            return Err(err(StatusCode::BAD_GATEWAY, "google_rejected"));
-        }
-        Err(OAuthError::Transient(e)) => {
-            tracing::warn!(error = %e, "Google token endpoint unavailable");
-            return Err(err(StatusCode::BAD_GATEWAY, "google_unavailable"));
-        }
-    };
-    if !oauth::scope_contains_calendar(tokens.scope.as_deref()) {
-        // The user unticked the calendar permission: store nothing.
-        return Err(err(StatusCode::BAD_REQUEST, "calendar_scope_missing"));
-    }
-    let key = cfg.token_key.expect("calendar_ready checks the key");
-    let identity = tokens.id_token.as_deref().and_then(oauth::id_token_identity);
-    let (google_sub, google_email) = match identity {
-        Some((sub, email)) => (Some(sub), email),
-        None => (None, None),
-    };
-    let scopes = tokens.scope.clone().unwrap_or_default();
-
-    let mut tx = state.db.begin().await.map_err(server_error)?;
-    match tokens.refresh_token.as_deref() {
-        Some(refresh) => {
-            let blob = crypto::encrypt_str(&key, auth.id, refresh).map_err(server_error)?;
-            sqlx::query(
-                "INSERT INTO google_credentials \
-                   (user_id, google_sub, google_email, refresh_token_enc, key_version, scopes, status) \
-                 VALUES ($1, $2, $3, $4, $5, $6, 'active') \
-                 ON CONFLICT (user_id) DO UPDATE SET google_sub = EXCLUDED.google_sub, \
-                   google_email = EXCLUDED.google_email, refresh_token_enc = EXCLUDED.refresh_token_enc, \
-                   key_version = EXCLUDED.key_version, scopes = EXCLUDED.scopes, status = 'active', \
-                   connected_at = now(), last_error = NULL, paused_until = NULL",
-            )
-            .bind(auth.id)
-            .bind(&google_sub)
-            .bind(&google_email)
-            .bind(&blob)
-            .bind(TOKEN_KEY_VERSION)
-            .bind(&scopes)
-            .execute(&mut *tx)
-            .await
-            .map_err(server_error)?;
-        }
-        None => {
-            // Google sends a refresh token only on first consent. Keep ours if we have one.
-            let updated = sqlx::query(
-                "UPDATE google_credentials SET scopes = $2, status = 'active', last_error = NULL, \
-                 paused_until = NULL, google_sub = COALESCE($3, google_sub), \
-                 google_email = COALESCE($4, google_email) WHERE user_id = $1",
-            )
-            .bind(auth.id)
-            .bind(&scopes)
-            .bind(&google_sub)
-            .bind(&google_email)
-            .execute(&mut *tx)
-            .await
-            .map_err(server_error)?
-            .rows_affected();
-            if updated == 0 {
-                return Err(err(StatusCode::BAD_REQUEST, "refresh_token_missing"));
-            }
-        }
-    }
-    sqlx::query("INSERT INTO google_calendar_grants (user_id) VALUES ($1) ON CONFLICT DO NOTHING")
-        .bind(auth.id)
-        .execute(&mut *tx)
-        .await
-        .map_err(server_error)?;
-    // A revocation still waiting would cancel this new grant at Google.
-    sqlx::query("DELETE FROM google_token_revocations WHERE user_id = $1")
-        .bind(auth.id)
-        .execute(&mut *tx)
-        .await
-        .map_err(server_error)?;
-    sync::enqueue_backfill(&mut *tx, auth.id).await.map_err(server_error)?;
-    tx.commit().await.map_err(server_error)?;
-
+    super::connection::perform_connect(
+        &state,
+        &auth,
+        &headers,
+        &req.code,
+        super::connection::Purpose::Calendar,
+        None,
+        super::connection::Form::LegacyCalendar,
+    )
+    .await?;
     Ok(Json(status_for(&state, auth.id).await?))
 }
 
@@ -247,11 +165,8 @@ pub async fn disconnect_calendar(
     auth: AuthenticatedUser,
 ) -> ApiResult<StatusCode> {
     require(&auth, Permission::CalendarConnect)?;
-    let mut tx = state.db.begin().await.map_err(server_error)?;
-    sync::queue_revocation_for_user(&mut tx, auth.id)
-        .await
-        .map_err(server_error)?;
-    tx.commit().await.map_err(server_error)?;
+    // AF-035: Google revokes for the whole app, so this is `DELETE /api/google`.
+    super::connection::perform_disconnect(&state, auth.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -328,18 +243,35 @@ pub struct VenueResponse {
     /// The pasted link (staff only: this answer and the join endpoint).
     pub meet_link: Option<String>,
     pub meet_delivery_enabled: bool,
+    /// AF-035: where the link came from, `pasted` | `google`; null without a link.
+    pub meet_link_source: Option<String>,
+    /// AF-035 (staff only, as this whole answer): the series' Meet room made
+    /// by Afifa, if one is not retired.
+    pub meet_space: Option<super::meet_space::SpaceView>,
 }
 
 async fn room_venue_answer(state: &AppState, room_id: Uuid) -> ApiResult<VenueResponse> {
-    let row: Option<(String, String, Option<String>)> =
-        sqlx::query_as("SELECT venue, delivery_mode, NULLIF(btrim(meet_link), '') FROM rooms WHERE id = $1")
-            .bind(room_id)
-            .fetch_optional(&state.db)
-            .await
-            .map_err(server_error)?;
-    let (venue, delivery_mode, meet_link) = row.ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
+    let row: Option<(String, String, Option<String>, String)> = sqlx::query_as(
+        "SELECT venue, delivery_mode, NULLIF(btrim(meet_link), ''), meet_link_source FROM rooms WHERE id = $1",
+    )
+    .bind(room_id)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(server_error)?;
+    let (venue, delivery_mode, meet_link, source) = row.ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
     let enabled = crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)?;
-    Ok(VenueResponse { room_id, venue, delivery_mode, meet_link, meet_delivery_enabled: enabled })
+    let meet_space = super::meet_space::current_view(&state.db, room_id, None)
+        .await
+        .map_err(server_error)?;
+    Ok(VenueResponse {
+        room_id,
+        venue,
+        delivery_mode,
+        meet_link_source: meet_link.as_ref().map(|_| source),
+        meet_link,
+        meet_delivery_enabled: enabled,
+        meet_space,
+    })
 }
 
 /// `GET /api/rooms/{id}/venue` (D3): the series' mode and its pasted link,
@@ -377,6 +309,9 @@ async fn check_meet_allowed(state: &AppState, delivery_mode: &str, has_link: boo
 /// running حلقة is the switch of `PUT /api/sessions/{id}/venue` (plan 4.3),
 /// which tells the room and closes it; a series change would do neither.
 /// `except`: the حلقة the session request itself changes.
+/// AF-035: when the kept link is the series' Google-made one (`old_source`),
+/// the حلقة takes it with its source, and the series' Meet room moves to the
+/// حلقة (it stays managed for that حلقة instead of being retired under it).
 #[allow(clippy::too_many_arguments)]
 async fn pin_running_sessions(
     conn: &mut sqlx::PgConnection,
@@ -384,6 +319,7 @@ async fn pin_running_sessions(
     except: Option<Uuid>,
     old_venue: &str,
     old_link: Option<&str>,
+    old_source: &str,
     new_venue: &str,
     new_link: Option<&str>,
     enabled: bool,
@@ -402,13 +338,31 @@ async fn pin_running_sessions(
         if before == after {
             continue;
         }
-        let keep_link = if before == VENUE_MEET && own.is_none() { old_link } else { own.as_deref() };
+        let takes_series_link = before == VENUE_MEET && own.is_none();
+        let keep_link = if takes_series_link { old_link } else { own.as_deref() };
         sqlx::query("UPDATE sessions SET venue = $2, meet_link = $3 WHERE id = $1")
             .bind(id)
             .bind(old_venue)
             .bind(keep_link)
             .execute(&mut *conn)
             .await?;
+        if takes_series_link && old_link.is_some() {
+            sqlx::query("UPDATE sessions SET meet_link_source = $2 WHERE id = $1")
+                .bind(id)
+                .bind(old_source)
+                .execute(&mut *conn)
+                .await?;
+            if old_source == super::meet_space::SOURCE_GOOGLE {
+                sqlx::query(
+                    "UPDATE meet_spaces SET session_id = $2 WHERE room_id = $1 AND session_id IS NULL AND state = 'active' \
+                     AND NOT EXISTS (SELECT 1 FROM meet_spaces m2 WHERE m2.session_id = $2 AND m2.state = 'active')",
+                )
+                .bind(room_id)
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+            }
+        }
         tracing::info!(session_id = %id, "series mode changed while a حلقة runs: its mode is kept");
         pinned += 1;
     }
@@ -429,14 +383,15 @@ pub async fn set_room_venue(
     if venue != VENUE_LIVEKIT && venue != VENUE_MEET {
         return Err(err(StatusCode::BAD_REQUEST, "invalid_venue"));
     }
-    let row: Option<(Uuid, String, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT teacher_id, name, delivery_mode, venue, NULLIF(btrim(meet_link), '') FROM rooms WHERE id = $1",
+    let row: Option<(Uuid, String, String, String, Option<String>, String)> = sqlx::query_as(
+        "SELECT teacher_id, name, delivery_mode, venue, NULLIF(btrim(meet_link), ''), meet_link_source \
+         FROM rooms WHERE id = $1",
     )
     .bind(room_id)
     .fetch_optional(&state.db)
     .await
     .map_err(server_error)?;
-    let Some((teacher_id, room_name, delivery_mode, old_venue, old_link)) = row else {
+    let Some((teacher_id, room_name, delivery_mode, old_venue, old_link, old_source)) = row else {
         return Err(err(StatusCode::NOT_FOUND, "not_found"));
     };
     // 403 (no teacher switch refuses an edit), 404 outside a supervisor's
@@ -462,6 +417,7 @@ pub async fn set_room_venue(
         None,
         &old_venue,
         old_link.as_deref(),
+        &old_source,
         venue,
         new_link.as_deref(),
         enabled,
@@ -474,12 +430,21 @@ pub async fn set_room_venue(
         .execute(&mut *tx)
         .await
         .map_err(server_error)?;
+    let mut retired = Vec::new();
     if link_changed {
-        sqlx::query("UPDATE rooms SET meet_link = $2, meet_link_set_by = $3, meet_link_set_at = now() WHERE id = $1")
-            .bind(room_id)
-            .bind(&new_link)
-            .bind(auth.id)
-            .execute(&mut *tx)
+        // AF-035: a pasted (or cleared) link over a Google-made one retires
+        // that room; the source is `pasted` from now on.
+        sqlx::query(
+            "UPDATE rooms SET meet_link = $2, meet_link_set_by = $3, meet_link_set_at = now(), \
+             meet_link_source = 'pasted' WHERE id = $1",
+        )
+        .bind(room_id)
+        .bind(&new_link)
+        .bind(auth.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(server_error)?;
+        retired = super::meet_space::retire_target(&mut tx, room_id, None)
             .await
             .map_err(server_error)?;
     }
@@ -497,6 +462,7 @@ pub async fn set_room_venue(
     }
     sync::enqueue_room_sync(&mut *tx, room_id).await.map_err(server_error)?;
     tx.commit().await.map_err(server_error)?;
+    super::meet_space::close_all(&state, &retired).await;
     Ok(Json(room_venue_answer(&state, room_id).await?))
 }
 
@@ -532,6 +498,12 @@ pub struct SessionVenueResponse {
     /// `PUT` only: the effective mode of a حلقة in progress changed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub switched: Option<bool>,
+    /// AF-035: the source of the link in effect (the حلقة's own, else the
+    /// series'), `pasted` | `google`; null without a link.
+    pub meet_link_source: Option<String>,
+    /// AF-035 (staff only, as this whole answer): the Meet room made by Afifa
+    /// behind the link in effect, if one is not retired.
+    pub meet_space: Option<super::meet_space::SpaceView>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -547,13 +519,16 @@ struct SessionVenueRow {
     room_link: Option<String>,
     venue_changed_at: Option<DateTime<Utc>>,
     join_code: String,
+    session_source: Option<String>,
+    room_source: String,
 }
 
 async fn session_venue_row(db: &sqlx::PgPool, session_id: Uuid) -> ApiResult<Option<SessionVenueRow>> {
     sqlx::query_as(
         "SELECT s.room_id, r.teacher_id, r.name AS room_name, s.status::text AS status, s.venue AS session_venue, \
                 r.venue AS room_venue, r.delivery_mode, NULLIF(btrim(s.meet_link), '') AS session_link, \
-                NULLIF(btrim(r.meet_link), '') AS room_link, s.venue_changed_at, r.join_code \
+                NULLIF(btrim(r.meet_link), '') AS room_link, s.venue_changed_at, r.join_code, \
+                s.meet_link_source AS session_source, r.meet_link_source AS room_source \
          FROM sessions s JOIN rooms r ON r.id = s.room_id WHERE s.id = $1",
     )
     .bind(session_id)
@@ -568,8 +543,29 @@ impl SessionVenueRow {
         super::effective_venue(Some(venue), self.session_link.is_some() || self.room_link.is_some(), enabled)
     }
 
-    fn answer(self, session_id: Uuid, enabled: bool, switched: Option<bool>) -> SessionVenueResponse {
+    /// The source of the link in effect (an own link without a source is a
+    /// pasted one: AF-030 stored no source).
+    fn link_source(&self) -> Option<String> {
+        if self.session_link.is_some() {
+            Some(self.session_source.clone().unwrap_or_else(|| super::meet_space::SOURCE_PASTED.to_string()))
+        } else if self.room_link.is_some() {
+            Some(self.room_source.clone())
+        } else {
+            None
+        }
+    }
+
+    fn answer(
+        self,
+        session_id: Uuid,
+        enabled: bool,
+        switched: Option<bool>,
+        meet_space: Option<super::meet_space::SpaceView>,
+    ) -> SessionVenueResponse {
+        let meet_link_source = self.link_source();
         SessionVenueResponse {
+            meet_link_source,
+            meet_space,
             session_id,
             venue: self.effective(enabled).to_string(),
             status: self.status,
@@ -581,6 +577,21 @@ impl SessionVenueRow {
             switched,
         }
     }
+}
+
+/// AF-035: the Meet room behind the link in effect of a حلقة.
+async fn session_space_view(
+    state: &AppState,
+    row: &SessionVenueRow,
+    session_id: Uuid,
+) -> ApiResult<Option<super::meet_space::SpaceView>> {
+    let own = row.session_link.is_some().then_some(session_id);
+    if own.is_none() && row.room_link.is_none() {
+        return Ok(None);
+    }
+    super::meet_space::current_view(&state.db, row.room_id, own)
+        .await
+        .map_err(server_error)
 }
 
 /// `GET /api/sessions/{id}/venue` (D3): the حلقة's override, its mode in
@@ -595,7 +606,8 @@ pub async fn get_session_venue(
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found"))?;
     require_venue_reader(&state, &auth, row.room_id, Permission::SessionsManage).await?;
     let enabled = crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)?;
-    Ok(Json(row.answer(session_id, enabled, None)))
+    let space = session_space_view(&state, &row, session_id).await?;
+    Ok(Json(row.answer(session_id, enabled, None, space)))
 }
 
 /// `PUT /api/sessions/{id}/venue`: the حلقة's own mode (D11) and link.
@@ -687,6 +699,40 @@ pub async fn set_session_venue(
         .execute(&mut *tx)
         .await
         .map_err(server_error)?;
+    // AF-035: a pasted or cleared link of the حلقة's own retires the room
+    // Afifa made for it, and the source follows the link. When the حلقة's
+    // Google-made link becomes the series' (`apply_to_series` promotes it),
+    // its room moves with it instead.
+    let promoted_google = to_series
+        && row.room_link.is_none()
+        && new_room_link.is_some()
+        && new_room_link == row.session_link
+        && row.session_source.as_deref() == Some(super::meet_space::SOURCE_GOOGLE);
+    let mut retired = Vec::new();
+    if new_session_link != row.session_link {
+        sqlx::query("UPDATE sessions SET meet_link_source = $2 WHERE id = $1")
+            .bind(session_id)
+            .bind(new_session_link.as_ref().map(|_| super::meet_space::SOURCE_PASTED))
+            .execute(&mut *tx)
+            .await
+            .map_err(server_error)?;
+        if promoted_google {
+            sqlx::query(
+                "UPDATE meet_spaces SET session_id = NULL WHERE room_id = $1 AND session_id = $2 AND state = 'active'",
+            )
+            .bind(row.room_id)
+            .bind(session_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(server_error)?;
+        } else {
+            retired.extend(
+                super::meet_space::retire_target(&mut tx, row.room_id, Some(session_id))
+                    .await
+                    .map_err(server_error)?,
+            );
+        }
+    }
     let who = crate::audit::Who::from(&auth);
     let label = format!("{} / {}", row.room_name, session_id);
     if switched {
@@ -731,6 +777,7 @@ pub async fn set_session_venue(
             Some(session_id),
             &row.room_venue,
             row.room_link.as_deref(),
+            &row.room_source,
             &new_room_venue,
             new_room_link.as_deref(),
             enabled,
@@ -744,15 +791,32 @@ pub async fn set_session_venue(
             .await
             .map_err(server_error)?;
         if room_link_changed {
+            // AF-035: the series takes a pasted link (or the حلقة's own,
+            // promoted, with its source): its Google-made room, if any, is
+            // retired.
+            let source = if promoted_google {
+                super::meet_space::SOURCE_GOOGLE
+            } else {
+                super::meet_space::SOURCE_PASTED
+            };
             sqlx::query(
-                "UPDATE rooms SET meet_link = $2, meet_link_set_by = $3, meet_link_set_at = now() WHERE id = $1",
+                "UPDATE rooms SET meet_link = $2, meet_link_set_by = $3, meet_link_set_at = now(), \
+                 meet_link_source = $4 WHERE id = $1",
             )
             .bind(row.room_id)
             .bind(&new_room_link)
             .bind(auth.id)
+            .bind(source)
             .execute(&mut *tx)
             .await
             .map_err(server_error)?;
+            if !promoted_google {
+                retired.extend(
+                    super::meet_space::retire_target(&mut tx, row.room_id, None)
+                        .await
+                        .map_err(server_error)?,
+                );
+            }
         }
         if new_room_venue != row.room_venue || room_link_changed {
             crate::audit::record(
@@ -770,6 +834,7 @@ pub async fn set_session_venue(
     }
     sync::enqueue_room_sync(&mut *tx, row.room_id).await.map_err(server_error)?;
     tx.commit().await.map_err(server_error)?;
+    super::meet_space::close_all(&state, &retired).await;
 
     let row = session_venue_row(&state.db, session_id)
         .await?
@@ -784,7 +849,8 @@ pub async fn set_session_venue(
         };
         crate::join_link::switch::after_switch(&state, session_id, to, &row.join_code, row.venue_changed_at).await;
     }
-    Ok(Json(row.answer(session_id, enabled, Some(switched))))
+    let space = session_space_view(&state, &row, session_id).await?;
+    Ok(Json(row.answer(session_id, enabled, Some(switched), space)))
 }
 
 // ───────────────────────── join window, Meet start, attendance ─────────────────────────
@@ -1002,6 +1068,42 @@ pub struct AdminGoogleResponse {
     /// Users who ever granted the calendar scope (Google's unverified-app cap is 100).
     pub lifetime_grants: i64,
     pub last_quota_exceeded_at: Option<DateTime<Utc>>,
+    /// AF-035: the Meet API can be used (client ID, secret and key present).
+    pub meet_api_ready: bool,
+    /// AF-035: users holding a working connection with the Meet permission.
+    pub meet_connected: i64,
+    /// AF-035 (plan 5.7): users who ever granted any Google permission, of
+    /// Google's 100, with the thresholds.
+    pub grants: super::grants::GrantsCard,
+    /// AF-035: the test accounts of `meet_auto_mode` / `calendar_sync_mode`.
+    pub testers: Vec<TesterRow>,
+    /// AF-035 (plan 6): events Google gave a Meet conference that Afifa cleared.
+    pub calendar_meet_cleared: i64,
+    /// AF-035: Meet rooms made by Afifa, by state.
+    pub meet_spaces: super::meet_space::SpaceCounts,
+}
+
+/// AF-035: one test account on the admin card.
+#[derive(Serialize, sqlx::FromRow)]
+pub struct TesterRow {
+    pub id: Uuid,
+    pub name: String,
+    pub email: String,
+    pub role: String,
+}
+
+async fn tester_rows(db: &sqlx::PgPool) -> Result<Vec<TesterRow>, sqlx::Error> {
+    let ids = super::settings::testers(db).await?;
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    sqlx::query_as(
+        "SELECT u.id, u.name, u.email, u.role::text AS role FROM unnest($1::uuid[]) WITH ORDINALITY AS t(id, n) \
+         JOIN users u ON u.id = t.id ORDER BY t.n",
+    )
+    .bind(&ids)
+    .fetch_all(db)
+    .await
 }
 
 /// `GET /api/admin/google`
@@ -1030,15 +1132,29 @@ pub async fn admin_google(
     .fetch_one(&state.db)
     .await
     .map_err(server_error)?;
-    let (connected, in_error, paused, last_quota): (i64, i64, i64, Option<DateTime<Utc>>) = sqlx::query_as(
-        "SELECT COUNT(*) FILTER (WHERE status = 'active')::bigint, \
-                COUNT(*) FILTER (WHERE status = 'error')::bigint, \
-                COUNT(*) FILTER (WHERE paused_until > now())::bigint, \
-                MAX(last_quota_exceeded_at) FROM google_credentials",
-    )
-    .fetch_one(&state.db)
-    .await
-    .map_err(server_error)?;
+    // AF-035: `connected_teachers` counts calendar connections; Meet ones
+    // are `meet_connected` (one credential may carry both).
+    let (connected, in_error, paused, last_quota, meet_connected): (i64, i64, i64, Option<DateTime<Utc>>, i64) =
+        sqlx::query_as(
+            "SELECT COUNT(*) FILTER (WHERE status = 'active' AND (' ' || scopes || ' ') LIKE '% ' || $1 || ' %')::bigint, \
+                    COUNT(*) FILTER (WHERE status = 'error')::bigint, \
+                    COUNT(*) FILTER (WHERE paused_until > now())::bigint, \
+                    MAX(last_quota_exceeded_at), \
+                    COUNT(*) FILTER (WHERE status = 'active' AND (' ' || scopes || ' ') LIKE '% ' || $2 || ' %')::bigint \
+             FROM google_credentials",
+        )
+        .bind(super::config::CALENDAR_SCOPE)
+        .bind(super::config::MEET_SCOPE)
+        .fetch_one(&state.db)
+        .await
+        .map_err(server_error)?;
+    let settings = super::settings::load(&state.db).await.map_err(server_error)?;
+    let grants_count = super::grants::count(&state.db).await.map_err(server_error)?;
+    let cleared = crate::app_settings::get_i64(&state.db, super::settings::CALENDAR_MEET_CLEARED_KEY, 0)
+        .await
+        .map_err(server_error)?;
+    let testers = tester_rows(&state.db).await.map_err(server_error)?;
+    let meet_spaces = super::meet_space::counts(&state.db).await.map_err(server_error)?;
     let lifetime: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM google_calendar_grants")
         .fetch_one(&state.db)
         .await
@@ -1066,7 +1182,49 @@ pub async fn admin_google(
         paused_teachers: paused,
         lifetime_grants: lifetime,
         last_quota_exceeded_at: last_quota,
+        meet_api_ready: cfg.meet_api_ready(),
+        meet_connected,
+        grants: super::grants::GrantsCard::new(grants_count, settings.google_cap_guard_lifted),
+        testers,
+        calendar_meet_cleared: cleared,
+        meet_spaces,
     }))
+}
+
+#[derive(Deserialize)]
+pub struct TestersRequest {
+    pub user_ids: Vec<Uuid>,
+}
+
+/// `PUT /api/admin/google/testers` `{user_ids: [...]}` (the super admin):
+/// replaces the list of test accounts used by both switches in the
+/// `testers` position. Unknown ids: `400 unknown_user`, nothing written.
+/// Answers the list as the admin card shows it.
+pub async fn admin_set_testers(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    ClientIp(ip): ClientIp,
+    Json(req): Json<TestersRequest>,
+) -> ApiResult<Json<Value>> {
+    require(&auth, Permission::GoogleAdmin)?;
+    require(&auth, Permission::AppSettings)?;
+    if req.user_ids.len() > 200 {
+        return Err(err(StatusCode::BAD_REQUEST, "too_many_testers"));
+    }
+    let known: i64 = sqlx::query_scalar("SELECT COUNT(DISTINCT id)::bigint FROM users WHERE id = ANY($1)")
+        .bind(&req.user_ids)
+        .fetch_one(&state.db)
+        .await
+        .map_err(server_error)?;
+    let distinct = req.user_ids.iter().collect::<std::collections::BTreeSet<_>>().len() as i64;
+    if known != distinct {
+        return Err(err(StatusCode::BAD_REQUEST, "unknown_user"));
+    }
+    super::settings::set_testers(&state.db, &auth, ip, &req.user_ids)
+        .await
+        .map_err(server_error)?;
+    let testers = tester_rows(&state.db).await.map_err(server_error)?;
+    Ok(Json(json!({ "testers": testers })))
 }
 
 /// `POST /api/admin/google/jobs/{id}/retry`: put a failed job back in the queue.

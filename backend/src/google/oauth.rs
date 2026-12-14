@@ -65,8 +65,13 @@ pub fn classify_token_error(status: u16, body: &str) -> OAuthError {
 
 /// True when the granted scope list contains the calendar scope.
 pub fn scope_contains_calendar(scope: Option<&str>) -> bool {
+    scope_contains(scope, CALENDAR_SCOPE)
+}
+
+/// AF-035: true when the space-separated scope list contains `wanted` exactly.
+pub fn scope_contains(scope: Option<&str>, wanted: &str) -> bool {
     scope
-        .map(|s| s.split_whitespace().any(|item| item == CALENDAR_SCOPE))
+        .map(|s| s.split_whitespace().any(|item| item == wanted))
         .unwrap_or(false)
 }
 
@@ -114,6 +119,17 @@ pub async fn exchange_code(
     cfg: &GoogleConfig,
     code: &str,
 ) -> Result<TokenResponse, OAuthError> {
+    exchange_code_with(http, cfg, code, &cfg.redirect_uri).await
+}
+
+/// AF-035: [`exchange_code`] with the redirect URI the page used (checked by
+/// the caller).
+pub async fn exchange_code_with(
+    http: &reqwest::Client,
+    cfg: &GoogleConfig,
+    code: &str,
+    redirect_uri: &str,
+) -> Result<TokenResponse, OAuthError> {
     let client_id = cfg.client_id.as_deref().unwrap_or_default();
     let client_secret = cfg.client_secret.as_deref().unwrap_or_default();
     post_token_form(
@@ -123,7 +139,7 @@ pub async fn exchange_code(
             ("code", code),
             ("client_id", client_id),
             ("client_secret", client_secret),
-            ("redirect_uri", cfg.redirect_uri.as_str()),
+            ("redirect_uri", redirect_uri),
             ("grant_type", "authorization_code"),
         ],
     )

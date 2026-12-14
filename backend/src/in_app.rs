@@ -36,8 +36,13 @@ pub const KIND_CHANGE_REQUEST: &str = "change_request";
 /// AF-024 phase E: her change request was approved or rejected (`status`).
 pub const KIND_CHANGE_REQUEST_DECIDED: &str = "change_request_decided";
 
+/// AF-035 (plan 5.7): Google grants of أميرات crossed a threshold while
+/// Google has not verified the app, for every super admin:
+/// `{count, threshold: 50 | 80, cap: 100, guard: bool}` (once per threshold).
+pub const KIND_GOOGLE_GRANTS: &str = "google_grants";
+
 /// Every kind the website knows how to draw.
-pub const KINDS: [&str; 7] = [
+pub const KINDS: [&str; 8] = [
     KIND_TITLE_REMINDER,
     KIND_ATTENDANCE_DUE,
     KIND_ATTENDANCE_NOTICE,
@@ -45,6 +50,7 @@ pub const KINDS: [&str; 7] = [
     KIND_CHANGE_REQUEST_DECIDED,
     KIND_SERIES_SEAT,
     KIND_PLACE_CHANGED,
+    KIND_GOOGLE_GRANTS,
 ];
 
 /// Adds an entry for `user_id`. With a `dedupe_key` a second call for the
