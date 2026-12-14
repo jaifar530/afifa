@@ -3397,15 +3397,18 @@ async fn t_fix1_a_large_reading_completes_over_runs_and_leaves_the_start_its_cal
         .unwrap();
     assert_eq!(c.read, 1, "{c:?}");
     assert_eq!(f.reading(s.session).await.0.as_deref(), Some("read"));
-    assert_eq!(f.fake.count("list_participant_sessions"), 66, "each person once");
+    assert_eq!(
+        f.fake.count("list_participant_sessions"),
+        66,
+        "each person once"
+    );
     assert_eq!(f.fake.count("list_participants"), 3, "each meeting once");
-    let stored: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*)::bigint FROM meet_participants WHERE session_id = $1",
-    )
-    .bind(s.session)
-    .fetch_one(&f.pool)
-    .await
-    .unwrap();
+    let stored: i64 =
+        sqlx::query_scalar("SELECT COUNT(*)::bigint FROM meet_participants WHERE session_id = $1")
+            .bind(s.session)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
     assert_eq!(stored, 66);
     assert!(f.state.meet_reading.is_empty(), "forgotten once stored");
 }

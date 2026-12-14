@@ -771,10 +771,7 @@ async fn make_locked(
     cred: &MeetCredential,
     now: DateTime<Utc>,
 ) -> Result<Made, sqlx::Error> {
-    if meet_space::active_space(&state.db, target)
-        .await?
-        .is_some()
-    {
+    if meet_space::active_space(&state.db, target).await?.is_some() {
         return Ok(Made::Existing);
     }
     let made = match state.meet.create_space(cred, ACCESS_OPEN).await {
@@ -982,7 +979,11 @@ async fn after_connect_inner(
             if access == wanted {
                 rest_closed = Some(settings.rest_access().is_some());
             } else {
-                match state.meet.patch_access(&cred, &space.space_name, wanted).await {
+                match state
+                    .meet
+                    .patch_access(&cred, &space.space_name, wanted)
+                    .await
+                {
                     Ok(s) => {
                         access = s.access_type().unwrap_or(wanted).to_string();
                         rest_closed = Some(settings.rest_access().is_some() && access == wanted);

@@ -653,7 +653,12 @@ async fn t_instant_start_completes_a_forgotten_one_and_reuses_a_running_one() {
     let new: Uuid = serde_json::from_value(r.json["session_id"].clone()).unwrap();
     assert_ne!(new, forgotten, "not the forgotten one");
     assert_eq!(r.json["room_id"], json!(room));
-    assert_eq!(r.json["ended_previous"]["id"], json!(forgotten), "{}", r.text);
+    assert_eq!(
+        r.json["ended_previous"]["id"],
+        json!(forgotten),
+        "{}",
+        r.text
+    );
     assert_eq!(f.status(forgotten).await, "completed");
     assert_eq!(f.status(new).await, "in_progress");
     let audit = f.audit(forgotten).await;

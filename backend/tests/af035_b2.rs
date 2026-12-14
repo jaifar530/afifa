@@ -484,7 +484,10 @@ async fn lost_case(f: &Fx, how: &str) {
     assert_eq!(old.state, "retired", "{how}");
     assert_eq!(old.last_error.as_deref(), Some(how));
     assert_eq!(
-        maqraa::google::meet_space::counts(&f.pool).await.unwrap().lost,
+        maqraa::google::meet_space::counts(&f.pool)
+            .await
+            .unwrap()
+            .lost,
         0,
         "{how}: nothing left lost"
     );
@@ -1696,7 +1699,10 @@ async fn t_fix1_a_switch_to_a_google_made_room_opens_it() {
         )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert!(r.json["meet_open"].is_null(), "an Afifa-room start opens nothing");
+    assert!(
+        r.json["meet_open"].is_null(),
+        "an Afifa-room start opens nothing"
+    );
     assert_eq!(f.fake.access_of(&sp.space_name).as_deref(), Some("TRUSTED"));
     // «انتقلي إلى Google Meet» with the saved link.
     let r = f.put_venue(session, json!({"venue": "google_meet"})).await;
@@ -1732,7 +1738,9 @@ async fn t_fix1_the_admin_switch_on_opens_the_google_made_room() {
     let room = f.google_room().await;
     let session = f.session(room, 5, "scheduled").await;
     let sp = f.active(room).await;
-    let r = f.admin_settings(json!({"meet_delivery_enabled": false})).await;
+    let r = f
+        .admin_settings(json!({"meet_delivery_enabled": false}))
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     let s = f
         .req(
@@ -1747,7 +1755,9 @@ async fn t_fix1_the_admin_switch_on_opens_the_google_made_room() {
     assert!(s.json["meet_open"].is_null(), "{}", s.text);
     assert_eq!(f.status_of(session).await.0, "in_progress");
     assert_eq!(f.fake.access_of(&sp.space_name).as_deref(), Some("TRUSTED"));
-    let r = f.admin_settings(json!({"meet_delivery_enabled": true})).await;
+    let r = f
+        .admin_settings(json!({"meet_delivery_enabled": true}))
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(f.fake.access_of(&sp.space_name).as_deref(), Some("OPEN"));
 }
@@ -1779,7 +1789,10 @@ async fn t_fix1_rest_access_none_opens_rooms_left_closed() {
     // She closed it in Meet herself.
     f.fake.set_access(&sp2.space_name, "TRUSTED");
     f.uncheck(sp2.id).await;
-    assert_eq!(f.fake.access_of(&sp2.space_name).as_deref(), Some("TRUSTED"));
+    assert_eq!(
+        f.fake.access_of(&sp2.space_name).as_deref(),
+        Some("TRUSTED")
+    );
     meet_life::run_prechecks(&f.state, now()).await;
     assert_eq!(f.fake.access_of(&sp2.space_name).as_deref(), Some("OPEN"));
     let after = f.active(room2).await;
@@ -1888,7 +1901,11 @@ async fn t_fix1_reconnecting_takes_her_unmanaged_rooms_back() {
     let busy = f.google_room().await;
     f.session(busy, -10, "in_progress").await;
     let gone = f.google_room().await;
-    let (sp_idle, sp_busy, sp_gone) = (f.active(idle).await, f.active(busy).await, f.active(gone).await);
+    let (sp_idle, sp_busy, sp_gone) = (
+        f.active(idle).await,
+        f.active(busy).await,
+        f.active(gone).await,
+    );
     let r = f
         .req(Method::DELETE, "/api/google", None, f.teacher, "teacher")
         .await;
@@ -1905,7 +1922,10 @@ async fn t_fix1_reconnecting_takes_her_unmanaged_rooms_back() {
     let back = f.spaces(idle).await;
     assert_eq!(back[0].state, "active", "managed again");
     assert_eq!(back[0].last_error, None);
-    assert_eq!(f.fake.access_of(&sp_idle.space_name).as_deref(), Some("TRUSTED"));
+    assert_eq!(
+        f.fake.access_of(&sp_idle.space_name).as_deref(),
+        Some("TRUSTED")
+    );
     assert!(back[0].rest_closed);
     assert_eq!(f.spaces(busy).await[0].state, "active");
     assert_eq!(
@@ -1915,11 +1935,13 @@ async fn t_fix1_reconnecting_takes_her_unmanaged_rooms_back() {
     );
     assert_eq!(f.spaces(gone).await[0].state, "unmanaged");
     // Students of the idle series wait on Afifa's page again.
-    sqlx::query("UPDATE sessions SET scheduled_at = now() + interval '5 minutes' WHERE room_id = $1")
-        .bind(idle)
-        .execute(&f.pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE sessions SET scheduled_at = now() + interval '5 minutes' WHERE room_id = $1",
+    )
+    .bind(idle)
+    .execute(&f.pool)
+    .await
+    .unwrap();
     let j = f.join_student(idle).await;
     assert_eq!(j.json["state"], "wait_start", "{}", j.text);
 }

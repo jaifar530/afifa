@@ -263,11 +263,13 @@ impl ReadProgress {
     /// Changes what is kept for `record`, making the entry when needed.
     fn write(&self, record: &str, f: impl FnOnce(&mut KeptRecord)) {
         let mut kept = self.kept.lock().expect("meet read progress");
-        let entry = kept.entry(record.to_string()).or_insert_with(|| KeptRecord {
-            at: std::time::Instant::now(),
-            participants: None,
-            sessions: HashMap::new(),
-        });
+        let entry = kept
+            .entry(record.to_string())
+            .or_insert_with(|| KeptRecord {
+                at: std::time::Instant::now(),
+                participants: None,
+                sessions: HashMap::new(),
+            });
         f(entry);
     }
 
@@ -372,7 +374,11 @@ pub async fn fetch(state: &AppState, f: &MeetFacts) -> Result<Fetch, sqlx::Error
             }
             // Google's lists of an ended meeting no longer change.
             let ended = rec.end_time.is_some();
-            let kept = if ended { progress.participants(&rec.name) } else { None };
+            let kept = if ended {
+                progress.participants(&rec.name)
+            } else {
+                None
+            };
             let participants = match kept {
                 Some(p) => p,
                 None => match state.meet.list_participants(&cred, &rec.name).await {
@@ -391,7 +397,11 @@ pub async fn fetch(state: &AppState, f: &MeetFacts) -> Result<Fetch, sqlx::Error
             };
             let mut people = Vec::with_capacity(participants.len());
             for p in participants {
-                let kept = if ended { progress.sessions(&rec.name, &p.name) } else { None };
+                let kept = if ended {
+                    progress.sessions(&rec.name, &p.name)
+                } else {
+                    None
+                };
                 let sessions = match kept {
                     Some(s) => s,
                     None => match state.meet.list_participant_sessions(&cred, &p.name).await {

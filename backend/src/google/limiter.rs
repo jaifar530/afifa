@@ -64,7 +64,12 @@ impl RateLimiter {
     /// fix pass 1 (review 3): the Meet attendance reader leaves a share of
     /// her minute to the start, the check and «رابط جديد». `keep` is capped
     /// at half a bucket so a small bucket still lets the reader through.
-    pub fn try_take_keeping(&mut self, user: Uuid, keep: f64, now: Instant) -> Result<(), Duration> {
+    pub fn try_take_keeping(
+        &mut self,
+        user: Uuid,
+        keep: f64,
+        now: Instant,
+    ) -> Result<(), Duration> {
         let per_user = self.per_user;
         let keep_user = keep.clamp(0.0, (per_user / 2.0).floor());
         let keep_total = keep.clamp(0.0, (self.total / 2.0).floor());

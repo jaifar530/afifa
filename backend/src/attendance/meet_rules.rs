@@ -555,8 +555,14 @@ mod tests {
             })
             .collect();
         assert_eq!(waits, vec![5, 10, 20, 40, 80, 120, 120, 120]);
-        assert_eq!(after_failure(end, 0, now), Next::At(utc("2030-01-06T17:10:00Z")));
-        assert_eq!(after_failure(end, i16::MAX, now), Next::At(utc("2030-01-06T19:05:00Z")));
+        assert_eq!(
+            after_failure(end, 0, now),
+            Next::At(utc("2030-01-06T17:10:00Z"))
+        );
+        assert_eq!(
+            after_failure(end, i16::MAX, now),
+            Next::At(utc("2030-01-06T19:05:00Z"))
+        );
         // One last try at the give-up instant, then Done.
         let give_up = utc("2030-01-07T18:00:00Z");
         assert_eq!(
@@ -564,7 +570,10 @@ mod tests {
             Next::At(give_up)
         );
         assert_eq!(after_failure(end, 1, give_up), Next::Done);
-        assert_eq!(after_failure(end, 1, utc("2030-01-07T19:00:00Z")), Next::Done);
+        assert_eq!(
+            after_failure(end, 1, utc("2030-01-07T19:00:00Z")),
+            Next::Done
+        );
     }
 
     #[test]

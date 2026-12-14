@@ -189,7 +189,10 @@ pub(crate) struct TargetLock {
 
 impl TargetLock {
     /// Waits for the target's lock (a second press waits here).
-    pub(crate) async fn acquire(db: &sqlx::PgPool, target: Target) -> Result<TargetLock, sqlx::Error> {
+    pub(crate) async fn acquire(
+        db: &sqlx::PgPool,
+        target: Target,
+    ) -> Result<TargetLock, sqlx::Error> {
         let key = target.lock_key();
         let mut conn = db.acquire().await?;
         sqlx::query("SELECT pg_advisory_lock(hashtext($1))")
