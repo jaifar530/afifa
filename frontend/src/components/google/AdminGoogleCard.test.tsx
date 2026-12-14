@@ -12,10 +12,15 @@ import { useAuthStore } from "../../stores/authStore";
 import type { User } from "../../types";
 
 let google: Record<string, unknown> = {};
-let settings: Record<string, unknown> = {};
+let settings: Record<string, unknown> | null = {};
+let status: Record<string, unknown> = {};
 const get = vi.fn(async (url: string) => {
   if (url === "admin/google") return { data: google };
-  if (url === "admin/settings") return { data: settings };
+  if (url === "admin/settings") {
+    if (settings === null) throw Object.assign(new Error("forbidden"), { isAxiosError: true, response: { status: 403, data: {} } });
+    return { data: settings };
+  }
+  if (url === "google/status") return { data: status };
   throw new Error(`unexpected ${url}`);
 });
 vi.mock("../../lib/api", () => ({
@@ -72,6 +77,7 @@ beforeAll(async () => {
 beforeEach(() => {
   google = base({ grants: grants(12) });
   settings = { meet_delivery_enabled: true, google_verified: false };
+  status = { google_verified: false };
   signIn(["google_admin", "app_settings"]);
 });
 
@@ -103,6 +109,22 @@ describe("W3: the dashboard's grants tile", () => {
     // Wait for the settings answer before reading the colour.
     await screen.findByTestId("admin-google-meet");
     await vi.waitFor(() => expect(tile).toHaveAttribute("data-tone", "normal"));
+  });
+
+  it("W4: without operations_settings (settings refused) the tile reads Google's review from her status", async () => {
+    signIn(["google_admin"]);
+    settings = null;
+    google = base({ grants: grants(82) });
+    status = { google_verified: true };
+    const first = renderCard();
+    const tile = await screen.findByTestId("admin-google-grants");
+    await vi.waitFor(() => expect(get).toHaveBeenCalledWith("google/status"));
+    await vi.waitFor(() => expect(tile).toHaveAttribute("data-tone", "normal"));
+    first.unmount();
+
+    status = { google_verified: false };
+    renderCard();
+    expect(await screen.findByTestId("admin-google-grants")).toHaveAttribute("data-tone", "danger");
   });
 
   it("no link for a google_admin holder without app_settings", async () => {

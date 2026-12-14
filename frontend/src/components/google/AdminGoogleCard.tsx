@@ -11,7 +11,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { grantsTone, useAdminGoogle, useRetryGoogleJob } from "../../data/google";
+import { grantsTone, useAdminGoogle, useGoogleStatus, useRetryGoogleJob } from "../../data/google";
 import { useAdminSettings } from "../../data/adminSettings";
 import { can } from "../../lib/permissions";
 import { useAuthStore } from "../../stores/authStore";
@@ -65,7 +65,11 @@ export function AdminGoogleCard() {
   const user = useAuthStore((s) => s.user);
   const data = query.data;
   const grants = data?.grants;
-  const grantsLevel = grants ? grantsTone(grants, settings.data?.google_verified ?? false) : "normal";
+  // W4: a google_admin holder without operations_settings is refused the
+  // settings; Google's review is then read from her own status (any user).
+  const status = useGoogleStatus(settings.isError);
+  const verified = settings.data?.google_verified ?? status.data?.google_verified ?? false;
+  const grantsLevel = grants ? grantsTone(grants, verified) : "normal";
 
   return (
     <section className="space-y-3">
