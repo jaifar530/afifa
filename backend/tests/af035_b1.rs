@@ -626,11 +626,24 @@ async fn t_connect_without_the_wanted_scope_stores_nothing_and_keeps_the_connect
         before,
         "existing connection unchanged"
     );
-    // A new user: nothing stored, no place taken.
+    // Fix pass 1 (review 6): Google revokes a grant app-wide, so the fresh
+    // token of a user who has a stored credential is dropped, not revoked.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(f.fake.count("revoke"), 0, "her stored grant is left alone");
+    // A new user: nothing stored, no place taken; her unkept token is revoked.
     let r = f.connect(T2, "meet").await;
     assert_eq!(r.error(), "scope_missing");
     assert!(f.scopes_of(f.id(T2)).await.is_none());
     assert_eq!(f.grants().await, 1);
+    let mut revoked = 0;
+    for _ in 0..20 {
+        revoked = f.fake.count("revoke");
+        if revoked > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(revoked, 1, "a token nobody keeps is revoked");
     // Bad purpose, missing header.
     let r = f
         .req(

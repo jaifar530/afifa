@@ -298,9 +298,21 @@ pub async fn perform_connect(
     if !oauth::scope_contains(tokens.scope.as_deref(), purpose.scope()) {
         // She unticked the permission (or closed the window): nothing is
         // stored and an existing connection stays as it was. The fresh token
-        // (if any) is not kept.
+        // (if any) is not kept. Fix pass 1 (review 6): it is revoked only
+        // when she has no stored credential, because Google's revocation
+        // ends the app's whole grant, her stored one included; otherwise it
+        // is dropped unused.
         if let Some(refresh) = tokens.refresh_token.clone() {
-            spawn_revoke_raw(state, refresh);
+            let stored: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM google_credentials WHERE user_id = $1)",
+            )
+            .bind(auth.id)
+            .fetch_one(&state.db)
+            .await
+            .map_err(server_error)?;
+            if !stored {
+                spawn_revoke_raw(state, refresh);
+            }
         }
         return Err(match form {
             Form::LegacyCalendar => err(StatusCode::BAD_REQUEST, "calendar_scope_missing"),
