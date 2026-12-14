@@ -6,7 +6,7 @@
 
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { BellOff, CalendarClock, ClipboardCheck, MapPin, PenLine, UserRoundSearch, UsersRound } from "lucide-react";
+import { AlarmClock, BellOff, CalendarClock, ClipboardCheck, Mail, MapPin, PenLine, ShieldAlert, UserRoundSearch, UsersRound } from "lucide-react";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { entryLink, entrySessions, useInbox, useMarkAllRead, useMarkRead, type InboxEntry } from "../../data/inbox";
 import { formatAgeSince, formatDayTime } from "../../components/attendance/format";
 import { sheetLabel } from "../../components/attendance/AttendanceSheetPanel";
+import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 
 const ICONS = {
   title_reminder: PenLine,
@@ -24,7 +25,27 @@ const ICONS = {
   change_request_decided: CalendarClock,
   series_seat: UsersRound,
   place_changed: MapPin,
+  session_reminder_a: AlarmClock,
+  session_reminder_b: AlarmClock,
+  reminder_forecast: Mail,
+  email_month_80: Mail,
+  google_grants: ShieldAlert,
 } as const;
+
+const num = (v: unknown): number => (typeof v === "number" ? v : 0);
+
+/** AF-036: the time of a حلقة in its own zone, «الساعة 7:30 م». */
+function timeIn(iso: string, tz: string | undefined, lang: string): string {
+  try {
+    return new Intl.DateTimeFormat(intlLocaleForAppLanguage(lang), {
+      hour: "numeric",
+      minute: "2-digit",
+      ...(tz ? { timeZone: tz } : {}),
+    }).format(new Date(iso));
+  } catch {
+    return "";
+  }
+}
 
 /** AF-024 phase E: «تطلب … تغيير موعد / إلغاء …» and «قُبل / رُفض طلبك». */
 function ChangeRequestEntry({ entry, lang }: { entry: InboxEntry; lang: string }) {
@@ -139,6 +160,64 @@ function EntryText({ entry, lang }: { entry: InboxEntry; lang: string }) {
             </p>
           ) : null}
         </>
+      );
+    }
+    // AF-036 (plan 13.3): the same title as the e-mail; the حلقة below it.
+    case "session_reminder_a":
+    case "session_reminder_b": {
+      const p = entry.payload;
+      const at = str(p.scheduled_at);
+      const time = at ? timeIn(at, str(p.timezone) || undefined, lang) : "";
+      const minutes = num(p.minutes);
+      const head =
+        entry.kind === "session_reminder_a"
+          ? time
+            ? t("inbox.kinds.session_reminder_a_time", { time })
+            : t("inbox.kinds.session_reminder_a")
+          : minutes > 0
+            ? t("inbox.kinds.session_reminder_b_minutes", { minutes })
+            : t("inbox.kinds.session_reminder_b");
+      return (
+        <>
+          <p className="font-medium">{head}</p>
+          <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+            <bdi>{str(p.room_name)}</bdi>
+            {p.title || typeof p.sequence_no === "number" ? (
+              <>
+                {" "}
+                · <bdi>{sheetLabel(t, (p.title as string | null) ?? null, (p.sequence_no as number | null) ?? null)}</bdi>
+              </>
+            ) : null}
+          </p>
+        </>
+      );
+    }
+    case "reminder_forecast":
+      return (
+        <>
+          <p className="font-medium">{t("inbox.kinds.reminder_forecast")}</p>
+          <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+            {t("inbox.kinds.reminder_forecast_detail", { needed: num(entry.payload.total), budget: num(entry.payload.allowance) })}
+          </p>
+        </>
+      );
+    case "email_month_80":
+      return (
+        <>
+          <p className="font-medium">{t("inbox.kinds.email_month_80")}</p>
+          <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+            {t("inbox.kinds.email_month_80_detail", { sent: num(entry.payload.sent), budget: num(entry.payload.budget) })}
+          </p>
+        </>
+      );
+    case "google_grants": {
+      const p = entry.payload;
+      const n = num(p.count) || num(p.threshold);
+      const cap = num(p.cap) || 100;
+      return (
+        <p className="font-medium">
+          {t(p.guard === true ? "inbox.kinds.google_grants_guard" : "inbox.kinds.google_grants", { n, cap })}
+        </p>
       );
     }
     default:

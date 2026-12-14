@@ -3428,8 +3428,8 @@
       "reminder_forecast_detail": "Tomorrow's reminders: {{needed}} e-mails, {{budget}} available. The first reminder is sent; the second stays in the notifications only.",
       "email_month_80": "This month's e-mail reached 80% of the limit",
       "email_month_80_detail": "{{sent}} of {{budget}} e-mails this month.",
-      "google_grants_warn": "Google permissions reached 50 of 100",
-      "google_grants_guard": "Google permissions reached 80 of 100: new connections are stopped"
+      "google_grants_guard": "Circle leaders who granted a Google permission reached {{n}} of {{cap}}: new connections are stopped until the guard is lifted",
+      "google_grants": "Circle leaders who granted a Google permission reached {{n}} of {{cap}}"
     }
   },
   "changeRequests": {

@@ -3428,8 +3428,8 @@
       "reminder_forecast_detail": "Rappels de demain : {{needed}} e-mails, {{budget}} disponibles. Le premier rappel est envoyé ; le second reste dans les notifications.",
       "email_month_80": "Les e-mails du mois ont atteint 80 % de la limite",
       "email_month_80_detail": "{{sent}} sur {{budget}} e-mails ce mois-ci.",
-      "google_grants_warn": "Les autorisations Google ont atteint 50 sur 100",
-      "google_grants_guard": "Les autorisations Google ont atteint 80 sur 100 : nouvelles connexions arrêtées"
+      "google_grants_guard": "Les enseignantes ayant donné une autorisation Google ont atteint {{n}} sur {{cap}} : nouvelles connexions arrêtées jusqu'à la levée de la protection",
+      "google_grants": "Les enseignantes ayant donné une autorisation Google ont atteint {{n}} sur {{cap}}"
     }
   },
   "changeRequests": {

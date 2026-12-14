@@ -42,6 +42,8 @@ export const AUDIT_ACTIONS = [
   "venue_changed",
   "join_code_regenerated",
   "session_venue_switched",
+  // AF-039: a start ended her earlier حلقة that was past its time.
+  "session_auto_completed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

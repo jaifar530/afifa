@@ -3476,8 +3476,8 @@
       "reminder_forecast_detail": "تذكيرات الغد: {{needed}} رسالة، والمتاح {{budget}}. يُرسل التذكير الأول، ويبقى الثاني في الإشعارات فقط.",
       "email_month_80": "بلغ بريد هذا الشهر 80% من الحد",
       "email_month_80_detail": "{{sent}} من {{budget}} رسالة هذا الشهر.",
-      "google_grants_warn": "بلغ عدد من منحن إذن Google 50 من 100",
-      "google_grants_guard": "بلغ عدد من منحن إذن Google 80 من 100: الربط الجديد متوقف"
+      "google_grants_guard": "بلغ عدد الأميرات اللواتي منحن إذن Google {{n}} من {{cap}}: الربط الجديد متوقف إلى أن تُرفع الحماية",
+      "google_grants": "بلغ عدد الأميرات اللواتي منحن إذن Google {{n}} من {{cap}}"
     }
   },
   "changeRequests": {

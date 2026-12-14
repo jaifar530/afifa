@@ -17,7 +17,15 @@ export type InboxKind =
   | "change_request_decided"
   // Fix pass 1 (finding 2): a seat change, and the latest place of a series.
   | "series_seat"
-  | "place_changed";
+  | "place_changed"
+  // AF-036: the two reminders before a حلقة (link `/j/<code>`), and for the
+  // super admins tomorrow's forecast and the month's e-mail at 80%.
+  | "session_reminder_a"
+  | "session_reminder_b"
+  | "reminder_forecast"
+  | "email_month_80"
+  // AF-035: Google grants crossed 50 or 80 (super admins).
+  | "google_grants";
 
 export interface InboxSession {
   session_id: string;
@@ -107,6 +115,17 @@ export function entryLink(entry: InboxEntry): string {
     case "series_seat":
     case "place_changed":
       return typeof entry.payload.room_id === "string" ? `/rooms/${entry.payload.room_id}` : "/";
+    // AF-036: the join link (never a Meet address); else the حلقة.
+    case "session_reminder_a":
+    case "session_reminder_b": {
+      const link = entry.payload.link;
+      if (typeof link === "string" && link.startsWith("/j/")) return link;
+      return sessions[0] ? `/sessions/${sessions[0].session_id}` : "/";
+    }
+    case "reminder_forecast":
+    case "email_month_80":
+    case "google_grants":
+      return "/admin/settings";
     default:
       return "/";
   }
