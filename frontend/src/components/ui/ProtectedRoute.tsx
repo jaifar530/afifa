@@ -3,8 +3,9 @@
 
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { selectIsAuthenticated, useAuthStore } from "../../stores/authStore";
+import { loginPathFor } from "../../lib/safeNext";
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -14,6 +15,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { t } = useTranslation();
   const isLoading = useAuthStore((s) => s.isLoading);
   const isAuthenticated = useAuthStore(selectIsAuthenticated);
+  const location = useLocation();
 
   if (isLoading) {
     return (
@@ -28,7 +30,8 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    // AF-030: the page she wanted rides along, so sign-in brings her back.
+    return <Navigate to={loginPathFor(`${location.pathname}${location.search}`)} replace />;
   }
 
   return <>{children}</>;

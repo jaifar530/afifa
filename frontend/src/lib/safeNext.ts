@@ -14,8 +14,45 @@ export function safeNext(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
   if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return null;
+  // Browsers read `/\host` as `//host` (another site).
+  if (trimmed.startsWith("/\\")) return null;
   if (/^https?:/i.test(trimmed)) return null;
+  // No control characters (a tab or newline can hide a second slash).
+  if (/[\u0000-\u001f\u007f]/.test(trimmed)) return null;
   return trimmed;
+}
+
+/** Sign-in pages: never a place to come back to. */
+const AUTH_PATHS = ["/login", "/register", "/staff-login", "/forgot-password", "/reset-password", "/verify-email"];
+
+/**
+ * AF-030 (plan 3.3): where a visitor without a valid sign-in is sent. The page
+ * she wanted rides along as `?next=` when it is a safe in-app path, so the
+ * sign-in brings her back (e.g. to her join link `/j/<code>`).
+ */
+export function loginPathFor(pathWithSearch: string | null | undefined): string {
+  const next = safeNext(pathWithSearch);
+  if (!next || next === "/") return "/login";
+  const path = next.split(/[?#]/)[0] ?? "";
+  if (AUTH_PATHS.some((p) => path === p || path.startsWith(`${p}/`))) return "/login";
+  return `/login?next=${encodeNext(next)}`;
+}
+
+/** `encodeURIComponent`, keeping `/` readable (`/login?next=/j/k7m2-p9xd`). */
+export function encodeNext(next: string): string {
+  return encodeURIComponent(next).replace(/%2F/gi, "/");
+}
+
+/** AF-030: the join link page, `/j/<code>`. */
+export function isJoinLinkPath(pathname: string): boolean {
+  return /^\/j\/[^/]+\/?$/.test(pathname);
+}
+
+/** Deep links the onboarding guards keep and open after their step. */
+export function isReturnLink(pathname: string): boolean {
+  return (
+    pathname.startsWith("/share/") || /^\/sessions\/[^/]+\/live\/?$/.test(pathname) || isJoinLinkPath(pathname)
+  );
 }
 
 export function stashShareNext(raw: string | null | undefined): void {

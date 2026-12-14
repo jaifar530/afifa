@@ -3,6 +3,7 @@
 
 import axios from "axios";
 import i18n from "../i18n";
+import { loginPathFor } from "./safeNext";
 
 /** Maps axios errors to localized messages (prefers API `code` then `message`). */
 export function userFacingApiError(err: unknown, fallbackKey = "errors.generic"): string {
@@ -79,14 +80,33 @@ export function shouldRedirectToLoginOn401(path: string, requestUrl: string | un
   return !url.startsWith("auth/login") && !url.startsWith("auth/google");
 }
 
+/**
+ * AF-030: a 401 on a stored but expired sign-in. Forgets the token and, unless
+ * the 401 answers typed credentials, sends the user to /login with the page she
+ * was on as `?next=` (when it is a safe in-app path).
+ */
+export function handleUnauthorized(
+  requestUrl: string | undefined,
+  location: Pick<Location, "pathname" | "search"> = window.location,
+): void {
+  localStorage.removeItem("miqraa_token");
+  if (shouldRedirectToLoginOn401(location.pathname, requestUrl)) {
+    loginNavigation.go(loginPathFor(`${location.pathname}${location.search}`));
+  }
+}
+
+/** Full-page move to the sign-in page (replaceable in tests). */
+export const loginNavigation = {
+  go(href: string): void {
+    window.location.href = href;
+  },
+};
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem("miqraa_token");
-      if (shouldRedirectToLoginOn401(window.location.pathname, error.config?.url)) {
-        window.location.href = "/login";
-      }
+      handleUnauthorized(error.config?.url);
     }
     return Promise.reject(error);
   },

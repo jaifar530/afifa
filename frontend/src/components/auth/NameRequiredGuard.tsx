@@ -6,14 +6,9 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../stores/authStore";
-import { peekShareNext, stashShareNext } from "../../lib/safeNext";
+import { isReturnLink, peekShareNext, stashShareNext } from "../../lib/safeNext";
 
 export const NAME_STEP_PATH = "/profile/name";
-
-/** Deep links worth returning to after the name step. */
-function isReturnLink(pathname: string): boolean {
-  return pathname.startsWith("/share/") || /^\/sessions\/[^/]+\/live\/?$/.test(pathname);
-}
 
 export function NameRequiredGuard({ children }: { children: ReactNode }) {
   const user = useAuthStore((s) => s.user);

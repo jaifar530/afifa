@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
 import { staffLoginErrorKind, type StaffLoginErrorKind } from "../../lib/registerErrors";
-import { finishAuthNavigation } from "../../lib/safeNext";
+import { encodeNext, finishAuthNavigation, safeNext, stashShareNext } from "../../lib/safeNext";
 import { useAuthStore } from "../../stores/authStore";
 import type { AuthResponse } from "../../types";
 import { Button } from "../../components/ui/Button";
@@ -39,8 +39,15 @@ export function StaffLoginPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<StaffLoginErrorKind | null>(null);
+  const [searchParams] = useSearchParams();
+  const next = safeNext(searchParams.get("next"));
 
   useNoIndex();
+
+  // AF-030: like /login, keep `?next=` (e.g. a join link) for after sign-in.
+  useEffect(() => {
+    stashShareNext(searchParams.get("next"));
+  }, [searchParams]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -114,7 +121,10 @@ export function StaffLoginPage() {
               <p>{t("auth.loginFailed")}</p>
               <p>
                 {t("auth.errors.useGoogleLoginStaff")}{" "}
-                <Link to="/login" className="font-semibold text-[var(--color-primary)] hover:underline">
+                <Link
+                  to={next ? `/login?next=${encodeNext(next)}` : "/login"}
+                  className="font-semibold text-[var(--color-primary)] hover:underline"
+                >
                   {t("auth.login.label")}
                 </Link>
               </p>
