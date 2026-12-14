@@ -110,9 +110,7 @@ impl RoomManager {
         if let Some(old) = session.participants.remove(&user_id) {
             let _ = Self::send_json(
                 &old.tx,
-                &ServerMessage::Error {
-                    message: "Connected from another tab".to_string(),
-                },
+                &ServerMessage::error("Connected from another tab"),
             );
         } else if role != OBSERVER_ROLE
             && session.participants.values().filter(|p| p.role != OBSERVER_ROLE).count() >= max_participants
@@ -273,6 +271,13 @@ impl RoomManager {
             .collect()
     }
 
+    /// AF-030: the sessions whose live room is held in memory (people may
+    /// be connected). The stuck-حلقة job and the join link's rule 1 leave
+    /// these alone (D7).
+    pub async fn session_ids(&self) -> Vec<Uuid> {
+        self.sessions.read().await.keys().copied().collect()
+    }
+
     /// Active reciter after any room mutation (e.g. sync SFU after leave).
     pub async fn get_active_reciter(&self, session_id: Uuid) -> Option<Uuid> {
         let guard = self.sessions.read().await;
@@ -341,9 +346,7 @@ impl RoomManager {
     }
 
     pub async fn send_error(&self, session_id: Uuid, user_id: Uuid, message: impl Into<String>) {
-        let msg = ServerMessage::Error {
-            message: message.into(),
-        };
+        let msg = ServerMessage::error(message);
         self.send_to(session_id, user_id, &msg).await;
     }
 
@@ -702,6 +705,28 @@ impl RoomManager {
             self.disconnect_from(*session_id, user_id).await;
         }
         sessions
+    }
+
+    /// AF-030 (plan 4.3, contract 2.4): the حلقة moved to Google Meet. Drops
+    /// the session's room from memory **without** ending the حلقة: whoever is
+    /// still connected gets `error` with `code` (`venue_is_meet`) and a close
+    /// frame, never `session-ended`. Returns the users who were connected (the
+    /// caller removes them from the LiveKit room).
+    pub async fn close_for_venue_change(&self, session_id: Uuid, code: &str) -> Vec<Uuid> {
+        let Some(mut session) = self.sessions.write().await.remove(&session_id) else {
+            return Vec::new();
+        };
+        let notice = ServerMessage::Error {
+            message: "The session moved to Google Meet".to_string(),
+            code: Some(code.to_string()),
+        };
+        let mut users = Vec::with_capacity(session.participants.len());
+        for (uid, p) in session.participants.drain() {
+            let _ = Self::send_json(&p.tx, &notice);
+            let _ = p.tx.send(Message::Close(None));
+            users.push(uid);
+        }
+        users
     }
 
     /// Broadcast `session-ended`, drop all senders, remove session.

@@ -152,6 +152,15 @@ pub fn spawn_background_tasks(state: AppState) -> Result<()> {
         state.registration_limiter.clone(),
     );
     crate::certificates::runtime::spawn_pruning(state.certificates.clone());
+    // AF-030: expired entries of the join-link limit.
+    let join_limiter = state.join_limiter.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(crate::login_limiter::PRUNE_INTERVAL);
+        loop {
+            interval.tick().await;
+            join_limiter.prune_at(std::time::Instant::now());
+        }
+    });
 
     let idle_state = state.clone();
     tokio::spawn(async move {

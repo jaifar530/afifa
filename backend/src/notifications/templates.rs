@@ -205,27 +205,57 @@ fn brand_name(locale: &str) -> &'static str {
     if locale == "ar" { "عفيفة" } else { "Afifa" }
 }
 
-/// AF-009: extra paragraph with the Google Meet link when the session is on
-/// Meet (`meet_url` variable). The Afifa button stays the main action because
-/// it records attendance.
-fn meet_paragraph(locale: &str, vars: &TemplateVars, with_attendance_hint: bool) -> Option<String> {
-    let url = vars.values.get("meet_url").map(|u| u.trim()).filter(|u| !u.is_empty())?;
-    let href = html_escape_attr(url);
-    let shown = html_escape_body(url);
-    let link = format!(
-        "<a href=\"{href}\" dir=\"ltr\" style=\"color:#00399E;word-break:break-all;\">{shown}</a>"
-    );
-    let text = match (locale, with_attendance_hint) {
-        ("ar", true) => format!("رابط Google Meet: {link}. ادخل من الزر أدناه ليُسجَّل حضورك."),
-        ("ar", false) => format!("رابط Google Meet: {link}"),
-        ("fr", true) => format!(
-            "Lien Google Meet : {link}. Rejoignez avec le bouton ci-dessous pour que votre présence soit enregistrée."
-        ),
-        ("fr", false) => format!("Lien Google Meet : {link}"),
-        (_, true) => format!("Google Meet link: {link}. Join with the button below so your attendance is recorded."),
-        (_, false) => format!("Google Meet link: {link}"),
+/// AF-030 (plan 7.1): the fixed sentence of every message a student may use
+/// to attend a حلقة (the website's `joinLink.always`).
+pub fn join_sentence(locale: &str) -> &'static str {
+    match locale {
+        "ar" => "ادخلي إلى الحلقة من رابط عفيفة دائمًا: به يُسجَّل حضوركِ، ومنه تصلين إلى الغرفة أو إلى Google Meet أينما عُقدت الحلقة.",
+        "fr" => "Rejoignez toujours par le lien Afifa : il enregistre votre présence et vous mène à la séance où qu'elle ait lieu, la salle Afifa ou Google Meet.",
+        _ => "Always join through the Afifa link: it records your attendance and takes you to the session wherever it is held, the Afifa room or Google Meet.",
+    }
+}
+
+/// AF-030: the join link of the series (`join_url`), when the sender gave it.
+fn join_url(vars: &TemplateVars) -> Option<&str> {
+    vars.values.get("join_url").map(|u| u.trim()).filter(|u| !u.is_empty())
+}
+
+/// AF-030: a حضوري series (`delivery` = `in_person`): its messages carry
+/// the place, not the sentence (plan 7.1).
+fn in_person_series(vars: &TemplateVars) -> bool {
+    vars.values.get("delivery").map(String::as_str) == Some("in_person")
+}
+
+/// AF-030: the join link as its own line, «رابط الانضمام: …» to a student or
+/// «رابط الانضمام لطالباتكِ: …» to the أميرة (plan 7.2 row 2). The link is
+/// escaped like every value.
+fn join_link_line(locale: &str, url: &str, for_teacher: bool) -> String {
+    let label = match (locale, for_teacher) {
+        ("ar", false) => "رابط الانضمام:",
+        ("ar", true) => "رابط الانضمام لطالباتكِ:",
+        ("fr", false) => "Lien d'accès :",
+        ("fr", true) => "Lien d'accès pour vos étudiantes :",
+        (_, false) => "Join link:",
+        (_, true) => "Join link for your students:",
     };
-    Some(text)
+    format!(
+        "{label} <a href=\"{href}\" dir=\"ltr\" style=\"color:#00399E;word-break:break-all;\">{shown}</a>",
+        href = html_escape_attr(&one_line(url)),
+        shown = html_escape_body(&one_line(url)),
+    )
+}
+
+/// AF-030 (plan 7.2 rows 4-5): the join link line and, for an online series,
+/// the sentence; nothing when the sender gave no link.
+fn student_join_paragraphs(locale: &str, vars: &TemplateVars) -> Vec<String> {
+    let Some(url) = join_url(vars) else {
+        return Vec::new();
+    };
+    let mut out = vec![join_link_line(locale, url, false)];
+    if !in_person_series(vars) {
+        out.push(join_sentence(locale).to_string());
+    }
+    out
 }
 
 fn email_layout(
@@ -731,16 +761,32 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                     "Join session",
                 ),
             };
+            // AF-030 (plan 7.2 rows 1 and 3): the button is the series' join
+            // link, with the sentence (online) or the place (حضوري); the
+            // أميرة's own reminder (`audience` = `teacher`) keeps her حلقة's
+            // page as the button and shows the link for her students. Never a
+            // Meet address.
             let session_url = vars.values.get("session_url").cloned().unwrap_or_default();
+            let for_teacher = vars.values.get("audience").map(String::as_str) == Some("teacher");
             let mut paragraphs = vec![sub(p1), sub(p2)];
-            if place.is_none() {
-                paragraphs.extend(meet_paragraph(locale, vars, true));
-            }
+            let button = match join_url(vars) {
+                Some(url) if for_teacher => {
+                    paragraphs.push(join_link_line(locale, url, true));
+                    session_url
+                }
+                Some(url) => {
+                    if place.is_none() {
+                        paragraphs.push(join_sentence(locale).to_string());
+                    }
+                    url.to_string()
+                }
+                None => session_url,
+            };
             let (html, text) = email_layout(
                 locale,
                 &sub(heading),
                 &paragraphs,
-                Some((cta_label, &session_url)),
+                Some((cta_label, &button)),
             );
             RenderedEmail {
                 subject: sub(subject),
@@ -887,7 +933,10 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             };
             let room_url = vars.values.get("room_url").cloned().unwrap_or_default();
             let mut paragraphs = vec![sub(p1), sub(p2)];
-            paragraphs.extend(meet_paragraph(locale, vars, false));
+            // AF-030 (plan 7.2 row 2): the link to send to her students.
+            if let Some(url) = join_url(vars) {
+                paragraphs.push(join_link_line(locale, url, true));
+            }
             let (html, text) = email_layout(
                 locale,
                 &sub(heading),
@@ -1009,6 +1058,9 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             if has("where") {
                 paras.push(sub(place));
             }
+            // AF-030 (plan 7.2 row 5): she has the join link from the day she
+            // subscribes; the button stays the series' page.
+            paras.extend(student_join_paragraphs(locale, vars));
             paras.push(note.to_string());
             let app_url = vars.values.get("app_url").cloned().unwrap_or_default();
             let (html, text) = email_layout(locale, &sub(heading), &paras, Some((cta_label, &app_url)));
@@ -1076,6 +1128,7 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             if has("session_time") {
                 paras.push(sub(next));
             }
+            paras.extend(student_join_paragraphs(locale, vars));
             let app_url = vars.values.get("app_url").cloned().unwrap_or_default();
             let (html, text) = email_layout(locale, &sub(heading), &paras, Some((cta_label, &app_url)));
             RenderedEmail {
@@ -1125,7 +1178,9 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 ),
             };
             let app_url = vars.values.get("app_url").cloned().unwrap_or_default();
-            let (html, text) = email_layout(locale, &sub(heading), &[sub(p1)], Some((cta_label, &app_url)));
+            let mut paras = vec![sub(p1)];
+            paras.extend(student_join_paragraphs(locale, vars));
+            let (html, text) = email_layout(locale, &sub(heading), &paras, Some((cta_label, &app_url)));
             RenderedEmail {
                 subject: sub(subject),
                 html,
@@ -1246,7 +1301,10 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                     "Go to session",
                 ),
             };
+            // AF-030 (plan 7.2 row 4): the button is the series' join link,
+            // with the sentence for an online series.
             let session_url = vars.values.get("session_url").cloned().unwrap_or_default();
+            let button = join_url(vars).map(str::to_string).unwrap_or(session_url);
             let mut paragraphs = vec![sub(p1)];
             // Fix pass 2 (finding 5): the حلقات a series move kept at their
             // own time (a break on the new day, the new day already past,
@@ -1259,11 +1317,14 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                 }));
                 paragraphs.extend(vars.list_lines.iter().map(|l| html_escape_body(&one_line(l))));
             }
+            if join_url(vars).is_some() && !in_person_series(vars) {
+                paragraphs.push(join_sentence(locale).to_string());
+            }
             let (html, text) = email_layout(
                 locale,
                 &sub(heading),
                 &paragraphs,
-                Some((cta_label, &session_url)),
+                Some((cta_label, &button)),
             );
             RenderedEmail {
                 subject: sub(subject),
@@ -1923,7 +1984,7 @@ mod tests {
         for n in &names {
             v = v.with(n, evil);
         }
-        for extra in ["meet_url", "app_url", "session_url", "verify_url", "reset_url", "share_url", "room_url"] {
+        for extra in ["meet_url", "join_url", "app_url", "session_url", "verify_url", "reset_url", "share_url", "room_url"] {
             v = v.with(extra, evil);
         }
         for key in &keys {
@@ -1981,23 +2042,80 @@ mod tests {
         assert!(r.html.contains("&lt;b&gt;&quot;x&#39; y"), "{}", r.html);
     }
 
+    /// AF-030 (plan 7.1, 7.2 rows 1-5): the join link and the fixed
+    /// sentence; never a Meet address, even when a `meet_url` is passed.
     #[test]
-    fn reminders_add_the_meet_link_only_when_set() {
+    fn af030_mails_carry_the_join_link_and_never_a_meet_link() {
+        let join = "https://afifa.om/j/k7m2-p9xd";
+        let meet = "https://meet.google.com/abc-defg-hij";
+        let with = |v: TemplateVars| v.with("join_url", join).with("meet_url", meet);
         for locale in ["ar", "en", "fr"] {
-            let plain = render("session_reminder", locale, &vars());
-            assert!(!plain.html.contains("meet.google.com"), "{locale}");
-            let with_meet = vars().with("meet_url", "https://meet.google.com/abc-defg-hij");
-            let r = render("session_reminder", locale, &with_meet);
-            assert!(r.html.contains("href=\"https://meet.google.com/abc-defg-hij\""), "{locale}");
-            assert!(r.text.contains("https://meet.google.com/abc-defg-hij"), "{locale}");
-            // The Afifa link stays the button.
-            assert!(r.html.contains("https://afifa.om/x"), "{locale}");
-            let nudge = render("teacher_session_nudge", locale, &with_meet);
-            assert!(nudge.html.contains("https://meet.google.com/abc-defg-hij"), "{locale}");
+            let sentence = join_sentence(locale);
+            let no_meet = |key: &str, r: &RenderedEmail| {
+                for part in [&r.subject, &r.html, &r.text] {
+                    assert!(!part.contains("meet.google.com"), "{key}/{locale}: Meet address");
+                }
+            };
+            // Reminder to a student: the button is the join link, with the sentence.
+            let r = render("session_reminder", locale, &with(vars()));
+            no_meet("session_reminder", &r);
+            assert!(r.html.contains(&format!("href=\"{join}\"")), "{locale}: join button");
+            assert!(!r.html.contains("https://afifa.om/x"), "{locale}: the session page is not the button");
+            assert!(r.html.contains(sentence) && r.text.contains(sentence), "{locale}: sentence");
+            // The أميرة's own reminder: her حلقة page, and the link for her students.
+            let r = render("session_reminder", locale, &with(vars()).with("audience", "teacher"));
+            no_meet("session_reminder/teacher", &r);
+            assert!(r.html.contains("https://afifa.om/x") && r.text.contains(join), "{locale}");
+            assert!(!r.html.contains(sentence), "{locale}: the sentence is for students");
+            // حضوري: the join link as the button, the place, no sentence.
+            let r = render("session_reminder", locale, &with(vars()).with("place_name", "قاعة النور"));
+            no_meet("session_reminder/in_person", &r);
+            assert!(r.html.contains(&format!("href=\"{join}\"")) && r.html.contains("قاعة النور"), "{locale}");
+            assert!(!r.html.contains(sentence), "{locale}");
+            // Nudge to the أميرة: the room page, the link for her students.
+            let r = render("teacher_session_nudge", locale, &with(vars()));
+            no_meet("teacher_session_nudge", &r);
+            assert!(r.text.contains(join) && r.html.contains("https://afifa.om/x"), "{locale}");
+            // Rescheduled: the join link as the button, the sentence.
+            for v in [with(vars()), with(vars()).with("scope", "series").with("weekday", "W")] {
+                let r = render("session_rescheduled", locale, &v);
+                no_meet("session_rescheduled", &r);
+                assert!(r.html.contains(&format!("href=\"{join}\"")) && r.html.contains(sentence), "{locale}");
+            }
+            let r = render("session_rescheduled", locale, &with(vars()).with("delivery", "in_person"));
+            assert!(!r.html.contains(sentence), "{locale}: حضوري keeps no sentence");
+            // The series mails: the series page stays the button; the link and the sentence.
+            for key in ["series_subscribed", "series_switched", "series_retimed"] {
+                let r = render(key, locale, &with(vars()));
+                no_meet(key, &r);
+                assert!(r.html.contains("https://afifa.om/x"), "{key}/{locale}: button");
+                assert!(r.html.contains(&format!("href=\"{join}\"")) && r.text.contains(join), "{key}/{locale}");
+                assert!(r.html.contains(sentence), "{key}/{locale}");
+                let r = render(key, locale, &with(vars()).with("delivery", "in_person"));
+                assert!(r.text.contains(join) && !r.html.contains(sentence), "{key}/{locale}: حضوري");
+            }
+            let r = render("place_changed", locale, &with(vars()).with("delivery", "in_person"));
+            no_meet("place_changed", &r);
+            assert!(r.text.contains(join) && !r.html.contains(sentence), "{locale}");
+            // Without a join link (older callers): the old button, no sentence.
+            let r = render("session_reminder", locale, &vars().with("meet_url", meet));
+            no_meet("session_reminder/old", &r);
+            assert!(r.html.contains("https://afifa.om/x") && !r.html.contains(sentence), "{locale}");
         }
-        let ar = render("session_reminder", "ar", &vars().with("meet_url", "https://meet.google.com/x"));
-        assert!(ar.html.contains("dir=\"rtl\""));
-        assert!(ar.html.contains("رابط Google Meet"));
+        // Plan 7.1, word for word.
+        assert_eq!(
+            join_sentence("ar"),
+            "ادخلي إلى الحلقة من رابط عفيفة دائمًا: به يُسجَّل حضوركِ، ومنه تصلين إلى الغرفة أو إلى Google Meet أينما عُقدت الحلقة."
+        );
+        assert_eq!(
+            join_sentence("en"),
+            "Always join through the Afifa link: it records your attendance and takes you to the session wherever it is held, the Afifa room or Google Meet."
+        );
+        let ar = render("teacher_session_nudge", "ar", &with(vars()));
+        assert!(ar.text.contains("رابط الانضمام لطالباتكِ:"), "{}", ar.text);
+        let ar = render("series_subscribed", "ar", &with(vars()));
+        assert!(ar.text.contains("رابط الانضمام:"), "{}", ar.text);
+        assert!(ar.html.contains("dir=\"ltr\""), "the link reads left to right");
     }
 
     /// AF-024 phase E: the decided e-mail (approved / rejected, the note

@@ -2017,7 +2017,6 @@
     "failedJobs": "تحديثات تعذّر إرسالها: {{count}}",
     "paused": "توقفت المزامنة مؤقتًا بسبب حدّ الاستخدام في Google، وتُستأنف تلقائيًا في {{time}}.",
     "errorBanner": "انقطع الربط مع تقويم Google، ولن تصل التحديثات إلى تقويمك. أعد الربط لتعود المزامنة.",
-    "errorBannerMeet": "سلاسل الحلقات التي كانت على Google Meet عادت إلى غرفة عفيفة الصوتية. بعد إعادة الربط يمكنك اختيار Google Meet لها من جديد.",
     "dialog": {
       "title": "قبل ربط تقويم Google",
       "writes": "تضيف عفيفة حلقاتك إلى تقويمك، وتحدّثها عند تغيير الموعد أو إلغائه، وتدعو طلاب سلسلة الحلقات إليها.",
@@ -2028,8 +2027,7 @@
     },
     "disconnectDialog": {
       "title": "إلغاء ربط تقويم Google؟",
-      "body": "تبقى الأحداث الحالية في تقويمك كما هي، لكن عفيفة لن ترسل إليها تحديثات بعد الآن، وسيُسحب الإذن من Google.",
-      "meet": "سلاسل الحلقات التي تستخدم Google Meet تعود إلى غرفة عفيفة الصوتية، ويدخلها الطلاب من عفيفة."
+      "body": "تبقى الأحداث الحالية في تقويمك كما هي، لكن عفيفة لن ترسل إليها تحديثات بعد الآن، وسيُسحب الإذن من Google."
     },
     "errors": {
       "disabled": "ربط تقويم Google غير مفعّل حاليًا.",
@@ -2047,40 +2045,10 @@
     }
   },
   "venue": {
-    "title": "مكان الحلقة",
-    "description": "اختر أين تُعقد حلقات هذه السلسلة. يمكنك تغييره في أي وقت.",
-    "livekit": "غرفة عفيفة الصوتية",
-    "livekitHint": "الغرفة الصوتية المدمجة في عفيفة، بلا حد زمني.",
     "meet": "Google Meet",
-    "meetHint": "يُنشأ رابط Google Meet تلقائيًا ويصل في دعوة التقويم.",
-    "meetLimit": "حسابات Google المجانية تُنهي المكالمات الجماعية بعد 60 دقيقة.",
-    "meetOff": "Google Meet متوقف حاليًا على المنصة؛ تبقى الروابط الحالية ولا تُنشأ روابط جديدة.",
-    "connectFirst": "اربط تقويم Google أولًا",
-    "connectFirstHint": "يُنشأ رابط Google Meet من تقويمك، فاربطه من صفحة الملف الشخصي ثم اختر Google Meet.",
-    "connectFirstTeacherHint": "تحتاج أميرة سلسلة الحلقات إلى ربط تقويم Google قبل اختيار Google Meet.",
-    "saved": "تم حفظ مكان الحلقة.",
-    "join": "انضم عبر Google Meet",
-    "startMeet": "ابدأ الحلقة على Google Meet",
-    "preparing": "جارٍ تجهيز الرابط…",
-    "openLink": "افتح رابط Google Meet",
-    "opensBefore": "يظهر زر الانضمام قبل موعد الحلقة بـ15 دقيقة.",
-    "teacherStartHint": "عند الضغط تبدأ الحلقة في عفيفة ويُفتح Google Meet في نافذة جديدة.",
     "joinClicks": "ضغط على الانضمام",
     "joinClicksValue": "{{count}} مرة، أولها {{time}}",
-    "joinClicksNone": "لم يضغط",
-    "errors": {
-      "not_meet_session": "هذه الحلقة لا تُعقد على Google Meet.",
-      "session_cancelled": "أُلغيت هذه الحلقة.",
-      "session_ended": "انتهت هذه الحلقة.",
-      "session_completed": "انتهت هذه الحلقة.",
-      "join_window_closed": "الانضمام غير متاح الآن. يُفتح قبل الموعد بـ15 دقيقة ويبقى حتى 30 دقيقة بعد نهاية الحلقة.",
-      "meet_link_pending": "جارٍ تجهيز الرابط…",
-      "google_meet_disabled": "Google Meet غير مفعّل حاليًا على المنصة.",
-      "calendar_not_connected": "اربط تقويم Google أولًا",
-      "invalid_venue": "مكان غير صالح.",
-      "forbidden": "لا تملك صلاحية لهذه الحلقة.",
-      "not_found": "الحلقة غير موجودة."
-    }
+    "joinClicksNone": "لم يضغط"
   },
   "adminGoogle": {
     "title": "Google",
@@ -2102,7 +2070,8 @@
     "noFailed": "لا توجد مهام فاشلة.",
     "attempts": "المحاولات: {{count}}",
     "retry": "إعادة المحاولة",
-    "loadFailed": "تعذّر تحميل حالة Google."
+    "loadFailed": "تعذّر تحميل حالة Google.",
+    "meetHint": "رابط Google Meet تلصقه الأميرة. يُضبط من الإعدادات: «السماح بعقد الحلقات على Google Meet»."
   },
   "adminSettings": {
     "nav": "الإعدادات",
@@ -2126,7 +2095,9 @@
     "supportEmail": "بريد الدعم",
     "supportSave": "حفظ بيانات التواصل",
     "invalidWhatsapp": "رقم واتساب غير صالح. اكتبيه بالصيغة الدولية مع رمز الدولة (من ٨ إلى ١٥ رقمًا).",
-    "invalidEmail": "عنوان البريد غير صالح."
+    "invalidEmail": "عنوان البريد غير صالح.",
+    "meetSwitch": "السماح بعقد الحلقات على Google Meet",
+    "meetSwitchHelp": "حين يتوقف تختفي بطاقة Google Meet وتُعقد كل الحلقات في غرفة عفيفة."
   },
   "rolePermissions": {
     "nav": "صلاحيات الأدوار",
@@ -2222,9 +2193,16 @@
       "course_archived": "أرشفة مقرر",
       "course_unarchived": "إلغاء أرشفة مقرر",
       "enrollment_removed": "إزالة طالبة من سلسلة",
-      "institution_changed": "تغيير جهة الدراسة"
+      "institution_changed": "تغيير جهة الدراسة",
+      "venue_changed": "تغيير طريقة الحلقة",
+      "join_code_regenerated": "تجديد رابط الانضمام",
+      "session_venue_switched": "نقل حلقة جارية"
     },
     "details": {
+      "venueChanged": "من {{from}} إلى {{to}}",
+      "venueFollowSeries": "طريقة السلسلة",
+      "venueWholeSeries": "على السلسلة كلها",
+      "meetLinkChanged": "تغيّر رابط Google Meet",
       "roleChanged": "من {{from}} إلى {{to}}",
       "dropped": "أُزيلت تسجيلات: {{n}}",
       "settingOn": "«{{name}}» مفعّل",
@@ -3333,12 +3311,16 @@
       "joinedAt": "دخلت {{time}}",
       "notJoined": "لم تدخل",
       "clicked": "ضغطت على الانضمام",
-      "notClicked": "لم تضغط على الانضمام"
+      "notClicked": "لم تضغط على الانضمام",
+      "inRoom": "دخلت الغرفة {{time}}",
+      "opened": "فتحت الرابط {{n}} مرة، أولها {{time}}",
+      "notOpened": "لم تفتح الرابط",
+      "meetOpenedAt": "فتحت Google Meet {{time}}"
     },
     "proposed": "مقترح",
     "kind": {
       "live": "الاقتراح من الحلقة المباشرة: من دخلت خلال {{n}} دقائق من البداية حاضرة، ومن دخلت بعدها متأخرة. راجعيه قبل الاعتماد.",
-      "meet": "الاقتراح من Google Meet: من ضغطت على الانضمام حاضرة. راجعيه قبل الاعتماد.",
+      "meet": "الاقتراح من فتح رابط الانضمام: من فتحته خلال {{n}} دقائق من البداية حاضرة، ومن فتحته بعدها متأخرة.",
       "in_person": "حلقة حضورية: اختاري حالة كل طالبة."
     },
     "counts": "حاضرات {{present}} · متأخرات {{late}} · بعذر {{excused}} · غائبات {{absent}}",
@@ -3435,6 +3417,14 @@
       "absencesTitle": "غياب ثلاث مرات متتالية",
       "noAbsences": "لا توجد طالبة غابت ثلاث مرات متتالية.",
       "streak": "غابت {{count}} مرات متتالية"
+    },
+    "meetProposal": "الاقتراح مبني على فتح رابط الانضمام لا على الحضور الفعلي في Google Meet. راجعيه قبل الاعتماد.",
+    "switched": "تحوّلت هذه الحلقة إلى Google Meet الساعة {{time}}. يُحسب لكل طالبة أبكر وصول لها، من الغرفة أو من فتح الرابط.",
+    "switchedRoom": "تحوّلت هذه الحلقة إلى غرفة عفيفة الساعة {{time}}. يُحسب لكل طالبة أبكر وصول لها، من الغرفة أو من فتح الرابط.",
+    "hits": {
+      "title": "سجل فتح الرابط",
+      "empty": "لم يُفتح الرابط لهذه الحلقة بعد.",
+      "row": "{{name}} · {{time}} · {{where}}"
     }
   },
   "inbox": {
@@ -3637,5 +3627,120 @@
     "text": "تواصلي مع إدارة المبادرة:",
     "whatsapp": "واتساب",
     "email": "البريد الإلكتروني"
+  },
+  "joinLink": {
+    "title": "رابط الانضمام",
+    "hint": "رابط واحد ثابت لهذه السلسلة. أرسليه لطالباتكِ مرة واحدة؛ يسجّل الحضور ويوصل إلى الغرفة أو إلى Google Meet.",
+    "always": "ادخلي إلى الحلقة من رابط عفيفة دائمًا: به يُسجَّل حضوركِ، ومنه تصلين إلى الغرفة أو إلى Google Meet أينما عُقدت الحلقة.",
+    "copy": "نسخ",
+    "copyStudent": "انسخي رابط الانضمام",
+    "copied": "تم النسخ",
+    "copyFailed": "تعذّر النسخ. انسخي الرابط يدويًا.",
+    "whatsapp": "مشاركة عبر واتساب",
+    "weeklyWhen": "كل {{day}} الساعة {{time}}",
+    "nextWhen": "الحلقة القادمة: {{when}}",
+    "regenerate": "رابط جديد",
+    "regenerateTitle": "إنشاء رابط جديد لهذه السلسلة؟",
+    "regenerateBody": "يتوقف الرابط الحالي عن العمل فورًا، ويجب إرسال الرابط الجديد إلى الطالبات. استخدميه فقط إذا نُشر الرابط علنًا بالخطأ.",
+    "regenerateConfirm": "إنشاء رابط جديد",
+    "regenerated": "أُنشئ رابط جديد.",
+    "loadError": "تعذّر تحميل رابط الانضمام."
+  },
+  "join": {
+    "pageTitle": "الانضمام إلى الحلقة",
+    "loading": "جارٍ فتح الحلقة…",
+    "recorded": "تم تسجيل دخولكِ",
+    "goMeet": "ادخلي إلى Google Meet",
+    "autoMove": "ستنتقلين إلى Google Meet خلال لحظات…",
+    "tapHint": "إن لم يُفتح Google Meet، اضغطي الزر.",
+    "waitingTitle": "بانتظار بدء الحلقة",
+    "waitingTeacher": "لم تبدأ الأميرة الحلقة بعد. ستدخلين تلقائيًا عند بدئها.",
+    "notOpenTitle": "لم يُفتح الدخول بعد",
+    "notOpen": "يُفتح الدخول قبل الموعد بـ 15 دقيقة.",
+    "opensIn": "يُفتح بعد {{time}}",
+    "ended": "انتهت حلقة اليوم.",
+    "cancelled": "أُلغيت حلقة اليوم.",
+    "none": "لا توجد حلقة قادمة في هذه السلسلة.",
+    "next": "الحلقة القادمة: {{when}}",
+    "inPerson": "هذه الحلقة حضورية في {{place}}، ويُسجَّل الحضور في المكان.",
+    "inPersonNoPlace": "هذه الحلقة حضورية، ويُسجَّل الحضور في المكان.",
+    "notEnrolled": "هذا الرابط لطالبات سلسلة أخرى.",
+    "mySeries": "حلقتي",
+    "home": "الصفحة الرئيسية",
+    "unknown": "الرابط غير صحيح.",
+    "rateLimited": "محاولات كثيرة. انتظري دقيقة ثم حاولي مرة أخرى.",
+    "error": "تعذّر فتح الحلقة.",
+    "retry": "حاولي مرة أخرى",
+    "teacherStartMeet": "ابدئي الحلقة وانتقلي إلى Google Meet",
+    "teacherStartHint": "تبدأ الحلقة في عفيفة ثم يُفتح Google Meet.",
+    "startRefused": {
+      "session_already_in_progress": "لم تبدأ هذه الحلقة: حلقة أخرى لكِ ما زالت جارية. أنهيها من صفحتها، ويمكنكِ الدخول إلى Google Meet الآن.",
+      "permission_disabled": "لا تملكين الآن صلاحية بدء الحلقات. راجعي الإدارة."
+    },
+    "modeNow": "الطريقة الآن: {{mode}}",
+    "change": "تغيير",
+    "toSession": "صفحة الحلقة",
+    "noMeetLink": "لم يصل رابط Google Meet. حاولي مرة أخرى.",
+    "enterSession": "ادخلي إلى الحلقة"
+  },
+  "delivery": {
+    "title": "طريقة الحلقة",
+    "description": "كيف تُعقد حلقات هذه السلسلة. رابط الانضمام نفسه يوصل الطالبات إلى الطريقة المختارة.",
+    "afifa": "غرفة عفيفة",
+    "afifaHint": "الغرفة الصوتية المدمجة في عفيفة، بلا حد زمني.",
+    "meet": "Google Meet",
+    "meetHint": "رابط Google Meet ثابت تلصقينه هنا.",
+    "inPerson": "حضوري",
+    "inPersonHint": "في مكان الحلقة. يُغيَّر من نموذج السلسلة.",
+    "inPersonCurrent": "هذه السلسلة حضورية؛ لا تُختار لها غرفة ولا Google Meet.",
+    "meetLink": "رابط Google Meet",
+    "meetLinkInvalid": "الصقي رابطًا بهذا الشكل: https://meet.google.com/abc-defg-hij",
+    "meetLinkPreview": "سيُحفظ: {{link}}",
+    "guide1": "أنشئي الاجتماع من meet.google.com ← اجتماع جديد ← إنشاء اجتماع لاستخدامه لاحقًا، ثم الصقي الرابط هنا.",
+    "guide2": "استخدمي الرابط نفسه كل أسبوع.",
+    "meetLimit": "حسابات Google المجانية تُنهي المكالمات الجماعية بعد 60 دقيقة.",
+    "save": "حفظ",
+    "saveLink": "حفظ الرابط",
+    "saved": "تم حفظ طريقة الحلقة.",
+    "meetOff": "Google Meet متوقف على المنصة؛ تُعقد الحلقات في غرفة عفيفة.",
+    "noLinkYet": "بلا رابط تُعقد الحلقة في غرفة عفيفة.",
+    "thisSession": "طريقة هذه الحلقة",
+    "thisSessionHint": "لهذه الحلقة وحدها؛ تبقى السلسلة كما هي.",
+    "followSeries": "كما في السلسلة",
+    "followSeriesValue": "كما في السلسلة ({{mode}})",
+    "sessionMeetLink": "رابط Google Meet لهذه الحلقة (اختياري)",
+    "sessionMeetLinkHint": "إن تُرك فارغًا يُستخدم رابط السلسلة.",
+    "seriesLink": "رابط السلسلة: {{link}}",
+    "inEffect": "المعمول به الآن: {{mode}}",
+    "errors": {
+      "meet_link_required": "الصقي رابط Google Meet أولًا.",
+      "invalid_meet_link": "الصقي رابطًا بهذا الشكل: https://meet.google.com/abc-defg-hij",
+      "meet_delivery_disabled": "Google Meet متوقف على المنصة.",
+      "in_person_session": "هذه سلسلة حضورية.",
+      "in_person_series": "هذه سلسلة حضورية.",
+      "permission_disabled": "لا تملكين صلاحية تغيير طريقة الحلقة الآن.",
+      "invalid_venue": "طريقة الحلقة غير معروفة.",
+      "session_completed": "انتهت هذه الحلقة.",
+      "session_cancelled": "أُلغيت هذه الحلقة.",
+      "forbidden": "ليست لديكِ صلاحية تغيير طريقة الحلقة.",
+      "generic": "تعذّر الحفظ. حاولي مرة أخرى."
+    }
+  },
+  "switch": {
+    "toMeet": "التحويل إلى Google Meet",
+    "confirm": "ستنتقل الحلقة الآن إلى Google Meet، وتُغلق غرفة عفيفة لهذه الحلقة. الرابط نفسه سيوصل الطالبات إلى Meet.",
+    "savedLink": "رابط السلسلة المحفوظ",
+    "useSaved": "استخدام الرابط المحفوظ",
+    "pasteOther": "لصق رابط آخر",
+    "pasteLabel": "الصقي رابط Google Meet",
+    "alsoNext": "للحلقات القادمة أيضًا",
+    "confirmButton": "حوّلي الآن",
+    "notice": "انتقلت الحلقة إلى Google Meet",
+    "noticeHint": "الرابط نفسه يوصلكِ إلى Google Meet ويُسجّل انتقالكِ.",
+    "goNow": "انتقلي الآن",
+    "toAfifa": "العودة إلى غرفة عفيفة",
+    "toAfifaConfirm": "تعود الحلقة إلى غرفة عفيفة، والرابط نفسه يوصل الطالبات إليها.",
+    "toAfifaDone": "عادت الحلقة إلى غرفة عفيفة. ادخلي الغرفة من هنا.",
+    "runningOnMeet": "هذه الحلقة جارية على Google Meet."
   }
 }

@@ -83,6 +83,10 @@ export interface UseSessionStateOptions {
   onParticipantJoined?: (user: ParticipantInfo) => void;
   onParticipantLeft?: (userId: string, name: string | undefined) => void;
   onPlanStatusChanged?: (evt: PlanStatusChangedMessage) => void;
+  /** AF-030: see `useSessionWebSocket`. */
+  onVenueChanged?: (venue: "google_meet" | "livekit", joinCode: string | null) => void;
+  /** AF-030: see `useSessionWebSocket`. */
+  onVenueIsMeet?: () => void;
 }
 
 export interface UseSessionStateReturn {
@@ -169,6 +173,8 @@ export function useSessionState(options: UseSessionStateOptions): UseSessionStat
     onParticipantJoined,
     onParticipantLeft,
     onPlanStatusChanged,
+    onVenueChanged,
+    onVenueIsMeet,
   } = options;
 
   const [state, setState] = useState<SessionState>(() => emptyState(sessionId, ""));
@@ -326,6 +332,8 @@ export function useSessionState(options: UseSessionStateOptions): UseSessionStat
     onAuthExpired,
     onConnectFailed,
     onPlanStatusChanged,
+    onVenueChanged,
+    onVenueIsMeet,
   });
 
   const me = state.participants.find((p) => p.userId === myUserId);

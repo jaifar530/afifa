@@ -40,9 +40,10 @@ import { Modal } from "../../components/ui/Modal";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 import { formatSessionTime, DEFAULT_TIMEZONE } from "../../lib/sessionTime";
 import { cn } from "@/lib/utils";
-import { isMeetSession, meetJoinWindowOpen, useNowTick } from "../../data/google";
-import { MeetJoinButton } from "../../components/google/MeetJoinButton";
+import { meetJoinWindowOpen, useMeetDeliveryEnabled, useNowTick } from "../../data/google";
 import { VenueBadge } from "../../components/google/VenueBadge";
+import { SessionDeliveryCard } from "../../components/delivery/SessionDeliveryCard";
+import { joinPath, meetInEffect } from "../../lib/joinLink";
 import {
   downloadSessionIcs,
   useDeleteSession,
@@ -156,6 +157,7 @@ export function SessionDetailPage() {
   const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const now = useNowTick();
+  const meetOn = useMeetDeliveryEnabled();
 
   const [formOpen, setFormOpen] = useState(false);
   const [editScope, setEditScope] = useState<"this" | "this_and_future" | "all" | undefined>(undefined);
@@ -463,9 +465,15 @@ export function SessionDetailPage() {
   const status = detail.status;
   // AF-024: a حضوري حلقة is held at its place: no join, no start, no Meet.
   const inPerson = detail.delivery_mode === "in_person";
-  // AF-009: Google Meet sessions join through `join-meet` instead of the audio room.
-  const isMeet = !inPerson && isMeetSession(detail);
-  const meetWindowOpen = isMeet && meetJoinWindowOpen(detail, now);
+  // AF-030: Google Meet (mode Meet with a pasted link) is entered through the
+  // series' join link, which records the opening and hands out the Meet address.
+  const isMeet = !inPerson && meetInEffect(detail, meetOn);
+  const joinCode = detail.join_code ?? null;
+  const windowOpen = meetJoinWindowOpen(detail, now);
+  // A student's one way in: «ادخلي إلى الحلقة» → `/j/<code>`.
+  const isStudentHere = !runs && !observes && can(user, "room_join");
+  const studentJoin =
+    isStudentHere && !!joinCode && !inPerson && (status === "in_progress" || (status === "scheduled" && windowOpen));
 
   const attendanceTitle =
     runs && status === "completed" ? t("sessions.attendanceTitleFinal") : t("sessions.markAttendance");
@@ -596,22 +604,47 @@ export function SessionDetailPage() {
         </div>
       ) : null}
 
-      {isMeet && status === "scheduled" ? (
+      {isMeet && status === "scheduled" && runs ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--color-primary)]/20 bg-[var(--color-primary-tint)] p-4 text-center">
           <VenueBadge venue={detail.venue} />
-          {meetWindowOpen ? (
-            <MeetJoinButton
-              session={detail}
-              label={runs ? t("venue.startMeet") : t("venue.join")}
+          {windowOpen && joinCode ? (
+            <Button
+              type="button"
+              variant="primary"
               size="xl"
               fullWidth
-              wrapperClassName="items-center md:max-w-md"
-            />
+              className="md:max-w-md"
+              data-testid="session-start-meet"
+              onClick={() => navigate(`${joinPath(joinCode)}?start=1&s=${encodeURIComponent(detail.id)}`)}
+            >
+              {t("join.teacherStartMeet")}
+            </Button>
           ) : (
-            <p className="text-sm text-[var(--color-text-muted)]">{t("venue.opensBefore")}</p>
+            <p className="text-sm text-[var(--color-text-muted)]">{t("join.notOpen")}</p>
           )}
-          {runs ? <p className="text-xs text-[var(--color-text-muted)]">{t("venue.teacherStartHint")}</p> : null}
+          <p className="text-xs text-[var(--color-text-muted)]">{t("join.teacherStartHint")}</p>
         </div>
+      ) : null}
+
+      {isStudentHere && !inPerson && joinCode && (status === "scheduled" || status === "in_progress") ? (
+        <div
+          className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--color-primary)]/20 bg-[var(--color-primary-tint)] p-4 text-center"
+          data-testid="session-student-join"
+        >
+          {studentJoin ? (
+            <Link to={joinPath(joinCode)} className="w-full md:max-w-md">
+              <Button type="button" variant="primary" size="xl" fullWidth>
+                {t("join.enterSession")}
+              </Button>
+            </Link>
+          ) : (
+            <p className="text-sm text-[var(--color-text-muted)]">{t("join.notOpen")}</p>
+          )}
+        </div>
+      ) : null}
+
+      {manage && !inPerson && (status === "scheduled" || status === "in_progress") ? (
+        <SessionDeliveryCard sessionId={detail.id} roomId={detail.room_id} seriesVenue={roomQuery.data?.venue ?? null} />
       ) : null}
 
       {inPerson ? (
@@ -664,8 +697,12 @@ export function SessionDetailPage() {
             {observes ? t("sessions.primaryLiveHelperObserverCanEnd") : t("sessions.primaryLiveHelper")}
           </p>
           <div className="mt-4 flex flex-wrap items-start gap-2">
-            {isMeet ? (
-              <MeetJoinButton session={detail} size="lg" label={observes ? t("liveSession.listen") : undefined} />
+            {isMeet && joinCode ? (
+              <Link to={joinPath(joinCode)}>
+                <Button type="button" variant="primary" size="lg" data-testid="session-meet-entry">
+                  {t("join.goMeet")}
+                </Button>
+              </Link>
             ) : (
               <Link to={`/sessions/${detail.id}/live`}>
                 <Button type="button" variant="primary" size="lg">
@@ -680,15 +717,19 @@ export function SessionDetailPage() {
         </div>
       ) : null}
 
-      {!runs && status === "in_progress" && !inPerson ? (
+      {!runs && !(isStudentHere && joinCode) && status === "in_progress" && !inPerson ? (
         <div className="rounded-2xl border-2 border-orange-400/50 bg-gradient-to-br from-orange-50/90 to-red-50/50 p-4 shadow-sm dark:border-orange-500/30 dark:from-orange-950/30 dark:to-red-950/20">
           <p className="text-sm text-[var(--color-text)]">
             {observes ? t("sessions.primaryLiveHelperObserver") : t("sessions.primaryLiveHelper")}
           </p>
           <div className="mt-4">
             {/* AF-019 phase 5: «استماع» where she would only listen (observer). */}
-            {isMeet ? (
-              <MeetJoinButton session={detail} size="lg" label={observes ? t("liveSession.listen") : undefined} />
+            {isMeet && joinCode ? (
+              <Link to={joinPath(joinCode)}>
+                <Button type="button" variant="primary" size="lg" data-testid="session-meet-entry">
+                  {t("join.goMeet")}
+                </Button>
+              </Link>
             ) : (
               <Link to={`/sessions/${detail.id}/live`}>
                 <Button type="button" variant="primary" size="lg" data-testid="session-live-entry">

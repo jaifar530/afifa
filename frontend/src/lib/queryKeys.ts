@@ -48,6 +48,10 @@ export const roomKeys = {
   teachersList: () => ["rooms", "teachers"] as const,
   studentsList: (excludeRoomId?: string) =>
     ["rooms", "students", excludeRoomId ?? null] as const,
+  /** AF-030: the series' join link. */
+  joinLink: (roomId: string) => ["rooms", roomId, "join-link"] as const,
+  /** AF-030: delivery mode and the pasted Meet link (staff). */
+  venue: (roomId: string) => ["rooms", roomId, "venue"] as const,
 };
 
 // ─── Users ───────────────────────────────────────────────────────────────
@@ -86,6 +90,10 @@ export const sessionKeys = {
   plans: (sessionId: string) => ["sessions", sessionId, "plans"] as const,
   annotations: (recitationId: string) =>
     ["sessions", "annotations", recitationId] as const,
+  /** AF-030: this حلقة's own mode and Meet link (staff). */
+  venue: (id: string) => ["sessions", id, "venue"] as const,
+  /** AF-030: openings of the join link for this حلقة. */
+  joinHits: (id: string) => ["sessions", id, "join-hits"] as const,
 };
 
 /** AF-007: session recordings. */

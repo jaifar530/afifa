@@ -506,7 +506,7 @@ pub async fn list_rooms(
                  e_my.status AS my_status, \
                  r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-                 r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+                 r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
                  FROM rooms r \
                  INNER JOIN users u ON u.id = r.teacher_id \
                  LEFT JOIN enrollments e_my ON e_my.room_id = r.id AND e_my.student_id = ",
@@ -525,7 +525,7 @@ pub async fn list_rooms(
              CAST(NULL AS TEXT) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+             r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE 1=1",
@@ -554,6 +554,12 @@ pub async fn list_rooms(
         let supervises = actor.role == Role::Supervisor && room.teacher_id != actor.id;
         let access = RoomAccess::new(actor, room.teacher_id, room.is_public, room.is_active, own, supervises);
         room.capabilities = Some(access.capabilities());
+        // AF-030 (contract 2.2): staff and approved students only.
+        room.join_code = room
+            .join_code
+            .take()
+            .filter(|_| access.sees_join_code())
+            .map(|c| crate::join_link::display(&c));
     }
 
     Ok(Json(Paginated {
@@ -580,7 +586,7 @@ pub async fn get_room(
              (SELECT e.status FROM enrollments e WHERE e.room_id = r.id AND e.student_id = $2 LIMIT 1) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+             r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE r.id = $1",
@@ -599,7 +605,7 @@ pub async fn get_room(
              CAST(NULL AS TEXT) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+             r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE r.id = $1",
@@ -628,6 +634,12 @@ pub async fn get_room(
     access.check_view()?;
 
     let mut room = enrich_room_detail(&state.db, room).await?;
+    // AF-030 (contract 2.2): the join code for staff and approved students only.
+    room.join_code = room
+        .join_code
+        .take()
+        .filter(|_| access.sees_join_code())
+        .map(|c| crate::join_link::display(&c));
     // AF-019 (S2): the invitation token goes to those who may use it to invite
     // (the owner, the admin, her supervisor while she organises it) and to
     // approved students (the live room code).

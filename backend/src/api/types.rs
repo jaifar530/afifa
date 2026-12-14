@@ -221,6 +221,11 @@ pub struct RoomPublic {
     pub series_state: Option<String>,
     #[sqlx(default)]
     pub place_name: Option<String>,
+    /// AF-030 (contract 2.2): the series' join code `xxxx-xxxx`, on the detail
+    /// and list answers, only for the room's staff and its approved students
+    /// (`authz::RoomAccess::sees_join_code`); null otherwise.
+    #[sqlx(default)]
+    pub join_code: Option<String>,
     /// Next (or latest) scheduled session — populated on GET detail.
     #[sqlx(skip)]
     pub first_session: Option<RoomFirstSession>,
@@ -316,8 +321,9 @@ pub struct SessionPublic {
     /// AF-009: `livekit` | `google_meet` (session override, else the room's venue).
     #[sqlx(default)]
     pub venue: Option<String>,
-    /// AF-009: Google Meet link. Only selected by queries scoped to the room's
-    /// teacher, approved students and admins.
+    /// AF-009's Google Meet link. AF-030 (plan 6.4, contract 2.5): always
+    /// null (kept in the answer for older pages); `has_meet_link` says
+    /// whether a pasted link exists, and the join link hands it out.
     #[sqlx(default)]
     pub meet_url: Option<String>,
     /// AF-024: the week number of a course حلقة («الحلقة N» while untitled).
@@ -331,6 +337,15 @@ pub struct SessionPublic {
     pub course_id: Option<Uuid>,
     #[sqlx(default)]
     pub place_name: Option<String>,
+    /// AF-030: the حلقة or its series has a pasted Meet link (the link itself
+    /// is never in this payload; "Meet in effect" needs the fact).
+    #[sqlx(default)]
+    pub has_meet_link: bool,
+    /// AF-030 (contract 2.2): the series' join code `xxxx-xxxx`, only for the
+    /// room's staff and its approved students
+    /// ([`crate::join_link::fill_session_codes`]); null otherwise.
+    #[sqlx(skip)]
+    pub join_code: Option<String>,
 }
 
 /// In-progress sessions in active public rooms, with host / enrollment hints for the Live hub.

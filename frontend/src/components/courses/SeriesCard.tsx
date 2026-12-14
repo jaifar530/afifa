@@ -22,6 +22,8 @@ import {
   type Series,
 } from "../../data/courses";
 import { useAuthStore } from "../../stores/authStore";
+import { CopyJoinLinkButton } from "../join/JoinLinkCard";
+import { joinUrl } from "../../lib/joinLink";
 
 const SLOT_FIELD =
   "mt-1 block h-10 w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 text-base text-[var(--color-text)] md:text-sm";
@@ -192,6 +194,23 @@ export function SeriesCard({ series, showTeacher = false }: { series: Series; sh
         <p className="mt-2 text-sm text-red-600" role="alert">
           {error}
         </p>
+      ) : null}
+
+      {series.join_code ? (
+        // AF-030: the series' one link, for the أميرة, her مشرفة and the admin.
+        <div
+          className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border-2 border-dashed border-[var(--color-primary)]/30 px-3 py-2"
+          data-testid="series-join-link"
+        >
+          <span className="text-xs font-medium text-[var(--color-text-muted)]">{t("joinLink.title")}</span>
+          <bdi dir="ltr" className="min-w-0 flex-1 break-all font-mono text-sm text-[var(--color-text)]">
+            {joinUrl(series.join_code)}
+          </bdi>
+          <CopyJoinLinkButton url={joinUrl(series.join_code)} label={t("joinLink.copy")} />
+          <Link to={`/rooms/${series.id}`} className="text-xs font-semibold text-[var(--color-primary)] hover:underline">
+            {t("delivery.title")}
+          </Link>
+        </div>
       ) : null}
 
       <div className="mt-3 flex flex-wrap gap-2">

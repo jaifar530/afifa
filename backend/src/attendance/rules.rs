@@ -60,7 +60,8 @@ impl Status {
 pub enum SheetKind {
     /// The live room inside Afifa: join times are known.
     Live,
-    /// Google Meet: only the presses on the join button are known.
+    /// Google Meet: only the openings of the join link are known (the first
+    /// one is her arrival).
     Meet,
     /// حضوري: nothing is known.
     InPerson,
@@ -74,27 +75,39 @@ impl SheetKind {
             SheetKind::InPerson => "in_person",
         }
     }
+
+    /// AF-030: the mode of the join link this kind of sheet is held in
+    /// (`join_link_hits.mode`).
+    pub fn join_mode(self) -> crate::join_link::Mode {
+        match self {
+            SheetKind::Live => crate::join_link::Mode::Livekit,
+            SheetKind::Meet => crate::join_link::Mode::GoogleMeet,
+            SheetKind::InPerson => crate::join_link::Mode::InPerson,
+        }
+    }
 }
 
-/// D29-D31: what the sheet proposes for an undecided row. Live: joined up to
+/// D29-D31, AF-030 (plan 6.2): what the sheet proposes for an undecided
+/// row. Live and Meet follow one rule on her arrival (`joined_at`: entering
+/// the room, or the first opening of the link on a Meet حلقة): up to
 /// `late_after_minutes` after the scheduled start (inclusive) → present,
-/// later → late, never → absent. Meet: pressed → present (shown as a press),
-/// not → absent. حضوري: nothing. A proposal is never stored and never counts
-/// as taken (D28).
+/// later → late, never → absent. An arrival before the start (the window
+/// opens early) is on time. A حلقة switched midway has one arrival, the
+/// earliest whichever way it came (both writers keep the first one).
+/// حضوري: nothing. A proposal is never stored and never counts as taken
+/// (D28).
 pub fn proposal(
     kind: SheetKind,
     scheduled_at: DateTime<Utc>,
     late_after_minutes: i32,
     joined_at: Option<DateTime<Utc>>,
-    join_clicks: i32,
 ) -> Option<Status> {
     match kind {
-        SheetKind::Live => Some(match joined_at {
+        SheetKind::Live | SheetKind::Meet => Some(match joined_at {
             None => Status::Absent,
             Some(j) if j <= scheduled_at + Duration::minutes(i64::from(late_after_minutes.max(0))) => Status::Present,
             Some(_) => Status::Late,
         }),
-        SheetKind::Meet => Some(if join_clicks > 0 { Status::Present } else { Status::Absent }),
         SheetKind::InPerson => None,
     }
 }
@@ -283,29 +296,35 @@ mod tests {
     #[test]
     fn live_proposal_has_its_line_at_ten_minutes() {
         let start = utc("2030-01-06T16:00:00Z");
-        let p = |j: Option<&str>| proposal(SheetKind::Live, start, 10, j.map(utc), 0);
+        let p = |j: Option<&str>| proposal(SheetKind::Live, start, 10, j.map(utc));
         assert_eq!(p(Some("2030-01-06T15:55:00Z")), Some(Status::Present), "early");
         assert_eq!(p(Some("2030-01-06T16:10:00Z")), Some(Status::Present), "exactly 10 minutes");
         assert_eq!(p(Some("2030-01-06T16:10:01Z")), Some(Status::Late), "a second after");
         assert_eq!(p(None), Some(Status::Absent), "never joined");
         // The line is a value of the مقرر.
         assert_eq!(
-            proposal(SheetKind::Live, start, 0, Some(utc("2030-01-06T16:00:01Z")), 0),
+            proposal(SheetKind::Live, start, 0, Some(utc("2030-01-06T16:00:01Z"))),
             Some(Status::Late)
         );
     }
 
     #[test]
-    fn meet_proposal_is_the_press_and_in_person_is_undecided() {
+    fn meet_proposal_follows_the_late_limit_and_in_person_is_undecided() {
+        // AF-030 (plan 6.2): the first opening up to the limit → present.
         let start = utc("2030-01-06T16:00:00Z");
-        assert_eq!(proposal(SheetKind::Meet, start, 10, Some(start), 1), Some(Status::Present));
-        assert_eq!(proposal(SheetKind::Meet, start, 10, None, 0), Some(Status::Absent));
-        // A press an hour late is still only a press.
+        let p = |j: Option<&str>| proposal(SheetKind::Meet, start, 10, j.map(utc));
+        assert_eq!(p(Some("2030-01-06T15:46:00Z")), Some(Status::Present), "opened before the start");
+        assert_eq!(p(Some("2030-01-06T16:10:00Z")), Some(Status::Present), "exactly 10 minutes");
+        assert_eq!(p(Some("2030-01-06T16:10:01Z")), Some(Status::Late), "a second after");
+        assert_eq!(p(None), Some(Status::Absent), "never opened");
+        // An opening an hour late is late, not present.
         assert_eq!(
-            proposal(SheetKind::Meet, start, 10, Some(start + Duration::hours(1)), 3),
-            Some(Status::Present)
+            proposal(SheetKind::Meet, start, 10, Some(start + Duration::hours(1))),
+            Some(Status::Late)
         );
-        assert_eq!(proposal(SheetKind::InPerson, start, 10, Some(start), 2), None);
+        // The limit is the مقرر's value.
+        assert_eq!(proposal(SheetKind::Meet, start, 25, Some(utc("2030-01-06T16:25:00Z"))), Some(Status::Present));
+        assert_eq!(proposal(SheetKind::InPerson, start, 10, Some(start)), None);
     }
 
     #[test]

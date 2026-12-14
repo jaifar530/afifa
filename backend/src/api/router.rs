@@ -457,6 +457,7 @@ pub fn build_router(state: AppState) -> Router {
             "/api/sessions/{id}/attendance-sheet/not-held",
             post(handlers::attendance::not_held),
         )
+        .route("/api/sessions/{id}/join-hits", get(handlers::attendance::join_hits))
         .route("/api/attendance/open", get(handlers::attendance::open_list))
         .route("/api/attendance/overview", get(handlers::attendance::overview))
         .route("/api/me/teaching-reminders", get(handlers::attendance::my_teaching_reminders))
@@ -616,6 +617,7 @@ pub fn build_router(state: AppState) -> Router {
             get(handlers::recordings::usage),
         )
         .merge(crate::google::routes())
+        .merge(handlers::join_link::routes())
         .with_state(state)
         .layer(cors)
         .merge(website)

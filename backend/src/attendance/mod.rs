@@ -61,6 +61,8 @@ pub struct SessionFacts {
     pub status: String,
     pub venue: String,
     pub delivery_mode: String,
+    /// AF-030: the حلقة or its series has a pasted Meet link.
+    pub has_meet_link: bool,
     pub course_id: Option<Uuid>,
     pub series_state: Option<String>,
     pub room_active: bool,
@@ -69,23 +71,31 @@ pub struct SessionFacts {
     pub attendance_confirmed_by: Option<Uuid>,
     pub confirmed_by_name: Option<String>,
     pub not_held_reason: Option<String>,
+    /// AF-030 (plan 4.3): when the mode of this حلقة was last switched while
+    /// it ran (`sessions.venue_changed_at`).
+    pub venue_changed_at: Option<DateTime<Utc>>,
 }
 
 const FACTS_SELECT: &str = "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, tu.name AS teacher_name, \
      s.title, s.sequence_no, s.scheduled_at, s.duration_minutes, s.status::text AS status, \
-     COALESCE(s.venue, r.venue, 'livekit') AS venue, r.delivery_mode, r.course_id, r.series_state, \
+     COALESCE(s.venue, r.venue, 'livekit') AS venue, r.delivery_mode, \
+     (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, \
+     r.course_id, r.series_state, \
      r.is_active AS room_active, r.timezone AS room_timezone, \
-     s.attendance_confirmed_at, s.attendance_confirmed_by, cu.name AS confirmed_by_name, s.not_held_reason \
+     s.attendance_confirmed_at, s.attendance_confirmed_by, cu.name AS confirmed_by_name, s.not_held_reason, \
+     s.venue_changed_at \
      FROM sessions s JOIN rooms r ON r.id = s.room_id JOIN users tu ON tu.id = r.teacher_id \
      LEFT JOIN users cu ON cu.id = s.attendance_confirmed_by";
 
 impl SessionFacts {
-    /// The kind of حلقة (study 12.2). A Meet حلقة counts as one only while
-    /// Meet is set up (`meet_ready`); otherwise it runs in the live room.
-    pub fn kind(&self, meet_ready: bool) -> SheetKind {
+    /// The kind of حلقة (study 12.2). AF-030: a Meet حلقة counts as one only
+    /// while Meet is in effect ([`crate::join_link::meet_in_effect`]: a
+    /// pasted link and the admin switch `meet_delivery_enabled`); otherwise
+    /// it runs in the live room.
+    pub fn kind(&self, meet_delivery_enabled: bool) -> SheetKind {
         if self.delivery_mode == courses::DELIVERY_IN_PERSON {
             SheetKind::InPerson
-        } else if self.venue == "google_meet" && meet_ready {
+        } else if crate::join_link::meet_in_effect(Some(self.venue.as_str()), self.has_meet_link, meet_delivery_enabled) {
             SheetKind::Meet
         } else {
             SheetKind::Live
@@ -169,19 +179,40 @@ pub struct SheetRow {
     pub attendance_source: Option<String>,
     pub marked_by_name: Option<String>,
     pub marked_at: Option<DateTime<Utc>>,
+    /// AF-030 (plan 6.2): her openings of the join link for this حلقة that
+    /// counted as an arrival (outcome `enter` or `wait_start`) in the mode
+    /// the sheet is held in now, and the first of them. On a حلقة switched
+    /// to Meet these are her Meet openings, next to her room entry
+    /// («دخلت الغرفة 16:01، ثم فتحت رابط Meet 16:25»).
+    pub link_openings: i64,
+    pub first_link_opening_at: Option<DateTime<Utc>>,
 }
 
-pub async fn load_rows(db: &PgPool, session_id: Uuid) -> Result<Vec<SheetRow>, sqlx::Error> {
+/// SQL (on `session_attendance sa`, `join_link_hits h`, the mode bound as
+/// `$2`): the openings of the join link that count on the sheet
+/// ([`SheetRow::link_openings`]).
+const OPENINGS_WHERE: &str = "h.session_id = sa.session_id AND h.user_id = sa.student_id \
+     AND h.outcome IN ('enter', 'wait_start') AND h.mode = $2";
+
+/// The rows of the sheet of `session_id`, held as `kind` (for the openings).
+pub async fn load_rows(
+    db: &PgPool,
+    session_id: Uuid,
+    kind: SheetKind,
+) -> Result<Vec<SheetRow>, sqlx::Error> {
     sqlx::query_as::<_, SheetRow>(&format!(
         "SELECT sa.student_id, u.name AS student_name, {full} AS student_full_name, sa.status, \
          sa.attendance_note, sa.joined_at, sa.left_at, sa.join_clicks, sa.attendance_source, \
-         mu.name AS marked_by_name, sa.marked_at \
+         mu.name AS marked_by_name, sa.marked_at, \
+         (SELECT COUNT(*) FROM join_link_hits h WHERE {OPENINGS_WHERE}) AS link_openings, \
+         (SELECT MIN(h.hit_at) FROM join_link_hits h WHERE {OPENINGS_WHERE}) AS first_link_opening_at \
          FROM session_attendance sa JOIN users u ON u.id = sa.student_id \
          LEFT JOIN users mu ON mu.id = sa.marked_by \
          WHERE sa.session_id = $1 ORDER BY {full}",
         full = crate::name_parts::sql_full_name("u.")
     ))
     .bind(session_id)
+    .bind(kind.join_mode().key())
     .fetch_all(db)
     .await
 }

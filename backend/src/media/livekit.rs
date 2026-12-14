@@ -91,6 +91,17 @@ impl LivekitClient {
             .map_err(|e| LivekitError::RoomClient(e.to_string()))
     }
 
+    /// AF-030: closes the session's LiveKit room: everyone still in it is
+    /// disconnected (also anyone holding a token without the WebSocket). A
+    /// later token for the same session opens the room again.
+    pub async fn delete_room(&self, session_id: Uuid) -> Result<(), LivekitError> {
+        let room = Self::room_name_for_session(session_id);
+        self.room_client
+            .delete_room(&room)
+            .await
+            .map_err(|e| LivekitError::RoomClient(e.to_string()))
+    }
+
     /// Returns the WebSocket URL clients use to connect.
     pub fn ws_url(&self) -> &str {
         &self.config.url

@@ -33,7 +33,7 @@ use super::config::GoogleConfig;
 use super::crypto;
 use super::events::{
     attendees_hash, attendees_json, event_body, event_description, event_location, event_summary,
-    event_time, hash_parts, meet_create_request, meet_request_id, DescriptionInput, EventSpec,
+    event_time, hash_parts, DescriptionInput, EventSpec,
 };
 use super::limiter::RateLimiter;
 use super::oauth::{self, OAuthError};
@@ -187,23 +187,30 @@ pub async fn enqueue_room_release<'e, E: PgExecutor<'e>>(ex: E, room_id: Uuid) -
 /// table; the API stops offering them once the session's venue is the audio
 /// room. Returns the number of rooms switched.
 pub async fn revert_meet_venues(conn: &mut PgConnection, teacher_id: Uuid) -> Result<u64, sqlx::Error> {
+    // AF-030: a series or حلقة with a pasted Meet link does not depend on the
+    // calendar and keeps its mode; only the calendar-made Meet goes back.
     sqlx::query(
         "UPDATE sessions s SET venue = 'google_meet' FROM rooms r \
          WHERE r.id = s.room_id AND r.teacher_id = $1 AND r.venue = 'google_meet' \
+           AND NULLIF(btrim(r.meet_link), '') IS NULL \
            AND s.venue IS NULL AND s.status::text = 'in_progress'",
     )
     .bind(teacher_id)
     .execute(&mut *conn)
     .await?;
-    let rooms = sqlx::query("UPDATE rooms SET venue = 'livekit' WHERE teacher_id = $1 AND venue = 'google_meet'")
-        .bind(teacher_id)
-        .execute(&mut *conn)
-        .await?
-        .rows_affected();
+    let rooms = sqlx::query(
+        "UPDATE rooms SET venue = 'livekit' WHERE teacher_id = $1 AND venue = 'google_meet' \
+         AND NULLIF(btrim(meet_link), '') IS NULL",
+    )
+    .bind(teacher_id)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected();
     sqlx::query(
         "UPDATE sessions s SET venue = NULL FROM rooms r \
          WHERE r.id = s.room_id AND r.teacher_id = $1 \
-           AND s.venue = 'google_meet' AND s.status::text = 'scheduled'",
+           AND s.venue = 'google_meet' AND s.status::text = 'scheduled' \
+           AND NULLIF(btrim(s.meet_link), '') IS NULL AND NULLIF(btrim(r.meet_link), '') IS NULL",
     )
     .bind(teacher_id)
     .execute(&mut *conn)
@@ -559,8 +566,6 @@ impl CalendarSync {
 
         let mut ctx = Ctx {
             sync: self,
-            job_id: job.id,
-            attempt: job.attempts,
             organizer: job.organizer_id,
             refresh_token_enc: cred.refresh_token_enc,
             meet_followup: BTreeSet::new(),
@@ -790,7 +795,9 @@ impl CalendarSync {
 
     async fn reconcile_room(&self, ctx: &mut Ctx<'_>, room_id: Uuid, mode: Mode) -> Result<(), SyncError> {
         let room: Option<RoomRow> = sqlx::query_as(
-            "SELECT r.id, r.name, r.teacher_id, r.timezone, r.venue, r.is_active, u.name AS teacher_name \
+            "SELECT r.id, r.name, r.teacher_id, r.timezone, r.venue, r.is_active, u.name AS teacher_name, \
+                    r.join_code, r.delivery_mode, \
+                    (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
              FROM rooms r JOIN users u ON u.id = r.teacher_id WHERE r.id = $1",
         )
         .bind(room_id)
@@ -853,7 +860,9 @@ impl CalendarSync {
             "SELECT s.id, s.title, s.scheduled_at, s.duration_minutes, s.status::text AS status, \
                     s.recurrence_group_id, s.recurrence_rule, s.schedule_id, \
                     sc.start_time_minutes AS sched_start, sc.duration_minutes AS sched_duration, \
-                    s.venue, s.meet_url \
+                    s.venue, s.meet_url, \
+                    (SELECT p.name_ar FROM places p JOIN rooms r ON r.id = s.room_id \
+                      WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
              FROM sessions s LEFT JOIN schedules sc ON sc.id = s.schedule_id \
              WHERE s.room_id = $1 AND s.scheduled_at > now() - make_interval(days => $2) \
              ORDER BY s.scheduled_at",
@@ -925,15 +934,19 @@ impl CalendarSync {
         Ok(())
     }
 
-    /// Venue used when syncing: Meet only when Meet is available (or the event
-    /// already has a Meet link, which is then kept).
-    fn sync_venue(&self, room: &RoomRow, row_venue: Option<&str>, link_venue: Option<&str>) -> &'static str {
-        let wanted = row_venue.unwrap_or(room.venue.as_str());
-        if wanted == VENUE_MEET && (self.cfg.meet_ready() || link_venue == Some(VENUE_MEET)) {
-            VENUE_MEET
-        } else {
-            VENUE_LIVEKIT
-        }
+    /// Venue used when syncing. AF-030 (plan 5.2, 7.2 rows 11-12): always
+    /// the Afifa room. The calendar never asks Google for a Meet link
+    /// (`conferenceData`) any more, an event that still has one from AF-009
+    /// is patched without it (and `sessions.meet_url` is blanked), and the
+    /// description and location carry the join link whatever the mode, so a
+    /// switch changes nothing in the calendar.
+    fn sync_venue(&self, _room: &RoomRow, _row_venue: Option<&str>, _link_venue: Option<&str>) -> &'static str {
+        VENUE_LIVEKIT
+    }
+
+    /// AF-030: the series' join link (calendar events carry it).
+    fn join_link(&self, room: &RoomRow) -> String {
+        crate::join_link::url(&self.base_url, &room.join_code)
     }
 
     async fn delete_link(&self, id: Uuid) -> Result<(), sqlx::Error> {
@@ -1212,31 +1225,28 @@ impl CalendarSync {
         let row = row.expect("live implies a row");
         let mut link = link;
         let venue = self.sync_venue(room, row.venue.as_deref(), link.as_ref().map(|l| l.venue.as_str()));
-        let afifa_link = format!("{}/sessions/{}", self.base_url, row.id);
+        let join_link = self.join_link(room);
+        let place = room.in_person().then_some(row.place_name.as_deref()).flatten();
         let start = row.scheduled_at;
         let end = row.end();
 
         for _round in 0..4 {
-            let meet_known = link
-                .as_ref()
-                .filter(|l| venue == VENUE_MEET && l.venue == VENUE_MEET)
-                .and_then(|l| l.meet_url.clone());
             let body = event_body(&EventSpec {
                 summary: event_summary(&room.name, row.title.as_deref()),
                 description: event_description(&DescriptionInput {
-                    afifa_link: &afifa_link,
-                    is_series: false,
-                    meet_url: meet_known.as_deref(),
+                    join_link: &join_link,
+                    place_name: place,
                     teacher_name: &room.teacher_name,
                 }),
-                location: event_location(venue == VENUE_MEET, &afifa_link),
+                location: event_location(&join_link, place),
                 start,
                 end,
                 tz: &room.timezone,
                 recurrence: None,
                 private: private_props(key, room.id, Some(row.id)),
             });
-            let content_hash = hash_parts(&[&body.to_string(), venue]);
+            // AF-030: the mode is not part of the event any more.
+            let content_hash = hash_parts(&[&body.to_string()]);
 
             let Some(current) = link.as_mut() else {
                 // Idempotent insert: an earlier attempt may have created it already.
@@ -1245,11 +1255,8 @@ impl CalendarSync {
                     None => {
                         let mut b = body.clone();
                         b["attendees"] = attendees_json(env.attendees);
-                        let conf = venue == VENUE_MEET;
-                        if conf {
-                            b["conferenceData"] = meet_create_request(&meet_request_id(ctx.job_id, key, ctx.attempt));
-                        }
-                        (ctx.insert(&b, conf).await?, false)
+                        // AF-030: never a conference (no Google Meet button).
+                        (ctx.insert(&b, false).await?, false)
                     }
                 };
                 let event_id = event_id_of(&event)?;
@@ -1287,21 +1294,15 @@ impl CalendarSync {
                 current.series_until = Some(end);
             }
 
-            let needs_conf_create = venue == VENUE_MEET
-                && (current.venue != VENUE_MEET
-                    || current.meet_status.as_deref() == Some("failure")
-                    || (current.meet_status.is_none() && current.meet_url.is_none()));
+            // AF-030: an event with AF-009's conference loses it.
             let needs_conf_remove = venue == VENUE_LIVEKIT && current.venue == VENUE_MEET;
             let content_changed = current.content_hash.as_deref() != Some(content_hash.as_str());
             let guests_changed = current.attendees_hash.as_deref() != Some(env.att_hash);
-            if content_changed || guests_changed || needs_conf_create || needs_conf_remove {
+            if content_changed || guests_changed || needs_conf_remove {
                 let mut b = body.clone();
                 b["attendees"] = attendees_json(env.attendees);
-                let conf = needs_conf_create || needs_conf_remove;
-                if needs_conf_create {
-                    b["conferenceData"] = meet_create_request(&meet_request_id(ctx.job_id, key, ctx.attempt));
-                    current.meet_polls = 0;
-                } else if needs_conf_remove {
+                let conf = needs_conf_remove;
+                if needs_conf_remove {
                     b["conferenceData"] = Value::Null;
                 }
                 // AF-013: opted-out guests leave silently first; the full patch
@@ -1312,9 +1313,7 @@ impl CalendarSync {
                         result = Err(e);
                     }
                 }
-                if result.is_ok()
-                    && (content_changed || needs_conf_create || needs_conf_remove || !guests_match(current, env.attendees))
-                {
+                if result.is_ok() && (content_changed || needs_conf_remove || !guests_match(current, env.attendees)) {
                     result = ctx.patch(&current.google_event_id, &b, conf).await.map(Some);
                 }
                 match result {
@@ -1440,7 +1439,8 @@ impl CalendarSync {
             let Some(rule) = rrule::build_weekly_rrule(&days, until) else {
                 return Err(SyncError::Permanent(format!("no weekdays for {key}")));
             };
-            let afifa_link = format!("{}/rooms/{}", self.base_url, room.id);
+            let join_link = self.join_link(room);
+            let place = room.in_person().then_some(room.place_name.as_deref()).flatten();
             let rows_state: String = rows
                 .iter()
                 .map(|r| {
@@ -1462,26 +1462,22 @@ impl CalendarSync {
             let mut rounds = 0;
             loop {
                 rounds += 1;
-                let meet_known = series_link
-                    .as_ref()
-                    .filter(|l| series_venue == VENUE_MEET && l.venue == VENUE_MEET)
-                    .and_then(|l| l.meet_url.clone());
                 let body = event_body(&EventSpec {
                     summary: event_summary(&room.name, title_opt),
                     description: event_description(&DescriptionInput {
-                        afifa_link: &afifa_link,
-                        is_series: true,
-                        meet_url: meet_known.as_deref(),
+                        join_link: &join_link,
+                        place_name: place,
                         teacher_name: &room.teacher_name,
                     }),
-                    location: event_location(series_venue == VENUE_MEET, &afifa_link),
+                    location: event_location(&join_link, place),
                     start,
                     end: start + Duration::minutes(duration as i64),
                     tz: &room.timezone,
                     recurrence: Some(rule.clone()),
                     private: private_props(key, room.id, None),
                 });
-                let content_hash = hash_parts(&[&body.to_string(), series_venue, &rows_state]);
+                // AF-030: the mode is not part of the event any more.
+                let content_hash = hash_parts(&[&body.to_string(), &rows_state]);
 
                 if let Some(l) = series_link.as_ref() {
                     let unchanged = l.content_hash.as_deref() == Some(content_hash.as_str())
@@ -1501,12 +1497,8 @@ impl CalendarSync {
                         None => {
                             let mut b = body.clone();
                             b["attendees"] = attendees_json(env.attendees);
-                            let conf = series_venue == VENUE_MEET;
-                            if conf {
-                                b["conferenceData"] =
-                                    meet_create_request(&meet_request_id(ctx.job_id, key, ctx.attempt));
-                            }
-                            (ctx.insert(&b, conf).await?, false)
+                            // AF-030: never a conference (no Google Meet button).
+                            (ctx.insert(&b, false).await?, false)
                         }
                     };
                     let event_id = event_id_of(&event)?;
@@ -1533,20 +1525,13 @@ impl CalendarSync {
                         let current = series_link.as_mut().expect("checked above");
                         content_changed = current.content_hash.as_deref() != Some(content_hash.as_str());
                         let guests_changed = current.attendees_hash.as_deref() != Some(env.att_hash);
-                        let needs_conf_create = series_venue == VENUE_MEET
-                            && (current.venue != VENUE_MEET
-                                || current.meet_status.as_deref() == Some("failure")
-                                || (current.meet_status.is_none() && current.meet_url.is_none()));
+                        // AF-030: an event with AF-009's conference loses it.
                         let needs_conf_remove = series_venue == VENUE_LIVEKIT && current.venue == VENUE_MEET;
-                        if content_changed || guests_changed || needs_conf_create || needs_conf_remove {
+                        if content_changed || guests_changed || needs_conf_remove {
                             let mut b = body.clone();
                             b["attendees"] = attendees_json(env.attendees);
-                            let conf = needs_conf_create || needs_conf_remove;
-                            if needs_conf_create {
-                                b["conferenceData"] =
-                                    meet_create_request(&meet_request_id(ctx.job_id, key, ctx.attempt));
-                                current.meet_polls = 0;
-                            } else if needs_conf_remove {
+                            let conf = needs_conf_remove;
+                            if needs_conf_remove {
                                 b["conferenceData"] = Value::Null;
                             }
                             // AF-013: opted-out guests leave silently first.
@@ -1557,10 +1542,7 @@ impl CalendarSync {
                                 }
                             }
                             if result.is_ok()
-                                && (content_changed
-                                    || needs_conf_create
-                                    || needs_conf_remove
-                                    || !guests_match(current, env.attendees))
+                                && (content_changed || needs_conf_remove || !guests_match(current, env.attendees))
                             {
                                 result = ctx.patch(&current.google_event_id, &b, conf).await.map(Some);
                             }
@@ -1756,9 +1738,18 @@ struct RoomRow {
     name: String,
     teacher_id: Uuid,
     timezone: String,
-    venue: String,
     is_active: bool,
     teacher_name: String,
+    /// AF-030: the events carry the join link (and a حضوري series' place).
+    join_code: String,
+    delivery_mode: String,
+    place_name: Option<String>,
+}
+
+impl RoomRow {
+    fn in_person(&self) -> bool {
+        self.delivery_mode == crate::courses::DELIVERY_IN_PERSON
+    }
 }
 
 struct RoomEnv<'a> {
@@ -1783,6 +1774,10 @@ struct SessionRow {
     sched_duration: Option<i32>,
     venue: Option<String>,
     meet_url: Option<String>,
+    /// AF-030: where a حلقة of a حضوري series is held (its own place, else
+    /// the series').
+    #[sqlx(default)]
+    place_name: Option<String>,
 }
 
 impl SessionRow {
@@ -1939,8 +1934,6 @@ fn mode_of<T: Eq + std::hash::Hash + Clone>(items: impl Iterator<Item = T>) -> O
 /// Per-job state: credentials, cached token, rate limiting.
 struct Ctx<'a> {
     sync: &'a CalendarSync,
-    job_id: Uuid,
-    attempt: i32,
     organizer: Uuid,
     refresh_token_enc: Vec<u8>,
     meet_followup: BTreeSet<Uuid>,
@@ -2127,6 +2120,7 @@ mod tests {
             sched_duration: sched.map(|s| s.1),
             venue: None,
             meet_url: None,
+            place_name: None,
         }
     }
 

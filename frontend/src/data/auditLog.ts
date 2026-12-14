@@ -37,6 +37,11 @@ export const AUDIT_ACTIONS = [
   // and the admin changed a student's institution (finding 4).
   "enrollment_removed",
   "institution_changed",
+  // AF-030: a series or حلقة changed its delivery mode or Meet link, the
+  // join code was regenerated, and a running حلقة was switched.
+  "venue_changed",
+  "join_code_regenerated",
+  "session_venue_switched",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

@@ -42,6 +42,9 @@ pub enum TokenRefusal {
     JoinSessionFirst,
     /// AF-024 (B9): a حضوري حلقة has no audio room.
     InPerson,
+    /// AF-030 (contract 2.4): the حلقة is on Google Meet:
+    /// `409 {"error": "venue_is_meet", "code": "venue_is_meet"}`.
+    VenueIsMeet,
 }
 
 impl From<StatusCode> for TokenRefusal {
@@ -65,6 +68,10 @@ impl IntoResponse for TokenRefusal {
                 .into_response(),
             TokenRefusal::InPerson => crate::courses::Guard::new(StatusCode::CONFLICT, crate::courses::CODE_IN_PERSON)
                 .into_response(),
+            TokenRefusal::VenueIsMeet => {
+                let code = crate::api::ws::messages::CODE_VENUE_IS_MEET;
+                (StatusCode::CONFLICT, Json(serde_json::json!({ "error": code, "code": code }))).into_response()
+            }
         }
     }
 }
@@ -95,6 +102,16 @@ pub async fn mint_token(
     }
 
     let session_role = determine_session_role(&state, &user, &session).await?;
+    // AF-030: no audio room while the حلقة is on Google Meet (the same rule
+    // as the WebSocket and the join link). After the relation check, so a
+    // stranger learns nothing about the حلقة.
+    if crate::join_link::session_mode(&state.db, session.id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        == Some(crate::join_link::Mode::GoogleMeet)
+    {
+        return Err(TokenRefusal::VenueIsMeet);
+    }
 
     let token = state
         .livekit

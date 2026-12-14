@@ -1985,7 +1985,6 @@
     "failedJobs": "Mises à jour non envoyées : {{count}}",
     "paused": "La synchronisation est en pause car la limite d'utilisation de Google est atteinte. Elle reprend automatiquement à {{time}}.",
     "errorBanner": "La connexion à Google Agenda ne fonctionne plus : les mises à jour n'arrivent plus dans votre agenda. Reconnectez-le pour reprendre la synchronisation.",
-    "errorBannerMeet": "Les halaqat qui utilisaient Google Meet sont revenues à la salle audio d'Afifa. Après la reconnexion, vous pourrez de nouveau choisir Google Meet.",
     "dialog": {
       "title": "Avant de connecter Google Agenda",
       "writes": "Afifa ajoute vos séances à votre agenda, les met à jour quand l'horaire change ou qu'une séance est annulée, et invite les élèves de la halaqah.",
@@ -1996,8 +1995,7 @@
     },
     "disconnectDialog": {
       "title": "Déconnecter Google Agenda ?",
-      "body": "Les événements existants restent dans votre agenda, mais Afifa ne les mettra plus à jour, et l'autorisation est retirée auprès de Google.",
-      "meet": "Les halaqat qui utilisent Google Meet reviennent à la salle audio d'Afifa, et les élèves les rejoignent dans Afifa."
+      "body": "Les événements existants restent dans votre agenda, mais Afifa ne les mettra plus à jour, et l'autorisation est retirée auprès de Google."
     },
     "errors": {
       "disabled": "La connexion à Google Agenda n'est pas disponible pour le moment.",
@@ -2015,40 +2013,10 @@
     }
   },
   "venue": {
-    "title": "Lieu de la séance",
-    "description": "Choisissez où se déroulent les séances de cette halaqah. Vous pouvez le changer à tout moment.",
-    "livekit": "Salle audio Afifa",
-    "livekitHint": "La salle audio intégrée d'Afifa, sans limite de durée.",
     "meet": "Google Meet",
-    "meetHint": "Un lien Google Meet est créé automatiquement et envoyé dans l'invitation d'agenda.",
-    "meetLimit": "Les comptes Google gratuits mettent fin aux appels de groupe après 60 minutes.",
-    "meetOff": "Google Meet est désactivé sur la plateforme ; les liens existants restent et aucun nouveau lien n'est créé.",
-    "connectFirst": "Connectez d'abord Google Agenda",
-    "connectFirstHint": "Le lien Google Meet est créé depuis votre agenda. Connectez-le sur votre page de profil, puis choisissez Google Meet.",
-    "connectFirstTeacherHint": "L'enseignant de la halaqah doit connecter Google Agenda avant de pouvoir choisir Google Meet.",
-    "saved": "Lieu de la séance enregistré.",
-    "join": "Rejoindre sur Google Meet",
-    "startMeet": "Commencer la séance sur Google Meet",
-    "preparing": "Préparation du lien…",
-    "openLink": "Ouvrir le lien Google Meet",
-    "opensBefore": "Le bouton pour rejoindre apparaît 15 minutes avant le début de la séance.",
-    "teacherStartHint": "Le clic démarre la séance dans Afifa et ouvre Google Meet dans un nouvel onglet.",
     "joinClicks": "A cliqué sur rejoindre",
     "joinClicksValue": "{{count}} fois, la première à {{time}}",
-    "joinClicksNone": "Pas de clic",
-    "errors": {
-      "not_meet_session": "Cette séance ne se déroule pas sur Google Meet.",
-      "session_cancelled": "Cette séance a été annulée.",
-      "session_ended": "Cette séance est terminée.",
-      "session_completed": "Cette séance est terminée.",
-      "join_window_closed": "Il n'est pas encore possible de rejoindre. L'accès ouvre 15 minutes avant le début et reste ouvert jusqu'à 30 minutes après la fin.",
-      "meet_link_pending": "Préparation du lien…",
-      "google_meet_disabled": "Google Meet n'est pas activé sur la plateforme pour le moment.",
-      "calendar_not_connected": "Connectez d'abord Google Agenda",
-      "invalid_venue": "Lieu non valide.",
-      "forbidden": "Vous n'avez pas accès à cette séance.",
-      "not_found": "Séance introuvable."
-    }
+    "joinClicksNone": "Pas de clic"
   },
   "adminGoogle": {
     "title": "Google",
@@ -2070,7 +2038,8 @@
     "noFailed": "Aucune tâche en échec.",
     "attempts": "Tentatives : {{count}}",
     "retry": "Réessayer",
-    "loadFailed": "Impossible de charger l'état Google."
+    "loadFailed": "Impossible de charger l'état Google.",
+    "meetHint": "L'enseignante colle le lien Google Meet. Réglage dans Paramètres : « Autoriser les séances sur Google Meet »."
   },
   "adminSettings": {
     "nav": "Paramètres",
@@ -2094,7 +2063,9 @@
     "supportEmail": "E-mail d'assistance",
     "supportSave": "Enregistrer les coordonnées",
     "invalidWhatsapp": "Numéro WhatsApp invalide. Utilisez le format international avec l'indicatif du pays (8 à 15 chiffres).",
-    "invalidEmail": "Adresse e-mail invalide."
+    "invalidEmail": "Adresse e-mail invalide.",
+    "meetSwitch": "Autoriser les séances sur Google Meet",
+    "meetSwitchHelp": "Désactivé, le choix Google Meet est masqué et toutes les séances ont lieu dans la salle Afifa."
   },
   "rolePermissions": {
     "nav": "Permissions des rôles",
@@ -2190,9 +2161,16 @@
       "course_archived": "Cours archivé",
       "course_unarchived": "Cours désarchivé",
       "enrollment_removed": "Étudiante retirée d'une série",
-      "institution_changed": "Établissement modifié"
+      "institution_changed": "Établissement modifié",
+      "venue_changed": "Mode de la halaqa modifié",
+      "join_code_regenerated": "Lien d'accès régénéré",
+      "session_venue_switched": "Halaqa en cours basculée"
     },
     "details": {
+      "venueChanged": "De {{from}} à {{to}}",
+      "venueFollowSeries": "le mode de la série",
+      "venueWholeSeries": "pour toute la série",
+      "meetLinkChanged": "Lien Google Meet modifié",
       "roleChanged": "De {{from}} à {{to}}",
       "dropped": "Inscriptions retirées : {{n}}",
       "settingOn": "« {{name}} » activé",
@@ -3285,12 +3263,16 @@
       "joinedAt": "Entrée à {{time}}",
       "notJoined": "Pas entrée",
       "clicked": "A cliqué sur rejoindre",
-      "notClicked": "N'a pas cliqué sur rejoindre"
+      "notClicked": "N'a pas cliqué sur rejoindre",
+      "inRoom": "Entrée dans la salle à {{time}}",
+      "opened": "Lien ouvert {{n}}×, la première fois à {{time}}",
+      "notOpened": "N'a pas ouvert le lien",
+      "meetOpenedAt": "A ouvert Google Meet à {{time}}"
     },
     "proposed": "Proposé",
     "kind": {
       "live": "Proposé d'après la séance en direct : entrée dans les {{n}} minutes du début = présente, plus tard = en retard. Vérifiez avant de valider.",
-      "meet": "Proposé d'après Google Meet : une étudiante qui a cliqué sur rejoindre est présente. Vérifiez avant de valider.",
+      "meet": "Proposition d'après l'ouverture du lien : ouvert dans les {{n}} minutes après le début → présente ; plus tard → en retard.",
       "in_person": "Séance en présentiel : choisissez un statut pour chaque étudiante."
     },
     "counts": "Présentes {{present}} · En retard {{late}} · Excusées {{excused}} · Absentes {{absent}}",
@@ -3387,6 +3369,14 @@
       "absencesTitle": "Absentes trois fois de suite",
       "noAbsences": "Aucune étudiante absente trois fois de suite.",
       "streak": "Absente {{count}} fois de suite"
+    },
+    "meetProposal": "La proposition repose sur l'ouverture du lien d'accès, pas sur la présence réelle dans Google Meet. Vérifiez-la avant de valider.",
+    "switched": "Cette séance est passée sur Google Meet à {{time}}. Pour chaque étudiante compte l'arrivée la plus tôt, par la salle ou par le lien.",
+    "switchedRoom": "Cette séance est passée dans la salle Afifa à {{time}}. Pour chaque étudiante compte l'arrivée la plus tôt, par la salle ou par le lien.",
+    "hits": {
+      "title": "Ouvertures du lien",
+      "empty": "Personne n'a encore ouvert le lien pour cette séance.",
+      "row": "{{name}} · {{time}} · {{where}}"
     }
   },
   "inbox": {
@@ -3589,5 +3579,120 @@
     "text": "Contactez l'équipe de l'initiative :",
     "whatsapp": "WhatsApp",
     "email": "E-mail"
+  },
+  "joinLink": {
+    "title": "Lien d'accès",
+    "hint": "Un lien fixe pour cette série. Envoyez-le une fois ; il enregistre la présence et mène à la salle ou à Google Meet.",
+    "always": "Rejoignez toujours par le lien Afifa : il enregistre votre présence et vous mène à la séance où qu'elle ait lieu, la salle Afifa ou Google Meet.",
+    "copy": "Copier",
+    "copyStudent": "Copier le lien d'accès",
+    "copied": "Copié",
+    "copyFailed": "Copie impossible. Copiez le lien à la main.",
+    "whatsapp": "Partager sur WhatsApp",
+    "weeklyWhen": "Chaque {{day}} à {{time}}",
+    "nextWhen": "Prochaine séance : {{when}}",
+    "regenerate": "Nouveau lien",
+    "regenerateTitle": "Créer un nouveau lien pour cette série ?",
+    "regenerateBody": "Le lien actuel cesse de fonctionner aussitôt et le nouveau doit être envoyé aux étudiantes. À utiliser seulement si le lien a été publié par erreur.",
+    "regenerateConfirm": "Créer un nouveau lien",
+    "regenerated": "Un nouveau lien a été créé.",
+    "loadError": "Impossible de charger le lien d'accès."
+  },
+  "join": {
+    "pageTitle": "Rejoindre la séance",
+    "loading": "Ouverture de la séance…",
+    "recorded": "Votre arrivée est enregistrée",
+    "goMeet": "Aller sur Google Meet",
+    "autoMove": "Redirection vers Google Meet dans un instant…",
+    "tapHint": "Si Google Meet ne s'ouvre pas, touchez le bouton.",
+    "waitingTitle": "En attente du début de la séance",
+    "waitingTeacher": "La séance n'a pas encore commencé. Vous entrerez dès qu'elle commencera.",
+    "notOpenTitle": "L'accès n'est pas encore ouvert",
+    "notOpen": "L'accès ouvre 15 minutes avant le début.",
+    "opensIn": "Ouvre dans {{time}}",
+    "ended": "La séance d'aujourd'hui est terminée.",
+    "cancelled": "La séance d'aujourd'hui a été annulée.",
+    "none": "Aucune séance à venir dans cette série.",
+    "next": "Prochaine séance : {{when}}",
+    "inPerson": "Cette séance a lieu en présentiel à {{place}} ; la présence y est relevée.",
+    "inPersonNoPlace": "Cette séance a lieu en présentiel ; la présence y est relevée.",
+    "notEnrolled": "Ce lien est destiné aux étudiantes d'une autre série.",
+    "mySeries": "Ma série",
+    "home": "Accueil",
+    "unknown": "Ce lien n'est pas valide.",
+    "rateLimited": "Trop de tentatives. Attendez une minute puis réessayez.",
+    "error": "Impossible d'ouvrir la séance.",
+    "retry": "Réessayer",
+    "teacherStartMeet": "Commencer la séance et aller sur Google Meet",
+    "teacherStartHint": "La séance commence dans Afifa, puis Google Meet s'ouvre.",
+    "startRefused": {
+      "session_already_in_progress": "Cette séance n'a pas commencé : une autre de vos séances est encore en cours. Terminez-la depuis sa page ; vous pouvez aller sur Google Meet maintenant.",
+      "permission_disabled": "Vous ne pouvez pas démarrer de séance pour le moment. Contactez l'administration."
+    },
+    "modeNow": "Lieu actuel : {{mode}}",
+    "change": "Modifier",
+    "toSession": "Page de la séance",
+    "noMeetLink": "Le lien Google Meet n'est pas arrivé. Réessayez.",
+    "enterSession": "Rejoindre la séance"
+  },
+  "delivery": {
+    "title": "Déroulement de la séance",
+    "description": "Comment se déroulent les séances de cette série. Le même lien d'accès mène les étudiantes au lieu choisi.",
+    "afifa": "Salle Afifa",
+    "afifaHint": "La salle audio intégrée d'Afifa, sans limite de durée.",
+    "meet": "Google Meet",
+    "meetHint": "Un lien Google Meet fixe que vous collez ici.",
+    "inPerson": "En présentiel",
+    "inPersonHint": "Au lieu de la séance. Se modifie dans le formulaire de la série.",
+    "inPersonCurrent": "Cette série a lieu en présentiel ; ni salle ni Google Meet ne sont choisis.",
+    "meetLink": "Lien Google Meet",
+    "meetLinkInvalid": "Collez un lien de cette forme : https://meet.google.com/abc-defg-hij",
+    "meetLinkPreview": "Sera enregistré : {{link}}",
+    "guide1": "Créez la réunion sur meet.google.com → Nouvelle réunion → Créer une réunion pour plus tard, puis collez le lien ici.",
+    "guide2": "Utilisez le même lien chaque semaine.",
+    "meetLimit": "Les comptes Google gratuits coupent les appels de groupe après 60 minutes.",
+    "save": "Enregistrer",
+    "saveLink": "Enregistrer le lien",
+    "saved": "Enregistré.",
+    "meetOff": "Google Meet est désactivé sur la plateforme ; les séances ont lieu dans la salle Afifa.",
+    "noLinkYet": "Sans lien, la séance a lieu dans la salle Afifa.",
+    "thisSession": "Cette séance",
+    "thisSessionHint": "Pour cette séance seulement ; la série reste inchangée.",
+    "followSeries": "Comme la série",
+    "followSeriesValue": "Comme la série ({{mode}})",
+    "sessionMeetLink": "Lien Google Meet pour cette séance (facultatif)",
+    "sessionMeetLinkHint": "Laissé vide, le lien de la série est utilisé.",
+    "seriesLink": "Lien de la série : {{link}}",
+    "inEffect": "En vigueur : {{mode}}",
+    "errors": {
+      "meet_link_required": "Collez d'abord un lien Google Meet.",
+      "invalid_meet_link": "Collez un lien de cette forme : https://meet.google.com/abc-defg-hij",
+      "meet_delivery_disabled": "Google Meet est désactivé sur la plateforme.",
+      "in_person_session": "Cette série a lieu en présentiel.",
+      "in_person_series": "Cette série a lieu en présentiel.",
+      "permission_disabled": "Vous ne pouvez pas changer le mode de la halaqa pour le moment.",
+      "invalid_venue": "Mode de la halaqa inconnu.",
+      "session_completed": "Cette séance est terminée.",
+      "session_cancelled": "Cette séance a été annulée.",
+      "forbidden": "Vous ne pouvez pas modifier le déroulement de cette séance.",
+      "generic": "Enregistrement impossible. Réessayez."
+    }
+  },
+  "switch": {
+    "toMeet": "Passer à Google Meet",
+    "confirm": "La séance passe maintenant sur Google Meet et la salle Afifa se ferme pour cette séance. Le même lien mènera les étudiantes à Meet.",
+    "savedLink": "Le lien enregistré de la série",
+    "useSaved": "Utiliser le lien enregistré",
+    "pasteOther": "Coller un autre lien",
+    "pasteLabel": "Collez un lien Google Meet",
+    "alsoNext": "Aussi pour les séances à venir",
+    "confirmButton": "Passer maintenant",
+    "notice": "La séance est passée sur Google Meet",
+    "noticeHint": "Le même lien vous mène à Google Meet et enregistre votre passage.",
+    "goNow": "Y aller maintenant",
+    "toAfifa": "Retour à la salle Afifa",
+    "toAfifaConfirm": "La séance revient dans la salle Afifa ; le même lien y mène les étudiantes.",
+    "toAfifaDone": "La séance est de retour dans la salle Afifa. Entrez dans la salle d'ici.",
+    "runningOnMeet": "Cette séance se déroule sur Google Meet."
   }
 }

@@ -8,8 +8,10 @@ export interface PublicConfig {
   google_client_id: string | null;
   /** AF-009: Google Calendar sync is configured and on. */
   google_calendar_enabled?: boolean;
-  /** AF-009: Google Meet can be chosen as a venue. */
+  /** AF-009: Google Meet can be chosen as a venue. AF-030: no longer read (stays false). */
   google_meet_enabled?: boolean;
+  /** AF-030: admin switch: Google Meet may be chosen with a pasted link (default on). */
+  meet_delivery_enabled?: boolean;
   /** "all": every role may sign in with a password; "staff_only": admins only. */
   password_login: "all" | "staff_only";
   /** Whether e-mail and password sign-up is open. */
@@ -41,6 +43,7 @@ export function loadPublicConfig(): Promise<PublicConfig> {
           google_client_id?: string | null;
           google_calendar_enabled?: boolean;
           google_meet_enabled?: boolean;
+          meet_delivery_enabled?: boolean;
           password_login?: string;
           password_registration?: boolean;
           male_registration_open?: boolean;
@@ -50,6 +53,8 @@ export function loadPublicConfig(): Promise<PublicConfig> {
           google_client_id: data.google_client_id?.trim() || null,
           google_calendar_enabled: data.google_calendar_enabled === true,
           google_meet_enabled: data.google_meet_enabled === true,
+          // Default on: only an explicit `false` switches Meet off.
+          meet_delivery_enabled: data.meet_delivery_enabled !== false,
           password_login: data.password_login === "all" ? "all" : "staff_only",
           password_registration: data.password_registration === true,
           male_registration_open: data.male_registration_open === true,

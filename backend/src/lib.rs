@@ -38,6 +38,7 @@ pub mod google;
 pub mod in_app;
 pub mod invite_quota;
 pub mod institutions;
+pub mod join_link;
 pub mod login_limiter;
 pub mod models;
 pub mod media;

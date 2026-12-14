@@ -37,6 +37,11 @@ export interface ChoiceSeries {
   first_session_at: string | null;
   seats_left: number;
   full: boolean;
+  /**
+   * AF-030: the join link code (`k7m2-p9xd`). Only on her own series (`mine`)
+   * once her seat is approved; never on the list she chooses from.
+   */
+  join_code?: string | null;
 }
 
 export interface ChoiceCourse {

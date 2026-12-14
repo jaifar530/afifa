@@ -8,11 +8,10 @@ import { Button } from "../ui/Button";
 import { SessionTimeDisplay } from "../time/SessionTimeDisplay";
 import { useAuthStore } from "../../stores/authStore";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
-import { liveSessionPath, sessionNavigatePath } from "../../lib/sessionNav";
+import { sessionNavigatePath } from "../../lib/sessionNav";
 import { sessionCountdownLabel } from "../sessions/UpcomingSessionsWidget";
-import { isMeetSession, meetJoinWindowOpen, useNowTick } from "../../data/google";
-import { MeetJoinButton } from "../google/MeetJoinButton";
 import { VenueBadge } from "../google/VenueBadge";
+import { sessionJoinPath } from "../../lib/joinLink";
 import { sessionTitle } from "../../lib/sessionTitle";
 import { InPersonPlace, isInPerson } from "../courses/InPersonPlace";
 
@@ -26,7 +25,6 @@ export function StudentNextSessionCard({ liveSession, nextSession }: StudentNext
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const now = useNowTick();
 
   if (liveSession) {
     return (
@@ -40,17 +38,15 @@ export function StudentNextSessionCard({ liveSession, nextSession }: StudentNext
           {sessionTitle(t, liveSession)}
         </p>
         <div className="mt-4">
-          {isMeetSession(liveSession) ? (
-            <MeetJoinButton session={liveSession} label={t("studentHome.joinNow")} />
-          ) : (
-            <Button
-              type="button"
-              variant="primary"
-              onClick={() => void navigate(liveSessionPath(liveSession.id))}
-            >
-              {t("studentHome.joinNow")}
-            </Button>
-          )}
+          {/* AF-030: every join goes through the series' link (it records her and picks the room or Meet). */}
+          <Button
+            type="button"
+            variant="primary"
+            data-testid="student-join-live"
+            onClick={() => void navigate(sessionJoinPath(liveSession))}
+          >
+            {t("studentHome.joinNow")}
+          </Button>
         </div>
       </div>
     );
@@ -87,8 +83,15 @@ export function StudentNextSessionCard({ liveSession, nextSession }: StudentNext
             <Button type="button" variant="secondary" onClick={() => void navigate(`/sessions/${nextSession.id}`)}>
               {t("courses.inPerson.toSession")}
             </Button>
-          ) : isMeetSession(nextSession) && meetJoinWindowOpen(nextSession, now) ? (
-            <MeetJoinButton session={nextSession} />
+          ) : nextSession.join_code ? (
+            <Button
+              type="button"
+              variant="primary"
+              data-testid="student-join-next"
+              onClick={() => void navigate(sessionJoinPath(nextSession))}
+            >
+              {t("join.enterSession")}
+            </Button>
           ) : (
             <Button
               type="button"

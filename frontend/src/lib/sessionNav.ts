@@ -14,8 +14,11 @@ export function sessionDetailPath(sessionId: string): string {
 /**
  * Calendar / lists: go straight into the room when the session is running.
  * AF-009: Google Meet sessions have no audio room, so they always open the session page.
+ * AF-030: Meet without a pasted link behaves as the Afifa room.
  */
-export function sessionNavigatePath(session: Pick<SessionPublic, "id" | "status" | "venue">): string {
-  if (session.venue === "google_meet") return sessionDetailPath(session.id);
+export function sessionNavigatePath(
+  session: Pick<SessionPublic, "id" | "status" | "venue" | "has_meet_link">,
+): string {
+  if (session.venue === "google_meet" && session.has_meet_link !== false) return sessionDetailPath(session.id);
   return session.status === "in_progress" ? liveSessionPath(session.id) : sessionDetailPath(session.id);
 }

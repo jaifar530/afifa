@@ -10,14 +10,9 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../stores/authStore";
-import { peekShareNext, stashShareNext } from "../../lib/safeNext";
+import { isReturnLink, peekShareNext, stashShareNext } from "../../lib/safeNext";
 
 export const UNIVERSITY_EMAIL_PATH = "/profile/university-email";
-
-/** Deep links worth returning to after the step. */
-function isReturnLink(pathname: string): boolean {
-  return pathname.startsWith("/share/") || /^\/sessions\/[^/]+\/live\/?$/.test(pathname);
-}
 
 export function UniversityEmailGuard({ children }: { children: ReactNode }) {
   const user = useAuthStore((s) => s.user);

@@ -390,6 +390,18 @@ impl RoomAccess {
         }
     }
 
+    /// AF-030 (contract 2.2): the series' join link goes to its staff (the
+    /// admin, its teacher, her مشرفة in scope, whatever her switches) and to
+    /// its approved students; never to a pending or rejected request, a
+    /// visitor of a public halaqah or an outsider.
+    pub fn sees_join_code(&self) -> bool {
+        match self.relation {
+            RoomRelation::Admin | RoomRelation::Owner | RoomRelation::Supervisor => true,
+            RoomRelation::Student(status) => status == EnrollmentStatus::Approved,
+            RoomRelation::PublicVisitor | RoomRelation::None => false,
+        }
+    }
+
     /// Joining the live-session WebSocket: the admin observes (unless the
     /// halaqah is her own), the halaqah's teacher teaches (a supervisor too,
     /// in her own halaqah), a supervisor observes her teacher's session

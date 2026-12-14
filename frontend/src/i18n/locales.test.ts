@@ -576,3 +576,67 @@ describe("AF-019 phase 5 fix-ups (browser pass)", () => {
     expect(lookup(ar, "share.inviteMessageForTeacher")).not.toContain("حلقتي");
   });
 });
+
+describe("AF-030 join link, delivery and switch strings", () => {
+  function leaves(node: unknown, prefix: string): string[] {
+    if (node && typeof node === "object") {
+      return Object.entries(node as Record<string, unknown>).flatMap(([k, v]) => leaves(v, prefix ? `${prefix}.${k}` : k));
+    }
+    return [prefix];
+  }
+
+  it("has every key in Arabic, English and French", () => {
+    const a = ar as unknown as Record<string, unknown>;
+    const keys = [
+      ...leaves(a.joinLink, "joinLink"),
+      ...leaves(a.join, "join"),
+      ...leaves(a.delivery, "delivery"),
+      ...leaves(a.switch, "switch"),
+      "adminSettings.meetSwitch",
+      "adminSettings.meetSwitchHelp",
+      "adminGoogle.meetHint",
+      "attendance.meetProposal",
+      "attendance.switched",
+      "attendance.kind.meet",
+      "attendance.evidence.inRoom",
+      "attendance.evidence.opened",
+      "attendance.evidence.notOpened",
+      ...leaves((a.attendance as Record<string, unknown>).hits, "attendance.hits"),
+    ];
+    expect(keys.length).toBeGreaterThan(80);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it("uses the wording of plan section 10", () => {
+    expect(lookup(ar, "joinLink.title")).toBe("رابط الانضمام");
+    expect(lookup(ar, "join.recorded")).toBe("تم تسجيل دخولكِ");
+    expect(lookup(ar, "join.goMeet")).toBe("ادخلي إلى Google Meet");
+    expect(lookup(ar, "join.teacherStartMeet")).toBe("ابدئي الحلقة وانتقلي إلى Google Meet");
+    expect(lookup(ar, "join.notEnrolled")).toBe("هذا الرابط لطالبات سلسلة أخرى.");
+    expect(lookup(ar, "join.unknown")).toBe("الرابط غير صحيح.");
+    expect(lookup(ar, "delivery.title")).toBe("طريقة الحلقة");
+    expect(lookup(ar, "switch.toMeet")).toBe("التحويل إلى Google Meet");
+    expect(lookup(ar, "switch.notice")).toBe("انتقلت الحلقة إلى Google Meet");
+    expect(lookup(ar, "switch.goNow")).toBe("انتقلي الآن");
+    expect(lookup(ar, "switch.toAfifa")).toBe("العودة إلى غرفة عفيفة");
+    expect(lookup(ar, "switch.alsoNext")).toBe("للحلقات القادمة أيضًا");
+    expect(lookup(ar, "adminSettings.meetSwitch")).toBe("السماح بعقد الحلقات على Google Meet");
+    expect(lookup(en, "join.recorded")).toBe("Your arrival is recorded");
+    expect(lookup(ar, "joinLink.always")).toBe(
+      "ادخلي إلى الحلقة من رابط عفيفة دائمًا: به يُسجَّل حضوركِ، ومنه تصلين إلى الغرفة أو إلى Google Meet أينما عُقدت الحلقة.",
+    );
+  });
+
+  it("drops the masculine join strings of the old Meet button", () => {
+    for (const dict of [ar, en, fr]) {
+      expect(lookup(dict, "venue.join")).toBeUndefined();
+      expect(lookup(dict, "venue.preparing")).toBeUndefined();
+      expect(lookup(dict, "venue.connectFirst")).toBeUndefined();
+    }
+  });
+});

@@ -64,7 +64,8 @@ const SERIES_SELECT: &str = "SELECT r.id, r.name, r.teacher_id, u.name AS teache
         AS untitled_count, \
      (SELECT MIN(s.scheduled_at) FROM sessions s WHERE s.room_id = r.id AND s.status <> 'cancelled') AS first_session_at, \
      (SELECT MAX(s.scheduled_at) FROM sessions s WHERE s.room_id = r.id AND s.status <> 'cancelled') AS last_session_at, \
-     r.series_added_by AS added_by, r.created_at \
+     r.series_added_by AS added_by, r.created_at, \
+     substr(r.join_code, 1, 4) || '-' || substr(r.join_code, 5) AS join_code \
      FROM rooms r JOIN users u ON u.id = r.teacher_id \
      LEFT JOIN institutions i ON i.code = r.institution_code \
      LEFT JOIN places p ON p.id = r.place_id \
@@ -152,6 +153,9 @@ pub struct SeriesRow {
     pub last_session_at: Option<DateTime<Utc>>,
     pub added_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,
+    /// AF-030 (contract 2.2): the series' join code `xxxx-xxxx`. These rows
+    /// go only to the series' staff (students are refused, lists are scoped).
+    pub join_code: Option<String>,
 }
 
 #[derive(Serialize)]

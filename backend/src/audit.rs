@@ -79,10 +79,21 @@ pub enum Action {
     /// institution itself created, changed or deleted, target type
     /// `institution` (label: its code): `{op, code, from?, to?}`.
     InstitutionChanged,
+    /// AF-030: the mode of a series or a حلقة, or its pasted Meet link,
+    /// changed: `{scope: "room" | "session", from, to, link_changed}` (venue
+    /// values; the link itself is never written).
+    VenueChanged,
+    /// AF-030: the admin replaced a series' join code («رابط جديد»):
+    /// `{from, to}` (display form; a code is not a secret).
+    JoinCodeRegenerated,
+    /// AF-030 (plan 4.3): the mode in effect of a حلقة in progress changed
+    /// (the switch): `{from, to, apply_to_series}` (mode values; never the
+    /// Meet link).
+    SessionVenueSwitched,
 }
 
 impl Action {
-    pub const ALL: [Action; 21] = [
+    pub const ALL: [Action; 24] = [
         Action::RoleChanged,
         Action::StaffInvited,
         Action::SettingChanged,
@@ -104,6 +115,9 @@ impl Action {
         Action::CourseUnarchived,
         Action::EnrollmentRemoved,
         Action::InstitutionChanged,
+        Action::VenueChanged,
+        Action::JoinCodeRegenerated,
+        Action::SessionVenueSwitched,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -129,6 +143,9 @@ impl Action {
             Action::CourseUnarchived => "course_unarchived",
             Action::EnrollmentRemoved => "enrollment_removed",
             Action::InstitutionChanged => "institution_changed",
+            Action::VenueChanged => "venue_changed",
+            Action::JoinCodeRegenerated => "join_code_regenerated",
+            Action::SessionVenueSwitched => "session_venue_switched",
         }
     }
 

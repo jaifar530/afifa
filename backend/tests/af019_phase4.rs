@@ -617,9 +617,8 @@ async fn t_scope4_single_object_status() {
             fail.status(*who, &format!("POST /api/livekit/token {session}"), &r, *code);
         }
     }
-    // Meet is off in tests: a permitted caller gets 409 not_meet_session.
-    // Phase 5: S1 may join her teacher T1's session (as an observer; was 403).
-    let want_meet = [409, 409, NF, 409, NO, NO, NO, 409, NO, NO, NO, NO];
+    // AF-030: join-meet is gone (410 for everyone; joining is the join link).
+    let want_meet = [410; 12];
     let path = format!("/api/sessions/{}/join-meet", f.c1);
     for (who, code) in EVERYONE.iter().zip(want_meet.iter()) {
         let r = f.req(Method::POST, &path, None, *who).await;

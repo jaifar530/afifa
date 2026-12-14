@@ -12,6 +12,7 @@
 //! | `GET /api/attendance/overview?course_id=` | `supervision_view` |
 //! | `GET /api/me/teaching-reminders` | a teaching role: her untitled حلقات and open sheets |
 //! | `GET /api/me/notifications`, `…/unread`, `POST …/{id}/read`, `POST …/read-all` | everyone signed in |
+//! | `GET /api/sessions/{id}/join-hits` | whoever may see the sheet (AF-030) |
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -86,15 +87,15 @@ async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: D
     let rel = relation(state, auth, &facts).await?;
     let course = attendance::course_of(&state.db, &facts).await?;
     let rules_of = course.as_ref().map(CourseRules::from_course);
-    let kind = facts.kind(state.config.google.meet_ready());
+    let kind = facts.kind(crate::join_link::meet_delivery_enabled_or_default(&state.db).await);
     let late_after = rules_of
         .as_ref()
         .map(|r| r.late_after_minutes)
         .unwrap_or(rules::DEFAULT_LATE_AFTER_MINUTES);
-    let mut rows = attendance::load_rows(&state.db, id).await?;
+    let mut rows = attendance::load_rows(&state.db, id, kind).await?;
     for row in &mut rows {
         if row.status.is_none() {
-            row.proposed = rules::proposal(kind, facts.scheduled_at, late_after, row.joined_at, row.join_clicks);
+            row.proposed = rules::proposal(kind, facts.scheduled_at, late_after, row.joined_at);
         }
     }
     let due_at = rules::due_at(facts.scheduled_at, facts.duration_minutes);
@@ -147,6 +148,7 @@ async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: D
         "confirmed_at": facts.attendance_confirmed_at,
         "confirmed_by_name": facts.confirmed_by_name,
         "not_held_reason": facts.not_held_reason,
+        "venue_switched_at": facts.venue_changed_at,
         "reminder_sent_at": reminder_sent_at,
         "supervisor_told_at": supervisor_told_at,
         "notice_to": notice_to(to_supervisor),
@@ -161,6 +163,43 @@ async fn sheet_json(state: &AppState, auth: &AuthenticatedUser, id: Uuid, now: D
         "can_confirm_now": facts.course_id.is_some() && now >= facts.scheduled_at,
         "rows": rows,
     }))
+}
+
+/// One opening of the join link, as `GET /api/sessions/{id}/join-hits`
+/// returns it (contract 2.5).
+#[derive(Debug, serde::Serialize, sqlx::FromRow)]
+pub struct JoinHit {
+    pub user_id: Uuid,
+    pub name: String,
+    pub relation: String,
+    pub mode: Option<String>,
+    pub outcome: String,
+    pub hit_at: DateTime<Utc>,
+}
+
+/// Most rows one answer carries (the oldest first).
+const JOIN_HITS_LIMIT: i64 = 1000;
+
+/// `GET /api/sessions/{id}/join-hits` (AF-030, plan 7.1): the log of the
+/// join link for one حلقة, oldest first, for whoever may see its sheet.
+pub async fn join_hits(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Vec<JoinHit>>> {
+    let facts = load(&state, id).await?;
+    relation(&state, &auth, &facts).await?;
+    let hits: Vec<JoinHit> = sqlx::query_as(&format!(
+        "SELECT h.user_id, {full} AS name, h.relation, h.mode, h.outcome, h.hit_at \
+         FROM join_link_hits h JOIN users u ON u.id = h.user_id \
+         WHERE h.session_id = $1 ORDER BY h.hit_at, h.id LIMIT $2",
+        full = crate::name_parts::sql_full_name("u.")
+    ))
+    .bind(id)
+    .bind(JOIN_HITS_LIMIT)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(hits))
 }
 
 /// `GET /api/sessions/{id}/attendance-sheet`

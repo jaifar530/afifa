@@ -146,6 +146,8 @@ pub async fn enqueue_place_changed(
     .fetch_all(&mut *conn)
     .await?;
     let app_url = format!("{}/rooms/{room_id}", config.app_base_url.trim_end_matches('/'));
+    // AF-030 (plan 7.2 row 5): the join link as its own line.
+    let link = crate::join_link::mail_link(&mut *conn, &config.public_base_url, room_id).await?;
     let mut payload = json!({
         "room_id": room_id, "room_name": room_name, "place_name": place_name, "timezone": room_tz,
         "scope": match scope { PlaceScope::One { .. } => "one", PlaceScope::AllFuture => "all" },
@@ -184,6 +186,9 @@ pub async fn enqueue_place_changed(
                     );
             }
             PlaceScope::AllFuture => vars = vars.with("scope", "all"),
+        }
+        if let Some(link) = &link {
+            vars = link.add_to(vars);
         }
         enqueue_in_tx(conn, config, "place_changed", &locale, &email, Some(id), vars).await?;
         n += 1;
@@ -227,6 +232,7 @@ pub async fn enqueue_series_retimed(
     .fetch_all(&mut *conn)
     .await?;
     let app_url = format!("{}/rooms/{room_id}", config.app_base_url.trim_end_matches('/'));
+    let link = crate::join_link::mail_link(&mut *conn, &config.public_base_url, room_id).await?;
     let n = students.len();
     for (id, email, name, locale, user_tz) in students {
         let mut vars = TemplateVars::new()
@@ -248,6 +254,9 @@ pub async fn enqueue_series_retimed(
         }
         if let Some(at) = next_at {
             vars = vars.with("session_time", format_session_time_dual(at, &locale, &room_tz, user_tz.as_deref()));
+        }
+        if let Some(link) = &link {
+            vars = link.add_to(vars);
         }
         enqueue_in_tx(conn, config, "series_retimed", &locale, &email, Some(id), vars).await?;
     }
@@ -397,6 +406,10 @@ pub async fn enqueue_seat_mail(
     .await?;
     if let Some(n) = left_name {
         vars = vars.with("left_room_name", n);
+    }
+    // AF-030 (plan 7.2 row 5): she has the join link from the day she subscribes.
+    if let Some(link) = crate::join_link::mail_link(&mut *conn, &config.public_base_url, room_id).await? {
+        vars = link.add_to(vars);
     }
     if !take_mail_slot(conn, &format!("seat_mail:{student_id}"), now).await? {
         return Ok(());

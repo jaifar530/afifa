@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { BookOpen, Clock, Users } from "lucide-react";
+import { BookOpen, Clock, Users, Video } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ConnectionStatus } from "../../../components/session/ConnectionStatus";
@@ -29,6 +29,8 @@ export interface LiveSessionTopBarProps {
   livekitStatus: LivekitConnectionStatus;
   isTeacher: boolean;
   onEndSession: () => void;
+  /** AF-030: «التحويل إلى Google Meet» (the أميرة, while Meet is allowed). */
+  onSwitchToMeet?: () => void;
   /** Current user display name (avatar initial). */
   userName?: string | null;
 }
@@ -46,6 +48,7 @@ export function LiveSessionTopBar({
   livekitStatus,
   isTeacher,
   onEndSession,
+  onSwitchToMeet,
   userName,
 }: LiveSessionTopBarProps) {
   const { t } = useTranslation();
@@ -115,6 +118,18 @@ export function LiveSessionTopBar({
       </span>
 
       <ConnectionStatus status={wsStatus} livekitStatus={livekitStatus} ghostPill />
+
+      {isTeacher && onSwitchToMeet ? (
+        <button
+          type="button"
+          onClick={onSwitchToMeet}
+          data-testid="live-switch-to-meet"
+          className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[rgba(15,23,42,0.10)] bg-white px-3 text-[13px] font-semibold text-[var(--color-primary)] hover:bg-[var(--color-primary)]/5"
+        >
+          <Video className="size-[15px]" aria-hidden />
+          {t("switch.toMeet")}
+        </button>
+      ) : null}
 
       {isTeacher ? (
         <Tooltip>

@@ -173,6 +173,8 @@ export interface Series {
   can_edit_capacity: boolean;
   can_change_place: boolean;
   can_edit_titles: boolean;
+  /** AF-030: the series' join link code (`k7m2-p9xd`), for its staff only. */
+  join_code?: string | null;
 }
 
 export interface SeriesInput {

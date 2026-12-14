@@ -285,6 +285,8 @@ export interface LiveSessionOverflowSheetProps {
     elapsedLabel: string;
     onToggle: () => void;
   } | null;
+  /** AF-030: «التحويل إلى Google Meet» for the أميرة; shown when set. */
+  onSwitchToMeet?: () => void;
 }
 
 export function LiveSessionOverflowSheet({
@@ -298,6 +300,7 @@ export function LiveSessionOverflowSheet({
   onAutoFollowToggle,
   recordingAvailable = false,
   recordControl = null,
+  onSwitchToMeet,
 }: LiveSessionOverflowSheetProps) {
   const { t } = useTranslation();
 
@@ -327,6 +330,14 @@ export function LiveSessionOverflowSheet({
         </section>
 
         <section className="flex flex-col gap-0 divide-y divide-gray-100 rounded-xl border border-gray-100">
+          {onSwitchToMeet ? (
+            <OverflowActionRow
+              icon={<Video className="h-5 w-5 shrink-0 text-[var(--color-primary)]" aria-hidden />}
+              label={t("switch.toMeet")}
+              onClick={onSwitchToMeet}
+              testId="overflow-switch-to-meet"
+            />
+          ) : null}
           <OverflowActionRow
             icon={<Video className="h-5 w-5 shrink-0 text-slate-600" aria-hidden />}
             label={t("liveSession.teacherCamera")}

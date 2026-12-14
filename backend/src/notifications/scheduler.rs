@@ -31,9 +31,9 @@ struct ReminderRow {
     email: String,
     preferred_language: String,
     user_timezone: Option<String>,
-    /// AF-009: set when the session is on Google Meet and the link exists.
-    #[sqlx(default)]
-    meet_url: Option<String>,
+    /// AF-030: the series' join code (every reminder carries the join link,
+    /// never a Meet address).
+    join_code: String,
 }
 
 #[derive(sqlx::FromRow)]
@@ -64,7 +64,7 @@ const SIGNUP_LIST_CAP: usize = 50;
 const REMINDER_STUDENTS_24H: &str = "\
 SELECT s.id AS session_id, s.title, s.scheduled_at, \
        r.name AS room_name, r.timezone AS room_timezone, \
-       CASE WHEN COALESCE(s.venue, r.venue) = 'google_meet' THEN s.meet_url END AS meet_url, \
+       r.join_code, \
        u.id AS user_id, u.email, u.preferred_language, u.timezone AS user_timezone \
 FROM sessions s \
 JOIN rooms r ON r.id = s.room_id \
@@ -83,7 +83,7 @@ WHERE s.status = 'scheduled' \
 const REMINDER_TEACHER_24H: &str = "\
 SELECT s.id AS session_id, s.title, s.scheduled_at, \
        r.name AS room_name, r.timezone AS room_timezone, \
-       CASE WHEN COALESCE(s.venue, r.venue) = 'google_meet' THEN s.meet_url END AS meet_url, \
+       r.join_code, \
        u.id AS user_id, u.email, u.preferred_language, u.timezone AS user_timezone \
 FROM sessions s \
 JOIN rooms r ON r.id = s.room_id \
@@ -100,7 +100,7 @@ WHERE s.status = 'scheduled' \
 const REMINDER_STUDENTS_1H: &str = "\
 SELECT s.id AS session_id, s.title, s.scheduled_at, \
        r.name AS room_name, r.timezone AS room_timezone, \
-       CASE WHEN COALESCE(s.venue, r.venue) = 'google_meet' THEN s.meet_url END AS meet_url, \
+       r.join_code, \
        u.id AS user_id, u.email, u.preferred_language, u.timezone AS user_timezone \
 FROM sessions s \
 JOIN rooms r ON r.id = s.room_id \
@@ -119,7 +119,7 @@ WHERE s.status = 'scheduled' \
 const REMINDER_TEACHER_1H: &str = "\
 SELECT s.id AS session_id, s.title, s.scheduled_at, \
        r.name AS room_name, r.timezone AS room_timezone, \
-       CASE WHEN COALESCE(s.venue, r.venue) = 'google_meet' THEN s.meet_url END AS meet_url, \
+       r.join_code, \
        u.id AS user_id, u.email, u.preferred_language, u.timezone AS user_timezone \
 FROM sessions s \
 JOIN rooms r ON r.id = s.room_id \
@@ -137,7 +137,7 @@ WHERE s.status = 'scheduled' \
 const REMINDER_TEACHER_NUDGE_2H: &str = "\
 SELECT s.id AS session_id, s.room_id, s.scheduled_at, \
        r.name AS room_name, r.timezone AS room_timezone, \
-       CASE WHEN COALESCE(s.venue, r.venue) = 'google_meet' THEN s.meet_url END AS meet_url, \
+       r.join_code, \
        u.id AS user_id, u.email, u.preferred_language, u.timezone AS user_timezone \
 FROM sessions s \
 JOIN rooms r ON r.id = s.room_id \
@@ -166,8 +166,7 @@ struct TeacherNudgeRow {
     email: String,
     preferred_language: String,
     user_timezone: Option<String>,
-    #[sqlx(default)]
-    meet_url: Option<String>,
+    join_code: String,
 }
 
 pub fn spawn_scheduler(pool: PgPool, config: AppConfig) {
@@ -210,18 +209,18 @@ async fn run_email_jobs(
     now: DateTime<Utc>,
     report: &mut JobReport,
 ) -> Result<(), sqlx::Error> {
-    for (job, sql, kind) in [
-        ("session_reminder_24h_students", REMINDER_STUDENTS_24H, "24h"),
-        ("session_reminder_24h_teachers", REMINDER_TEACHER_24H, "24h"),
-        ("session_reminder_1h_students", REMINDER_STUDENTS_1H, "1h"),
-        ("session_reminder_1h_teachers", REMINDER_TEACHER_1H, "1h"),
+    for (job, sql, kind, teacher) in [
+        ("session_reminder_24h_students", REMINDER_STUDENTS_24H, "24h", false),
+        ("session_reminder_24h_teachers", REMINDER_TEACHER_24H, "24h", true),
+        ("session_reminder_1h_students", REMINDER_STUDENTS_1H, "1h", false),
+        ("session_reminder_1h_teachers", REMINDER_TEACHER_1H, "1h", true),
     ] {
         let rows = sqlx::query_as::<_, ReminderRow>(sql).bind(now).fetch_all(pool).await?;
         if job_over_cap(job, rows.len()) {
             continue;
         }
         for row in rows {
-            if send_reminder(pool, config, row, kind).await? {
+            if send_reminder(pool, config, row, kind, teacher).await? {
                 report.session_reminders += 1;
             }
         }
@@ -267,6 +266,7 @@ async fn send_reminder(
     config: &AppConfig,
     row: ReminderRow,
     kind: &str,
+    to_teacher: bool,
 ) -> Result<bool, sqlx::Error> {
     let mut tx: Transaction<'_, Postgres> = pool.begin().await?;
 
@@ -304,9 +304,12 @@ async fn send_reminder(
         .with("session_title", session_title)
         .with("room_name", row.room_name)
         .with("session_time", session_time)
-        .with("session_url", session_url);
-    if let Some(meet) = row.meet_url.filter(|u| !u.trim().is_empty()) {
-        vars = vars.with("meet_url", meet);
+        .with("session_url", session_url)
+        // AF-030 (plan 7.2 row 1): the join link; the أميرة's own reminder
+        // shows it as the link for her students.
+        .with("join_url", crate::join_link::url(&config.public_base_url, &row.join_code));
+    if to_teacher {
+        vars = vars.with("audience", "teacher");
     }
 
     // AF-024: a reminder held back by the daily budget is useless once the
@@ -361,13 +364,12 @@ async fn send_teacher_nudge(
     );
     let room_url = format!("{base}/rooms/{}", row.room_id);
 
-    let mut vars = TemplateVars::new()
+    let vars = TemplateVars::new()
         .with("room_name", row.room_name)
         .with("session_time", session_time)
-        .with("room_url", room_url);
-    if let Some(meet) = row.meet_url.filter(|u| !u.trim().is_empty()) {
-        vars = vars.with("meet_url", meet);
-    }
+        .with("room_url", room_url)
+        // AF-030 (plan 7.2 row 2): the link to send to her students.
+        .with("join_url", crate::join_link::url(&config.public_base_url, &row.join_code));
 
     enqueue_in_tx_until(
         &mut tx,

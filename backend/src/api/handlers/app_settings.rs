@@ -4,15 +4,18 @@
 //! `male_registration_open` (AF-020, off by default) and
 //! `university_email_check` (AF-024, on by default: students prove a
 //! university e-mail at sign-up when their institution has domains); and
-//! (AF-026) the support contact: on/off, WhatsApp number, e-mail. The typed
+//! (AF-026) the support contact: on/off, WhatsApp number, e-mail; (AF-030)
+//! `meet_delivery_enabled` (on by default: حلقات may be held on Google Meet
+//! through a pasted link). The typed
 //! structs below are the whole contract: the AF-019 role switches (`role.*`
 //! keys) are neither returned nor accepted here; they have their own endpoint
 //! (`/api/admin/role-settings`).
 //! AF-026: `GET /api/support-contact` (public) returns only the support contact.
 //!
 //! AF-031 (plan 4.2, B3, B4): the page and the support contact need
-//! `operations_settings` (super admins and platform staff); the two
-//! platform-wide switches need `app_settings` (the super admin). A body that
+//! `operations_settings` (super admins and platform staff); the three
+//! platform-wide switches (with AF-030's `meet_delivery_enabled`, AF-038)
+//! need `app_settings` (the super admin). A body that
 //! touches a switch without `app_settings` is refused whole (`403
 //! app_settings_required`), nothing written, also when its other fields are
 //! valid. Each changed support field writes one `setting_changed` audit row
@@ -44,6 +47,9 @@ pub struct AdminSettings {
     pub support_whatsapp: String,
     /// AF-026: empty when not set.
     pub support_email: String,
+    /// AF-030: حلقات may be held on Google Meet (pasted link). Off: every
+    /// حلقة behaves as the Afifa room and the Meet choice is refused.
+    pub meet_delivery_enabled: bool,
 }
 
 #[derive(Deserialize)]
@@ -60,6 +66,8 @@ pub struct AdminSettingsUpdate {
     /// An empty string clears the address.
     #[serde(default)]
     pub support_email: Option<String>,
+    #[serde(default)]
+    pub meet_delivery_enabled: Option<bool>,
 }
 
 /// AF-031: the page and the support contact (`operations_settings`).
@@ -79,12 +87,14 @@ async fn load(state: &AppState) -> Result<AdminSettings, StatusError> {
     let open = male_registration_open(&state.db).await.map_err(server_error)?;
     let check = university_email::check_enabled(&state.db).await.map_err(server_error)?;
     let (support_enabled, whatsapp, email) = support_contact(&state.db).await.map_err(server_error)?;
+    let meet = crate::join_link::meet_delivery_enabled(&state.db).await.map_err(server_error)?;
     Ok(AdminSettings {
         male_registration_open: open,
         university_email_check: check,
         support_enabled,
         support_whatsapp: whatsapp.unwrap_or_default(),
         support_email: email.unwrap_or_default(),
+        meet_delivery_enabled: meet,
     })
 }
 
@@ -142,7 +152,11 @@ pub async fn put_settings(
 ) -> Result<Json<AdminSettings>, CodedError> {
     require_operations(&auth)?;
     // AF-031 (B3): checked for the whole body before anything is written.
-    let touches_switch = req.male_registration_open.is_some() || req.university_email_check.is_some();
+    // AF-038: AF-030's `meet_delivery_enabled` is a platform-wide switch too
+    // (AF-031 plan 2: the Meet switches stay with the super admin).
+    let touches_switch = req.male_registration_open.is_some()
+        || req.university_email_check.is_some()
+        || req.meet_delivery_enabled.is_some();
     if touches_switch && !auth.can(crate::authz::Permission::AppSettings) {
         return Err(CodedError::new(StatusCode::FORBIDDEN, APP_SETTINGS_REQUIRED));
     }
@@ -166,6 +180,17 @@ pub async fn put_settings(
             university_email::SETTING_KEY,
             university_email::SETTING_DEFAULT,
             check,
+        )
+        .await?;
+    }
+    if let Some(on) = req.meet_delivery_enabled {
+        change_switch(
+            &state,
+            &auth,
+            ip,
+            crate::join_link::MEET_DELIVERY_KEY,
+            crate::join_link::MEET_DELIVERY_DEFAULT,
+            on,
         )
         .await?;
     }

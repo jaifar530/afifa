@@ -226,6 +226,14 @@ impl Fx {
         .execute(&self.pool)
         .await
         .unwrap();
+        // AF-030: Meet is in effect only with a pasted link.
+        if mode == "meet" {
+            sqlx::query("UPDATE rooms SET meet_link = 'https://meet.google.com/abc-defg-hij' WHERE id = $1")
+                .bind(id)
+                .execute(&self.pool)
+                .await
+                .unwrap();
+        }
         id
     }
 
@@ -623,7 +631,8 @@ async fn t_proposal_live_meet_in_person() {
     .unwrap();
     let r = f.get(&format!("/api/sessions/{m}/attendance-sheet"), T1).await;
     assert_eq!(r.json["kind"], json!("meet"), "{}", r.text);
-    assert_eq!(proposed(&r, St1), json!("present"), "pressed (late press is still a press)");
+    // AF-030 (plan 6.2): the Meet proposal follows the late limit too.
+    assert_eq!(proposed(&r, St1), json!("late"), "first opening 40 minutes after the start");
     assert_eq!(proposed(&r, St2), json!("absent"));
 
     let hall = f.series_in_another_course(T1, "in_person").await;
