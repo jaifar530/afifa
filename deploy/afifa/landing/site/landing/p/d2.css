@@ -38,8 +38,9 @@ a { color: inherit; }
 
 /* header */
 .hdr { position: fixed; inset-inline: 0; top: 0; z-index: 50; display: flex; align-items: center; gap: 1rem; height: var(--hdr); padding-inline: clamp(1rem, 3vw, 2.5rem); color: var(--parch); transition: color .3s; }
-.hdr::before { content: ""; position: absolute; inset: 0 0 -18px 0; z-index: -1; background: linear-gradient(180deg, rgba(7, 18, 58, .82) 30%, rgba(7, 18, 58, 0)); pointer-events: none; transition: opacity .3s; }
-.hdr::after { content: ""; position: absolute; inset: 0 0 -18px 0; z-index: -1; background: linear-gradient(180deg, rgba(232, 238, 251, .95) 40%, rgba(232, 238, 251, 0)); pointer-events: none; opacity: 0; transition: opacity .3s; }
+/* the backing is solid down to the foot of the bar and fades below it, so what scrolls underneath never shows through the menu */
+.hdr::before { content: ""; position: absolute; inset: 0 0 -22px 0; z-index: -1; background: linear-gradient(180deg, rgb(7, 18, 58) calc(100% - 22px), rgba(7, 18, 58, 0)); pointer-events: none; transition: opacity .3s; }
+.hdr::after { content: ""; position: absolute; inset: 0 0 -22px 0; z-index: -1; background: linear-gradient(180deg, rgb(224, 232, 250) calc(100% - 22px), rgba(224, 232, 250, 0)); pointer-events: none; opacity: 0; transition: opacity .3s; }
 .is-day .hdr { color: var(--ink); }
 .is-day .hdr::before { opacity: 0; }
 .is-day .hdr::after { opacity: 1; }
