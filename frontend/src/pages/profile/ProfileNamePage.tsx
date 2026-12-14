@@ -3,6 +3,7 @@
 // AF-017: the four-part name step. Shown before anything else to a student or
 // teacher with a missing part (`name_parts_pending`); it cannot be deferred.
 
+import { useRef } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { navigateAfterAuth } from "../../lib/safeNext";
@@ -31,13 +32,17 @@ export function ProfileNamePage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
+  // AF-030: once saved, the page is on its way to the next step or the
+  // stashed link (a join link); the router's move is a transition, so the
+  // store update renders first and must not send her home instead.
+  const leaving = useRef(false);
 
   if (!user) {
     return null;
   }
 
   if (!user.name_parts_pending) {
-    return <Navigate to="/" replace />;
+    return leaving.current ? null : <Navigate to="/" replace />;
   }
 
   // The form is pre-filled from the account (Google) name only when no part is stored.
@@ -72,6 +77,7 @@ export function ProfileNamePage() {
             submitLabel={t("nameParts.submit")}
             fullWidthSubmit
             onSaved={(saved) => {
+              leaving.current = true;
               setUser(saved);
               continueAfterNameStep(navigate, saved);
             }}

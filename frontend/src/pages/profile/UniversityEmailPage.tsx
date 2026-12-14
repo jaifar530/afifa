@@ -8,7 +8,7 @@
 // A student who chose the wrong place of study can change it here (the
 // profile page is behind the same gate).
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
@@ -147,6 +147,10 @@ export function UniversityEmailPage() {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
+  // AF-030: once saved, the page is on its way to the next step or the
+  // stashed link (a join link); the router's move is a transition, so the
+  // store update renders first and must not send her home instead.
+  const leaving = useRef(false);
   const loadUser = useAuthStore((s) => s.loadUser);
   const required = user?.university_email_required === true;
 
@@ -205,6 +209,7 @@ export function UniversityEmailPage() {
   });
   const verify = useVerifyUniversityCode({
     onSuccess: (next) => {
+      leaving.current = true;
       setUser(normalizeUserFromApi(next));
       if (!navigateAfterAuth(navigate)) navigate("/", { replace: true });
     },
@@ -212,7 +217,7 @@ export function UniversityEmailPage() {
   });
 
   if (!user) return null;
-  if (!required) return <Navigate to="/" replace />;
+  if (!required) return leaving.current ? null : <Navigate to="/" replace />;
 
   const domains = data?.domains ?? [];
   const separator = (i18n.language || "ar").startsWith("ar") ? "، " : ", ";
@@ -273,6 +278,7 @@ export function UniversityEmailPage() {
             user={user}
             onSaved={(next) => {
               const saved = normalizeUserFromApi(next);
+              leaving.current = !saved.university_email_required;
               setUser(saved);
               setEmailDraft(null);
               setEditingEmail(true);

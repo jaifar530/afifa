@@ -122,6 +122,7 @@ function renderPage() {
         <Routes>
           <Route path="/profile/university-email" element={<UniversityEmailPage />} />
           <Route path="/" element={<p>app home</p>} />
+          <Route path="/j/:code" element={<p>join page</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -253,6 +254,17 @@ describe("UniversityEmailPage", () => {
     fireEvent.click(screen.getByRole("button", { name: t.confirm }));
     expect(await screen.findByText("app home")).toBeInTheDocument();
     expect(useAuthStore.getState().user?.university_email_required).toBe(false);
+  });
+
+  it("AF-030: goes on to the stashed join link once the code is right", async () => {
+    sessionStorage.setItem("share_next", "/j/k7m2-p9xd");
+    status = pendingStatus("s1@utas.edu.om");
+    renderPage();
+    const code = await screen.findByLabelText(t.codeLabel);
+    fireEvent.change(code, { target: { value: "042917" } });
+    fireEvent.click(screen.getByRole("button", { name: t.confirm }));
+    expect(await screen.findByText("join page")).toBeInTheDocument();
+    expect(screen.queryByText("app home")).toBeNull();
   });
 
   it("lets her change a wrongly chosen place of study (the profile page is behind the same gate)", async () => {

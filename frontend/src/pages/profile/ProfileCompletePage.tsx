@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, userFacingApiError } from "../../lib/api";
@@ -29,6 +29,10 @@ export function ProfileCompletePage() {
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
+  // AF-030: once saved, the page is on its way to the next step or the
+  // stashed link (a join link); the router's move is a transition, so the
+  // store update renders first and must not send her home instead.
+  const leaving = useRef(false);
 
   const [values, setValues] = useProfileDetailsState(user);
   const { validate, payload, ready } = useProfileDetailsValidation(user, values);
@@ -52,7 +56,7 @@ export function ProfileCompletePage() {
   }
 
   if (!user.profile_completion_pending) {
-    return <Navigate to="/" replace />;
+    return leaving.current ? null : <Navigate to="/" replace />;
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -72,6 +76,7 @@ export function ProfileCompletePage() {
         data: payload(),
       });
       const saved = normalizeUserFromApi(data);
+      leaving.current = true;
       setUser(saved);
       // AF-024: her institution has e-mail domains: the university e-mail step
       // comes next (an invitation link stays stashed for after it).

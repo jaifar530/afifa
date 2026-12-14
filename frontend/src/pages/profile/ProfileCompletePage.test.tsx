@@ -4,7 +4,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "ar" } }),
@@ -108,5 +108,25 @@ describe("ProfileCompletePage (AF-023)", () => {
     fireEvent.click(save);
     await waitFor(() => expect(request).toHaveBeenCalled());
     expect(request.mock.calls[0]![0].data).toMatchObject({ university_code: "a_sharqiyah", gender: "female" });
+  });
+
+  it("AF-030: goes on to the stashed join link, not home, once saved", async () => {
+    // React Router 7 moves in a transition; the saved user (no longer pending)
+    // renders first and must not send her home over the link.
+    institutions = { data: [SHARQIYAH] };
+    sessionStorage.setItem("share_next", "/j/k7m2-p9xd");
+    render(
+      <MemoryRouter initialEntries={["/profile/complete"]}>
+        <Routes>
+          <Route path="/profile/complete" element={<ProfileCompletePage />} />
+          <Route path="/j/:code" element={<p>join page</p>} />
+          <Route path="/" element={<p>home page</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "profile.submit" }));
+    expect(await screen.findByText("join page")).toBeInTheDocument();
+    expect(screen.queryByText("home page")).toBeNull();
+    expect(sessionStorage.getItem("share_next")).toBeNull();
   });
 });
