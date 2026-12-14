@@ -1186,7 +1186,9 @@ async fn t_permission_matrix() {
     let stale: Vec<_> = rows.iter().filter(|r| !routes.contains(*r)).collect();
     assert!(stale.is_empty(), "matrix rows naming no registered route: {stale:?}");
 
-    let Some(f) = Fx::shared().await else { return };
+    // A database of its own: some admin lists are not paginated, and on a
+    // reused database they outgrow the test client's 1 MiB body limit.
+    let Some(f) = Fx::own(default_config()).await else { return };
     let actors = [
         f.admin,
         f.staff,
@@ -1209,5 +1211,6 @@ async fn t_permission_matrix() {
             }
         }
     }
+    f.finish().await;
     assert!(wrong.is_empty(), "{} cells differ:\n{}", wrong.len(), wrong.join("\n"));
 }
