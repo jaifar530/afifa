@@ -12,29 +12,36 @@
 #   <SERIES>/<name>.mp4  for phones: H.264 yuv420p (plays on iPhones), CRF 28,
 #                        same picture size; AAC 64 kb/s mono (narration);
 #                        index first ("fast start"), so playback begins at once
-#   <SERIES>/<name>.vtt  the .srt as WebVTT: the Arabic subtitles track
+#   <SERIES>/<name>.vtt  the .srt as WebVTT: the Arabic subtitles track, each
+#                        cue ending at 87% of the picture's height, above the
+#                        title bar the guide videos carry in their bottom 10%
 # The file key the catalogue uses is <SERIES>/<name>, for example
 # ST/AF-033-ST05-join. A video already in <web-dir> and newer than its source
 # is not encoded again. HELP_VIDEOS_CRF changes the quality (lower = larger
-# files); HELP_VIDEOS_COPY=yes only rewrites the index (no re-encoding).
+# files); HELP_VIDEOS_COPY=yes only rewrites the index (no re-encoding);
+# HELP_VIDEOS_CUE_LINE sets the cues' place (WebVTT "line", default 87%,end;
+# empty: the browser's own, at the very bottom).
 # Needs ffmpeg. Git Bash on Windows is fine.
 set -euo pipefail
 src="${1:?usage: prepare.sh <source-dir> <web-dir>}"
 out="${2:?usage: prepare.sh <source-dir> <web-dir>}"
 src="${src%/}"
 crf="${HELP_VIDEOS_CRF:-28}"
+cue_line="${HELP_VIDEOS_CUE_LINE-87%,end}"
+cue_setting="${cue_line:+ line:$cue_line}"
 command -v ffmpeg >/dev/null || { echo "ffmpeg is needed" >&2; exit 1; }
 [ -d "$src" ] || { echo "no such directory: $src" >&2; exit 1; }
 mkdir -p "$out"
 key_re='^[A-Z]{1,3}/[A-Za-z0-9][A-Za-z0-9_-]{0,119}$'
 
-# BOM and carriage returns out, "00:00:03,001" cue times to "00:00:03.001",
-# the WEBVTT header in front. Cue numbers stay (valid cue identifiers).
+# BOM and carriage returns out, "00:00:03,001" cue times to "00:00:03.001"
+# with the cue's place after them, the WEBVTT header in front. Cue numbers
+# stay (valid cue identifiers).
 srt_to_vtt() {
   {
     printf 'WEBVTT\n\n'
     sed -e '1s/^\xEF\xBB\xBF//' -e 's/\r$//' \
-      -e 's/^\([0-9:]*\),\([0-9]\{3\}\) --> \([0-9:]*\),\([0-9]\{3\}\)/\1.\2 --> \3.\4/' "$1"
+      -e "s/^\([0-9:]*\),\([0-9]\{3\}\) --> \([0-9:]*\),\([0-9]\{3\}\).*/\1.\2 --> \3.\4$cue_setting/" "$1"
   } > "$2.tmp"
   mv -f "$2.tmp" "$2"
 }

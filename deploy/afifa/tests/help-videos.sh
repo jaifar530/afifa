@@ -3,7 +3,8 @@
 # without a server.
 #
 #   - prepare.sh: a 2-second test clip comes out as H.264/AAC with its index
-#     first, its .srt (BOM, CRLF, comma times) as WebVTT, names that are not
+#     first, its .srt (BOM, CRLF, comma times) as WebVTT with each cue above
+#     the videos' title bar, names that are not
 #     file keys are skipped, and a second run does not encode again;
 #   - videos: with a stub ssh that runs the remote script here, the files land
 #     in $APP_DIR/help-videos, readable, a file already there is replaced and
@@ -39,7 +40,7 @@ check "H.264 yuv420p and mono AAC ($streams)" "[[ '$streams' == *'h264,yuv420p'*
 moov=$(grep -abo moov "$out.mp4" | head -1 | cut -d: -f1)
 mdat=$(grep -abo mdat "$out.mp4" | head -1 | cut -d: -f1)
 check "index before the media (fast start)" "[ '$moov' -lt '$mdat' ]"
-expected=$'WEBVTT\n\n1\n00:00:00.500 --> 00:00:01.250\n\xE2\x80\x8F\xD9\x86\xD8\xB5\n\n2\n00:00:01.300 --> 00:00:01.900\nسطر'
+expected=$'WEBVTT\n\n1\n00:00:00.500 --> 00:00:01.250 line:87%,end\n\xE2\x80\x8F\xD9\x86\xD8\xB5\n\n2\n00:00:01.300 --> 00:00:01.900 line:87%,end\nسطر'
 check "subtitles as WebVTT" "[ \"\$(cat '$out.vtt')\" = \"\$expected\" ]"
 check "names that are not file keys are skipped" "[ ! -e '$work/web/ST/bad name.mp4' ] && [ ! -e '$work/web/lower' ] && [ \$(grep -c skipped '$work/prepare.err') = 2 ]"
 check "no temporary files left" "[ -z \"\$(find '$work/web' -name '*.tmp*')\" ]"
