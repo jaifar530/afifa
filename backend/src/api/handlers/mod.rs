@@ -10,6 +10,7 @@ pub mod certificates;
 pub mod change_requests;
 pub mod courses;
 pub mod enrollments;
+pub mod help_videos;
 pub mod error_annotations;
 pub mod error_annotations_db;
 pub mod institutions;

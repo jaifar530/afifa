@@ -940,6 +940,19 @@ pub fn is_teaching_role(role: Role) -> bool {
     }
 }
 
+/// AF-042: the role's rank on the help videos ladder. A user sees every
+/// published video whose audience rank is at or below hers (`public` 0,
+/// `student` 1, `teacher` 2, `supervisor` 3, `staff` 4); platform staff and
+/// the super admin see all four series.
+pub fn help_video_rank(role: Role) -> i32 {
+    match role {
+        Role::Student => 1,
+        Role::Teacher => 2,
+        Role::Supervisor => 3,
+        Role::PlatformStaff | Role::Admin => 4,
+    }
+}
+
 /// AF-024 (study D18): the role proves a university e-mail at sign-up.
 /// Students only; staff (also staff invited by the admin) are never asked.
 pub fn university_email_applies(role: Role) -> bool {

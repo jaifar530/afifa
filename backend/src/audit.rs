@@ -100,10 +100,15 @@ pub enum Action {
     /// teacher_id, matched_by: "owner" | "identity", meet_open}`. The actor
     /// is the server (`system`).
     SessionAutoStarted,
+    /// AF-042: a help video created, changed or deleted, or the catalogue
+    /// imported: `{op, code?, from?, to?}` (`op` = created, updated, deleted,
+    /// imported; the video ID itself is never written, only `has_video`).
+    /// Target type `help_video` (label: its code, or `import`).
+    HelpVideoChanged,
 }
 
 impl Action {
-    pub const ALL: [Action; 26] = [
+    pub const ALL: [Action; 27] = [
         Action::RoleChanged,
         Action::StaffInvited,
         Action::SettingChanged,
@@ -130,6 +135,7 @@ impl Action {
         Action::SessionVenueSwitched,
         Action::SessionAutoCompleted,
         Action::SessionAutoStarted,
+        Action::HelpVideoChanged,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -160,6 +166,7 @@ impl Action {
             Action::SessionVenueSwitched => "session_venue_switched",
             Action::SessionAutoCompleted => "session_auto_completed",
             Action::SessionAutoStarted => "session_auto_started",
+            Action::HelpVideoChanged => "help_video_changed",
         }
     }
 
@@ -245,6 +252,16 @@ impl<'a> Target<'a> {
             kind: "institution",
             id: None,
             label: Some(code),
+        }
+    }
+
+    /// AF-042: a help video (`label`: its code; no id once deleted, or for
+    /// an import).
+    pub fn help_video(id: Option<Uuid>, label: &'a str) -> Self {
+        Target {
+            kind: "help_video",
+            id,
+            label: Some(label),
         }
     }
 
