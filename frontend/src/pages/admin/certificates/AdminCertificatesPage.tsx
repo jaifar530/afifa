@@ -356,6 +356,7 @@ export function AdminCertificatesPage() {
 
   return (
     <PageShell
+      helpScreen="certificates-admin"
       title={t("certificates.admin.title")}
       description={t("certificates.admin.description")}
       actions={

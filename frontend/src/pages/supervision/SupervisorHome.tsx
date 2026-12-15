@@ -41,6 +41,7 @@ export function SupervisorHome({ user, homeGreeting }: { user: User; homeGreetin
 
   return (
     <PageShell
+      helpScreen="home"
       title={t("common.appName")}
       description={homeGreeting}
       meta={t("supervision.home.subtitle")}

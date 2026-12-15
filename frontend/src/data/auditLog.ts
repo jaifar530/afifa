@@ -48,6 +48,8 @@ export const AUDIT_ACTIONS = [
   // its Google Meet room (`audit::Action::SessionAutoStarted`, parsed by the
   // list's filter like every action of `Action::ALL`).
   "session_auto_started",
+  // AF-042: a help video created, changed or deleted, or the catalogue imported.
+  "help_video_changed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

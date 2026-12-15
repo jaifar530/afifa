@@ -14,6 +14,7 @@ export function AttendanceSheetPage() {
   const { id = "" } = useParams<{ id: string }>();
   return (
     <PageShell
+      helpScreen="attendance-sheet"
       title={t("attendance.pageTitle")}
       breadcrumb={[
         { label: t("nav.home"), to: "/" },

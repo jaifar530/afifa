@@ -17,6 +17,7 @@ import { DeleteRoomModal } from "../../components/rooms/DeleteRoomModal";
 import { useArchivedRooms, useUnarchiveRoom } from "../../data/rooms";
 import { can } from "../../lib/permissions";
 import { useAuthStore } from "../../stores/authStore";
+import { VideoGuideButton } from "../../components/help/VideoGuideButton";
 
 export function ArchivedRoomsPage() {
   const { t } = useTranslation();
@@ -48,7 +49,10 @@ export function ArchivedRoomsPage() {
       <BackLink to="/rooms">{t("rooms.backToRooms")}</BackLink>
 
       <div>
-        <h1 className="text-2xl font-bold text-[var(--color-text)]">{t("rooms.archivedRoomsPageTitle")}</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-bold text-[var(--color-text)]">{t("rooms.archivedRoomsPageTitle")}</h1>
+          <VideoGuideButton screen="rooms-archived" />
+        </div>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">{t("rooms.archivedRoomsSubtitle")}</p>
       </div>
 

@@ -390,6 +390,7 @@ export function RoomsPage() {
 
   return (
     <PageShell
+      helpScreen="rooms"
       stats={statsRow}
       breadcrumb={[
         { label: t("nav.home"), to: "/" },

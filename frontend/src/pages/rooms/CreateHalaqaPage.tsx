@@ -24,6 +24,7 @@ export function CreateHalaqaPage() {
 
   return (
     <PageShell
+      helpScreen="room-new"
       title={t("wizard.createHalaqaTitle")}
       backTo={{ to: "/rooms", label: t("rooms.title") }}
       breadcrumb={[

@@ -36,6 +36,7 @@ import {
   usePublicInstitutions,
 } from "../../data/institutions";
 import type { User } from "../../types";
+import { VideoGuideButton } from "../../components/help/VideoGuideButton";
 
 const inputClass =
   "w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 py-3 text-base text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none";
@@ -257,7 +258,9 @@ export function UniversityEmailPage() {
         style={{ fontFamily: "var(--font-ui)" }}
         data-testid="university-email-step"
       >
-        <div className="absolute end-4 top-4">
+        <div className="absolute end-4 top-4 flex items-center gap-2">
+          {/* AF-042: «شرح بالفيديو» (icon only beside the switcher, so the centred title stays clear). */}
+          <VideoGuideButton screen="setup-university-email" compact />
           <LanguageSwitcher compact />
         </div>
 

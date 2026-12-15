@@ -198,6 +198,7 @@ export function AdminDashboardPage() {
   if (query.isError) {
     return (
       <PageShell
+        helpScreen="admin-dashboard"
         breadcrumb={[
           { label: t("nav.home"), to: "/" },
           { label: t("admin.dashboard.title") },
@@ -220,6 +221,7 @@ export function AdminDashboardPage() {
 
   return (
     <PageShell
+      helpScreen="admin-dashboard"
       breadcrumb={[
         { label: t("nav.home"), to: "/" },
         { label: t("admin.dashboard.title") },

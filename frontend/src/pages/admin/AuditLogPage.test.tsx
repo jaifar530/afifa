@@ -49,6 +49,8 @@ const get = vi.fn(async (_url: string, opts?: { params?: Params }) => {
         ];
   return { data: { items, total: params.action ? items.length : total, page: params.page ?? 1, per_page: 50 } };
 });
+// AF-042: the «شرح بالفيديو» button fetches its own list; not under test here.
+vi.mock("../../components/help/VideoGuideButton", () => ({ VideoGuideButton: () => null }));
 vi.mock("../../lib/api", () => ({
   api: { get: (url: string, opts?: { params?: Params }) => get(url, opts) },
   userFacingApiError: () => "generic error",

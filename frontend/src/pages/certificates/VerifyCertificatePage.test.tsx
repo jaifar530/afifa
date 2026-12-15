@@ -21,6 +21,8 @@ vi.mock("react-i18next", () => ({
     i18n: { language: "ar", changeLanguage: vi.fn() },
   }),
 }));
+// AF-042: the «شرح بالفيديو» button fetches its own list; not under test here.
+vi.mock("../../components/help/VideoGuideButton", () => ({ VideoGuideButton: () => null }));
 vi.mock("../../components/ui/LanguageSwitcher", () => ({ LanguageSwitcher: () => null }));
 
 import { VerifyCertificatePage } from "./VerifyCertificatePage";

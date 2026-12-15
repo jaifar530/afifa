@@ -29,6 +29,9 @@ import { AttendanceSheetPage } from "./pages/sessions/AttendanceSheetPage";
 import { NotificationsPage } from "./pages/inbox/NotificationsPage";
 import { AppLayout } from "./components/layout/AppLayout";
 import { SupportButton } from "./components/support/SupportButton";
+import { HelpVideoPlayerHost } from "./components/help/HelpVideoPlayer";
+import { HelpVideosPage } from "./pages/help/HelpVideosPage";
+import { HelpVideosAdminPage } from "./pages/admin/HelpVideosAdminPage";
 import { HomePage } from "./pages/HomePage";
 import { UsersPage } from "./pages/users/UsersPage";
 import { InstanceInvitesPage } from "./pages/admin/InstanceInvitesPage";
@@ -94,6 +97,8 @@ function AppRootLayout() {
       <Outlet />
       {/* AF-026: floating support button (hidden in live rooms and while no contact is set). */}
       <SupportButton />
+      {/* AF-042: the help video player, one for the whole app (opens over any page, tab or dialog). */}
+      <HelpVideoPlayerHost />
     </div>
   );
 }
@@ -377,6 +382,17 @@ const router = createBrowserRouter([
         ),
       },
       { path: "notifications", element: <NotificationsPage /> },
+      // AF-042: «فيديوهات الشرح» for everyone signed in (the server filters by role),
+      // and its catalogue for whoever opens the settings.
+      { path: "help", element: <HelpVideosPage /> },
+      {
+        path: "admin/help-videos",
+        element: (
+          <RequirePermission need="operations_settings">
+            <HelpVideosAdminPage />
+          </RequirePermission>
+        ),
+      },
       // AF-024 phase E: change requests — the deciders' list and hers.
       {
         path: "change-requests",

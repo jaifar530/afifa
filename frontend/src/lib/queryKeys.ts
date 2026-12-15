@@ -201,6 +201,17 @@ export const institutionKeys = {
   admin: () => ["institutions", "admin"] as const,
 };
 
+// ─── Help videos (AF-042) ───────────────────────────────────────────────
+
+export const helpVideoKeys = {
+  all: ["help-videos"] as const,
+  /** Hers (signed in), filtered by role on the server. */
+  mine: () => ["help-videos", "mine"] as const,
+  /** Signed out: the `public` ones only. */
+  publicList: () => ["help-videos", "public"] as const,
+  admin: () => ["help-videos", "admin"] as const,
+};
+
 // ─── Support contact (AF-026) ───────────────────────────────────────────
 
 export const supportKeys = {

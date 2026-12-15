@@ -187,7 +187,8 @@ export function ChangeRequestsPage() {
   const readOnly = user?.role === "supervisor" && !can(user, "supervision_manage");
 
   return (
-    <PageShell title={t("changeRequests.decideTitle")} description={t("changeRequests.decideSubtitle")} contentClassName="space-y-4">
+    <PageShell
+      helpScreen="change-requests" title={t("changeRequests.decideTitle")} description={t("changeRequests.decideSubtitle")} contentClassName="space-y-4">
       {readOnly ? (
         <p
           className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"

@@ -10,7 +10,8 @@ import { PlacesCard } from "../../components/courses/PlacesCard";
 export function SupervisorPlacesPage() {
   const { t } = useTranslation();
   return (
-    <PageShell title={t("courses.nav.places")} description={t("courses.places.supervisorDescription")}>
+    <PageShell
+      helpScreen="places" title={t("courses.nav.places")} description={t("courses.places.supervisorDescription")}>
       <PlacesCard />
     </PageShell>
   );

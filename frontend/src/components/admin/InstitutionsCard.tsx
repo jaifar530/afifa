@@ -24,6 +24,7 @@ import {
   type AdminInstitution,
   type InstitutionKind,
 } from "../../data/institutions";
+import { VideoGuideButton } from "../help/VideoGuideButton";
 
 const inputClass =
   "w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-[var(--color-text)]";
@@ -305,7 +306,11 @@ export function InstitutionsCard() {
 
   return (
     <PageCard className="mt-6" data-testid="institutions-card">
-      <h2 className="text-base font-semibold text-[var(--color-text)]">{t("institutions.title")}</h2>
+      <div className="flex items-center gap-2">
+        <h2 className="text-base font-semibold text-[var(--color-text)]">{t("institutions.title")}</h2>
+        {/* AF-042 */}
+        <VideoGuideButton screen="admin-settings#institutions" compact />
+      </div>
       <p className="mt-1 text-sm text-[var(--color-text-muted)]">{t("institutions.subtitle")}</p>
 
       {query.isError ? (

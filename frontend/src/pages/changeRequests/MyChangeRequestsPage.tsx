@@ -31,7 +31,8 @@ export function MyChangeRequestsPage() {
   const items = list.data ?? [];
 
   return (
-    <PageShell title={t("changeRequests.mineTitle")} description={t("changeRequests.mineSubtitle")} contentClassName="space-y-4">
+    <PageShell
+      helpScreen="my-change-requests" title={t("changeRequests.mineTitle")} description={t("changeRequests.mineSubtitle")} contentClassName="space-y-4">
       {error ? (
         <p className="text-sm text-red-600" role="alert">
           {error}

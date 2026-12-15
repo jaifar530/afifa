@@ -15,7 +15,8 @@ export function RolePermissionsPage() {
   const { t } = useTranslation();
   const readOnly = !can(useAuthStore((s) => s.user), "app_settings");
   return (
-    <PageShell breadcrumb={[{ label: t("rolePermissions.title") }]} title={t("rolePermissions.title")}>
+    <PageShell
+      helpScreen="admin-roles" breadcrumb={[{ label: t("rolePermissions.title") }]} title={t("rolePermissions.title")}>
       <PageCard>
         <RolePermissionsSection readOnly={readOnly} />
       </PageCard>

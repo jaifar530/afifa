@@ -206,6 +206,17 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
         : d.matched_by === "owner"
           ? t("auditLog.details.autoStartedOwner")
           : t("auditLog.details.autoStartedInMeet");
+    // AF-042: `{op: created | updated | deleted | imported, code?, created?, updated?}`.
+    case "help_video_changed": {
+      if (d.op === "imported") {
+        return t("auditLog.details.helpVideosImported", {
+          created: Array.isArray(d.created) ? d.created.length : 0,
+          updated: Array.isArray(d.updated) ? d.updated.length : 0,
+        });
+      }
+      const code = typeof d.code === "string" ? d.code : e.target_label ?? "";
+      return d.op === "created" || d.op === "updated" || d.op === "deleted" ? t(`auditLog.details.helpVideo_${d.op}`, { code }) : code;
+    }
     // AF-035: names from the build brief, in case the server writes them.
     case "meet_space_created":
     case "meet_space_replaced":
@@ -276,6 +287,7 @@ export function AuditLogPage() {
 
   return (
     <PageShell
+      helpScreen="admin-audit"
       breadcrumb={[{ label: t("auditLog.title") }]}
       title={t("auditLog.title")}
       description={t("auditLog.subtitle")}

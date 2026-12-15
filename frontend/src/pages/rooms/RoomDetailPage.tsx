@@ -69,6 +69,7 @@ import { useCertificateTemplates } from "../../data/certificates";
 import { sessionTitle } from "../../lib/sessionTitle";
 import { InPersonPlace, isInPerson } from "../../components/courses/InPersonPlace";
 import { mayRegenerateJoinLink } from "../../lib/joinLink";
+import { VideoGuideButton } from "../../components/help/VideoGuideButton";
 
 /**
  * AF-019: edit and manage this halaqah (`room_edit` on it). Phase 5: from the
@@ -303,6 +304,7 @@ export function RoomDetailPage() {
 
   return (
     <PageShell
+      helpScreen="series"
       breadcrumb={[
         { label: t("nav.home"), to: "/" },
         { label: t("rooms.title"), to: "/rooms" },
@@ -618,6 +620,10 @@ export function RoomDetailPage() {
 
         {showStudentsSection ? (
           <TabsContent value="students">
+            {/* AF-042 */}
+            <div className="mb-2 flex justify-end">
+              <VideoGuideButton screen="series#students" compact />
+            </div>
             <RoomStudentsSection
               room={room}
               user={user}

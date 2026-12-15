@@ -28,6 +28,7 @@ import { useAuthStore } from "../../stores/authStore";
 import type { Role } from "../../types";
 import { SupervisorSelect } from "../supervision/SupervisorSelect";
 import axios from "axios";
+import { VideoGuideButton } from "../help/VideoGuideButton";
 
 export interface ExistingAccount {
   id: string;
@@ -149,7 +150,12 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={t("users.staffInvite.title")}>
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={t("users.staffInvite.title")}
+      titleAside={<VideoGuideButton screen="users#invite" compact />}
+    >
       {result ? (
         <div className="space-y-4" data-testid="staff-invite-done">
           <p className="text-sm font-medium text-[var(--color-text)]" role="status">

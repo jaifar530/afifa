@@ -23,6 +23,7 @@ import {
   useProfileDetailsValidation,
 } from "../../components/profile/ProfileDetailsForm";
 import { normalizeUserFromApi } from "../../lib/profileDetails";
+import { VideoGuideButton } from "../../components/help/VideoGuideButton";
 
 export function ProfileCompletePage() {
   const { t } = useTranslation();
@@ -121,7 +122,9 @@ export function ProfileCompletePage() {
         className="relative w-full max-w-lg rounded-2xl bg-[var(--color-surface)] p-6 shadow-md sm:p-8"
         style={{ fontFamily: "var(--font-ui)" }}
       >
-        <div className="absolute end-4 top-4">
+        <div className="absolute end-4 top-4 flex items-center gap-2">
+          {/* AF-042: «شرح بالفيديو» (icon only beside the switcher, so the centred title stays clear). */}
+          <VideoGuideButton screen="setup-profile" compact />
           <LanguageSwitcher compact />
         </div>
 

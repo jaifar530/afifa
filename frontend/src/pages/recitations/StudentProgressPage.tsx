@@ -67,6 +67,7 @@ export function StudentProgressPage() {
 
   return (
     <PageShell
+      helpScreen="student-progress"
       backTo={{ to: "/recitations", label: t("recitations.title") }}
       breadcrumb={[
         { label: t("nav.home"), to: "/" },

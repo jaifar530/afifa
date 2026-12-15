@@ -55,7 +55,8 @@ export function UserDetailPage() {
 
   if (!user) {
     return (
-      <PageShell title={t("users.userNotFound")}>
+      <PageShell
+      helpScreen="user" title={t("users.userNotFound")}>
         <PageCard className="text-center">
           <p className="text-[var(--color-text-muted)]">{t("users.userNotFound")}</p>
           <Link to="/users" className="mt-4 inline-block text-[var(--color-primary)]">
@@ -74,6 +75,7 @@ export function UserDetailPage() {
 
   return (
     <PageShell
+      helpScreen="user"
       backTo={{ to: "/users", label: t("users.backToList") }}
       breadcrumb={[
         { label: t("users.title"), to: "/users" },

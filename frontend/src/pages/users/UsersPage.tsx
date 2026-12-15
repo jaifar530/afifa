@@ -264,6 +264,7 @@ export function UsersPage() {
 
   return (
     <PageShell
+      helpScreen="users"
       stats={statsRow}
       breadcrumb={[
         { label: t("nav.home"), to: "/" },

@@ -179,6 +179,7 @@ export function ProfilePage() {
 
   return (
     <PageShell
+      helpScreen="profile"
       breadcrumb={[
         { label: t("nav.home"), to: "/" },
         { label: t("profile.title") },

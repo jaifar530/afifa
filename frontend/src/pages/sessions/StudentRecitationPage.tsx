@@ -147,6 +147,7 @@ export function StudentRecitationPage() {
 
   return (
     <PageShell
+      helpScreen="student-recitation"
       className="mx-auto max-w-3xl"
       backTo={{ to: `/sessions/${sessionId!}`, label: t("sessions.backToSession") }}
       breadcrumb={[

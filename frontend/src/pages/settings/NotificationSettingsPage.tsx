@@ -222,6 +222,7 @@ export function NotificationSettingsPage() {
   const { t } = useTranslation();
   return (
     <PageShell
+      helpScreen="notification-settings"
       title={t("notificationPrefs.title")}
       backTo={{ to: "/profile", label: t("notificationPrefs.backToProfile") }}
     >

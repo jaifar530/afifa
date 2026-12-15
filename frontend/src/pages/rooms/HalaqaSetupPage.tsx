@@ -66,7 +66,8 @@ export function HalaqaSetupPage() {
 
   if (roomQuery.isPending) {
     return (
-      <PageShell title={t("wizard.createHalaqaTitle")}>
+      <PageShell
+      helpScreen="room-setup" title={t("wizard.createHalaqaTitle")}>
         <div className="flex justify-center py-16">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary/20 border-t-primary" />
         </div>
@@ -122,6 +123,7 @@ export function HalaqaSetupPage() {
 
   return (
     <PageShell
+      helpScreen="room-setup"
       title={room.name}
       backTo={{ to: "/rooms", label: t("rooms.title") }}
       breadcrumb={[

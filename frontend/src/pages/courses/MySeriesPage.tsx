@@ -18,6 +18,7 @@ import { courseDay, useCourseSeries, useCurrentCourse } from "../../data/courses
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { can } from "../../lib/permissions";
 import { useAuthStore } from "../../stores/authStore";
+import { VideoGuideButton } from "../../components/help/VideoGuideButton";
 
 export function MySeriesPage() {
   const { t } = useTranslation();
@@ -32,7 +33,7 @@ export function MySeriesPage() {
   const readOnly = course?.state === "finished" || course?.state === "archived";
 
   return (
-    <PageShell title={t("courses.mySeries.title")} description={t("courses.mySeries.description")}>
+    <PageShell helpScreen="my-series" title={t("courses.mySeries.title")} description={t("courses.mySeries.description")}>
       {current.isPending ? (
         <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
       ) : current.isError ? (
@@ -84,6 +85,10 @@ export function MySeriesPage() {
             </div>
             {adding ? (
               <PageCard className="mb-4">
+                {/* AF-042 */}
+                <div className="mb-2 flex justify-end">
+                  <VideoGuideButton screen="my-series#form" compact />
+                </div>
                 <SeriesForm course={course} onDone={() => setAdding(false)} onCancel={() => setAdding(false)} />
               </PageCard>
             ) : null}

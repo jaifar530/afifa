@@ -307,6 +307,7 @@ export function NotificationsPage() {
 
   return (
     <PageShell
+      helpScreen="notifications"
       title={t("inbox.title")}
       description={t("inbox.subtitle")}
       actions={
