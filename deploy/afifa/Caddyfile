@@ -19,6 +19,8 @@
 	# AF-014: public landing page at /, plus /about, /privacy and /terms (files in
 	# /srv-landing, from deploy/afifa/landing/site). The landing page sends signed-in
 	# users to /?app=1, which falls through to the app below (its router sees /).
+	# AF-043: which design index.html and en.html hold is chosen in
+	# deploy/afifa/landing/home.json (design 1 since 2026-12-15), not here.
 	@home {
 		path /
 		not query app=*
@@ -42,7 +44,8 @@
 		rewrite * /en.html
 		file_server
 	}
-	# AF-028: three home-page design previews for the owner (/1, /2, /3; English at /N/en).
+	# AF-028: three home-page designs (/1, /2, /3; English at /N/en). Design 1 became the
+	# home page in AF-043; the three stay here as previews and backups.
 	# Not linked from the site; marked noindex here and in the pages.
 	@preview path_regexp pv ^/([123])/?$
 	handle @preview {
@@ -58,6 +61,24 @@
 		header Cache-Control "no-cache"
 		header X-Robots-Tag "noindex, nofollow"
 		rewrite * /preview/{re.pven.1}-en.html
+		file_server
+	}
+	# AF-043: the first home page (AF-025), kept as a backup at /home-v1 (English at
+	# /home-v1/en). Not linked from the site; marked noindex here and in the pages.
+	@home_v1 path /home-v1 /home-v1/
+	handle @home_v1 {
+		root * /srv-landing
+		header Cache-Control "no-cache"
+		header X-Robots-Tag "noindex, nofollow"
+		rewrite * /preview/home-v1.html
+		file_server
+	}
+	@home_v1_en path /home-v1/en /home-v1/en/
+	handle @home_v1_en {
+		root * /srv-landing
+		header Cache-Control "no-cache"
+		header X-Robots-Tag "noindex, nofollow"
+		rewrite * /preview/home-v1-en.html
 		file_server
 	}
 	@legal path /privacy /terms

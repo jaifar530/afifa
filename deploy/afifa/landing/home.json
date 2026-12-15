@@ -1,0 +1,4 @@
+{
+  "_note": "Which design is the home page, served at / (Arabic) and /en (English). \"1\", \"2\" or \"3\" is one of the designs kept at /1, /2 and /3 (previews/); \"v1\" is the first home page (build.py), kept at /home-v1. After changing it run: python deploy/afifa/landing/build.py (it writes every page), commit, and publish with deploy/afifa/deploy.sh <host> config. See README.md, \"Which design is the home page\".",
+  "home": "1"
+}
