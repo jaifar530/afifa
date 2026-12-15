@@ -1,30 +1,53 @@
-# Home, privacy and terms pages (AF-014, AF-025)
+# Home, privacy and terms pages (AF-014, AF-025, AF-028, AF-043)
 
 Static pages served by Caddy at `/` (visitors only), `/about`, `/en` (English home page, AF-025), `/privacy` and `/terms`. The app itself is untouched.
+
+## Which design is the home page (AF-043)
+
+Since 2026-12-15 the home page is design 1 «المجلس» (the owner's choice). The first home page and designs 2 and 3 are kept as backups, each at its own address, so any of them can become the home page again.
+
+| Address | What | Written by |
+|---|---|---|
+| `/`, `/about` (Arabic), `/en` (English) | The home page: the design named in `home.json` | `site/index.html`, `site/en.html` |
+| `/1`, `/2`, `/3` (English at `/N/en`) | The three designs as previews (design 1 is the same design as the home page) | `site/preview/N.html`, `N-en.html` |
+| `/home-v1` (English at `/home-v1/en`) | The first home page (AF-025) | `site/preview/home-v1.html`, `home-v1-en.html` |
+
+Only `/` and `/en` are for search engines: they carry the canonical address, the language pair and the social tags. Everything in the other two rows is marked `noindex` (meta tag and `X-Robots-Tag`) and is not linked from the site.
+
+**To change the home page:** set `"home"` in `home.json` to `"1"`, `"2"`, `"3"` or `"v1"` (the first home page), then
+
+    python deploy/afifa/landing/build.py
+    git add deploy/afifa/landing && git commit -m "Home page: design ..."
+    deploy/afifa/deploy.sh <host> config
+
+`build.py` writes every page (it runs `previews/build.py` at its end). Nothing in `../Caddyfile` changes: `/`, `/about` and `/en` always serve `index.html` and `en.html`; the build decides what those two files hold. With `"v1"` they come out byte for byte as they were before AF-043 (checked on 2026-12-15 against the tag `home-before-af-043`). Designs 2 and 3 were built as the home page once and looked at in a browser, but not checked as closely as design 1: look at the result on a phone before publishing one of them.
+
+What differs between a design as the home page and the same design as a preview is only the head (no `noindex`; canonical, language pair and social tags; the script that sends a signed-in user from `/` to the app; the menu class set before the first paint), the language link (`/` and `/en` instead of `/N` and `/N/en`) and the bar that links the three previews, which the home page does not have. `AS_HOME` in `previews/common.py` switches these.
 
 | File | What |
 |------|------|
 | `content.json` | Every text of the Arabic home page (facts from the initiative's guide, AF-025). Edit this to change the content. A `null` value shows «قريبًا» (harvest numbers, contact email/WhatsApp, meeting day and time). |
 | `content.en.json`, `content.fr.json` | English (published at `/en`) and French (kept in step, not published while French is off). Same keys as `content.json`; the build stops if they differ. |
-| `build.py` | Renders the content files into `site/index.html` and `site/en.html`: `python deploy/afifa/landing/build.py` |
+| `home.json` | Which design is the home page (see above) |
+| `build.py` | The one build command: `python deploy/afifa/landing/build.py`. Renders the first home page into `site/preview/home-v1.html` and `home-v1-en.html` (and into `site/index.html` and `site/en.html` when `home.json` says `"v1"`), then runs `previews/build.py`. |
 | `site/index.html`, `site/en.html` | Generated home pages (committed, do not edit by hand) |
 | `site/privacy.html`, `site/terms.html` | Privacy policy and terms, Arabic with an English section; edit directly |
-| `site/landing/` | CSS, fonts and logo, served under `/landing/` (cached one day). `home.css` styles the home pages (bump `CSS_VERSION` in `build.py` after changing it); `site.css` styles privacy and terms (bump `?v=` in those pages). |
+| `site/landing/` | CSS, fonts and logo, served under `/landing/` (cached one day). `home.css` styles the first home page (bump `CSS_VERSION` in `build.py` after changing it); `site.css` styles privacy and terms (bump `?v=` in those pages). |
 
 Publish: `deploy/afifa/deploy.sh <host> config` copies `site/` to `/opt/afifa/landing`, which is mounted read-only in `afifa-web` as `/srv-landing`.
 
-Routing (`../Caddyfile`): `GET /` without an `app` query key serves the landing page. Its first script sends signed-in users (`localStorage["miqraa_token"]`) to `/?app=1`, which Caddy hands to the app; the app's router sees `/` and opens the dashboard.
+Routing (`../Caddyfile`): `GET /` without an `app` query key serves the home page. Its first script sends signed-in users (`localStorage["miqraa_token"]`) to `/?app=1`, which Caddy hands to the app; the app's router sees `/` and opens the dashboard. Every design carries that script when it is the home page (Arabic page only, as the first home page had it).
 
-Fonts: IBM Plex Sans Arabic and Amiri (the app's own fonts, from `@fontsource`), SIL Open Font License 1.1.
+Fonts of the first home page: IBM Plex Sans Arabic and Amiri (the app's own fonts, from `@fontsource`), SIL Open Font License 1.1.
 
-## Design previews (AF-028)
+## The three designs (AF-028)
 
-Three proposed home pages for the owner to choose from, at `/1`, `/2`, `/3` (English at `/1/en`, `/2/en`, `/3/en`). They are previews: marked `noindex` (meta tag and `X-Robots-Tag`), not linked from the site, and the home page at `/` is untouched. They read the same `content*.json` files as the home page, so the facts stay the same.
+Three home pages made for the owner to choose from, at `/1`, `/2`, `/3` (English at `/1/en`, `/2/en`, `/3/en`). He chose design 1 on 2026-12-15 (AF-043) and asked to keep the others, so all three stay as previews: marked `noindex` (meta tag and `X-Robots-Tag`) and not linked from the site. They read the same `content*.json` files as the first home page, so the facts stay the same.
 
 | File | What |
 |------|------|
-| `previews/build.py` | Renders the three designs: `python deploy/afifa/landing/previews/build.py`. Writes `site/preview/N.html` (Arabic) and `site/preview/N-en.html`; French is rendered and checked but not written. Never touches `site/index.html` or `site/en.html`. |
-| `previews/common.py` | Shared parts: head, phone menu, support button (AF-026), contact entries, the `film()` block (poster image + muted, looped clip that loads only when it comes on screen). Bump `V` after changing a file under `site/landing/p/` that designs 2 or 3 load, and `V1` after changing one that only design 1 loads (`d1.css`, `d1.js`), so the other two pages stay byte-identical. |
+| `previews/build.py` | Renders the three designs (run by `build.py`, or alone: `python deploy/afifa/landing/previews/build.py`). Writes `site/preview/N.html` (Arabic) and `site/preview/N-en.html`; French is rendered and checked but not written. Also writes `site/index.html` and `site/en.html` when `home.json` names one of the three. |
+| `previews/common.py` | Shared parts: head (preview head, and `home_head()` for the home page), phone menu, support button (AF-026), contact entries, the `film()` block (poster image + muted, looped clip that loads only when it comes on screen). Bump `V` after changing a file under `site/landing/p/` that designs 2 or 3 load, and `V1` after changing one that only design 1 loads (`d1.css`, `d1.js`), so the other two pages stay byte-identical. The home page loads the same files with the same version numbers. |
 | `previews/d1.py`, `d2.py`, `d3.py` | The three designs: 1 «المجلس» (video hero, illustrated majlis), 2 «الرحلة» (scroll story, drawn in SVG), 3 «سكينة» (still page, photographs, index rail). |
 | `previews/extra*.json` | The few strings only the previews need (design names, film labels, the `where` block of design 1). Same keys in the three languages. |
 | `site/landing/p/` | Their CSS and JS (`d1.css` …, `common.js`, `d1.js`, `d2.js`, `d3.js`), fonts and media. |
@@ -39,4 +62,4 @@ Design 1 entrances (added 2026-12-14 at the owner's request): the hero text arri
 
 Design 2 notes: `d2.js` pins each scene and sets `--p` (0 to 1) on it from the scroll position; the drawing parts are moved by CSS from that one number (transform and opacity only). Without JavaScript, with `prefers-reduced-motion`, or when a scene's text does not fit the screen, the page is an ordinary static page with every drawing in its finished state.
 
-When the owner picks one: move that design's generator and assets into the home page build (or point `/` at it) and delete the other two, their fonts and media, and the two `@preview` handles in `../Caddyfile`.
+The owner picked design 1 and asked to keep the rest (AF-043), so nothing is deleted. If the backups are ever dropped: remove the unused designs' generators, fonts and media, the `@preview` and `@home_v1` handles in `../Caddyfile`, and `home.json` with the code that reads it.
