@@ -19,8 +19,10 @@ describe("coverage", () => {
     adminHv({ code: "T02", audience: "teacher", screens: [{ key: "home", start: 12, order: 10 }] }),
     // A student video on session covers both roles there.
     adminHv({ code: "ST07", audience: "student", screens: [{ key: "session", start: 20, order: 10 }] }),
-    // Waiting for upload: maps users, but covers nothing.
-    adminHv({ code: "P13", audience: "staff", youtube_id: null, status: "hidden", screens: [{ key: "users", start: 0, order: 10 }] }),
+    // No file yet: maps users, but covers nothing.
+    adminHv({ code: "P13", audience: "staff", file_key: null, file_present: false, status: "hidden", screens: [{ key: "users", start: 0, order: 10 }] }),
+    // Published, but its file is not on the server: covers nothing either.
+    adminHv({ code: "P14", audience: "staff", file_present: false, screens: [{ key: "users", start: 0, order: 10 }] }),
     // A mapping to a screen a release removed.
     adminHv({ code: "P99", audience: "staff", screens: [{ key: "old-page", start: 5, order: 10 }, { key: "home", start: 0, order: 20 }] }),
     // Mapped to nothing.
@@ -33,7 +35,7 @@ describe("coverage", () => {
       ["home", ["student"]],
       ["users", ["staff"]],
     ]);
-    expect(c.bare.find((b) => b.screen.key === "users")?.pending).toEqual(["P13"]);
+    expect(c.bare.find((b) => b.screen.key === "users")?.pending).toEqual(["P13", "P14"]);
   });
 
   it("lists mappings to keys that no longer exist", () => {
@@ -43,10 +45,10 @@ describe("coverage", () => {
   it("lists unmapped videos and mapped videos that are not shown", () => {
     const c = coverage(screens, videos);
     expect(c.unmapped.map((v) => v.code)).toEqual(["S01"]);
-    expect(c.notShown.map((v) => v.code)).toEqual(["P13"]);
+    expect(c.notShown.map((v) => v.code)).toEqual(["P13", "P14"]);
   });
 
-  it("a hidden video with an ID covers nothing either", () => {
+  it("a hidden video with a file covers nothing either", () => {
     const c = coverage(screens, [adminHv({ code: "T02", audience: "teacher", status: "hidden", screens: [{ key: "home", start: 0, order: 10 }] })]);
     expect(c.bare.find((b) => b.screen.key === "home")?.roles).toEqual(["student", "teacher", "supervisor", "staff"]);
   });

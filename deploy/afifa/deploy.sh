@@ -7,11 +7,14 @@
 #   deploy/afifa/deploy.sh <ssh-host> frontend   # build the frontend and publish it
 #   deploy/afifa/deploy.sh <ssh-host> backend    # build the backend image and switch to it
 #   deploy/afifa/deploy.sh <ssh-host> all
+#   deploy/afifa/deploy.sh <ssh-host> videos <dir> # AF-042: the help videos, from a folder made by
+#                                                # help-videos/prepare.sh, to $APP_DIR/help-videos
+#                                                # (nothing is restarted; never part of "all")
 #
 # Needs Docker on this machine. Run from Git Bash on Windows.
 set -euo pipefail
-host="${1:?usage: deploy.sh <ssh-host> config|frontend|backend|all}"
-what="${2:?usage: deploy.sh <ssh-host> config|frontend|backend|all}"
+host="${1:?usage: deploy.sh <ssh-host> config|frontend|backend|all|videos <dir>}"
+what="${2:?usage: deploy.sh <ssh-host> config|frontend|backend|all|videos <dir>}"
 APP_DIR="${APP_DIR:-/opt/afifa}"
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
@@ -138,6 +141,44 @@ EOF
 }
 
 # frontend/backend replace what users run, so they need an explicit opt-in.
+# AF-042: the help videos. They are not in git (the fork is public; about
+# 150 MB once prepared). Only <SERIES>/<name>.mp4 and .vtt files with a valid
+# file key are sent. They land in $APP_DIR/help-videos, which afifa-backend
+# mounts read-only at /app/help-videos (HELP_VIDEOS_DIR): new files are seen
+# at once, nothing restarts. Each file is unpacked beside the folder and then
+# renamed into place, so a video someone is watching is never rewritten
+# under her. Files are added or replaced, never deleted. The database backup
+# skips them (backup.sh dumps the database only, and make-bundle.sh packs
+# data/, not help-videos/): after a move to another host, run this again.
+deploy_videos() {
+  local dir="${1:?usage: deploy.sh <ssh-host> videos <dir made by help-videos/prepare.sh>}"
+  dir="${dir%/}"
+  [ -d "$dir" ] || { echo "no such directory: $dir" >&2; exit 1; }
+  local files
+  files="$(cd "$dir" && find . -mindepth 2 -maxdepth 2 -type f \( -name '*.mp4' -o -name '*.vtt' \) | sed 's|^\./||' \
+    | grep -E '^[A-Z]{1,3}/[A-Za-z0-9][A-Za-z0-9_-]{0,119}\.(mp4|vtt)$' | sort || true)"
+  if [ -z "$files" ]; then
+    echo "REFUSING: no <SERIES>/<name>.mp4 in $dir (make it with deploy/afifa/help-videos/prepare.sh)" >&2
+    exit 1
+  fi
+  echo "==> videos -> $host:$APP_DIR/help-videos ($(grep -c '\.mp4$' <<<"$files") videos, $(grep -c '\.vtt$' <<<"$files") subtitle files)"
+  # shellcheck disable=SC2086
+  (cd "$dir" && tar -cf - $files) | $SSH "set -e
+d=$APP_DIR/help-videos
+in=$APP_DIR/.help-videos-incoming
+rm -rf \"\$in\" && mkdir -p \"\$in\" \"\$d\"
+tar -C \"\$in\" --no-same-owner -xf -
+cd \"\$in\"
+find . -type f | while IFS= read -r f; do
+  mkdir -p \"\$d/\$(dirname \"\$f\")\"
+  chmod a+r \"\$f\"
+  mv -f \"\$f\" \"\$d/\$f\"
+done
+cd / && rm -rf \"\$in\"
+chmod -R a+rX \"\$d\"
+echo \"on the server: \$(find \"\$d\" -name '*.mp4' | wc -l) videos, \$(find \"\$d\" -name '*.vtt' | wc -l) subtitle files, \$(du -sh \"\$d\" | cut -f1)\""
+}
+
 # Production currently runs a newer build than this source tree (see the
 # handover notes): publishing from here would remove features until that is settled.
 require_opt_in() {
@@ -155,6 +196,7 @@ case "$what" in
   frontend) deploy_frontend ;;
   backend)  deploy_backend ;;
   all)      deploy_config; deploy_backend; deploy_frontend ;;
+  videos)   deploy_videos "${3:-}" ;;
   *) echo "unknown target: $what" >&2; exit 1 ;;
 esac
 $SSH "$APP_DIR/scripts/status.sh"

@@ -4,8 +4,11 @@
 // `GET /api/help/videos`: the published videos at or below her role, each with
 // `watched` and `screens` (the server never sends a row above her rank).
 // `GET /api/help/videos/public` signed out. `PUT`/`DELETE
-// /api/help/videos/{id}/watched`. Admin: `/api/admin/help-videos` (list,
-// create, update, delete) and `/api/admin/help-videos/import`.
+// /api/help/videos/{id}/watched`. The files are on our own server: the player
+// asks `GET /api/help/videos/{id}/media` (or `/public/{id}/media`, or the
+// editors' `/api/admin/help-videos/{id}/media`) for short-lived signed links
+// when it opens. Admin: `/api/admin/help-videos` (list, create, update,
+// delete) and `/api/admin/help-videos/import`.
 
 import axios from "axios";
 import { useQuery } from "@tanstack/react-query";
@@ -57,16 +60,19 @@ export interface HelpVideo {
   summary_ar: string | null;
   summary_en: string | null;
   keywords: string;
-  provider: string;
-  youtube_id: string;
   orientation: "landscape" | "portrait";
   duration_seconds: number;
   watched: boolean;
   screens: HelpVideoScreen[];
 }
 
-export interface AdminHelpVideo extends Omit<HelpVideo, "youtube_id" | "watched"> {
-  youtube_id: string | null;
+export interface AdminHelpVideo extends Omit<HelpVideo, "watched"> {
+  provider: "self";
+  /** `<SERIES>/<name>`: `<name>.mp4` and `.vtt` in that folder on the server. */
+  file_key: string | null;
+  /** Whether the video file / its subtitles are on the server now. */
+  file_present: boolean;
+  captions_present: boolean;
   status: "published" | "hidden";
   staff_note: string | null;
   watched_count: number;
@@ -87,7 +93,7 @@ export interface HelpVideoInput {
   summary_ar: string | null;
   summary_en: string | null;
   keywords: string;
-  youtube_id: string | null;
+  file_key: string | null;
   orientation: "landscape" | "portrait";
   duration_seconds: number;
   status: "published" | "hidden";
@@ -99,7 +105,41 @@ export interface ImportReport {
   created: string[];
   updated: string[];
   unchanged: string[];
-  waiting_for_upload: string[];
+  /** Imported hidden: no file key. */
+  without_file: string[];
+  /** A file key whose video file is not on the server. */
+  file_missing: string[];
+}
+
+/** Signed links to a video's files, made when the player opens (two hours). */
+export interface MediaLinks {
+  video: string;
+  captions: string | null;
+  expires_at: string;
+}
+
+/** `<SERIES>/<name>` as the server checks it (no other "/", no dots). */
+export const FILE_KEY_RE = /^[A-Z]{1,3}\/[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/;
+
+/** The file key an editor typed: trimmed, "\\" as "/", without ".mp4"; null if not valid. */
+export function parseFileKey(raw: string): string | null {
+  const s = raw.trim().replace(/\\/g, "/").replace(/\.mp4$/, "");
+  return FILE_KEY_RE.test(s) ? s : null;
+}
+
+/** Where the player gets its links: hers, the public ones, or the editors' preview. */
+export type MediaSource = "user" | "public" | "admin";
+
+export async function fetchMediaLinks(id: string, source: MediaSource): Promise<MediaLinks> {
+  const path =
+    source === "admin"
+      ? `admin/help-videos/${encodeURIComponent(id)}/media`
+      : source === "public"
+        ? `help/videos/public/${encodeURIComponent(id)}/media`
+        : `help/videos/${encodeURIComponent(id)}/media`;
+  const { data } = await api.get<MediaLinks>(path);
+  if (!data || typeof data.video !== "string") throw new Error("no media links");
+  return data;
 }
 
 const isArabic = (language: string | undefined) => (language ?? "ar").toLowerCase().startsWith("ar");
@@ -173,6 +213,8 @@ export function nextVideo<T extends HelpVideo>(videos: readonly T[], current: T)
 export interface ScreenMatch<T extends HelpVideo = HelpVideo> {
   video: T;
   start: number;
+  /** The editors' preview (hidden rows too). */
+  preview?: boolean;
 }
 
 /**
@@ -204,7 +246,7 @@ export function isHelpVideo(x: unknown): x is HelpVideo {
     !!v &&
     typeof v.id === "string" &&
     typeof v.code === "string" &&
-    typeof v.youtube_id === "string" &&
+    typeof v.duration_seconds === "number" &&
     typeof v.title_ar === "string" &&
     Array.isArray(v.screens)
   );
@@ -293,7 +335,7 @@ const ERROR_CODES = new Set([
   "invalid_group",
   "invalid_title",
   "invalid_text",
-  "invalid_video_id",
+  "invalid_file_key",
   "invalid_orientation",
   "invalid_duration",
   "invalid_status",
@@ -302,7 +344,7 @@ const ERROR_CODES = new Set([
   "invalid_start",
   "duplicate_screen",
   "too_many_screens",
-  "published_requires_video_id",
+  "published_requires_file",
   "duplicate_code",
   "public_requires_admin",
   "invalid_import",

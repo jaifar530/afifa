@@ -2,18 +2,22 @@
 
 // AF-042 (plan 2.3, 2.4.4, 4.2-4.4): the help video player. Opens over the
 // page (full screen on a phone, a dialog on a computer); the page underneath
-// is not left, so a half-filled form stays as it is. The YouTube frame and
-// the player API exist only once she pressed play. Arabic subtitles on; at
-// the end our own card («التالي» / «إعادة») covers YouTube's end screen; a
-// blocked or failed player shows a fallback with «فتح في يوتيوب».
+// is not left, so a half-filled form stays as it is. The videos are on our
+// own server: when the player opens it asks for short-lived signed links
+// (the video element cannot send the session header) and plays the file in
+// a plain video element, with the Arabic subtitles on. Nothing is fetched
+// before she presses play (`preload="none"`, no poster). At the end our own
+// card («التالي» / «إعادة») covers the picture. If the browser refuses to
+// start the sound by itself, a big «تشغيل» button does it on her tap.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { Check, ExternalLink, Play, RotateCcw, X } from "lucide-react";
+import { Check, ExternalLink, Loader2, Play, RotateCcw, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import {
+  fetchMediaLinks,
   formatDuration,
   nextVideo,
   useHelpVideos,
@@ -21,88 +25,132 @@ import {
   videoSummary,
   videoTitle,
   type HelpVideo,
+  type MediaLinks,
+  type MediaSource,
 } from "../../data/helpVideos";
-import { embedUrl, watchUrl } from "../../lib/youtubeId";
 import { useAuthStore } from "../../stores/authStore";
 import { useHelpPlayer } from "./helpPlayerStore";
-import { attachPlayer, YT_ENDED, YT_UNAVAILABLE, type YtPlayer } from "./youtubeApi";
 
-/** Seconds to wait for the player to report ready (plan 4.4). */
-export const READY_TIMEOUT_MS = 8000;
+export type PlayerPhase = "loading" | "ready" | "failed" | "unavailable" | "ended";
 
-export type PlayerPhase = "loading" | "ready" | "blocked" | "unavailable" | "ended";
+/** `#t=` so the browser asks for the right part of the file first. */
+function withStart(url: string, start: number): string {
+  return start > 0 ? `${url}#t=${Math.floor(start)}` : url;
+}
 
-/** One frame with its API wiring. Remounted for each video, start and retry. */
-function Frame({
+/** One video element with its links. Remounted for each video, start and retry. */
+function VideoSurface({
   video,
   start,
+  source,
   onPhase,
 }: {
   video: HelpVideo;
   start: number;
+  source: MediaSource;
   onPhase: (p: PlayerPhase) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const ref = useRef<HTMLIFrameElement>(null);
-  const src = useMemo(
-    () => embedUrl({ videoId: video.youtube_id, start, language: i18n.language, origin: window.location.origin }),
-    [video.youtube_id, start, i18n.language],
-  );
+  const ref = useRef<HTMLVideoElement>(null);
+  const [links, setLinks] = useState<MediaLinks | null>(null);
+  const [needsTap, setNeedsTap] = useState(false);
+  /** Where to continue after the links were made again (expired, network). */
+  const resumeAt = useRef(start);
+  const renewed = useRef(false);
+  const alive = useRef(true);
 
   useEffect(() => {
-    let player: YtPlayer | null = null;
-    let ready = false;
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      if (!ready && !cancelled) onPhase("blocked");
-    }, READY_TIMEOUT_MS);
-    const frame = ref.current;
-    if (frame) {
-      attachPlayer(frame, {
-        onReady: () => {
-          ready = true;
-          window.clearTimeout(timer);
-          if (!cancelled) onPhase("ready");
-        },
-        onStateChange: (e) => {
-          if (e.data === YT_ENDED && !cancelled) onPhase("ended");
-        },
-        onError: (e) => {
-          window.clearTimeout(timer);
-          if (!cancelled) onPhase(YT_UNAVAILABLE.has(e.data) ? "unavailable" : "blocked");
-        },
-      })
-        .then((p) => {
-          player = p;
-        })
-        .catch(() => {
-          window.clearTimeout(timer);
-          if (!cancelled) onPhase("blocked");
-        });
-    }
+    alive.current = true;
+    fetchMediaLinks(video.id, source)
+      .then((l) => alive.current && setLinks(l))
+      .catch(() => alive.current && onPhase("unavailable"));
     return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      try {
-        player?.destroy();
-      } catch {
-        /* the frame is gone already */
-      }
+      alive.current = false;
     };
-    // The frame is remounted by key for each video, start and retry.
+    // Remounted by key for each video, start and retry.
   }, []);
 
+  // New links: start (the press that opened the player is her gesture; a
+  // browser that still refuses gets the big button).
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !links) return;
+    const p = el.play();
+    if (p && typeof p.catch === "function") p.catch(() => alive.current && setNeedsTap(true));
+  }, [links]);
+
+  function showArabic(el: HTMLVideoElement) {
+    const tracks = el.textTracks;
+    if (!tracks) return;
+    for (let i = 0; i < tracks.length; i++) {
+      const tr = tracks[i];
+      if (tr) tr.mode = tr.language === "ar" ? "showing" : "disabled";
+    }
+  }
+
+  function onError() {
+    const el = ref.current;
+    if (!renewed.current) {
+      // Links expire after two hours: make them again once, and go on from here.
+      renewed.current = true;
+      resumeAt.current = el && el.currentTime > 0 ? el.currentTime : start;
+      fetchMediaLinks(video.id, source)
+        .then((l) => alive.current && setLinks(l))
+        .catch(() => alive.current && onPhase("unavailable"));
+      return;
+    }
+    onPhase("failed");
+  }
+
   return (
-    <iframe
-      ref={ref}
-      src={src}
-      title={t("help.player.frameTitle", { title: videoTitle(video, i18n.language) })}
-      allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-      allowFullScreen
-      referrerPolicy="strict-origin-when-cross-origin"
-      className="absolute inset-0 h-full w-full border-0"
-      data-testid="help-video-frame"
-    />
+    <>
+      {links ? (
+        <video
+          ref={ref}
+          src={withStart(links.video, resumeAt.current)}
+          preload="none"
+          controls
+          playsInline
+          aria-label={t("help.player.frameTitle", { title: videoTitle(video, i18n.language) })}
+          className="absolute inset-0 h-full w-full bg-black object-contain"
+          data-testid="help-video-element"
+          onLoadedMetadata={(e) => {
+            const el = e.currentTarget;
+            showArabic(el);
+            if (resumeAt.current > 0 && el.currentTime < resumeAt.current - 0.5) el.currentTime = resumeAt.current;
+          }}
+          onPlaying={() => {
+            setNeedsTap(false);
+            onPhase("ready");
+          }}
+          onEnded={() => onPhase("ended")}
+          onError={onError}
+        >
+          {links.captions ? <track kind="subtitles" srcLang="ar" label="العربية" src={links.captions} default /> : null}
+        </video>
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center text-white/80" role="status" data-testid="help-video-loading">
+          <Loader2 className="h-8 w-8 animate-spin" aria-hidden />
+          <span className="sr-only">{t("help.player.loading")}</span>
+        </div>
+      )}
+      {links && needsTap ? (
+        <button
+          type="button"
+          className="absolute inset-0 flex items-center justify-center bg-black/40"
+          onClick={() => {
+            setNeedsTap(false);
+            void ref.current?.play()?.catch(() => setNeedsTap(true));
+          }}
+          data-testid="help-video-tap"
+        >
+          <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-white text-[var(--color-primary)] shadow-lg">
+            <Play className="h-8 w-8 translate-x-0.5" aria-hidden />
+          </span>
+          <span className="sr-only">{t("help.player.tapToPlay")}</span>
+        </button>
+      ) : null}
+    </>
   );
 }
 
@@ -119,16 +167,18 @@ export function HelpVideoPlayerHost() {
 
   const video = current?.video ?? null;
   const start = current?.start ?? 0;
+  const preview = Boolean(current?.preview);
+  const source: MediaSource = preview ? "admin" : signedIn ? "user" : "public";
   // The freshest copy (watched mark) of the playing video.
   const live = video ? (videos.find((v) => v.id === video.id) ?? video) : null;
-  const next = live ? nextVideo(videos, live) : null;
+  const next = live && !preview ? nextVideo(videos, live) : null;
 
   useEffect(() => {
     setPhase("loading");
   }, [video?.id, start, attempt]);
 
   useEffect(() => {
-    if (phase === "ended" && live && signedIn && !live.watched) {
+    if (phase === "ended" && live && signedIn && !preview && !live.watched) {
       setWatched.mutate({ id: live.id, watched: true });
     }
     // Mark once per end.
@@ -170,35 +220,26 @@ export function HelpVideoPlayerHost() {
 
               <div className="px-0 sm:px-4">
                 <div
-                  className={cn("relative mx-auto overflow-hidden bg-black sm:rounded-lg", portrait ? "" : "aspect-video w-full")}
+                  className={cn("relative mx-auto max-w-full overflow-hidden bg-black sm:rounded-lg", portrait ? "" : "aspect-video w-full")}
                   style={portrait ? { aspectRatio: "1080 / 2338", height: "min(70dvh, 46rem)" } : undefined}
+                  data-testid="help-video-box"
                 >
-                  {phase === "blocked" || phase === "unavailable" ? (
+                  {phase === "failed" || phase === "unavailable" ? (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[var(--color-bg)] p-4 text-center" role="alert">
                       <p className="text-sm font-semibold text-[var(--color-text)]">
-                        {phase === "unavailable" ? t("help.player.unavailable") : t("help.player.blocked")}
+                        {phase === "unavailable" ? t("help.player.unavailable") : t("help.player.failed")}
                       </p>
                       {phase === "unavailable" && canEdit ? (
                         <p className="text-xs text-[var(--color-text-muted)]">{t("help.player.fixInAdmin")}</p>
                       ) : null}
                       {summary ? <p className="text-xs text-[var(--color-text-muted)]">{summary}</p> : null}
-                      <div className="flex flex-wrap justify-center gap-2">
-                        {phase === "blocked" ? (
-                          <Button type="button" size="sm" onClick={() => setAttempt((a) => a + 1)}>
-                            <RotateCcw className="h-4 w-4" aria-hidden />
-                            {t("help.player.retry")}
-                          </Button>
-                        ) : null}
-                        <Button asChild type="button" size="sm" variant="outline">
-                          <a href={watchUrl(live.youtube_id, start)} target="_blank" rel="noopener noreferrer">
-                            <ExternalLink className="h-4 w-4" aria-hidden />
-                            {t("help.player.openOnYoutube")}
-                          </a>
-                        </Button>
-                      </div>
+                      <Button type="button" size="sm" onClick={() => setAttempt((a) => a + 1)}>
+                        <RotateCcw className="h-4 w-4" aria-hidden />
+                        {t("help.player.retry")}
+                      </Button>
                     </div>
                   ) : (
-                    <Frame key={`${live.id}:${start}:${attempt}`} video={live} start={start} onPhase={setPhase} />
+                    <VideoSurface key={`${live.id}:${start}:${attempt}`} video={live} start={start} source={source} onPhase={setPhase} />
                   )}
                   {phase === "ended" ? (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0A1A3F]/95 p-4 text-center text-white">
@@ -236,7 +277,7 @@ export function HelpVideoPlayerHost() {
                   <p className="text-xs text-[var(--color-text-muted)]">{t("help.player.englishNote")}</p>
                 ) : null}
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  {signedIn ? (
+                  {signedIn && !preview ? (
                     <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm">
                       <input
                         type="checkbox"

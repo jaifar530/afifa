@@ -1103,6 +1103,7 @@ fn matrix() -> Vec<Row> {
         ("POST", "/api/admin/help-videos/import", "/api/admin/help-videos/import".into(), Some(json!({})), wants("yynnn")),
         ("PUT", "/api/admin/help-videos/{id}", format!("/api/admin/help-videos/{}", id()), Some(json!({})), wants("yynnn")),
         ("DELETE", "/api/admin/help-videos/{id}", format!("/api/admin/help-videos/{}", id()), None, wants("yynnn")),
+        ("GET", "/api/admin/help-videos/{id}/media", format!("/api/admin/help-videos/{}/media", id()), None, wants("yynnn")),
         ("PUT", "/api/admin/rooms/{id}/website-listing", format!("/api/admin/rooms/{}/website-listing", id()), Some(json!({ "website_listed": false })), wants("yynnn")),
         ("GET", "/api/admin/courses", "/api/admin/courses".into(), None, wants("yynnn")),
         ("POST", "/api/admin/courses", "/api/admin/courses".into(), Some(json!({})), wants("yynnn")),

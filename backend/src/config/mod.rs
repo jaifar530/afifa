@@ -28,6 +28,10 @@ pub struct AppConfig {
     pub database_url: String,
     pub jwt_secret: String,
     pub recordings_path: String,
+    /// AF-042: where the help videos are (`<key>.mp4`, `<key>.vtt`), outside
+    /// git; `HELP_VIDEOS_DIR`, default `./help-videos` (`/app/help-videos` in
+    /// the image, mounted read-only from the host).
+    pub help_videos_dir: String,
     pub qf_env: String,
     pub qf_client_id: String,
     pub qf_client_secret: String,
@@ -125,6 +129,7 @@ impl std::fmt::Debug for AppConfig {
             .field("database_url", &mask_database_url(&self.database_url))
             .field("jwt_secret", &secret_state(&self.jwt_secret))
             .field("recordings_path", &self.recordings_path)
+            .field("help_videos_dir", &self.help_videos_dir)
             .field("qf_env", &self.qf_env)
             .field("qf_client_id", &self.qf_client_id)
             .field("qf_client_secret", &secret_state(&self.qf_client_secret))
@@ -421,6 +426,10 @@ impl AppConfig {
             jwt_secret: std::env::var("JWT_SECRET")?,
             recordings_path: std::env::var("RECORDINGS_PATH")
                 .unwrap_or_else(|_| "./data/recordings".into()),
+            help_videos_dir: std::env::var("HELP_VIDEOS_DIR")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| "./help-videos".into()),
             qf_env: std::env::var("QF_ENV").unwrap_or_else(|_| "prelive".into()),
             qf_client_id: std::env::var("QF_CLIENT_ID").unwrap_or_default(),
             qf_client_secret: std::env::var("QF_CLIENT_SECRET").unwrap_or_default(),
@@ -532,6 +541,7 @@ impl AppConfig {
             database_url: "postgres://localhost/unused".into(),
             jwt_secret: "test-secret-test-secret-test-secret-test-secret".into(),
             recordings_path: "./data/recordings".into(),
+            help_videos_dir: "./data/help-videos-test".into(),
             qf_env: "prelive".into(),
             qf_client_id: String::new(),
             qf_client_secret: String::new(),

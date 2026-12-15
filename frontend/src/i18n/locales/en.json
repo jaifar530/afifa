@@ -4033,11 +4033,9 @@
     },
     "player": {
       "frameTitle": "Help video: {{title}}",
-      "blocked": "The video could not play. YouTube may be blocked on this network.",
       "unavailable": "This video is not available right now.",
-      "fixInAdmin": "Fix its link on the admin «Help videos» page.",
+      "fixInAdmin": "Check its file on the admin «Help videos» page.",
       "retry": "Try again",
-      "openOnYoutube": "Open on YouTube",
       "next": "Next:",
       "playNext": "Watch next",
       "replay": "Replay",
@@ -4046,15 +4044,18 @@
       "englishNote": "Narration and subtitles are in Arabic. For English, open the player's settings and choose Subtitles → Auto-translate → English.",
       "watched": "I watched it",
       "allVideos": "All help videos",
-      "moreForScreen": "Videos about this page"
+      "moreForScreen": "Videos about this page",
+      "failed": "The video could not play. Check the connection and try again.",
+      "loading": "Loading the video…",
+      "tapToPlay": "Play the video"
     },
     "admin": {
       "nav": "Help videos",
       "title": "Help videos",
-      "description": "The help videos, who sees each one, and the pages each explains. A video without a YouTube link stays hidden until it is uploaded.",
+      "description": "The help videos, who sees each one and which screens it explains. The videos are files on the platform's server; a video without a file, or whose file is not on the server, is shown to no one.",
       "add": "Add a video",
       "edit": "Edit {{code}}",
-      "counts": "Videos: {{total}} · Published: {{published}} · Waiting for upload: {{waiting}}",
+      "counts": "Videos: {{total}} · Shown to users: {{published}} · File missing: {{missing}} · No file: {{noFile}}",
       "emptyList": "No videos yet. Use «Import» to add the whole list.",
       "screensCount": "Pages: {{count}}",
       "watchedCount": "Watched by: {{count}}",
@@ -4067,7 +4068,8 @@
       "status": {
         "published": "Published",
         "hidden": "Hidden",
-        "waiting": "Waiting for upload"
+        "noFile": "No file",
+        "fileMissing": "File missing"
       },
       "form": {
         "code": "Code",
@@ -4077,9 +4079,6 @@
         "titleEn": "English title",
         "summaryAr": "One-line summary (Arabic)",
         "summaryEn": "One-line summary (English, optional)",
-        "link": "YouTube link",
-        "linkPlaceholder": "Paste the watch, share or Shorts link",
-        "linkHint": "Any YouTube link to the video is accepted; only the video ID is kept.",
         "preview": "Preview",
         "order": "Order",
         "duration": "Length (minutes:seconds)",
@@ -4094,16 +4093,21 @@
         "start": "Starts at",
         "addScreen": "Add a page",
         "removeScreen": "Remove the page",
-        "staffNote": "Note for staff"
+        "staffNote": "Note for staff",
+        "fileKey": "Video file",
+        "fileKeyHint": "The folder, then the file name without .mp4, as published on the server. The subtitles are the .vtt file of the same name.",
+        "fileOnServer": "The file and its subtitles are on the server.",
+        "fileOnServerNoCaptions": "The file is on the server, without subtitles.",
+        "fileNotOnServer": "This file is not on the server, so the video is shown to no one."
       },
       "import": {
         "open": "Import",
         "title": "Import the video list",
-        "hint": "Choose help-videos.json or paste its content. Each video is added or updated by its code; a video without a link is imported hidden.",
+        "hint": "Choose help-videos.json or paste its content. Each video is added or updated by its code; a video without a file is imported hidden.",
         "paste": "File content",
         "run": "Import",
         "badJson": "This is not valid JSON.",
-        "done": "Done: new {{created}} · updated {{updated}} · unchanged {{unchanged}} · waiting for upload {{waiting}}"
+        "done": "Done: new {{created}} · updated {{updated}} · unchanged {{unchanged}} · no file {{noFile}} · file not on the server {{missing}}"
       },
       "coverage": {
         "bare": "Pages without a video ({{count}})",
@@ -4113,7 +4117,7 @@
         "orphanTag": "no longer exists",
         "unmapped": "Videos explaining no page ({{count}})",
         "notShown": "Videos mapped to pages but not shown ({{count}})",
-        "notShownHint": "Hidden or waiting for upload, so their button does not show.",
+        "notShownHint": "Hidden, without a file, or with its file not on the server, so their button does not show on their screens.",
         "none": "None."
       },
       "errors": {
@@ -4122,7 +4126,6 @@
         "invalid_group": "Choose the group.",
         "invalid_title": "The Arabic title is 2 to 160 characters.",
         "invalid_text": "One of the texts is too long.",
-        "invalid_video_id": "This is not a YouTube video link.",
         "invalid_orientation": "Choose the picture's orientation.",
         "invalid_duration": "Write the length as minutes:seconds, like 1:28.",
         "invalid_status": "Choose the status.",
@@ -4131,12 +4134,13 @@
         "invalid_start": "The start time must be inside the video.",
         "duplicate_screen": "The page is listed twice.",
         "too_many_screens": "Too many pages (40 at most).",
-        "published_requires_video_id": "A video without a YouTube link cannot be published.",
         "duplicate_code": "A video with this code exists.",
         "public_requires_admin": "Public videos (for everyone) are changed by the super admin only.",
         "invalid_import": "The file holds no video list.",
         "not_found": "This video no longer exists.",
-        "preview_needs_id": "Add a YouTube link first."
+        "invalid_file_key": "File name: the folder in capital letters, then /, then the name in letters, digits, - and _ (like ST/AF-033-ST05-join).",
+        "published_requires_file": "A video without a file cannot be published.",
+        "preview_needs_file": "Save the video with a file that is on the server first, then preview it."
       }
     }
   }

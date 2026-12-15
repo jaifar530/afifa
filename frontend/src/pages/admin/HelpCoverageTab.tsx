@@ -92,7 +92,7 @@ export function HelpCoverageTab({ videos, onEdit }: { videos: AdminHelpVideo[]; 
             {c.notShown.map((v) => (
               <li key={v.id}>
                 <button type="button" onClick={() => onEdit(v)} className="rounded-full border border-[var(--border)] px-3 py-1 text-sm hover:bg-[var(--color-primary-tint)]">
-                  {v.code} · {v.youtube_id ? t("help.admin.status.hidden") : t("help.admin.status.waiting")}
+                  {v.code} · {!v.file_key ? t("help.admin.status.noFile") : !v.file_present ? t("help.admin.status.fileMissing") : t("help.admin.status.hidden")}
                 </button>
               </li>
             ))}

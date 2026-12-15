@@ -39,6 +39,9 @@ services:
       - "127.0.0.1:3400:3000"
     volumes:
       - ./data/recordings:/app/data/recordings
+      # AF-042: the help videos (deploy.sh <host> videos <dir>), read-only;
+      # the backend serves them to signed-in users by role (HELP_VIDEOS_DIR).
+      - ./help-videos:/app/help-videos:ro
     networks: [afifa-net]
 
   # Host network: WebRTC media needs the real UDP ports, without docker NAT.

@@ -3,7 +3,7 @@
 // AF-042: the «شرح بالفيديو» button, the player and the videos page.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -11,7 +11,12 @@ import type { HelpVideo } from "../../data/helpVideos";
 import { hv } from "../../test/helpVideosFixture";
 
 let videos: HelpVideo[] = [];
-const get = vi.fn(async (url: string) => ({ data: url.startsWith("help/videos") ? videos : [] }));
+/** The signed links the server would make for `…/{id}/media`. */
+let media: (url: string) => unknown = (url) => {
+  const id = url.split("/").at(-2);
+  return { video: `/api/help/media/${id}/video?u=u1&e=9&s=sig`, captions: `/api/help/media/${id}/captions?u=u1&e=9&s=sig`, expires_at: "2030-01-01T00:00:00Z" };
+};
+const get = vi.fn(async (url: string) => ({ data: url.endsWith("/media") ? media(url) : url.startsWith("help/videos") ? videos : [] }));
 const put = vi.fn(async (url: string) => ({ data: url ? null : null }));
 const del = vi.fn(async (url: string) => ({ data: url ? null : null }));
 
@@ -31,17 +36,13 @@ vi.mock("react-i18next", () => ({
     i18n: { language, exists: () => true },
   }),
 }));
-// The player API never loads in tests: each test decides what it does.
-let attach: (frame: HTMLIFrameElement, events: { onReady?: () => void; onStateChange?: (e: { data: number }) => void; onError?: (e: { data: number }) => void }) => Promise<{ destroy(): void }>;
-vi.mock("./youtubeApi", () => ({
-  YT_ENDED: 0,
-  YT_UNAVAILABLE: new Set([100, 101, 150, 153]),
-  attachPlayer: (frame: HTMLIFrameElement, events: never) => attach(frame, events),
-}));
+// jsdom has no media playback: each test decides what play() does.
+let playImpl: () => Promise<void> = () => Promise.resolve();
+const play = vi.fn(() => playImpl());
 
 import { useAuthStore } from "../../stores/authStore";
 import { VideoGuideButton } from "./VideoGuideButton";
-import { HelpVideoPlayerHost, READY_TIMEOUT_MS } from "./HelpVideoPlayer";
+import { HelpVideoPlayerHost } from "./HelpVideoPlayer";
 import { useHelpPlayer } from "./helpPlayerStore";
 import { HelpVideosPage } from "../../pages/help/HelpVideosPage";
 
@@ -75,8 +76,17 @@ beforeEach(() => {
   put.mockClear();
   del.mockClear();
   useHelpPlayer.getState().close();
-  attach = async () => ({ destroy() {} });
+  playImpl = () => Promise.resolve();
+  play.mockClear();
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(play);
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+  media = (url) => {
+    const id = url.split("/").at(-2);
+    return { video: `/api/help/media/${id}/video?u=u1&e=9&s=sig`, captions: `/api/help/media/${id}/captions?u=u1&e=9&s=sig`, expires_at: "2030-01-01T00:00:00Z" };
+  };
 });
+const mediaCalls = () => get.mock.calls.map((c) => c[0]).filter((u) => u.endsWith("/media"));
+const videoEl = async () => (await screen.findByTestId("help-video-element")) as HTMLVideoElement;
 afterEach(() => {
   vi.useRealTimers();
   useAuthStore.setState({ user: null });
@@ -98,18 +108,25 @@ describe("VideoGuideButton", () => {
     const btn = await screen.findByRole("button", { name: /help\.guide\.aria/ });
     expect(btn.textContent).toContain("help.guide.label");
     expect(btn.textContent).not.toContain("·");
-    // Nothing from YouTube before the press.
-    expect(document.querySelector("iframe")).toBeNull();
+    // Nothing about the video is fetched before the press.
+    expect(document.querySelector("video, iframe")).toBeNull();
+    expect(mediaCalls()).toEqual([]);
     fireEvent.click(btn);
-    const frame = await screen.findByTestId("help-video-frame");
-    const src = new URL(frame.getAttribute("src")!);
-    expect(src.pathname).toBe(`/embed/${ST03.youtube_id}`);
-    expect(src.searchParams.get("start")).toBe("18");
+    const el = await videoEl();
+    // Its own links, asked for when the player opened; at the screen's second.
+    expect(mediaCalls()).toEqual([`help/videos/${ST03.id}/media`]);
+    expect(el.getAttribute("src")).toBe(`/api/help/media/${ST03.id}/video?u=u1&e=9&s=sig#t=18`);
+    expect(el.getAttribute("preload")).toBe("none");
+    expect(el.hasAttribute("controls") && el.hasAttribute("playsinline")).toBe(true);
+    // The Arabic subtitles track, on by default.
+    const track = el.querySelector("track")!;
+    expect([track.getAttribute("kind"), track.getAttribute("srclang"), track.hasAttribute("default")]).toEqual(["subtitles", "ar", true]);
+    expect(track.getAttribute("src")).toBe(`/api/help/media/${ST03.id}/captions?u=u1&e=9&s=sig`);
+    expect(play).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/help\.player\.startsAt/)).toBeInTheDocument();
-    // «من البداية» reloads it from 0.
+    // «من البداية» loads it again from 0.
     fireEvent.click(screen.getByText("help.player.fromStart"));
-    const again = await screen.findByTestId("help-video-frame");
-    expect(new URL(again.getAttribute("src")!).searchParams.get("start")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("help-video-element").getAttribute("src")).toBe(`/api/help/media/${ST03.id}/video?u=u1&e=9&s=sig`));
     // «كل فيديوهات الشرح» opens in a new tab.
     expect(screen.getByText("help.player.allVideos").closest("a")).toHaveAttribute("target", "_blank");
   });
@@ -122,8 +139,7 @@ describe("VideoGuideButton", () => {
     expect(btn.textContent).toContain("·");
     expect(btn.textContent).toContain("٣");
     fireEvent.click(btn);
-    const frame = await screen.findByTestId("help-video-frame");
-    expect(frame.getAttribute("src")).toContain(T02.youtube_id);
+    expect((await videoEl()).getAttribute("src")).toContain(`/media/${T02.id}/video`);
     const list = screen.getByText("help.player.moreForScreen").parentElement!;
     const items = within(list).getAllByRole("button");
     expect(items.map((b) => b.textContent)).toEqual([
@@ -143,54 +159,65 @@ describe("VideoGuideButton", () => {
 });
 
 describe("HelpVideoPlayer", () => {
-  it("falls back when the player does not report ready in time", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    setRole("student");
-    videos = [ST04];
-    attach = () => new Promise(() => undefined);
-    renderWith(<div />);
-    act(() => useHelpPlayer.getState().open([{ video: ST04, start: 0 }]));
-    expect(await screen.findByTestId("help-video-frame")).toBeInTheDocument();
-    await act(async () => {
-      vi.advanceTimersByTime(READY_TIMEOUT_MS + 10);
-    });
-    expect(screen.getByRole("alert").textContent).toContain("help.player.blocked");
-    const link = screen.getByText("help.player.openOnYoutube").closest("a")!;
-    expect(link.getAttribute("href")).toBe(`https://www.youtube.com/watch?v=${ST04.youtube_id}`);
-    expect(screen.getByText("help.player.retry")).toBeInTheDocument();
-  });
-
-  it("says unavailable on a removed or private video", async () => {
+  it("says unavailable when the server gives no links (hidden, above her role, file missing)", async () => {
     setRole("platform_staff");
     videos = [ST04];
-    attach = async (_f, ev) => {
-      setTimeout(() => ev.onError?.({ data: 150 }), 0);
-      return { destroy() {} };
+    media = () => {
+      throw new Error("404");
     };
     renderWith(<div />);
     act(() => useHelpPlayer.getState().open([{ video: ST04, start: 0 }]));
     expect(await screen.findByText("help.player.unavailable")).toBeInTheDocument();
     expect(screen.getByText("help.player.fixInAdmin")).toBeInTheDocument();
+    expect(document.querySelector("video")).toBeNull();
+    // «إعادة المحاولة» asks again.
+    media = (url) => ({ video: `/api/help/media/${url.split("/").at(-2)}/video?s=x`, captions: null, expires_at: "" });
+    fireEvent.click(screen.getByText("help.player.retry"));
+    const el = await videoEl();
+    expect(el.querySelector("track")).toBeNull();
   });
 
-  it("at the end covers YouTube with «التالي» and marks it watched", async () => {
+  it("makes the links again once after an error (expired), from where she was, then says it failed", async () => {
     setRole("student");
-    videos = [ST04, ST03];
-    attach = async (_f, ev) => {
-      setTimeout(() => {
-        ev.onReady?.();
-        ev.onStateChange?.({ data: 0 });
-      }, 0);
-      return { destroy() {} };
-    };
+    videos = [ST04];
     renderWith(<div />);
     act(() => useHelpPlayer.getState().open([{ video: ST04, start: 0 }]));
+    const el = await videoEl();
+    Object.defineProperty(el, "currentTime", { value: 42, writable: true, configurable: true });
+    fireEvent.error(el);
+    await waitFor(() => expect(mediaCalls()).toHaveLength(2));
+    await waitFor(() => expect(screen.getByTestId("help-video-element").getAttribute("src")).toContain("#t=42"));
+    fireEvent.error(screen.getByTestId("help-video-element"));
+    expect((await screen.findByRole("alert")).textContent).toContain("help.player.failed");
+    expect(screen.queryByText("help.player.fixInAdmin")).toBeNull();
+  });
+
+  it("offers a big play button when the browser will not start by itself", async () => {
+    setRole("student");
+    videos = [ST04];
+    playImpl = () => Promise.reject(new Error("NotAllowedError"));
+    renderWith(<div />);
+    act(() => useHelpPlayer.getState().open([{ video: ST04, start: 0 }]));
+    const tap = await screen.findByTestId("help-video-tap");
+    expect(tap.textContent).toContain("help.player.tapToPlay");
+    playImpl = () => Promise.resolve();
+    fireEvent.click(tap);
+    expect(play).toHaveBeenCalledTimes(2);
+    fireEvent.playing(screen.getByTestId("help-video-element"));
+    expect(screen.queryByTestId("help-video-tap")).toBeNull();
+  });
+
+  it("at the end covers the picture with «التالي» and marks it watched", async () => {
+    setRole("student");
+    videos = [ST04, ST03];
+    renderWith(<div />);
+    act(() => useHelpPlayer.getState().open([{ video: ST04, start: 0 }]));
+    fireEvent.ended(await videoEl());
     expect(await screen.findByText("help.player.next")).toBeInTheDocument();
     expect(screen.getByText("فيديو ST03")).toBeInTheDocument();
     expect(put).toHaveBeenCalledWith(`help/videos/${ST04.id}/watched`);
     fireEvent.click(screen.getByText("help.player.playNext"));
-    const frame = await screen.findByTestId("help-video-frame");
-    expect(frame.getAttribute("src")).toContain(ST03.youtube_id);
+    await waitFor(() => expect(screen.getByTestId("help-video-element").getAttribute("src")).toContain(`/media/${ST03.id}/video`));
   });
 
   it("uses a portrait frame for phone videos and notes Arabic narration in English", async () => {
@@ -200,15 +227,36 @@ describe("HelpVideoPlayer", () => {
     videos = [portrait];
     renderWith(<div />);
     act(() => useHelpPlayer.getState().open([{ video: portrait, start: 0 }]));
-    const frame = await screen.findByTestId("help-video-frame");
-    expect((frame.parentElement as HTMLElement).style.aspectRatio).toBe("1080 / 2338");
-    expect(new URL(frame.getAttribute("src")!).searchParams.get("hl")).toBe("en");
+    await videoEl();
+    expect(screen.getByTestId("help-video-box").style.aspectRatio).toBe("1080 / 2338");
     expect(screen.getByText("help.player.englishNote")).toBeInTheDocument();
+  });
+
+  it("the editors' preview asks the admin route and sets no watched mark", async () => {
+    setRole("platform_staff");
+    videos = [];
+    renderWith(<div />);
+    act(() => useHelpPlayer.getState().open([{ video: ST04, start: 5, preview: true }]));
+    await videoEl();
+    expect(mediaCalls()).toEqual([`admin/help-videos/${ST04.id}/media`]);
+    expect(screen.queryByText("help.player.watched")).toBeNull();
+    fireEvent.ended(screen.getByTestId("help-video-element"));
+    await screen.findByText("help.player.replay");
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("signed out, a public video's links come from the public route", async () => {
+    const PB01 = hv({ code: "PB01", audience: "public" });
+    videos = [PB01];
+    renderWith(<div />);
+    act(() => useHelpPlayer.getState().open([{ video: PB01, start: 0 }]));
+    await videoEl();
+    expect(mediaCalls()).toEqual([`help/videos/public/${PB01.id}/media`]);
   });
 });
 
 describe("HelpVideosPage", () => {
-  it("a student sees no tabs, her start-here, groups with videos only, and no YouTube request", async () => {
+  it("a student sees no tabs, her start-here, groups with videos only, and no video request", async () => {
     setRole("student");
     videos = [ST04, ST03];
     renderWith(<HelpVideosPage />);
@@ -217,7 +265,8 @@ describe("HelpVideosPage", () => {
     expect(screen.getByText("help.groups.start")).toBeInTheDocument();
     expect(screen.queryByText("help.groups.series")).toBeNull();
     expect(screen.getByTestId("help-card-ST03").textContent).toContain("١:٢٨");
-    expect(document.querySelector("iframe, script[src*='youtube']")).toBeNull();
+    expect(document.querySelector("video, iframe")).toBeNull();
+    expect(mediaCalls()).toEqual([]);
     expect(get).toHaveBeenCalledWith("help/videos");
   });
 

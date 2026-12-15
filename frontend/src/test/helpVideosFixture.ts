@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// AF-042: help videos for tests. Video IDs are synthetic, never a real video's.
+// AF-042: help videos for tests. File keys are synthetic, never a real video's.
 
 import type { AdminHelpVideo, HelpVideo } from "../data/helpVideos";
 
 export function hv(over: Partial<HelpVideo> & Pick<HelpVideo, "code">): HelpVideo {
-  const n = over.code.replace(/\D/g, "").padStart(4, "0");
   return {
     id: `id-${over.code}`,
     audience: "student",
@@ -17,8 +16,6 @@ export function hv(over: Partial<HelpVideo> & Pick<HelpVideo, "code">): HelpVide
     summary_ar: null,
     summary_en: null,
     keywords: "",
-    provider: "youtube",
-    youtube_id: `TESTvid${n}`,
     orientation: "landscape",
     duration_seconds: 88,
     watched: false,
@@ -32,6 +29,10 @@ export function adminHv(over: Partial<AdminHelpVideo> & Pick<AdminHelpVideo, "co
   void _w;
   return {
     ...base,
+    provider: "self",
+    file_key: `T/test-${over.code}`,
+    file_present: true,
+    captions_present: true,
     status: "published",
     staff_note: null,
     watched_count: 0,

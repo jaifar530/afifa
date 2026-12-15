@@ -157,6 +157,10 @@ pub fn build_router(state: AppState) -> Router {
         // the catalogue behind operations_settings).
         .route("/api/help/videos", get(handlers::help_videos::list_mine))
         .route("/api/help/videos/public", get(handlers::help_videos::list_public))
+        .route("/api/help/videos/public/{id}/media", get(handlers::help_videos::public_media_links))
+        .route("/api/help/videos/{id}/media", get(handlers::help_videos::media_links))
+        // The file itself, by signed link (the video element sends no header).
+        .route("/api/help/media/{id}/{kind}", get(handlers::help_videos::stream))
         .route(
             "/api/help/videos/{id}/watched",
             put(handlers::help_videos::set_watched).delete(handlers::help_videos::clear_watched),
@@ -166,6 +170,7 @@ pub fn build_router(state: AppState) -> Router {
             get(handlers::help_videos::list_admin).post(handlers::help_videos::create),
         )
         .route("/api/admin/help-videos/import", post(handlers::help_videos::import))
+        .route("/api/admin/help-videos/{id}/media", get(handlers::help_videos::admin_media_links))
         .route(
             "/api/admin/help-videos/{id}",
             put(handlers::help_videos::update).delete(handlers::help_videos::delete),

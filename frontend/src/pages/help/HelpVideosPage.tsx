@@ -4,7 +4,7 @@
 // Phone first: search at the top (sticky on a phone), role tabs when she sees
 // more than one audience («لكِ» first), «ابدئي من هنا», then task groups of
 // one-row cards (title, length, a tick when watched). A card opens the player
-// in place. Nothing is requested from YouTube until she presses play.
+// in place. No video is fetched until she presses play.
 
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";

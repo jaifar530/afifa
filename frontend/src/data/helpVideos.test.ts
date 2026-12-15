@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // AF-042: the help videos logic: normaliser, search, grouping, tabs, next
-// video, the «شرح بالفيديو» ordering, lengths, links and the frame address.
+// video, the «شرح بالفيديو» ordering, lengths and file keys.
 
 import { describe, expect, it } from "vitest";
 import { matchesQuery, normalizeArabic } from "../lib/arabicSearch";
-import { embedUrl, parseVideoId, watchUrl } from "../lib/youtubeId";
 import { hv } from "../test/helpVideosFixture";
 import {
   audienceTabs,
@@ -13,6 +12,7 @@ import {
   groupVideos,
   nextVideo,
   parseDuration,
+  parseFileKey,
   searchVideos,
   videosForScreen,
   videoTitle,
@@ -40,48 +40,16 @@ describe("normalizeArabic", () => {
   });
 });
 
-describe("parseVideoId and the frame", () => {
-  const ID = "AAAAAAAAAA1";
-  it("reduces watch, share, Shorts, embed and live links to the ID", () => {
-    for (const link of [
-      ID,
-      `https://www.youtube.com/watch?v=${ID}&t=4`,
-      `https://youtu.be/${ID}?si=x`,
-      `youtu.be/${ID}`,
-      `https://www.youtube.com/shorts/${ID}`,
-      `https://m.youtube.com/watch?v=${ID}`,
-      `https://www.youtube-nocookie.com/embed/${ID}`,
-      `https://youtube.com/live/${ID}`,
-    ]) {
-      expect(parseVideoId(link), link).toBe(ID);
-    }
-    for (const bad of ["", "abc", `https://vimeo.com/${ID}`, "https://www.youtube.com/watch?v=short"]) {
-      expect(parseVideoId(bad), bad).toBeNull();
-    }
+describe("parseFileKey", () => {
+  it("takes the folder and name, without .mp4, with \\ as /", () => {
+    expect(parseFileKey(" ST/AF-033-ST05-join ")).toBe("ST/AF-033-ST05-join");
+    expect(parseFileKey("ST/AF-033-ST05-join.mp4")).toBe("ST/AF-033-ST05-join");
+    expect(parseFileKey("P\\AF-033-P21-x")).toBe("P/AF-033-P21-x");
   });
-
-  it("builds the privacy-enhanced frame with Arabic subtitles on, for any page language", () => {
-    const url = new URL(embedUrl({ videoId: ID, language: "ar", origin: "https://afifa.om" }));
-    expect(url.host).toBe("www.youtube-nocookie.com");
-    expect(url.pathname).toBe(`/embed/${ID}`);
-    const p = Object.fromEntries(url.searchParams);
-    expect(p).toMatchObject({
-      cc_load_policy: "1",
-      cc_lang_pref: "ar",
-      hl: "ar",
-      rel: "0",
-      playsinline: "1",
-      enablejsapi: "1",
-      origin: "https://afifa.om",
-      autoplay: "1",
-    });
-    expect(p.start).toBeUndefined();
-    const en = new URL(embedUrl({ videoId: ID, language: "en-GB", origin: "http://localhost:8080", start: 65.7 }));
-    expect(en.searchParams.get("hl")).toBe("en");
-    expect(en.searchParams.get("cc_lang_pref")).toBe("ar");
-    expect(en.searchParams.get("start")).toBe("65");
-    expect(en.searchParams.get("origin")).toBe("http://localhost:8080");
-    expect(watchUrl(ID, 30)).toBe(`https://www.youtube.com/watch?v=${ID}&t=30s`);
+  it("refuses anything that could leave the videos folder or is not a key", () => {
+    for (const bad of ["", "ST", "st/x", "ABCD/x", "ST/../x", "../etc/passwd", "ST/a/b", "ST/a.b", "ST/-x", "ST/a b", "https://youtu.be/x"]) {
+      expect(parseFileKey(bad), bad).toBeNull();
+    }
   });
 });
 

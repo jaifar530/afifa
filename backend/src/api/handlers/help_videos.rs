@@ -7,8 +7,22 @@
 //!   `watched` and `screens`. Rows above her rank are never sent.
 //! - `GET /api/help/videos/public` (no sign-in): published `public` rows.
 //! - `PUT` / `DELETE /api/help/videos/{id}/watched` (signed in): her own mark;
-//!   `404` for a row she may not see (above her rank, hidden, no video ID or
+//!   `404` for a row she may not see (above her rank, hidden, no file or
 //!   unknown alike), so the answer says nothing about rows she cannot see.
+//! - `GET /api/help/videos/{id}/media` (signed in) and
+//!   `GET /api/help/videos/public/{id}/media` (no sign-in, `public` rows):
+//!   short-lived signed links to the video and its Arabic subtitles
+//!   (`{video, captions, expires_at}`; `captions` null without a `.vtt`);
+//!   `404` as above, also when the video file is not on the server.
+//! - `GET /api/help/media/{id}/{video|captions}?u=&e=&s=`: the file itself,
+//!   with HTTP range requests (seeking on phones). The video element cannot
+//!   send the session header, so the signed link stands in for it: `403`
+//!   for a missing, wrong or expired signature, `404` when the user named
+//!   in the link may not see the video now (role changed, row hidden) or
+//!   the file is gone.
+//! - `GET /api/admin/help-videos/{id}/media` (`operations_settings`): the
+//!   same links for any row with a file, hidden ones too (the editors'
+//!   preview); an editor's link reaches hidden rows while she is one.
 //! - `GET` / `POST /api/admin/help-videos`, `PUT` / `DELETE
 //!   /api/admin/help-videos/{id}`, `POST /api/admin/help-videos/import`
 //!   (`operations_settings`; `403` otherwise). A row that is or becomes
@@ -17,19 +31,23 @@
 //!   refused entry. Each write leaves one `help_video_changed` audit row.
 
 use axum::{
-    extract::{Path, State},
-    http::StatusCode,
+    body::Body,
+    extract::{Path, Query, Request, State},
+    http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use tower::ServiceExt;
+use tower_http::services::ServeFile;
 use uuid::Uuid;
 
 use crate::api::extractors::{AuthenticatedUser, ClientIp};
 use crate::api::handlers::auth::StatusError;
 use crate::api::AppState;
-use crate::authz::Permission;
-use crate::help_videos::{self as hv, AdminVideo, HelpVideoError, ImportReport, UserVideo, VideoInput};
+use crate::authz::{Permission, Role, RoleSettings};
+use crate::help_videos::{self as hv, media, AdminVideo, HelpVideoError, ImportReport, MediaDir, UserVideo, VideoInput};
 
 fn require_editor(auth: &AuthenticatedUser) -> Result<(), StatusError> {
     Ok(crate::authz::require(auth.actor(), Permission::OperationsSettings)?)
@@ -73,16 +91,22 @@ fn rank(auth: &AuthenticatedUser) -> i32 {
 
 /// `GET /api/help/videos`.
 pub async fn list_mine(State(state): State<AppState>, auth: AuthenticatedUser) -> Result<Json<Vec<UserVideo>>, StatusError> {
-    hv::list_for_rank(&state.db, rank(&auth), Some(auth.id), false).await.map(Json).map_err(db_error)
+    hv::list_for_rank(&state.db, &MediaDir::from_config(&state.config), rank(&auth), Some(auth.id), false)
+        .await
+        .map(Json)
+        .map_err(db_error)
 }
 
 /// `GET /api/help/videos/public` (no sign-in).
 pub async fn list_public(State(state): State<AppState>) -> Result<Json<Vec<UserVideo>>, StatusError> {
-    hv::list_for_rank(&state.db, 0, None, true).await.map(Json).map_err(db_error)
+    hv::list_for_rank(&state.db, &MediaDir::from_config(&state.config), 0, None, true)
+        .await
+        .map(Json)
+        .map_err(db_error)
 }
 
 async fn mark(state: &AppState, auth: &AuthenticatedUser, id: Uuid, watched: bool) -> Result<StatusCode, StatusError> {
-    if !hv::visible_to(&state.db, id, rank(auth)).await.map_err(db_error)? {
+    if hv::visible_to(&state.db, id, rank(auth)).await.map_err(db_error)?.is_none() {
         return Err(StatusCode::NOT_FOUND.into());
     }
     hv::set_watched(&state.db, auth.id, id, watched).await.map_err(db_error)?;
@@ -99,10 +123,117 @@ pub async fn clear_watched(State(state): State<AppState>, auth: AuthenticatedUse
     mark(&state, &auth, id, false).await
 }
 
+/// Signed links for the video file `key` (None: answered as not found).
+async fn links(state: &AppState, id: Uuid, key: Option<String>, user: Option<Uuid>) -> Result<Json<Value>, StatusError> {
+    let key = key.ok_or(StatusError::from(StatusCode::NOT_FOUND))?;
+    let dir = MediaDir::from_config(&state.config);
+    if !dir.has_video(&key).await {
+        return Err(StatusCode::NOT_FOUND.into());
+    }
+    let expires = chrono::Utc::now().timestamp() + media::TTL_SECONDS;
+    let secret = &state.config.jwt_secret;
+    let captions = dir
+        .has_captions(&key)
+        .await
+        .then(|| media::link(secret, id, media::Kind::Captions, user, expires));
+    Ok(Json(json!({
+        "video": media::link(secret, id, media::Kind::Video, user, expires),
+        "captions": captions,
+        "expires_at": chrono::DateTime::from_timestamp(expires, 0),
+    })))
+}
+
+/// `GET /api/help/videos/{id}/media`.
+pub async fn media_links(State(state): State<AppState>, auth: AuthenticatedUser, Path(id): Path<Uuid>) -> Result<Json<Value>, StatusError> {
+    let key = hv::visible_to(&state.db, id, rank(&auth)).await.map_err(db_error)?;
+    links(&state, id, key, Some(auth.id)).await
+}
+
+/// `GET /api/admin/help-videos/{id}/media`: the editors' preview, hidden
+/// rows included.
+pub async fn admin_media_links(State(state): State<AppState>, auth: AuthenticatedUser, Path(id): Path<Uuid>) -> Result<Json<Value>, StatusError> {
+    require_editor(&auth)?;
+    let key = hv::file_key_of(&state.db, id).await.map_err(db_error)?;
+    links(&state, id, key, Some(auth.id)).await
+}
+
+/// `GET /api/help/videos/public/{id}/media` (no sign-in; `public` rows only).
+pub async fn public_media_links(State(state): State<AppState>, Path(id): Path<Uuid>) -> Result<Json<Value>, StatusError> {
+    let key = hv::visible_to(&state.db, id, 0).await.map_err(db_error)?;
+    links(&state, id, key, None).await
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MediaQuery {
+    u: Option<Uuid>,
+    e: Option<i64>,
+    s: Option<String>,
+}
+
+/// `GET /api/help/media/{id}/{kind}`: the file, after the signature, the
+/// expiry and the user's current right to the video are checked.
+pub async fn stream(
+    State(state): State<AppState>,
+    Path((id, kind)): Path<(Uuid, String)>,
+    Query(q): Query<MediaQuery>,
+    req: Request,
+) -> Result<Response, StatusError> {
+    let kind = media::Kind::parse(&kind).ok_or(StatusError::from(StatusCode::NOT_FOUND))?;
+    let (Some(expires), Some(sig)) = (q.e, q.s.as_deref()) else {
+        return Err(StatusCode::FORBIDDEN.into());
+    };
+    if !media::verify(&state.config.jwt_secret, id, kind, q.u, expires, sig, chrono::Utc::now().timestamp()) {
+        return Err(StatusCode::FORBIDDEN.into());
+    }
+    // Her role now, as the session extractor reads it (not the link's): her
+    // rank, or for a catalogue editor any row (the preview of hidden ones).
+    let key = match q.u {
+        None => hv::visible_to(&state.db, id, 0).await.map_err(db_error)?,
+        Some(user) => {
+            let role: Option<String> = sqlx::query_scalar("SELECT role::text FROM users WHERE id = $1")
+                .bind(user)
+                .fetch_optional(&state.db)
+                .await
+                .map_err(db_error)?;
+            let Some(role) = role.as_deref().and_then(Role::parse) else {
+                return Err(StatusCode::NOT_FOUND.into());
+            };
+            let settings = RoleSettings::for_role(&state.db, role).await.map_err(db_error)?;
+            if crate::authz::allows(role, Permission::OperationsSettings, &settings) {
+                hv::file_key_of(&state.db, id).await.map_err(db_error)?
+            } else {
+                hv::visible_to(&state.db, id, crate::authz::help_video_rank(role)).await.map_err(db_error)?
+            }
+        }
+    };
+    let key = key.ok_or(StatusError::from(StatusCode::NOT_FOUND))?;
+    let dir = MediaDir::from_config(&state.config);
+    let path = match kind {
+        media::Kind::Video => dir.video_path(&key),
+        media::Kind::Captions => dir.captions_path(&key),
+    }
+    .ok_or(StatusError::from(StatusCode::NOT_FOUND))?;
+    if !tokio::fs::metadata(&path).await.map(|m| m.is_file()).unwrap_or(false) {
+        return Err(StatusCode::NOT_FOUND.into());
+    }
+    // ServeFile answers Range / If-Range / HEAD (206 with Content-Range).
+    let res = ServeFile::new(&path).oneshot(req).await.unwrap_or_else(|never| match never {});
+    let mut res = res.map(Body::new);
+    let headers = res.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=7200"));
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    if kind == media::Kind::Captions && res.status().is_success() {
+        res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/vtt; charset=utf-8"));
+    }
+    Ok(res)
+}
+
 /// `GET /api/admin/help-videos`: every row with its screens and watched count.
 pub async fn list_admin(State(state): State<AppState>, auth: AuthenticatedUser) -> Result<Json<Vec<AdminVideo>>, StatusError> {
     require_editor(&auth)?;
-    hv::list_admin(&state.db).await.map(Json).map_err(db_error)
+    let mut rows = hv::list_admin(&state.db).await.map_err(db_error)?;
+    MediaDir::from_config(&state.config).mark(&mut rows).await;
+    Ok(Json(rows))
 }
 
 fn parse(body: &Map<String, Value>) -> Result<VideoInput, StatusError> {
@@ -121,7 +252,8 @@ pub async fn create(
     if input.audience == "public" {
         require_public_editor(&auth)?;
     }
-    let row = hv::create(&state.db, &input, auth.id, audited(&auth, ip)).await?;
+    let mut row = hv::create(&state.db, &input, auth.id, audited(&auth, ip)).await?;
+    MediaDir::from_config(&state.config).mark(std::slice::from_mut(&mut row)).await;
     tracing::info!(by = %auth.id, code = %row.code, "help video added");
     Ok((StatusCode::CREATED, Json(row)))
 }
@@ -140,7 +272,8 @@ pub async fn update(
     if stored == "public" || input.audience == "public" {
         require_public_editor(&auth)?;
     }
-    let row = hv::update(&state.db, id, &input, auth.id, audited(&auth, ip)).await?;
+    let mut row = hv::update(&state.db, id, &input, auth.id, audited(&auth, ip)).await?;
+    MediaDir::from_config(&state.config).mark(std::slice::from_mut(&mut row)).await;
     tracing::info!(by = %auth.id, code = %row.code, status = %row.status, "help video changed");
     Ok(Json(row))
 }
@@ -168,7 +301,8 @@ fn import_refused(status: StatusCode, error: &str, index: Option<usize>, code: O
 
 /// `POST /api/admin/help-videos/import`: `{"videos": [...]}` or a bare
 /// array, each entry the admin form's shape. Insert or update by code; an
-/// entry without a video ID is imported hidden. All or nothing: the first
+/// entry without a file key is imported hidden, and the report lists the
+/// codes whose video file is not on the server. All or nothing: the first
 /// refused entry answers `400 {error, index, code}` and nothing is written.
 pub async fn import(
     State(state): State<AppState>,
@@ -223,7 +357,15 @@ pub async fn import(
     }
     let report: Result<ImportReport, HelpVideoError> = hv::import(&state.db, &videos, auth.id, audited(&auth, ip)).await;
     match report {
-        Ok(report) => {
+        Ok(mut report) => {
+            let dir = MediaDir::from_config(&state.config);
+            for v in &videos {
+                if let Some(key) = &v.file_key {
+                    if !dir.has_video(key).await {
+                        report.file_missing.push(v.code.clone());
+                    }
+                }
+            }
             tracing::info!(
                 by = %auth.id,
                 created = report.created.len(),

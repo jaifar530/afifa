@@ -6,8 +6,16 @@
 //!   `teacher` < `supervisor` < `staff`). A signed-in user receives the
 //!   published videos at or below her role's rank
 //!   ([`crate::authz::help_video_rank`]); rows above it are never sent.
-//! - A published row always has a YouTube video ID (table constraint and
-//!   [`validate`]); a row without one is kept hidden ("waiting for upload").
+//! - The videos are served from our own server (provider `self`). A row
+//!   names its files by `file_key` (`ST/AF-033-ST05-join` → `<dir>/ST/
+//!   AF-033-ST05-join.mp4` and `.vtt`, the Arabic subtitles), under
+//!   `HELP_VIDEOS_DIR` ([`MediaDir`]). A published row always has a key
+//!   (table constraint and [`validate`]); a row without one is kept hidden,
+//!   and a published row whose video file is not on the server is not sent
+//!   to users ("file missing" in the admin).
+//! - The browser's video element cannot send the session header, so the
+//!   files are reached through short-lived signed links ([`media`]), made
+//!   for a user who may see the video and checked again on every request.
 //! - `screens`: which screen of the website a video explains, from which
 //!   second, in which order. Keys are the website's list
 //!   (`frontend/src/data/helpScreens.ts`); here only their shape is checked,
@@ -59,7 +67,7 @@ pub const ERR_INVALID_AUDIENCE: &str = "invalid_audience";
 pub const ERR_INVALID_GROUP: &str = "invalid_group";
 pub const ERR_INVALID_TITLE: &str = "invalid_title";
 pub const ERR_INVALID_TEXT: &str = "invalid_text";
-pub const ERR_INVALID_VIDEO_ID: &str = "invalid_video_id";
+pub const ERR_INVALID_FILE_KEY: &str = "invalid_file_key";
 pub const ERR_INVALID_ORIENTATION: &str = "invalid_orientation";
 pub const ERR_INVALID_DURATION: &str = "invalid_duration";
 pub const ERR_INVALID_STATUS: &str = "invalid_status";
@@ -68,7 +76,7 @@ pub const ERR_INVALID_SCREEN: &str = "invalid_screen";
 pub const ERR_INVALID_START: &str = "invalid_start";
 pub const ERR_DUPLICATE_SCREEN: &str = "duplicate_screen";
 pub const ERR_TOO_MANY_SCREENS: &str = "too_many_screens";
-pub const ERR_PUBLISHED_NEEDS_ID: &str = "published_requires_video_id";
+pub const ERR_PUBLISHED_NEEDS_FILE: &str = "published_requires_file";
 pub const ERR_DUPLICATE_CODE: &str = "duplicate_code";
 pub const ERR_PUBLIC_REQUIRES_ADMIN: &str = "public_requires_admin";
 pub const ERR_INVALID_IMPORT: &str = "invalid_import";
@@ -82,51 +90,25 @@ pub fn audience_rank(audience: &str) -> Option<i32> {
 const RANK_SQL: &str = "CASE v.audience WHEN 'public' THEN 0 WHEN 'student' THEN 1 WHEN 'teacher' THEN 2 \
                         WHEN 'supervisor' THEN 3 ELSE 4 END";
 
-/// A YouTube video ID: 11 characters of `A-Z a-z 0-9 _ -`.
-pub fn is_video_id(s: &str) -> bool {
-    s.len() == 11 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+/// A file key: the series folder (one to three capitals) and a file name
+/// without extension (letters, digits, `_`, `-`; up to 120), e.g.
+/// `ST/AF-033-ST05-join`. No other `/`, no dots: a key can never leave the
+/// videos directory.
+pub fn is_file_key(s: &str) -> bool {
+    let Some((folder, name)) = s.split_once('/') else { return false };
+    (1..=3).contains(&folder.len())
+        && folder.bytes().all(|b| b.is_ascii_uppercase())
+        && (1..=120).contains(&name.len())
+        && name.bytes().next().is_some_and(|b| b.is_ascii_alphanumeric())
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// The video ID from what an editor pastes: a bare ID, or a watch, share,
-/// Shorts, embed or live link (youtube.com, m.youtube.com, youtu.be,
-/// youtube-nocookie.com). None when nothing usable is found.
-pub fn parse_video_id(raw: &str) -> Option<String> {
-    let s = raw.trim();
-    if is_video_id(s) {
-        return Some(s.to_string());
-    }
-    let rest = s
-        .strip_prefix("https://")
-        .or_else(|| s.strip_prefix("http://"))
-        .unwrap_or(s);
-    let (host, path) = match rest.find('/') {
-        Some(i) => (&rest[..i], &rest[i..]),
-        None => return None,
-    };
-    let host = host.to_ascii_lowercase();
-    let host = host.strip_prefix("www.").or_else(|| host.strip_prefix("m.")).unwrap_or(&host);
-    let candidate: Option<&str> = match host {
-        "youtu.be" => path.trim_start_matches('/').split(['?', '&', '#', '/']).next(),
-        "youtube.com" | "youtube-nocookie.com" | "music.youtube.com" => {
-            let (p, query) = match path.find('?') {
-                Some(i) => (&path[..i], &path[i + 1..]),
-                None => (path, ""),
-            };
-            if p == "/watch" || p == "/watch/" {
-                query
-                    .split('&')
-                    .find_map(|kv| kv.strip_prefix("v="))
-                    .map(|v| v.split('#').next().unwrap_or(v))
-            } else {
-                ["/shorts/", "/embed/", "/live/", "/v/"]
-                    .iter()
-                    .find_map(|pre| p.strip_prefix(pre))
-                    .map(|v| v.split(['/', '#']).next().unwrap_or(v))
-            }
-        }
-        _ => None,
-    };
-    candidate.filter(|c| is_video_id(c)).map(str::to_string)
+/// The file key from what an editor types: trimmed, `\\` as `/`, without a
+/// trailing `.mp4`. None when the result is not a valid key.
+pub fn parse_file_key(raw: &str) -> Option<String> {
+    let s = raw.trim().replace('\\', "/");
+    let s = s.strip_suffix(".mp4").unwrap_or(&s);
+    is_file_key(s).then(|| s.to_string())
 }
 
 /// A screen key: `page` or `page#part`, lowercase letters, digits and `-`.
@@ -166,7 +148,7 @@ pub struct VideoInput {
     pub summary_ar: Option<String>,
     pub summary_en: Option<String>,
     pub keywords: String,
-    pub youtube_id: Option<String>,
+    pub file_key: Option<String>,
     pub orientation: String,
     pub duration_seconds: i32,
     pub status: String,
@@ -213,12 +195,12 @@ fn one_of(v: Option<String>, allowed: &[&str], err: &'static str) -> Result<Stri
 
 /// Reads and checks one video from JSON. Rules: code shape, audience,
 /// group, titles (Arabic 2-160 characters), lengths of the free texts,
-/// a usable video ID or link (or none), duration 1 s to 4 h, screens of a
-/// valid shape, unique, starting inside the video (`start` < duration),
-/// at most 40. A `published` row needs an ID ([`ERR_PUBLISHED_NEEDS_ID`]);
-/// with `hide_without_id` (the import) a row without an ID is made hidden
+/// a valid file key (or none), duration 1 s to 4 h, screens of a valid
+/// shape, unique, starting inside the video (`start` < duration), at most
+/// 40. A `published` row needs a file key ([`ERR_PUBLISHED_NEEDS_FILE`]);
+/// with `hide_without_file` (the import) a row without one is made hidden
 /// instead.
-pub fn validate(body: &Map<String, Value>, hide_without_id: bool) -> Result<VideoInput, Invalid> {
+pub fn validate(body: &Map<String, Value>, hide_without_file: bool) -> Result<VideoInput, Invalid> {
     let code = text(body, "code").map_err(|_| Invalid(ERR_INVALID_CODE))?.unwrap_or_default();
     if !is_code(&code) {
         return Err(Invalid(ERR_INVALID_CODE));
@@ -243,9 +225,9 @@ pub fn validate(body: &Map<String, Value>, hide_without_id: bool) -> Result<Vide
     let summary_en = bounded(text(body, "summary_en")?, SUMMARY_MAX_CHARS, ERR_INVALID_TEXT)?;
     let keywords = bounded(text(body, "keywords")?, KEYWORDS_MAX_CHARS, ERR_INVALID_TEXT)?.unwrap_or_default();
     let staff_note = bounded(text(body, "staff_note")?, NOTE_MAX_CHARS, ERR_INVALID_TEXT)?;
-    let youtube_id = match text(body, "youtube_id").map_err(|_| Invalid(ERR_INVALID_VIDEO_ID))? {
+    let file_key = match text(body, "file_key").map_err(|_| Invalid(ERR_INVALID_FILE_KEY))? {
         None => None,
-        Some(raw) => Some(parse_video_id(&raw).ok_or(Invalid(ERR_INVALID_VIDEO_ID))?),
+        Some(raw) => Some(parse_file_key(&raw).ok_or(Invalid(ERR_INVALID_FILE_KEY))?),
     };
     let orientation = match text(body, "orientation").map_err(|_| Invalid(ERR_INVALID_ORIENTATION))? {
         None => "landscape".to_string(),
@@ -260,11 +242,11 @@ pub fn validate(body: &Map<String, Value>, hide_without_id: bool) -> Result<Vide
         None => "hidden".to_string(),
         v => one_of(v, STATUSES, ERR_INVALID_STATUS)?,
     };
-    if status == "published" && youtube_id.is_none() {
-        if hide_without_id {
+    if status == "published" && file_key.is_none() {
+        if hide_without_file {
             status = "hidden".to_string();
         } else {
-            return Err(Invalid(ERR_PUBLISHED_NEEDS_ID));
+            return Err(Invalid(ERR_PUBLISHED_NEEDS_FILE));
         }
     }
     let screens = screens(body, duration_seconds)?;
@@ -279,7 +261,7 @@ pub fn validate(body: &Map<String, Value>, hide_without_id: bool) -> Result<Vide
         summary_ar,
         summary_en,
         keywords,
-        youtube_id,
+        file_key,
         orientation,
         duration_seconds,
         status,
@@ -335,11 +317,12 @@ pub struct UserVideo {
     pub summary_ar: Option<String>,
     pub summary_en: Option<String>,
     pub keywords: String,
-    pub provider: String,
-    pub youtube_id: String,
     pub orientation: String,
     pub duration_seconds: i32,
     pub watched: bool,
+    /// Not sent: used to drop rows whose video file is missing.
+    #[serde(skip)]
+    pub file_key: String,
     #[sqlx(json)]
     pub screens: Vec<Screen>,
 }
@@ -359,7 +342,13 @@ pub struct AdminVideo {
     pub summary_en: Option<String>,
     pub keywords: String,
     pub provider: String,
-    pub youtube_id: Option<String>,
+    pub file_key: Option<String>,
+    /// Whether `<key>.mp4` / `<key>.vtt` are on the server (filled after
+    /// the query, [`MediaDir::mark`]).
+    #[sqlx(skip)]
+    pub file_present: bool,
+    #[sqlx(skip)]
+    pub captions_present: bool,
     pub orientation: String,
     pub duration_seconds: i32,
     pub status: String,
@@ -375,35 +364,60 @@ pub struct AdminVideo {
 const SCREENS_JSON: &str = "COALESCE((SELECT json_agg(json_build_object('key', s.screen_key, 'start', s.start_seconds, \
      'order', s.sort_order) ORDER BY s.sort_order, s.screen_key) FROM help_video_screens s WHERE s.video_id = v.id), '[]'::json)";
 
-/// Published rows with a video ID whose audience is at or below `rank`.
-/// With `user`, `watched` is hers; without, false.
-pub async fn list_for_rank(db: &sqlx::PgPool, rank: i32, user: Option<Uuid>, only_public: bool) -> Result<Vec<UserVideo>, sqlx::Error> {
+/// Published rows with a file key whose audience is at or below `rank`, and
+/// whose video file is on the server. With `user`, `watched` is hers;
+/// without, false.
+pub async fn list_for_rank(
+    db: &sqlx::PgPool,
+    media: &MediaDir,
+    rank: i32,
+    user: Option<Uuid>,
+    only_public: bool,
+) -> Result<Vec<UserVideo>, sqlx::Error> {
     let sql = format!(
         "SELECT v.id, v.code, v.audience, v.group_key, v.sort_order, v.start_here, v.title_ar, v.title_en, \
-                v.summary_ar, v.summary_en, v.keywords, v.provider, v.youtube_id, v.orientation, v.duration_seconds, \
+                v.summary_ar, v.summary_en, v.keywords, v.file_key, v.orientation, v.duration_seconds, \
                 ($2::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM help_video_views w WHERE w.video_id = v.id AND w.user_id = $2)) AS watched, \
                 {SCREENS_JSON} AS screens \
          FROM help_videos v \
-         WHERE v.status = 'published' AND v.youtube_id IS NOT NULL AND {RANK_SQL} <= $1 \
+         WHERE v.status = 'published' AND v.file_key IS NOT NULL AND {RANK_SQL} <= $1 \
            AND (NOT $3 OR v.audience = 'public') \
          ORDER BY {RANK_SQL} DESC, v.group_key, v.sort_order, v.code"
     );
-    sqlx::query_as::<_, UserVideo>(&sql)
+    let rows = sqlx::query_as::<_, UserVideo>(&sql)
         .bind(rank)
         .bind(user)
         .bind(only_public)
         .fetch_all(db)
-        .await
+        .await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        if media.has_video(&row.file_key).await {
+            out.push(row);
+        }
+    }
+    Ok(out)
 }
 
-/// Whether a user of `rank` may see this video (published, with an ID, at
-/// or below her rank). Anything else answers as if the row did not exist.
-pub async fn visible_to(db: &sqlx::PgPool, id: Uuid, rank: i32) -> Result<bool, sqlx::Error> {
+/// The file key of a video a user of `rank` may see (published, with a
+/// key, at or below her rank), or None. Callers answer None as if the row
+/// did not exist; whether the file is on the server is checked apart.
+pub async fn visible_to(db: &sqlx::PgPool, id: Uuid, rank: i32) -> Result<Option<String>, sqlx::Error> {
     let sql = format!(
-        "SELECT EXISTS (SELECT 1 FROM help_videos v WHERE v.id = $1 AND v.status = 'published' \
-         AND v.youtube_id IS NOT NULL AND {RANK_SQL} <= $2)"
+        "SELECT v.file_key FROM help_videos v WHERE v.id = $1 AND v.status = 'published' \
+         AND v.file_key IS NOT NULL AND {RANK_SQL} <= $2"
     );
-    sqlx::query_scalar(&sql).bind(id).bind(rank).fetch_one(db).await
+    sqlx::query_scalar(&sql).bind(id).bind(rank).fetch_optional(db).await
+}
+
+/// The file key of any row (hidden ones too): the catalogue editors'
+/// preview.
+pub async fn file_key_of(db: &sqlx::PgPool, id: Uuid) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar::<_, Option<String>>("SELECT file_key FROM help_videos WHERE id = $1")
+        .bind(id)
+        .fetch_optional(db)
+        .await
+        .map(Option::flatten)
 }
 
 pub async fn set_watched(db: &sqlx::PgPool, user: Uuid, video: Uuid, watched: bool) -> Result<(), sqlx::Error> {
@@ -426,7 +440,7 @@ pub async fn set_watched(db: &sqlx::PgPool, user: Uuid, video: Uuid, watched: bo
 fn admin_select(where_sql: &str) -> String {
     format!(
         "SELECT v.id, v.code, v.audience, v.group_key, v.sort_order, v.start_here, v.title_ar, v.title_en, \
-                v.summary_ar, v.summary_en, v.keywords, v.provider, v.youtube_id, v.orientation, v.duration_seconds, \
+                v.summary_ar, v.summary_en, v.keywords, v.provider, v.file_key, v.orientation, v.duration_seconds, \
                 v.status, v.staff_note, \
                 (SELECT COUNT(*) FROM help_video_views w WHERE w.video_id = v.id) AS watched_count, \
                 v.created_at, v.updated_at, u.name AS updated_by_name, \
@@ -489,15 +503,14 @@ impl Audited<'_> {
     }
 }
 
-/// What an audit row shows of a video. The video ID itself is not written,
-/// only whether there is one.
+/// What an audit row shows of a video.
 fn audit_view(v: &AdminVideo) -> Value {
     serde_json::json!({
         "audience": v.audience,
         "group_key": v.group_key,
         "title_ar": v.title_ar,
         "status": v.status,
-        "has_video": v.youtube_id.is_some(),
+        "file_key": v.file_key,
         "screens": v.screens.len(),
     })
 }
@@ -523,7 +536,7 @@ async fn write_screens(conn: &mut sqlx::PgConnection, id: Uuid, screens: &[Scree
 async fn insert_row(conn: &mut sqlx::PgConnection, v: &VideoInput, by: Uuid) -> Result<Uuid, sqlx::Error> {
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO help_videos (code, audience, group_key, sort_order, start_here, title_ar, title_en, summary_ar, \
-           summary_en, keywords, youtube_id, orientation, duration_seconds, status, staff_note, updated_by) \
+           summary_en, keywords, file_key, orientation, duration_seconds, status, staff_note, updated_by) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id",
     )
     .bind(&v.code)
@@ -536,7 +549,7 @@ async fn insert_row(conn: &mut sqlx::PgConnection, v: &VideoInput, by: Uuid) -> 
     .bind(&v.summary_ar)
     .bind(&v.summary_en)
     .bind(&v.keywords)
-    .bind(&v.youtube_id)
+    .bind(&v.file_key)
     .bind(&v.orientation)
     .bind(v.duration_seconds)
     .bind(&v.status)
@@ -551,7 +564,7 @@ async fn insert_row(conn: &mut sqlx::PgConnection, v: &VideoInput, by: Uuid) -> 
 async fn update_row(conn: &mut sqlx::PgConnection, id: Uuid, v: &VideoInput, by: Uuid) -> Result<bool, sqlx::Error> {
     let done = sqlx::query(
         "UPDATE help_videos SET code = $2, audience = $3, group_key = $4, sort_order = $5, start_here = $6, \
-           title_ar = $7, title_en = $8, summary_ar = $9, summary_en = $10, keywords = $11, youtube_id = $12, \
+           title_ar = $7, title_en = $8, summary_ar = $9, summary_en = $10, keywords = $11, file_key = $12, \
            orientation = $13, duration_seconds = $14, status = $15, staff_note = $16, updated_at = NOW(), updated_by = $17 \
          WHERE id = $1",
     )
@@ -566,7 +579,7 @@ async fn update_row(conn: &mut sqlx::PgConnection, id: Uuid, v: &VideoInput, by:
     .bind(&v.summary_ar)
     .bind(&v.summary_en)
     .bind(&v.keywords)
-    .bind(&v.youtube_id)
+    .bind(&v.file_key)
     .bind(&v.orientation)
     .bind(v.duration_seconds)
     .bind(&v.status)
@@ -648,8 +661,11 @@ pub struct ImportReport {
     pub created: Vec<String>,
     pub updated: Vec<String>,
     pub unchanged: Vec<String>,
-    /// Imported hidden because they have no video ID yet.
-    pub waiting_for_upload: Vec<String>,
+    /// Imported hidden because they have no file key.
+    pub without_file: Vec<String>,
+    /// With a file key whose video file is not on the server (filled by the
+    /// handler, which knows the videos directory).
+    pub file_missing: Vec<String>,
 }
 
 fn same(row: &AdminVideo, v: &VideoInput) -> bool {
@@ -662,7 +678,7 @@ fn same(row: &AdminVideo, v: &VideoInput) -> bool {
         && row.summary_ar == v.summary_ar
         && row.summary_en == v.summary_en
         && row.keywords == v.keywords
-        && row.youtube_id == v.youtube_id
+        && row.file_key == v.file_key
         && row.orientation == v.orientation
         && row.duration_seconds == v.duration_seconds
         && row.status == v.status
@@ -694,8 +710,8 @@ pub async fn import(db: &sqlx::PgPool, videos: &[VideoInput], by: Uuid, audited:
                 report.updated.push(v.code.clone());
             }
         }
-        if v.youtube_id.is_none() {
-            report.waiting_for_upload.push(v.code.clone());
+        if v.file_key.is_none() {
+            report.without_file.push(v.code.clone());
         }
     }
     audited
@@ -708,7 +724,7 @@ pub async fn import(db: &sqlx::PgPool, videos: &[VideoInput], by: Uuid, audited:
                 "created": report.created,
                 "updated": report.updated,
                 "unchanged": report.unchanged.len(),
-                "waiting_for_upload": report.waiting_for_upload.len(),
+                "without_file": report.without_file.len(),
             }),
         )
         .await?;
@@ -716,33 +732,180 @@ pub async fn import(db: &sqlx::PgPool, videos: &[VideoInput], by: Uuid, audited:
     Ok(report)
 }
 
+/// The videos directory (`HELP_VIDEOS_DIR`). Paths are built only from a
+/// valid [`is_file_key`], never from the request.
+#[derive(Debug, Clone)]
+pub struct MediaDir {
+    root: std::path::PathBuf,
+}
+
+impl MediaDir {
+    pub fn new(root: impl Into<std::path::PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    pub fn from_config(config: &crate::config::AppConfig) -> Self {
+        Self::new(&config.help_videos_dir)
+    }
+
+    fn path(&self, key: &str, ext: &str) -> Option<std::path::PathBuf> {
+        let (folder, name) = key.split_once('/')?;
+        is_file_key(key).then(|| self.root.join(folder).join(format!("{name}.{ext}")))
+    }
+
+    /// `<key>.mp4`, when the key is valid.
+    pub fn video_path(&self, key: &str) -> Option<std::path::PathBuf> {
+        self.path(key, "mp4")
+    }
+
+    /// `<key>.vtt` (Arabic subtitles), when the key is valid.
+    pub fn captions_path(&self, key: &str) -> Option<std::path::PathBuf> {
+        self.path(key, "vtt")
+    }
+
+    async fn is_file(path: Option<std::path::PathBuf>) -> bool {
+        match path {
+            Some(p) => tokio::fs::metadata(p).await.map(|m| m.is_file()).unwrap_or(false),
+            None => false,
+        }
+    }
+
+    pub async fn has_video(&self, key: &str) -> bool {
+        Self::is_file(self.video_path(key)).await
+    }
+
+    pub async fn has_captions(&self, key: &str) -> bool {
+        Self::is_file(self.captions_path(key)).await
+    }
+
+    /// Fills `file_present` and `captions_present` of admin rows.
+    pub async fn mark(&self, rows: &mut [AdminVideo]) {
+        for row in rows.iter_mut() {
+            if let Some(key) = row.file_key.clone() {
+                row.file_present = self.has_video(&key).await;
+                row.captions_present = self.has_captions(&key).await;
+            }
+        }
+    }
+}
+
+/// Signed links to a video's files. A link names the video, the file kind,
+/// the user it was made for (none for a `public` video reached without
+/// signing in) and when it expires; the server checks the signature, the
+/// expiry and, again, that this user may see this video. Until it expires a
+/// link works for whoever holds it (like any bearer link), so it lives only
+/// two hours and is made when the player opens, never put in the catalogue.
+pub mod media {
+    use base64::Engine;
+    use uuid::Uuid;
+
+    use crate::notifications::preferences::hmac_sha256;
+
+    /// How long a link works.
+    pub const TTL_SECONDS: i64 = 2 * 60 * 60;
+    const KEY_LABEL: &[u8] = b"afifa-help-media-key-v1";
+    const CONTEXT: &str = "afifa-help-media-v1";
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Kind {
+        Video,
+        Captions,
+    }
+
+    impl Kind {
+        pub fn as_str(self) -> &'static str {
+            match self {
+                Kind::Video => "video",
+                Kind::Captions => "captions",
+            }
+        }
+
+        pub fn parse(s: &str) -> Option<Kind> {
+            match s {
+                "video" => Some(Kind::Video),
+                "captions" => Some(Kind::Captions),
+                _ => None,
+            }
+        }
+    }
+
+    fn signature(secret: &str, video: Uuid, kind: Kind, user: Option<Uuid>, expires: i64) -> String {
+        let key = hmac_sha256(secret.as_bytes(), KEY_LABEL);
+        let user = user.map(|u| u.to_string()).unwrap_or_else(|| "-".into());
+        let msg = format!("{CONTEXT}|{video}|{}|{user}|{expires}", kind.as_str());
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hmac_sha256(&key, msg.as_bytes()))
+    }
+
+    /// The path and query of a link (same origin as the API).
+    pub fn link(secret: &str, video: Uuid, kind: Kind, user: Option<Uuid>, expires: i64) -> String {
+        let sig = signature(secret, video, kind, user, expires);
+        let u = user.map(|u| format!("u={u}&")).unwrap_or_default();
+        format!("/api/help/media/{video}/{}?{u}e={expires}&s={sig}", kind.as_str())
+    }
+
+    /// Whether `sig` is this link's signature and `expires` is still ahead
+    /// of `now` (unix seconds).
+    pub fn verify(secret: &str, video: Uuid, kind: Kind, user: Option<Uuid>, expires: i64, sig: &str, now: i64) -> bool {
+        if expires <= now || expires > now + TTL_SECONDS + 60 {
+            return false;
+        }
+        let expected = signature(secret, video, kind, user, expires);
+        if expected.len() != sig.len() {
+            return false;
+        }
+        expected.bytes().zip(sig.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
 
-    // Synthetic 11-character IDs only; never a real video's ID.
-    const ID: &str = "AAAAAAAAAA1";
+    // Synthetic keys only; never a real video's file.
+    const KEY: &str = "ST/test-video-01";
 
     #[test]
-    fn video_id_from_links() {
-        assert_eq!(parse_video_id(ID).as_deref(), Some(ID));
-        for link in [
-            format!("https://www.youtube.com/watch?v={ID}"),
-            format!("https://youtube.com/watch?feature=share&v={ID}&t=5"),
-            format!("https://m.youtube.com/watch?v={ID}"),
-            format!("https://youtu.be/{ID}?si=xyz"),
-            format!("https://www.youtube.com/shorts/{ID}"),
-            format!("https://www.youtube.com/embed/{ID}?start=3"),
-            format!("https://www.youtube-nocookie.com/embed/{ID}"),
-            format!("youtu.be/{ID}"),
-            format!("  https://www.youtube.com/live/{ID}  "),
-        ] {
-            assert_eq!(parse_video_id(&link).as_deref(), Some(ID), "{link}");
+    fn file_keys() {
+        for ok in [KEY, "P/a", "ABC/AF-033-P21-join-link-meet", "T/x_y-Z9"] {
+            assert!(is_file_key(ok), "{ok}");
         }
-        for bad in ["", "short", "AAAAAAAAAA1X", "https://vimeo.com/AAAAAAAAAA1", "https://www.youtube.com/watch?v=bad", "AAAA AAAAAA"] {
-            assert_eq!(parse_video_id(bad), None, "{bad}");
+        for bad in ["", "ST", "ST/", "/x", "st/x", "ABCD/x", "ST/../x", "ST/a/b", "ST/a.mp4", "ST/-x", "ST/a b", "..", "ST/..", "ST\\x"] {
+            assert!(!is_file_key(bad), "{bad}");
         }
+        assert_eq!(parse_file_key(" ST/test-video-01.mp4 ").as_deref(), Some(KEY));
+        assert_eq!(parse_file_key("ST\\test-video-01").as_deref(), Some(KEY));
+        assert_eq!(parse_file_key("../etc/passwd"), None);
+        let dir = MediaDir::new("/srv/v");
+        assert_eq!(dir.video_path(KEY), Some(std::path::Path::new("/srv/v").join("ST").join("test-video-01.mp4")));
+        assert_eq!(dir.captions_path(KEY), Some(std::path::Path::new("/srv/v").join("ST").join("test-video-01.vtt")));
+        assert_eq!(dir.video_path("ST/../x"), None);
+    }
+
+    #[test]
+    fn media_links() {
+        use media::{link, verify, Kind, TTL_SECONDS};
+        let (secret, video, user, now) = ("secret-a", Uuid::new_v4(), Some(Uuid::new_v4()), 1_900_000_000);
+        let exp = now + TTL_SECONDS;
+        let l = link(secret, video, Kind::Video, user, exp);
+        assert!(l.starts_with(&format!("/api/help/media/{video}/video?u={}&e={exp}&s=", user.unwrap())), "{l}");
+        let sig = l.rsplit_once("s=").unwrap().1.to_string();
+        assert!(verify(secret, video, Kind::Video, user, exp, &sig, now));
+        // Another secret, video, kind, user or expiry; expired; too far ahead.
+        assert!(!verify("secret-b", video, Kind::Video, user, exp, &sig, now));
+        assert!(!verify(secret, Uuid::new_v4(), Kind::Video, user, exp, &sig, now));
+        assert!(!verify(secret, video, Kind::Captions, user, exp, &sig, now));
+        assert!(!verify(secret, video, Kind::Video, None, exp, &sig, now));
+        assert!(!verify(secret, video, Kind::Video, user, exp + 1, &sig, now));
+        assert!(!verify(secret, video, Kind::Video, user, exp, &sig, exp));
+        let far = now + TTL_SECONDS * 10;
+        let far_sig = link(secret, video, Kind::Video, user, far).rsplit_once("s=").unwrap().1.to_string();
+        assert!(!verify(secret, video, Kind::Video, user, far, &far_sig, now));
+        // A public link names no user.
+        let p = link(secret, video, Kind::Captions, None, exp);
+        assert!(!p.contains("u="), "{p}");
+        let psig = p.rsplit_once("s=").unwrap().1.to_string();
+        assert!(verify(secret, video, Kind::Captions, None, exp, &psig, now));
     }
 
     #[test]
@@ -789,17 +952,17 @@ mod tests {
         assert_eq!(validate(&with("audience", json!("admin")), false), Err(Invalid(ERR_INVALID_AUDIENCE)));
         assert_eq!(validate(&with("group_key", json!("x")), false), Err(Invalid(ERR_INVALID_GROUP)));
         assert_eq!(validate(&with("title_ar", json!("ا")), false), Err(Invalid(ERR_INVALID_TITLE)));
-        assert_eq!(validate(&with("youtube_id", json!("nope")), false), Err(Invalid(ERR_INVALID_VIDEO_ID)));
+        assert_eq!(validate(&with("file_key", json!("../x")), false), Err(Invalid(ERR_INVALID_FILE_KEY)));
         assert_eq!(validate(&with("duration_seconds", json!(0)), false), Err(Invalid(ERR_INVALID_DURATION)));
-        assert_eq!(validate(&with("status", json!("published")), false), Err(Invalid(ERR_PUBLISHED_NEEDS_ID)));
+        assert_eq!(validate(&with("status", json!("published")), false), Err(Invalid(ERR_PUBLISHED_NEEDS_FILE)));
         assert_eq!(validate(&with("status", json!("published")), true).unwrap().status, "hidden");
         let published = {
             let mut b = with("status", json!("published"));
-            b.insert("youtube_id".into(), json!(format!("https://youtu.be/{ID}")));
+            b.insert("file_key".into(), json!(format!("{KEY}.mp4")));
             b
         };
         let v = validate(&published, false).unwrap();
-        assert_eq!((v.status.as_str(), v.youtube_id.as_deref()), ("published", Some(ID)));
+        assert_eq!((v.status.as_str(), v.file_key.as_deref()), ("published", Some(KEY)));
 
         let screens = |s: Value| with("screens", s);
         assert_eq!(validate(&screens(json!([{"key": "Bad Key"}])), false), Err(Invalid(ERR_INVALID_SCREEN)));

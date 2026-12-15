@@ -7,15 +7,15 @@ import { AUDIENCE_RANK, type HelpScreen, type ReachAudience } from "../../data/h
 import type { AdminHelpVideo } from "../../data/helpVideos";
 
 /** A video that reaches users: published with a video ID. */
-export function isLive(v: Pick<AdminHelpVideo, "status" | "youtube_id">): boolean {
-  return v.status === "published" && Boolean(v.youtube_id);
+export function isLive(v: Pick<AdminHelpVideo, "status" | "file_key" | "file_present">): boolean {
+  return v.status === "published" && Boolean(v.file_key) && v.file_present;
 }
 
 export interface BareScreen {
   screen: HelpScreen;
   /** The roles that reach it and get no button there. */
   roles: ReachAudience[];
-  /** Codes of videos mapped to it that are not live yet (hidden or waiting for upload). */
+  /** Codes of videos mapped to it that are not live yet (hidden, no file, or the file not on the server). */
   pending: string[];
 }
 

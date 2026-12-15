@@ -2,8 +2,10 @@
 
 // AF-042 (plan 3.2): `/admin/help-videos`, the catalogue of help videos
 // (`operations_settings`: مدير النظام and مشرفة المنصة). Two tabs:
-// «الفيديوهات» (list, form, import, preview) and «تغطية الصفحات». A video
-// without a YouTube ID is listed as «بانتظار الرفع» and hidden from users.
+// «الفيديوهات» (list, form, import, preview) and «تغطية الصفحات». The videos
+// are files on our own server, named by a file key (`ST/AF-033-ST05-join`).
+// A video without a key («بلا ملف») or whose file is not on the server
+// («الملف غير موجود») is hidden from users.
 // Setting a video `public` is the super admin's (`app_settings`).
 
 import { useMemo, useState, type FormEvent } from "react";
@@ -21,6 +23,7 @@ import {
   HELP_GROUPS,
   helpVideoError,
   parseDuration,
+  parseFileKey,
   useAdminHelpVideos,
   useDeleteHelpVideo,
   useImportHelpVideos,
@@ -31,7 +34,6 @@ import {
   type HelpVideoInput,
   type ImportReport,
 } from "../../data/helpVideos";
-import { parseVideoId } from "../../lib/youtubeId";
 import { can } from "../../lib/permissions";
 import { useAuthStore } from "../../stores/authStore";
 import { HelpCoverageTab } from "./HelpCoverageTab";
@@ -51,7 +53,7 @@ interface FormState {
   title_en: string;
   summary_ar: string;
   summary_en: string;
-  link: string;
+  fileKey: string;
   audience: HelpAudience;
   group_key: string;
   sort_order: string;
@@ -71,7 +73,7 @@ function toForm(v: AdminHelpVideo | null): FormState {
     title_en: v?.title_en ?? "",
     summary_ar: v?.summary_ar ?? "",
     summary_en: v?.summary_en ?? "",
-    link: v?.youtube_id ?? "",
+    fileKey: v?.file_key ?? "",
     audience: v?.audience ?? "student",
     group_key: v?.group_key ?? "start",
     sort_order: String(v?.sort_order ?? 10),
@@ -91,9 +93,9 @@ export function formToInput(f: FormState): { input: HelpVideoInput } | { error: 
   if (!/^[A-Z]{1,3}\d{2,3}$/.test(f.code.trim())) return { error: "help.admin.errors.invalid_code" };
   if (f.title_ar.trim().length < 2) return { error: "help.admin.errors.invalid_title" };
   if (!duration || duration < 1) return { error: "help.admin.errors.invalid_duration" };
-  const id = f.link.trim() ? parseVideoId(f.link) : null;
-  if (f.link.trim() && !id) return { error: "help.admin.errors.invalid_video_id" };
-  if (f.status === "published" && !id) return { error: "help.admin.errors.published_requires_video_id" };
+  const fileKey = f.fileKey.trim() ? parseFileKey(f.fileKey) : null;
+  if (f.fileKey.trim() && !fileKey) return { error: "help.admin.errors.invalid_file_key" };
+  if (f.status === "published" && !fileKey) return { error: "help.admin.errors.published_requires_file" };
   const screens = [];
   const seen = new Set<string>();
   for (const [i, row] of f.screens.entries()) {
@@ -121,7 +123,7 @@ export function formToInput(f: FormState): { input: HelpVideoInput } | { error: 
       summary_ar: opt(f.summary_ar),
       summary_en: opt(f.summary_en),
       keywords: f.keywords.trim(),
-      youtube_id: id,
+      file_key: fileKey,
       orientation: f.orientation,
       duration_seconds: duration,
       status: f.status,
@@ -131,10 +133,13 @@ export function formToInput(f: FormState): { input: HelpVideoInput } | { error: 
   };
 }
 
-function StatusBadge({ v }: { v: Pick<AdminHelpVideo, "status" | "youtube_id"> }) {
+function StatusBadge({ v }: { v: Pick<AdminHelpVideo, "status" | "file_key" | "file_present"> }) {
   const { t } = useTranslation();
-  if (!v.youtube_id) {
-    return <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">{t("help.admin.status.waiting")}</span>;
+  if (!v.file_key) {
+    return <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">{t("help.admin.status.noFile")}</span>;
+  }
+  if (!v.file_present) {
+    return <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-800">{t("help.admin.status.fileMissing")}</span>;
   }
   if (v.status === "hidden") {
     return <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">{t("help.admin.status.hidden")}</span>;
@@ -174,17 +179,18 @@ function VideoForm({ video, onClose }: { video: AdminHelpVideo | null; onClose: 
   }, [f.screens]);
   const publicLocked = !superAdmin && (video?.audience === "public" || f.audience === "public");
 
+  // The file the server has for the saved row (hidden ones too).
   function preview(start: number) {
-    const id = parseVideoId(f.link);
-    if (!id) {
-      setError(t("help.admin.errors.preview_needs_id"));
+    if (!video?.file_present || parseFileKey(f.fileKey) !== video.file_key) {
+      setError(t("help.admin.errors.preview_needs_file"));
       return;
     }
     openPlayer([
       {
         start,
+        preview: true,
         video: {
-          id: video?.id ?? "preview",
+          id: video.id,
           code: f.code,
           audience: f.audience,
           group_key: f.group_key,
@@ -195,8 +201,6 @@ function VideoForm({ video, onClose }: { video: AdminHelpVideo | null; onClose: 
           summary_ar: f.summary_ar || null,
           summary_en: f.summary_en || null,
           keywords: "",
-          provider: "youtube",
-          youtube_id: id,
           orientation: f.orientation,
           duration_seconds: parseDuration(f.duration) ?? 1,
           watched: false,
@@ -266,15 +270,24 @@ function VideoForm({ video, onClose }: { video: AdminHelpVideo | null; onClose: 
         <textarea className={`${field} h-20 py-2`} dir="ltr" value={f.summary_en} onChange={(e) => set("summary_en", e.target.value)} />
       </label>
       <label className="block">
-        <span className={label}>{t("help.admin.form.link")}</span>
+        <span className={label}>{t("help.admin.form.fileKey")}</span>
         <div className="flex gap-2">
-          <input className={field} dir="ltr" value={f.link} onChange={(e) => set("link", e.target.value)} placeholder={t("help.admin.form.linkPlaceholder")} />
+          <input className={field} dir="ltr" value={f.fileKey} onChange={(e) => set("fileKey", e.target.value)} placeholder="ST/AF-033-ST05-join" />
           <Button type="button" variant="outline" onClick={() => preview(0)}>
             <Play className="h-4 w-4" aria-hidden />
             {t("help.admin.form.preview")}
           </Button>
         </div>
-        <span className="mt-1 block text-xs text-[var(--color-text-muted)]">{t("help.admin.form.linkHint")}</span>
+        <span className="mt-1 block text-xs text-[var(--color-text-muted)]">{t("help.admin.form.fileKeyHint")}</span>
+        {video?.file_key ? (
+          <span className={`mt-1 block text-xs ${video.file_present ? "text-[#2E7D32]" : "text-red-700"}`} data-testid="help-file-state">
+            {video.file_present
+              ? video.captions_present
+                ? t("help.admin.form.fileOnServer")
+                : t("help.admin.form.fileOnServerNoCaptions")
+              : t("help.admin.form.fileNotOnServer")}
+          </span>
+        ) : null}
       </label>
       <div className="grid gap-3 sm:grid-cols-4">
         <label className="block">
@@ -436,13 +449,19 @@ function ImportForm({ onClose }: { onClose: () => void }) {
         </p>
       ) : null}
       {report ? (
-        <div className="rounded-lg bg-[var(--color-primary-tint)] p-3 text-sm" role="status">
+        <div className="space-y-1 rounded-lg bg-[var(--color-primary-tint)] p-3 text-sm" role="status">
           {t("help.admin.import.done", {
             created: report.created.length,
             updated: report.updated.length,
             unchanged: report.unchanged.length,
-            waiting: report.waiting_for_upload.length,
+            noFile: report.without_file.length,
+            missing: report.file_missing.length,
           })}
+          {report.file_missing.length > 0 ? (
+            <p className="text-xs text-red-800" dir="ltr">
+              {report.file_missing.join(" · ")}
+            </p>
+          ) : null}
         </div>
       ) : null}
       <div className="flex gap-2">
@@ -464,8 +483,9 @@ export function HelpVideosAdminPage() {
   const { data: videos = [], isLoading } = useAdminHelpVideos();
   const [editing, setEditing] = useState<AdminHelpVideo | "new" | null>(null);
   const [importing, setImporting] = useState(false);
-  const waiting = videos.filter((v) => !v.youtube_id).length;
-  const published = videos.filter((v) => v.status === "published" && v.youtube_id).length;
+  const noFile = videos.filter((v) => !v.file_key).length;
+  const missing = videos.filter((v) => v.file_key && !v.file_present).length;
+  const published = videos.filter((v) => v.status === "published" && v.file_key && v.file_present).length;
 
   return (
     <PageShell
@@ -486,7 +506,7 @@ export function HelpVideosAdminPage() {
       }
     >
       <p className="text-sm text-[var(--color-text-muted)]">
-        {t("help.admin.counts", { total: videos.length, published, waiting })}
+        {t("help.admin.counts", { total: videos.length, published, missing, noFile })}
       </p>
       <Tabs defaultValue="videos">
         <TabsList>
