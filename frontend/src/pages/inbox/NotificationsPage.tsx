@@ -6,15 +6,32 @@
 
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { BellOff, CalendarClock, ClipboardCheck, MapPin, PenLine, UserRoundSearch, UsersRound } from "lucide-react";
+import {
+  AlarmClock,
+  BellOff,
+  CalendarClock,
+  ClipboardCheck,
+  ClipboardList,
+  Mail,
+  MapPin,
+  PenLine,
+  RefreshCw,
+  ShieldAlert,
+  UserRoundSearch,
+  UserRoundX,
+  UsersRound,
+} from "lucide-react";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Button } from "../../components/ui/Button";
 import { cn } from "@/lib/utils";
-import { entryLink, entrySessions, useInbox, useMarkAllRead, useMarkRead, type InboxEntry } from "../../data/inbox";
+import { entryActions, entryLink, entrySessions, useInbox, useMarkAllRead, useMarkRead, type InboxEntry } from "../../data/inbox";
+import { can } from "../../lib/permissions";
+import { useAuthStore } from "../../stores/authStore";
 import { formatAgeSince, formatDayTime } from "../../components/attendance/format";
 import { sheetLabel } from "../../components/attendance/AttendanceSheetPanel";
+import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 
 const ICONS = {
   title_reminder: PenLine,
@@ -24,7 +41,31 @@ const ICONS = {
   change_request_decided: CalendarClock,
   series_seat: UsersRound,
   place_changed: MapPin,
+  session_reminder_a: AlarmClock,
+  session_reminder_b: AlarmClock,
+  reminder_forecast: Mail,
+  email_month_80: Mail,
+  google_grants: ShieldAlert,
+  meet_space_replaced: RefreshCw,
+  meet_attendance_auto_confirmed: ClipboardCheck,
+  meet_attendance_left: ClipboardList,
+  meet_attendance_unregistered: UserRoundX,
 } as const;
+
+const num = (v: unknown): number => (typeof v === "number" ? v : 0);
+
+/** AF-036: the time of a حلقة in its own zone, «الساعة 7:30 م». */
+function timeIn(iso: string, tz: string | undefined, lang: string): string {
+  try {
+    return new Intl.DateTimeFormat(intlLocaleForAppLanguage(lang), {
+      hour: "numeric",
+      minute: "2-digit",
+      ...(tz ? { timeZone: tz } : {}),
+    }).format(new Date(iso));
+  } catch {
+    return "";
+  }
+}
 
 /** AF-024 phase E: «تطلب … تغيير موعد / إلغاء …» and «قُبل / رُفض طلبك». */
 function ChangeRequestEntry({ entry, lang }: { entry: InboxEntry; lang: string }) {
@@ -67,6 +108,36 @@ function ChangeRequestEntry({ entry, lang }: { entry: InboxEntry; lang: string }
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/**
+ * W3 (B2's `meet_space_replaced`): Google lost her room and Afifa made another
+ * (the Afifa link is unchanged), or she is the series' new أميرة and a room was
+ * made for her, or not (she connects Google first). Never a Meet address.
+ */
+function ReplacedEntry({ entry, lang }: { entry: InboxEntry; lang: string }) {
+  const { t } = useTranslation();
+  const p = entry.payload;
+  const room = str(p.room_name);
+  const head =
+    p.reason === "teacher_changed"
+      ? p.made === true
+        ? "inbox.kinds.meet_space_teacher_made"
+        : "inbox.kinds.meet_space_teacher_not_made"
+      : p.reason === "no_permission"
+        ? "inbox.kinds.meet_space_no_permission"
+        : "inbox.kinds.meet_space_lost";
+  const at = str(p.scheduled_at);
+  return (
+    <>
+      <p className="font-medium">{t(head, { room })}</p>
+      {p.scope === "session" && at ? (
+        <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+          {t("inbox.kinds.meet_space_for_session", { when: formatDayTime(at, str(p.timezone) || "Asia/Muscat", lang) })}
+        </p>
+      ) : null}
+    </>
+  );
+}
 
 function EntryText({ entry, lang }: { entry: InboxEntry; lang: string }) {
   const { t } = useTranslation();
@@ -141,6 +212,77 @@ function EntryText({ entry, lang }: { entry: InboxEntry; lang: string }) {
         </>
       );
     }
+    // AF-036 (plan 13.3): the same title as the e-mail; the حلقة below it.
+    case "session_reminder_a":
+    case "session_reminder_b": {
+      const p = entry.payload;
+      const at = str(p.scheduled_at);
+      const time = at ? timeIn(at, str(p.timezone) || undefined, lang) : "";
+      const minutes = num(p.minutes);
+      const head =
+        entry.kind === "session_reminder_a"
+          ? time
+            ? t("inbox.kinds.session_reminder_a_time", { time })
+            : t("inbox.kinds.session_reminder_a")
+          : minutes > 0
+            ? t("inbox.kinds.session_reminder_b_minutes", { count: minutes })
+            : t("inbox.kinds.session_reminder_b");
+      return (
+        <>
+          <p className="font-medium">{head}</p>
+          <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+            <bdi>{str(p.room_name)}</bdi>
+            {p.title || typeof p.sequence_no === "number" ? (
+              <>
+                {" "}
+                · <bdi>{sheetLabel(t, (p.title as string | null) ?? null, (p.sequence_no as number | null) ?? null)}</bdi>
+              </>
+            ) : null}
+          </p>
+        </>
+      );
+    }
+    case "reminder_forecast":
+      return (
+        <>
+          <p className="font-medium">{t("inbox.kinds.reminder_forecast")}</p>
+          <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+            {t("inbox.kinds.reminder_forecast_detail", { needed: num(entry.payload.total), budget: num(entry.payload.allowance) })}
+          </p>
+        </>
+      );
+    case "email_month_80":
+      return (
+        <>
+          <p className="font-medium">{t("inbox.kinds.email_month_80")}</p>
+          <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+            {t("inbox.kinds.email_month_80_detail", { sent: num(entry.payload.sent), budget: num(entry.payload.budget) })}
+          </p>
+        </>
+      );
+    case "google_grants": {
+      const p = entry.payload;
+      const n = num(p.count) || num(p.threshold);
+      const cap = num(p.cap) || 100;
+      return (
+        <p className="font-medium">
+          {t(p.guard === true ? "inbox.kinds.google_grants_guard" : "inbox.kinds.google_grants", { n, cap })}
+        </p>
+      );
+    }
+    case "meet_space_replaced":
+      return <ReplacedEntry entry={entry} lang={lang} />;
+    // W3 (B3): the payloads carry ids and counts only (no series name or time).
+    case "meet_attendance_auto_confirmed":
+      return (
+        <p className="font-medium">
+          {t("att.meet.autoConfirmedNote", { present: num(entry.payload.present), absent: num(entry.payload.absent) })}
+        </p>
+      );
+    case "meet_attendance_left":
+      return <p className="font-medium">{t("att.meet.reminderLeft", { count: num(entry.payload.left) })}</p>;
+    case "meet_attendance_unregistered":
+      return <p className="font-medium">{t("att.meet.notRegisteredNote")}</p>;
     default:
       return <p className="font-medium">{t("inbox.kinds.other")}</p>;
   }
@@ -153,12 +295,14 @@ export function NotificationsPage() {
   const inbox = useInbox();
   const markRead = useMarkRead();
   const markAll = useMarkAllRead();
+  const user = useAuthStore((s) => s.user);
+  const mayEditSeries = can(user, "room_edit");
   const items = inbox.data?.items ?? [];
   const unread = inbox.data?.unread ?? 0;
 
-  const open = (e: InboxEntry) => {
+  const open = (e: InboxEntry, to: string = entryLink(e)) => {
     if (!e.read_at) markRead.mutate(e.id);
-    void navigate(entryLink(e));
+    void navigate(to);
   };
 
   return (
@@ -190,17 +334,15 @@ export function NotificationsPage() {
           <ul className="divide-y divide-border" data-testid="inbox-list">
             {items.map((e) => {
               const Icon = ICONS[e.kind as keyof typeof ICONS] ?? ClipboardCheck;
+              const actions = entryActions(e, mayEditSeries);
               return (
-                <li key={e.id}>
+                <li key={e.id} className={cn(!e.read_at && "bg-primary/5")}>
                   <button
                     type="button"
                     onClick={() => open(e)}
                     data-testid={`inbox-entry-${e.id}`}
                     data-unread={e.read_at ? undefined : "true"}
-                    className={cn(
-                      "flex w-full items-start gap-3 p-3 text-start hover:bg-muted/50",
-                      !e.read_at && "bg-primary/5",
-                    )}
+                    className="flex w-full items-start gap-3 p-3 text-start hover:bg-muted/50"
                   >
                     <Icon className="mt-1 size-5 shrink-0 text-[var(--color-text-muted)]" aria-hidden />
                     <span className="min-w-0 flex-1">
@@ -212,6 +354,23 @@ export function NotificationsPage() {
                     </span>
                     {!e.read_at ? <span className="mt-2 size-2 shrink-0 rounded-full bg-primary" aria-hidden /> : null}
                   </button>
+                  {actions.length > 0 ? (
+                    <div className="flex flex-wrap gap-2 px-3 pb-3 ps-11" data-testid={`inbox-actions-${e.id}`}>
+                      {actions.map((a) => (
+                        <Button
+                          key={a.key}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="min-h-10"
+                          data-testid={`inbox-action-${a.key}-${e.id}`}
+                          onClick={() => open(e, a.to)}
+                        >
+                          {t(a.label)}
+                        </Button>
+                      ))}
+                    </div>
+                  ) : null}
                 </li>
               );
             })}

@@ -27,9 +27,9 @@ impl Bucket {
         self.last = now;
     }
 
-    /// Time until one token is available.
-    fn wait(&self, capacity: f64) -> Duration {
-        let missing = (1.0 - self.tokens).max(0.0);
+    /// Time until `need` tokens are available.
+    fn wait(&self, capacity: f64, need: f64) -> Duration {
+        let missing = (need - self.tokens).max(0.0);
         Duration::from_secs_f64(missing * 60.0 / capacity)
     }
 }
@@ -56,18 +56,34 @@ impl RateLimiter {
 
     /// Take one call for `user`, or say how long to wait.
     pub fn try_take(&mut self, user: Uuid, now: Instant) -> Result<(), Duration> {
+        self.try_take_keeping(user, 0.0, now)
+    }
+
+    /// Take one call for `user` only while `keep` calls stay in her bucket
+    /// (and in the global one) afterwards, or say how long to wait. AF-035
+    /// fix pass 1 (review 3): the Meet attendance reader leaves a share of
+    /// her minute to the start, the check and «رابط جديد». `keep` is capped
+    /// at half a bucket so a small bucket still lets the reader through.
+    pub fn try_take_keeping(
+        &mut self,
+        user: Uuid,
+        keep: f64,
+        now: Instant,
+    ) -> Result<(), Duration> {
         let per_user = self.per_user;
+        let keep_user = keep.clamp(0.0, (per_user / 2.0).floor());
+        let keep_total = keep.clamp(0.0, (self.total / 2.0).floor());
         self.global.refill(self.total, now);
         let bucket = self
             .users
             .entry(user)
             .or_insert_with(|| Bucket::full(per_user, now));
         bucket.refill(per_user, now);
-        if bucket.tokens < 1.0 {
-            return Err(bucket.wait(per_user));
+        if bucket.tokens < 1.0 + keep_user {
+            return Err(bucket.wait(per_user, 1.0 + keep_user));
         }
-        if self.global.tokens < 1.0 {
-            return Err(self.global.wait(self.total));
+        if self.global.tokens < 1.0 + keep_total {
+            return Err(self.global.wait(self.total, 1.0 + keep_total));
         }
         bucket.tokens -= 1.0;
         self.global.tokens -= 1.0;
@@ -93,6 +109,27 @@ mod tests {
         assert!(l.try_take(Uuid::new_v4(), t0).is_ok());
         // 20 s later one call is back.
         assert!(l.try_take(u, t0 + Duration::from_secs(20)).is_ok());
+    }
+
+    #[test]
+    fn keeping_a_share_leaves_it_to_the_other_calls() {
+        let mut l = RateLimiter::new(60, 1000);
+        let t0 = Instant::now();
+        let u = Uuid::new_v4();
+        let mut taken = 0;
+        while l.try_take_keeping(u, 10.0, t0).is_ok() {
+            taken += 1;
+        }
+        assert_eq!(taken, 50, "the reader stops with 10 left");
+        for _ in 0..10 {
+            assert!(l.try_take(u, t0).is_ok(), "the start still gets its calls");
+        }
+        assert!(l.try_take(u, t0).is_err());
+        // A small bucket: the share is at most half of it.
+        let mut small = RateLimiter::new(4, 1000);
+        assert!(small.try_take_keeping(u, 10.0, t0).is_ok());
+        assert!(small.try_take_keeping(u, 10.0, t0).is_ok());
+        assert!(small.try_take_keeping(u, 10.0, t0).is_err());
     }
 
     #[test]

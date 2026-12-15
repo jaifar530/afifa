@@ -676,15 +676,19 @@ async fn f05_series_preview_and_kept_halaqat_in_the_mail() {
     assert!(text.contains("تبقى"), "{text}");
 }
 
-/// The job clock of finding 6: half an hour before a حلقة.
+/// The job clock of finding 6: ten minutes before an online حلقة (AF-036:
+/// its reminder is stage B now; the 60-minute course reminder is gone).
 async fn queue_reminder(f: &Fx, session_at: DateTime<Utc>, session: Uuid, student: U) -> Uuid {
-    maqraa::notifications::course_jobs::run(&f.pool, &f.cfg, session_at - Duration::minutes(30)).await.unwrap();
-    let id: Option<Uuid> = sqlx::query_scalar("SELECT notification_id FROM reminder_claims WHERE claim_key = $1")
-        .bind(format!("course_reminder:{session}:{}", student.id))
-        .fetch_optional(&f.pool)
-        .await
-        .unwrap()
-        .flatten();
+    maqraa::notifications::reminders::run_stage_b(&f.pool, &f.cfg, session_at - Duration::minutes(10)).await.unwrap();
+    let id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT notification_id FROM reminder_claims WHERE kind = 'remind_b' AND session_id = $1 AND user_id = $2",
+    )
+    .bind(session)
+    .bind(student.id)
+    .fetch_optional(&f.pool)
+    .await
+    .unwrap()
+    .flatten();
     let id = id.expect("a queued reminder linked to its claim");
     assert_eq!(notification_status(f, id).await, "queued");
     id

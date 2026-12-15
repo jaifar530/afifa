@@ -493,9 +493,11 @@ async fn t_title_one_digest_per_day_and_runs_twice_send_once() {
 // Student reminders (B8)
 // ---------------------------------------------------------------------------
 
-/// In a course series one reminder per حلقة and student: online 1 hour
-/// before, حضوري at 20:00 the evening before with the place; a free room
-/// keeps its two (24 h and 1 h); teachers keep theirs; AF-013 respected.
+/// In a course series one reminder per حلقة and student for حضوري: at 20:00
+/// the evening before with the place. AF-036: an online حلقة, course or free,
+/// has stage A (3 hours before) and stage B (15 minutes before) for the
+/// students and the أميرة in place of the old 1-hour (course) and
+/// 24-hour/1-hour (free) reminders; AF-013 respected.
 #[tokio::test]
 async fn t_student_reminder_once_per_halqa_and_free_rooms_unchanged() {
     let _g = lock().lock().await;
@@ -514,17 +516,22 @@ async fn t_student_reminder_once_per_halqa_and_free_rooms_unchanged() {
     f.enrol(online, &[St1, St3]).await;
     let at = mct(2030, 4, 7, 20, 0);
     f.session(online, at, 14).await;
-    for m in [26 * 60, 23 * 60, 120, 61] {
+    for m in [26 * 60, 23 * 60, 240, 181] {
         f.run(at - Duration::minutes(m)).await;
     }
-    assert_eq!(f.mails("session_reminder", St1).await, 0, "nothing before the hour");
+    assert_eq!(f.mails("session_reminder", St1).await, 0, "nothing before stage A");
+    f.run(at - Duration::minutes(180)).await;
+    f.run(at - Duration::minutes(120)).await;
     f.run(at - Duration::minutes(60)).await;
     f.run(at - Duration::minutes(30)).await;
+    assert_eq!(f.mails("session_reminder", St1).await, 1, "stage A, 3 hours before");
+    f.run(at - Duration::minutes(15)).await;
     f.run(at - Duration::minutes(5)).await;
-    assert_eq!(f.mails("session_reminder", St1).await, 1, "one, an hour before");
+    assert_eq!(f.mails("session_reminder", St1).await, 2, "stage B, 15 minutes before");
     assert_eq!(f.mails("session_reminder", St3).await, 0, "AF-013: switched off");
-    // Teacher reminders unchanged: 24 h and 1 h.
+    // AF-036 (R7): the أميرة's two stages, no nudge.
     assert_eq!(f.mails("session_reminder", T1).await, 2);
+    assert_eq!(f.mails("teacher_session_nudge", T1).await, 0);
 
     let in_person = f.series(T2, "in_person").await;
     f.enrol(in_person, &[St2]).await;
@@ -541,7 +548,7 @@ async fn t_student_reminder_once_per_halqa_and_free_rooms_unchanged() {
     assert!(body.contains("قاعة النور"), "the place: {body}");
     assert!(!body.contains("meet.google"), "{body}");
 
-    // A free room keeps today's two.
+    // AF-036: a free room has the same two stages.
     let free = f.free_room(T3).await;
     f.enrol(free, &[St4]).await;
     let at3 = mct(2030, 4, 11, 18, 0);
@@ -552,9 +559,11 @@ async fn t_student_reminder_once_per_halqa_and_free_rooms_unchanged() {
         .await
         .unwrap();
     f.run(at3 - Duration::hours(23)).await;
+    f.run(at3 - Duration::minutes(180)).await;
     f.run(at3 - Duration::minutes(50)).await;
-    f.run(at3 - Duration::minutes(20)).await;
-    assert_eq!(f.mails("session_reminder", St4).await, 2, "24 h and 1 h");
+    assert_eq!(f.mails("session_reminder", St4).await, 1, "stage A");
+    f.run(at3 - Duration::minutes(15)).await;
+    assert_eq!(f.mails("session_reminder", St4).await, 2, "stages A and B");
 }
 
 // ---------------------------------------------------------------------------

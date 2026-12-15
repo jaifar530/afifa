@@ -36,8 +36,48 @@ pub const KIND_CHANGE_REQUEST: &str = "change_request";
 /// AF-024 phase E: her change request was approved or rejected (`status`).
 pub const KIND_CHANGE_REQUEST_DECIDED: &str = "change_request_decided";
 
+/// AF-036: a reminder before a حلقة (stage A, hours before; stage B,
+/// minutes before): `{session_id, room_id, room_name, title, sequence_no,
+/// scheduled_at, timezone, stage, link: "/j/<code>", join_url, audience:
+/// student|teacher, students, minutes}`. Never a Meet address.
+pub const KIND_SESSION_REMINDER_A: &str = "session_reminder_a";
+pub const KIND_SESSION_REMINDER_B: &str = "session_reminder_b";
+/// AF-036 (R9), to the super admins: tomorrow's reminder e-mails exceed the
+/// day's allowance: `{date, total, allowance, a_mails, b_mails,
+/// without_mail, sessions_short}`.
+pub const KIND_REMINDER_FORECAST: &str = "reminder_forecast";
+/// AF-036, to the super admins: the month's e-mails passed 80% of
+/// `EMAIL_MONTHLY_BUDGET`: `{month, sent, budget}`.
+pub const KIND_EMAIL_MONTH_80: &str = "email_month_80";
+
+/// AF-035 (plan 5.7): Google grants of أميرات crossed a threshold while
+/// Google has not verified the app, for every super admin:
+/// `{count, threshold: 50 | 80, cap: 100, guard: bool}` (once per threshold).
+pub const KIND_GOOGLE_GRANTS: &str = "google_grants";
+
+/// AF-035 (plan 5.4, the check before a حلقة): Google no longer has her
+/// Meet room (not found, or no permission), so Afifa made a new one in her
+/// account and the link now leads to it. To the series' أميرة only (no
+/// e-mail): `{room_id, room_name, session_id, scheduled_at, timezone, scope:
+/// room|session, reason: not_found|no_permission}`. Never the address.
+pub const KIND_MEET_SPACE_REPLACED: &str = "meet_space_replaced";
+
+/// AF-035 (plan 5.9.4): the sheet confirmed itself from Google Meet's list,
+/// for the أميرة (`att.meet.autoConfirmedNote`): `{session_id, room_id,
+/// present, absent}`. Link `/sessions/{id}/attendance`.
+pub const KIND_MEET_ATTENDANCE_AUTO_CONFIRMED: &str = "meet_attendance_auto_confirmed";
+/// AF-035 (plan 5.9.6): AF-024's reminder moment, for a sheet read from
+/// Google with students left (`att.meet.reminderLeft`): `{session_id,
+/// room_id, left}`. Link `/sessions/{id}/attendance`.
+pub const KIND_MEET_ATTENDANCE_LEFT: &str = "meet_attendance_left";
+/// AF-035 (plan 5.8 point 5): someone not registered was in her حلقة («ليست
+/// من طالباتي», or the sheet closed by itself with unassigned participants;
+/// `att.meet.notRegisteredNote`): `{session_id, room_id}`. Link
+/// `/sessions/{id}/attendance`.
+pub const KIND_MEET_ATTENDANCE_UNREGISTERED: &str = "meet_attendance_unregistered";
+
 /// Every kind the website knows how to draw.
-pub const KINDS: [&str; 7] = [
+pub const KINDS: [&str; 16] = [
     KIND_TITLE_REMINDER,
     KIND_ATTENDANCE_DUE,
     KIND_ATTENDANCE_NOTICE,
@@ -45,6 +85,15 @@ pub const KINDS: [&str; 7] = [
     KIND_CHANGE_REQUEST_DECIDED,
     KIND_SERIES_SEAT,
     KIND_PLACE_CHANGED,
+    KIND_SESSION_REMINDER_A,
+    KIND_SESSION_REMINDER_B,
+    KIND_REMINDER_FORECAST,
+    KIND_EMAIL_MONTH_80,
+    KIND_GOOGLE_GRANTS,
+    KIND_MEET_SPACE_REPLACED,
+    KIND_MEET_ATTENDANCE_AUTO_CONFIRMED,
+    KIND_MEET_ATTENDANCE_LEFT,
+    KIND_MEET_ATTENDANCE_UNREGISTERED,
 ];
 
 /// Adds an entry for `user_id`. With a `dedupe_key` a second call for the

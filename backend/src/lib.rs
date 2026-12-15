@@ -51,6 +51,7 @@ pub mod recording;
 pub mod riwaya;
 pub mod rooms;
 pub mod services;
+pub mod session_life;
 pub mod text_policy;
 pub mod storage;
 pub mod support_contact;

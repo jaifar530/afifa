@@ -15,6 +15,7 @@ import { FormSelect } from "../../components/ui/select";
 import { AUDIT_ACTIONS, useAuditLog, type AuditAction, type AuditEntry } from "../../data/auditLog";
 import { ROLE_SWITCH_KEYS } from "../../data/roleSettings";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
+import i18n from "i18next";
 
 const AUDIT_TIME_ZONE = "Asia/Muscat";
 
@@ -34,8 +35,44 @@ function settingWord(t: TFunction, key: unknown): string {
   if (key === "support_whatsapp") return t("adminSettings.supportWhatsapp");
   if (key === "support_email") return t("adminSettings.supportEmail");
   if (key === "meet_delivery_enabled") return t("adminSettings.meetSwitch");
+  // AF-035 / AF-036: the Google card and the reminders card.
+  const af035 = AF035_SETTING_LABELS[key];
+  if (af035) return t(af035);
   if ((ROLE_SWITCH_KEYS as readonly string[]).includes(key)) return t(`rolePermissions.switches.${key}.label`);
   return key;
+}
+
+const AF035_SETTING_LABELS: Record<string, string> = {
+  meet_auto_mode: "adminGoogleSettings.meetAutoMode",
+  calendar_sync_mode: "adminGoogleSettings.calendarSyncMode",
+  google_testers: "adminGoogleSettings.testers",
+  google_verified: "adminGoogleSettings.verified",
+  google_cap_guard_lifted: "adminGoogleSettings.guardLifted",
+  meet_rest_access: "adminGoogleSettings.restAccess",
+  meet_attendance_enabled: "adminGoogleSettings.attendanceEnabled",
+  meet_attendance_auto_close_hours: "adminGoogleSettings.autoCloseHours",
+  meet_self_confirm_absent: "adminGoogleSettings.selfConfirm",
+  reminder_a_enabled: "adminReminders.stageA",
+  reminder_a_minutes: "adminReminders.stageA",
+  reminder_b_enabled: "adminReminders.stageB",
+  reminder_b_minutes: "adminReminders.stageB",
+};
+
+/** AF-035: a setting's value in words (enums by name, numbers as they are, lists by size). */
+function settingValueWord(t: TFunction, key: unknown, value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "number") return String(value);
+  if (Array.isArray(value)) return String(value.length);
+  if (typeof value === "string") {
+    if (key === "meet_auto_mode" || key === "calendar_sync_mode") {
+      return ["off", "testers", "on"].includes(value) ? t(`adminGoogleSettings.mode.${value}`) : value;
+    }
+    if (key === "meet_rest_access") {
+      return ["TRUSTED", "RESTRICTED", "none"].includes(value) ? t(`adminGoogleSettings.rest.${value}`) : value;
+    }
+    return value;
+  }
+  return String(value);
 }
 
 /** One line in words for the details of an entry. */
@@ -58,11 +95,12 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
     }
     case "setting_changed":
       // AF-031: the support number and address are text, not a switch.
-      if (typeof d.to === "string") {
+      // AF-035 / AF-036: also modes, numbers (minutes, hours) and the testers list.
+      if (typeof d.to !== "boolean") {
         return t("auditLog.details.settingValue", {
           name: settingWord(t, d.key),
-          from: String(d.from ?? "") || "—",
-          to: d.to || "—",
+          from: settingValueWord(t, d.key, d.from),
+          to: settingValueWord(t, d.key, d.to),
         });
       }
       return t(d.to ? "auditLog.details.settingOn" : "auditLog.details.settingOff", { name: settingWord(t, d.key) });
@@ -131,6 +169,23 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
     // AF-030: mode names only; the audit never holds a Meet link.
     case "venue_changed":
     case "session_venue_switched": {
+      // AF-035 (B1): a room made by Afifa is written as `venue_changed` with
+      // `link_source: "google"` (and `replaced` for «رابط جديد»). B2 adds a
+      // `reason` when the server made it: `lost` (Google no longer finds the
+      // old room) or `teacher_changed` (the series' new أميرة).
+      if (d.link_source === "google" && d.from === undefined && d.to === undefined) {
+        const head =
+          d.reason === "lost"
+            ? "auditLog.details.meetSpaceLost"
+            : d.reason === "teacher_changed"
+              ? "auditLog.details.meetSpaceTeacherChanged"
+              : d.replaced === true
+                ? "auditLog.actions.meet_space_replaced"
+                : "auditLog.actions.meet_space_created";
+        const parts = [t(head)];
+        parts.push(t(d.scope === "session" ? "auditLog.details.meetSpaceForSession" : "auditLog.details.meetSpaceForSeries"));
+        return parts.join(" · ");
+      }
       const parts = [t("auditLog.details.venueChanged", { from: venueWord(t, d.from), to: venueWord(t, d.to) })];
       if (d.apply_to_series === true) parts.push(t("auditLog.details.venueWholeSeries"));
       if (d.link_changed === true) parts.push(t("auditLog.details.meetLinkChanged"));
@@ -138,9 +193,41 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
     }
     case "join_code_regenerated":
       return t("auditLog.details.venueChanged", { from: String(d.from ?? ""), to: String(d.to ?? "") });
+    // AF-039: `{reason: "next_started", new_session_id, connected, …}`.
+    case "session_auto_completed": {
+      const parts = [t("auditLog.details.autoCompletedNext")];
+      if (typeof d.connected === "number") parts.push(t("auditLog.details.stillConnected", { n: d.connected }));
+      return parts.join(" · ");
+    }
+    // AF-035 (B2): `{reason: "teacher_in_meet", teacher_id, matched_by: owner | identity}`.
+    case "session_auto_started":
+      return d.matched_by === "identity"
+        ? t("auditLog.details.autoStartedIdentity")
+        : d.matched_by === "owner"
+          ? t("auditLog.details.autoStartedOwner")
+          : t("auditLog.details.autoStartedInMeet");
+    // AF-035: names from the build brief, in case the server writes them.
+    case "meet_space_created":
+    case "meet_space_replaced":
+    case "meet_space_retired":
+      return t(d.scope === "session" ? "auditLog.details.meetSpaceForSession" : "auditLog.details.meetSpaceForSeries");
+    case "google_connected":
+    case "google_disconnected":
+      return d.purpose === "meet" || d.scope === "meet"
+        ? t("auditLog.details.googleScopeMeet")
+        : d.purpose === "calendar" || d.scope === "calendar"
+          ? t("auditLog.details.googleScopeCalendar")
+          : "";
     default:
       return "";
   }
+}
+
+/** Who did it: the command line, the server itself (W3: B2's automatic rows), or the person. */
+export function auditActor(t: TFunction, e: AuditEntry): string {
+  if (!e.actor_id && e.actor_email === "cli") return t("auditLog.cli");
+  if (!e.actor_id && e.actor_email === "system") return t("auditLog.system");
+  return e.actor_name || e.actor_email;
 }
 
 function venueWord(t: TFunction, venue: unknown): string {
@@ -157,7 +244,11 @@ function attendanceWord(t: TFunction, status: unknown): string {
 }
 
 function actionWord(t: TFunction, action: string): string {
-  return (AUDIT_ACTIONS as readonly string[]).includes(action) ? t(`auditLog.actions.${action}`) : action;
+  // AF-035: labels also exist for actions the filter does not offer (names from the brief).
+  if ((AUDIT_ACTIONS as readonly string[]).includes(action) || i18n.exists(`auditLog.actions.${action}`)) {
+    return t(`auditLog.actions.${action}`);
+  }
+  return action;
 }
 
 export function AuditLogPage() {
@@ -226,7 +317,7 @@ export function AuditLogPage() {
         ) : (
           <ul className="divide-y divide-gray-100" data-testid="audit-log-list">
             {data?.items.map((e) => {
-              const who = e.actor_email === "cli" && !e.actor_id ? t("auditLog.cli") : e.actor_name || e.actor_email;
+              const who = auditActor(t, e);
               const details = auditDetails(t, e);
               return (
                 <li key={e.id} className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4" data-testid="audit-log-entry">

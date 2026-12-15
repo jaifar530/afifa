@@ -298,6 +298,7 @@ struct JobRow {
 struct CredRow {
     refresh_token_enc: Vec<u8>,
     status: String,
+    scopes: String,
 }
 
 #[derive(Debug)]
@@ -544,7 +545,7 @@ impl CalendarSync {
 
     async fn process_job(&self, job: &JobRow) -> JobOutcome {
         let cred: Option<CredRow> = match sqlx::query_as(
-            "SELECT refresh_token_enc, status FROM google_credentials WHERE user_id = $1",
+            "SELECT refresh_token_enc, status, scopes FROM google_credentials WHERE user_id = $1",
         )
         .bind(job.organizer_id)
         .fetch_optional(&self.db)
@@ -556,6 +557,11 @@ impl CalendarSync {
         let Some(cred) = cred.filter(|c| c.status == "active") else {
             return JobOutcome::Skipped("credential_inactive".into());
         };
+        // AF-035: a credential granted for Google Meet only has no calendar
+        // to write to; its jobs are skipped and the credential stays as it is.
+        if !oauth::scope_contains_calendar(Some(&cred.scopes)) {
+            return JobOutcome::Skipped("calendar_scope_missing".into());
+        }
         if self.cfg.token_key.is_none() {
             return JobOutcome::Retry {
                 delay: StdDuration::from_secs(300),
@@ -688,63 +694,7 @@ impl CalendarSync {
     }
 
     async fn process_revocations(&self) -> Result<usize, sqlx::Error> {
-        let Some(key) = self.cfg.token_key else {
-            return Ok(0);
-        };
-        let rows: Vec<(Uuid, Option<Uuid>, Vec<u8>, i32)> = sqlx::query_as(
-            "SELECT id, user_id, refresh_token_enc, attempts FROM google_token_revocations \
-             WHERE run_after <= now() ORDER BY created_at LIMIT 20",
-        )
-        .fetch_all(&self.db)
-        .await?;
-        let mut revoked = 0;
-        for (id, owner, blob, attempts) in rows {
-            // The token was encrypted for its owner (associated data).
-            let decrypted = match owner {
-                Some(owner) => crypto::decrypt_str(&key, owner, &blob),
-                None => Err(crypto::CryptoError::Decrypt),
-            };
-            let token = match decrypted {
-                Ok(t) => t,
-                Err(_) => {
-                    tracing::warn!(revocation = %id, "cannot decrypt a token queued for revocation; dropped");
-                    sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
-                        .bind(id)
-                        .execute(&self.db)
-                        .await?;
-                    continue;
-                }
-            };
-            match oauth::revoke_token(&self.http, &self.cfg, &token).await {
-                Ok(()) | Err(OAuthError::InvalidGrant) | Err(OAuthError::Rejected(_)) => {
-                    sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
-                        .bind(id)
-                        .execute(&self.db)
-                        .await?;
-                    revoked += 1;
-                }
-                Err(OAuthError::Transient(e)) => {
-                    if attempts + 1 >= MAX_ATTEMPTS {
-                        tracing::warn!(revocation = %id, error = %e, "token revocation gave up");
-                        sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
-                            .bind(id)
-                            .execute(&self.db)
-                            .await?;
-                    } else {
-                        sqlx::query(
-                            "UPDATE google_token_revocations SET attempts = attempts + 1, last_error = $2, \
-                             run_after = now() + make_interval(secs => $3::double precision) WHERE id = $1",
-                        )
-                        .bind(id)
-                        .bind(e)
-                        .bind(backoff_delay(attempts + 1).as_secs_f64())
-                        .execute(&self.db)
-                        .await?;
-                    }
-                }
-            }
-        }
-        Ok(revoked)
+        process_revocations(&self.db, &self.cfg, &self.http, None).await
     }
 
     // ─────────────── reconcile ───────────────
@@ -1707,6 +1657,77 @@ impl CalendarSync {
     }
 }
 
+/// Revokes at Google the refresh tokens queued by a disconnect (all due ones,
+/// or only `only_user`'s). Shared by the calendar worker and, AF-035, by the
+/// disconnect itself and the revocation loop that runs when Calendar is off
+/// but the Meet API is configured ([`super::spawn_background`]): Meet-only
+/// credentials are revoked without the calendar worker.
+pub async fn process_revocations(
+    db: &PgPool,
+    cfg: &GoogleConfig,
+    http: &reqwest::Client,
+    only_user: Option<Uuid>,
+) -> Result<usize, sqlx::Error> {
+    let Some(key) = cfg.token_key else {
+        return Ok(0);
+    };
+    let rows: Vec<(Uuid, Option<Uuid>, Vec<u8>, i32)> = sqlx::query_as(
+        "SELECT id, user_id, refresh_token_enc, attempts FROM google_token_revocations \
+         WHERE run_after <= now() AND ($1::uuid IS NULL OR user_id = $1) ORDER BY created_at LIMIT 20",
+    )
+    .bind(only_user)
+    .fetch_all(db)
+    .await?;
+    let mut revoked = 0;
+    for (id, owner, blob, attempts) in rows {
+        // The token was encrypted for its owner (associated data).
+        let decrypted = match owner {
+            Some(owner) => crypto::decrypt_str(&key, owner, &blob),
+            None => Err(crypto::CryptoError::Decrypt),
+        };
+        let token = match decrypted {
+            Ok(t) => t,
+            Err(_) => {
+                tracing::warn!(revocation = %id, "cannot decrypt a token queued for revocation; dropped");
+                sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
+                    .bind(id)
+                    .execute(db)
+                    .await?;
+                continue;
+            }
+        };
+        match oauth::revoke_token(http, cfg, &token).await {
+            Ok(()) | Err(OAuthError::InvalidGrant) | Err(OAuthError::Rejected(_)) => {
+                sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
+                    .bind(id)
+                    .execute(db)
+                    .await?;
+                revoked += 1;
+            }
+            Err(OAuthError::Transient(e)) => {
+                if attempts + 1 >= MAX_ATTEMPTS {
+                    tracing::warn!(revocation = %id, error = %e, "token revocation gave up");
+                    sqlx::query("DELETE FROM google_token_revocations WHERE id = $1")
+                        .bind(id)
+                        .execute(db)
+                        .await?;
+                } else {
+                    sqlx::query(
+                        "UPDATE google_token_revocations SET attempts = attempts + 1, last_error = $2, \
+                         run_after = now() + make_interval(secs => $3::double precision) WHERE id = $1",
+                    )
+                    .bind(id)
+                    .bind(e)
+                    .bind(backoff_delay(attempts + 1).as_secs_f64())
+                    .execute(db)
+                    .await?;
+                }
+            }
+        }
+    }
+    Ok(revoked)
+}
+
 /// Spawn the 10-second worker loop.
 pub fn spawn_worker(sync: Arc<CalendarSync>) {
     tracing::info!("Google Calendar sync worker started (poll interval 10s)");
@@ -2030,9 +2051,48 @@ impl<'a> Ctx<'a> {
 
     async fn insert(&mut self, body: &Value, conference: bool) -> Result<Value, SyncError> {
         match self.exec(Op::Insert(body, conference)).await? {
-            OpOut::Event(v) => Ok(v),
+            OpOut::Event(v) => self.without_conference(v, body).await,
             _ => unreachable!(),
         }
+    }
+
+    /// AF-035 (plan 6, step 2): every answer to an insert or a patch is
+    /// checked; an event Google gave a Meet conference (`hangoutLink` or
+    /// `conferenceData`) gets one clearing patch (`conferenceData: null`,
+    /// version 1, no e-mail to the guests), a log line and one more on the
+    /// admin card's counter. The answer of the clearing patch is not checked
+    /// again: exactly one patch per answer. A patch that is itself the
+    /// clearing (AF-030's) is not checked either.
+    async fn without_conference(&mut self, event: Value, sent: &Value) -> Result<Value, SyncError> {
+        let clearing = sent
+            .get("conferenceData")
+            .map(Value::is_null)
+            .unwrap_or(false);
+        if clearing || !super::calendar::has_conference(&event) {
+            return Ok(event);
+        }
+        let Some(id) = event.get("id").and_then(Value::as_str).map(str::to_string) else {
+            return Ok(event);
+        };
+        tracing::warn!(event = %id, organizer = %self.organizer, "Google added a Meet conference to an Afifa event; clearing it");
+        let body = serde_json::json!({ "conferenceData": null });
+        let cleared = match self
+            .exec(Op::Patch(&id, &body, true, SendUpdates::None))
+            .await?
+        {
+            OpOut::Event(v) => v,
+            _ => unreachable!(),
+        };
+        if let Err(e) = crate::app_settings::increment_i64(
+            &self.sync.db,
+            super::settings::CALENDAR_MEET_CLEARED_KEY,
+            1,
+        )
+        .await
+        {
+            tracing::warn!(error = %e, "could not count a cleared Meet conference");
+        }
+        Ok(cleared)
     }
 
     /// Patch with `sendUpdates=all`: guests hear about the change.
@@ -2048,7 +2108,7 @@ impl<'a> Ctx<'a> {
         send_updates: SendUpdates,
     ) -> Result<Value, SyncError> {
         match self.exec(Op::Patch(id, body, conference, send_updates)).await? {
-            OpOut::Event(v) => Ok(v),
+            OpOut::Event(v) => self.without_conference(v, body).await,
             _ => unreachable!(),
         }
     }

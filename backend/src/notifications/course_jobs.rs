@@ -2,10 +2,10 @@
 //! AF-024 phase D: the reminder jobs of the مقرر (build notes B5, B6, B8;
 //! study D8, D32, D33, D37). Every job takes `now`; `run-jobs --now` moves it.
 //!
-//! - **Course student reminder (B8):** one per حلقة and student in a course
-//!   series: online 1 hour before; حضوري at 20:00 (course zone) the evening
-//!   before, with the place. Rooms outside a مقرر keep their two reminders
-//!   (`scheduler.rs`).
+//! - **Course student reminder (B8):** one per حلقة and student in a حضوري
+//!   course series, at 20:00 (course zone) the evening before, with the
+//!   place. AF-036: online حلقات (course or free) have the two stages of
+//!   `reminders.rs` instead.
 //! - **Title reminders (R7, D8):** an untitled حلقة hits a stage 7, 4, 2, 1
 //!   and 0 days before its date (course zone); from 09:00 each أميرة gets one
 //!   e-mail listing the حلقات that hit a stage, and an in-app entry. Each
@@ -216,6 +216,7 @@ async fn course_student_reminders(
          JOIN enrollments e ON e.room_id = r.id AND e.status = 'approved' \
          JOIN users u ON u.id = e.student_id \
          WHERE s.status = 'scheduled' AND r.series_state = 'confirmed' AND r.is_active \
+         AND r.delivery_mode = 'in_person' \
          AND c.published_at IS NOT NULL AND c.archived_at IS NULL \
          AND u.email_verified_at IS NOT NULL \
          AND s.scheduled_at > $1 AND s.scheduled_at <= $1 + interval '36 hours' \
@@ -576,12 +577,24 @@ async fn attendance_teacher_reminders(
             continue;
         }
         let locale = r.teacher_language.as_str();
-        let vars = TemplateVars::new()
+        let mut vars = TemplateVars::new()
             .with("name", r.teacher_name.clone())
             .with("room_name", r.room_name.clone())
             .with("session_label", attendance::session_label(locale, r.title.as_deref(), r.sequence_no))
             .with("session_time", format_session_time(r.scheduled_at, locale, &r.timezone))
             .with("sheet_url", format!("{}/sessions/{}/attendance", base_url(config), r.session_id));
+        // AF-035 (plan 5.9.6): read from Google Meet with students left: the
+        // line says how many (`att.meet.reminderLeft`).
+        let left: i64 = sqlx::query_scalar(&format!(
+            "SELECT {} FROM sessions s WHERE s.id = $1",
+            crate::attendance::meet::LEFT_SQL
+        ))
+        .bind(r.session_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if left > 0 {
+            vars = vars.with("left_count", left.to_string());
+        }
         let id = enqueue_in_tx_returning_id(
             &mut tx,
             config,

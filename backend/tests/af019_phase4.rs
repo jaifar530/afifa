@@ -1272,6 +1272,8 @@ async fn t_scope4_me_permissions_and_supervisor() {
     };
     let mut want: Vec<String> = [
         "calendar_connect",
+        // AF-035.
+        "meet_connect",
         "room_create",
         "room_edit",
         "room_make_public",

@@ -987,9 +987,18 @@ pub async fn update_room(
     crate::google::sync::enqueue_room_sync(&mut *tx, id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    // AF-035: archived through the edit: its Meet rooms are retired too.
+    let retired = if existing.is_active && !is_active {
+        crate::google::meet_space::retire_room(&mut tx, id)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    } else {
+        Vec::new()
+    };
     tx.commit()
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    crate::google::meet_space::close_all(&state, &retired).await;
 
     let room = sqlx::query_as::<_, RoomPublic>(
         "SELECT r.id, r.name, r.teacher_id, u.name AS teacher_name, r.max_students, r.is_active, r.created_at, \
@@ -1098,9 +1107,14 @@ pub async fn delete_room(
     crate::google::sync::enqueue_room_sync(&mut *tx, id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    // AF-035: its Meet rooms made by Afifa are retired (closed after the commit).
+    let retired = crate::google::meet_space::retire_room(&mut tx, id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     tx.commit()
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    crate::google::meet_space::close_all(&state, &retired).await;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1167,6 +1181,10 @@ pub async fn purge_room(
     crate::google::sync::enqueue_room_release(&mut *tx, id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    // AF-035: its Meet rooms go with it (cascade); closed after the commit.
+    let retired = crate::google::meet_space::active_of_room(&mut tx, id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let result = sqlx::query("DELETE FROM rooms WHERE id = $1 AND is_active = false")
         .bind(id)
@@ -1193,6 +1211,7 @@ pub async fn purge_room(
     tx.commit()
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    crate::google::meet_space::close_all(&state, &retired).await;
 
     Ok(StatusCode::NO_CONTENT)
 }

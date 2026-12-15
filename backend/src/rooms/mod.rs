@@ -278,6 +278,16 @@ impl RoomManager {
         self.sessions.read().await.keys().copied().collect()
     }
 
+    /// AF-039: how many people are connected to the session's live room
+    /// (0 when it is not held in memory).
+    pub async fn participant_count(&self, session_id: Uuid) -> usize {
+        self.sessions
+            .read()
+            .await
+            .get(&session_id)
+            .map_or(0, |s| s.participants.len())
+    }
+
     /// Active reciter after any room mutation (e.g. sync SFU after leave).
     pub async fn get_active_reciter(&self, session_id: Uuid) -> Option<Uuid> {
         let guard = self.sessions.read().await;

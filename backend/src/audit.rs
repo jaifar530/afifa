@@ -90,10 +90,20 @@ pub enum Action {
     /// (the switch): `{from, to, apply_to_series}` (mode values; never the
     /// Meet link).
     SessionVenueSwitched,
+    /// AF-039: a forgotten حلقة (past its scheduled end, still `in_progress`)
+    /// completed when its أميرة started another: `{reason: "next_started",
+    /// new_session_id, connected, scheduled_at, duration_minutes}`.
+    SessionAutoCompleted,
+    /// AF-035 (plan 5.4) «بدأت تلقائيًا»: a scheduled حلقة in a Meet room
+    /// made by Afifa started by the server because its أميرة's Google account
+    /// was seen in the running meeting: `{reason: "teacher_in_meet",
+    /// teacher_id, matched_by: "owner" | "identity", meet_open}`. The actor
+    /// is the server (`system`).
+    SessionAutoStarted,
 }
 
 impl Action {
-    pub const ALL: [Action; 24] = [
+    pub const ALL: [Action; 26] = [
         Action::RoleChanged,
         Action::StaffInvited,
         Action::SettingChanged,
@@ -118,6 +128,8 @@ impl Action {
         Action::VenueChanged,
         Action::JoinCodeRegenerated,
         Action::SessionVenueSwitched,
+        Action::SessionAutoCompleted,
+        Action::SessionAutoStarted,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -146,6 +158,8 @@ impl Action {
             Action::VenueChanged => "venue_changed",
             Action::JoinCodeRegenerated => "join_code_regenerated",
             Action::SessionVenueSwitched => "session_venue_switched",
+            Action::SessionAutoCompleted => "session_auto_completed",
+            Action::SessionAutoStarted => "session_auto_started",
         }
     }
 
@@ -167,6 +181,9 @@ pub enum Who<'a> {
     /// The server commands (`create-admin`, AF-031 `promote-admin` and
     /// `demote-admin`): no account, stored as e-mail and role `cli`.
     Cli,
+    /// AF-039: the server itself (AF-035's automatic start): no account,
+    /// stored as e-mail and role `system`.
+    System,
 }
 
 impl<'a> From<&'a AuthenticatedUser> for Who<'a> {
@@ -264,6 +281,7 @@ pub async fn record(
     let (actor_id, actor_email, actor_role) = match who {
         Who::User { id, email, role } => (Some(id), email, role.key()),
         Who::Cli => (None, "cli", "cli"),
+        Who::System => (None, "system", "system"),
     };
     sqlx::query(
         "INSERT INTO audit_log (actor_id, actor_email, actor_role, action, target_type, target_id, \

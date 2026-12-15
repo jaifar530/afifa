@@ -77,6 +77,9 @@ pub struct AppConfig {
     /// AF-024 `EMAIL_DAILY_BUDGET`: e-mails per Asia/Muscat day shared by the
     /// four classes (`notifications::budget`); default 100, `0` = no budget.
     pub email_daily_budget: u32,
+    /// AF-036 `EMAIL_MONTHLY_BUDGET`: e-mails per Asia/Muscat month (Resend's
+    /// free plan: 3,000); default 3000, `0` = no monthly count notice.
+    pub email_monthly_budget: u32,
     /// `PASSWORD_REGISTRATION_ENABLED` (default off): sign-up with e-mail and
     /// password. When off, new accounts come only through Google sign-in.
     pub password_registration_enabled: bool,
@@ -151,6 +154,7 @@ impl std::fmt::Debug for AppConfig {
             .field("resend_base_url", &self.resend_base_url)
             .field("resend_rate_limit", &self.resend_rate_limit)
             .field("email_daily_budget", &self.email_daily_budget)
+            .field("email_monthly_budget", &self.email_monthly_budget)
             .field("password_registration_enabled", &self.password_registration_enabled)
             .field("password_login_roles", &self.password_login_roles)
             .field("certificates", &self.certificates)
@@ -491,6 +495,10 @@ impl AppConfig {
                 "EMAIL_DAILY_BUDGET",
                 crate::notifications::budget::DEFAULT_DAILY_BUDGET,
             ),
+            email_monthly_budget: env_u32(
+                "EMAIL_MONTHLY_BUDGET",
+                crate::notifications::budget::DEFAULT_MONTHLY_BUDGET,
+            ),
             password_registration_enabled: env_flag("PASSWORD_REGISTRATION_ENABLED", false),
             password_login_roles: parse_password_login_roles(
                 std::env::var("PASSWORD_LOGIN_ROLES").ok().as_deref(),
@@ -555,6 +563,7 @@ impl AppConfig {
             resend_base_url: None,
             resend_rate_limit: DEFAULT_RESEND_RATE_LIMIT,
             email_daily_budget: crate::notifications::budget::DEFAULT_DAILY_BUDGET,
+            email_monthly_budget: crate::notifications::budget::DEFAULT_MONTHLY_BUDGET,
             password_registration_enabled: false,
             password_login_roles: parse_password_login_roles(None),
             certificates: crate::certificates::CertificateSettings::default(),

@@ -5,9 +5,9 @@
 // `/api/attendance/overview`, `/api/me/teaching-reminders`.
 
 import axios from "axios";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import { attendanceKeys, inboxKeys, sessionKeys } from "../lib/queryKeys";
+import { attendanceKeys, inboxKeys, roomKeys, sessionKeys } from "../lib/queryKeys";
 import { useApiMutation } from "../lib/useApiMutation";
 
 /** D27: the four statuses; `null` is undecided. */
@@ -36,6 +36,80 @@ export interface SheetRow {
   first_link_opening_at?: string | null;
   marked_by_name: string | null;
   marked_at: string | null;
+  /** AF-035: minutes in the Google-made room, as seconds (older servers omit it). */
+  present_seconds?: number | null;
+  /** AF-035: how Google's list was tied to her (`remembered`: an account the أميرة confirmed before). */
+  matched_by?: MeetMatchedBy | null;
+  /** AF-035: her first joining and last leaving in Google Meet. */
+  meet_first_joined_at?: string | null;
+  meet_last_left_at?: string | null;
+}
+
+/** AF-035 (contract 1.4, "Attendance from Meet"): the reading of Google's list. */
+export type MeetSheetState = "waiting" | "read" | "none";
+export type ConfirmedHow = "teacher" | "auto_matched" | "auto_closed";
+export type MeetParticipantKind = "signed_in" | "anonymous" | "phone";
+export type MeetParticipantCategory = "guest" | "unregistered" | "other_user";
+/** B3 (`attendance::meet`): her own account, one the أميرة remembered for her, or one she tied on this sheet. */
+export type MeetMatchedBy = "google_id" | "remembered" | "teacher";
+/** B3: the series' مشرفة, or a platform account (row 4 of plan 5.9.2). */
+export type MeetStaffKind = "supervisor" | "admin" | "platform_staff";
+
+/** Someone in the meeting nobody was tied to (guests with one typed name grouped). */
+export interface MeetParticipant {
+  id: string;
+  ids?: string[];
+  kind: MeetParticipantKind;
+  category: MeetParticipantCategory;
+  display_name: string | null;
+  other_user_name?: string | null;
+  first_joined_at: string | null;
+  last_left_at: string | null;
+  present_seconds: number | null;
+  /** The server's name match: exactly one remaining student fits. */
+  suggestion?: { student_id: string; name: string } | null;
+  can_remember?: boolean;
+}
+
+/** A student with a seat not accounted for yet. */
+export interface MeetStudent {
+  student_id: string;
+  name: string;
+  reason: "not_seen" | "short_stay";
+  present_seconds: number | null;
+  opened_link_at: string | null;
+  proposed: AttendanceStatus;
+}
+
+export interface MeetSheet {
+  state: MeetSheetState;
+  next_try_at?: string | null;
+  read_at?: string | null;
+  records_expire_at?: string | null;
+  confirmed_how?: ConfirmedHow | null;
+  held_seconds?: number | null;
+  min_seconds?: number | null;
+  summary?: { recognised: number; total: number } | null;
+  participants?: MeetParticipant[];
+  students?: MeetStudent[];
+  staff_visitors?: { name: string; kind: MeetStaffKind }[];
+  unregistered_count?: number;
+  teacher_recognised?: boolean;
+  can_refetch?: boolean;
+}
+
+/** `GET /api/rooms/{id}/meet-identities`: accounts the أميرة tied to a student of the سلسلة. */
+export interface MeetIdentity {
+  google_user_id: string;
+  /** The student; for a «هذه أنا» account (`known_as: "teacher"`) the أميرة herself. */
+  student_id: string;
+  /** Her full name in Afifa. */
+  name: string;
+  /** Whose account it is: a student's, or the أميرة's own («هذه أنا»). Never the name in Meet. */
+  known_as: "student" | "teacher" | null;
+  confirmed_at: string;
+  /** B3: the name Google last showed for this account in the series (null after the 30-day clean-up). */
+  display_name?: string | null;
 }
 
 export interface AttendanceSheet {
@@ -73,6 +147,8 @@ export interface AttendanceSheet {
   rows: SheetRow[];
   /** AF-030: the last switch during the حلقة (Afifa room ↔ Google Meet). */
   venue_switched_at?: string | null;
+  /** AF-035: Google's attendance list, for a حلقة held in a Google-made room; null otherwise. */
+  meet?: MeetSheet | null;
 }
 
 export interface OpenAttendanceItem {
@@ -162,6 +238,15 @@ export const ATTENDANCE_ERROR_CODES = [
   "permission_disabled",
   "forbidden",
   "not_found",
+  // AF-035: the 30 days of Google's records are over.
+  "records_expired",
+  // AF-035 (B3, `api/handlers/meet_attendance.rs`): the leftovers' calls.
+  "meet_attendance_off",
+  "meet_not_read",
+  "participant_not_unknown",
+  "nothing_to_undo",
+  "not_a_meet_sheet",
+  "google_unavailable",
 ] as const;
 
 const ERROR_CODES = new Set<string>(ATTENDANCE_ERROR_CODES);
@@ -282,4 +367,69 @@ export function groupByTeacher(items: OpenAttendanceItem[]): { teacherId: string
     g.items.push(it);
   }
   return out;
+}
+
+/** The leftovers of a Meet sheet, with the arrays defaulted (B3's fields are all optional here). */
+export function meetLeftovers(meet: MeetSheet): {
+  participants: MeetParticipant[];
+  students: MeetStudent[];
+  total: number;
+  recognised: number;
+} {
+  const participants = Array.isArray(meet.participants) ? meet.participants : [];
+  const students = Array.isArray(meet.students) ? meet.students : [];
+  const total = meet.summary?.total ?? 0;
+  const recognised = meet.summary?.recognised ?? Math.max(0, total - students.length);
+  return { participants, students, total, recognised };
+}
+
+export type MeetAttendanceAction =
+  | { action: "assign"; participant_id: string; student_id: string; remember: boolean }
+  | { action: "not-mine"; participant_id: string }
+  | { action: "this-is-me"; participant_id: string }
+  | { action: "not-her"; student_id: string }
+  | { action: "refetch" };
+
+/**
+ * AF-035: the leftovers' calls (`POST /api/sessions/{id}/meet-attendance/<action>`).
+ * Each answers the whole sheet, which replaces the cached one, so statuses she
+ * picked for the other students on the screen are kept.
+ */
+export function useMeetAttendanceAction(sessionId: string, onError?: (err: unknown) => void) {
+  const qc = useQueryClient();
+  return useApiMutation<AttendanceSheet, MeetAttendanceAction>({
+    mutationFn: async ({ action, ...body }) =>
+      (await api.post<AttendanceSheet>(`sessions/${sessionId}/meet-attendance/${action}`, body)).data,
+    invalidates: [attendanceKeys.open(), attendanceKeys.teachingReminders(), sessionKeys.detail(sessionId)],
+    onSuccess: (data) => {
+      if (data && typeof data === "object" && "rows" in data) {
+        qc.setQueryData(attendanceKeys.sheet(sessionId), data);
+        // assign / this-is-me / not-her change the سلسلة's remembered accounts.
+        if (data.room_id) void qc.invalidateQueries({ queryKey: roomKeys.meetIdentities(data.room_id) });
+      } else void qc.invalidateQueries({ queryKey: attendanceKeys.sheet(sessionId) });
+    },
+    onError: (_m, err) => onError?.(err),
+  });
+}
+
+/** AF-035: the accounts remembered for the سلسلة's students (the sheet's rights; others get 403). */
+export function useMeetIdentities(roomId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: roomKeys.meetIdentities(roomId ?? ""),
+    queryFn: async ({ signal }) => {
+      const data = (await api.get<MeetIdentity[]>(`rooms/${roomId}/meet-identities`, { signal })).data;
+      return Array.isArray(data) ? data : [];
+    },
+    enabled: !!roomId && enabled,
+    retry: false,
+  });
+}
+
+export function useForgetMeetIdentity(roomId: string, onError?: (err: unknown) => void) {
+  return useApiMutation<unknown, string>({
+    mutationFn: async (googleUserId) =>
+      (await api.delete(`rooms/${roomId}/meet-identities/${encodeURIComponent(googleUserId)}`)).data,
+    invalidates: [roomKeys.meetIdentities(roomId), attendanceKeys.all],
+    onError: (_m, err) => onError?.(err),
+  });
 }

@@ -37,6 +37,8 @@ export const roomKeys = {
     role?: string;
   }) => ["rooms", "list", filters] as const,
   archived: () => ["rooms", "archived"] as const,
+  /** AF-035: accounts the أميرة tied to the سلسلة's students. */
+  meetIdentities: (roomId: string) => ["rooms", "meet-identities", roomId] as const,
   details: () => ["rooms", "detail"] as const,
   detail: (id: string) => ["rooms", "detail", id] as const,
   myEnrollment: (roomId: string) => ["rooms", roomId, "my-enrollment"] as const,
@@ -210,6 +212,8 @@ export const supportKeys = {
 export const googleKeys = {
   all: ["google"] as const,
   calendarStatus: () => ["google", "calendar-status"] as const,
+  /** AF-035: `GET /api/google/status` (Calendar and Meet). */
+  status: () => ["google", "status"] as const,
   admin: () => ["google", "admin"] as const,
   publicConfig: () => ["google", "public-config"] as const,
 };

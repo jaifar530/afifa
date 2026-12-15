@@ -255,3 +255,34 @@ describe("AttendanceSheetPanel", () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+describe("W4: «يُعتمد الحضور بعد بداية الحلقة» only for a tracked sheet not yet confirmable", () => {
+  beforeEach(() => {
+    getError = null;
+  });
+
+  it("a tracked sheet before the start shows the line", async () => {
+    sheet = base({ can_confirm_now: false, due: false });
+    renderPanel(<AttendanceSheetPanel sessionId="sess-1" />);
+    await screen.findByTestId("attendance-sheet");
+    expect(screen.getByTestId("attendance-sheet")).toHaveTextContent("attendance.confirmAfterStart");
+    expect(screen.getByTestId("attendance-confirm")).toBeDisabled();
+  });
+
+  it("a free حلقة (no مقرر) never shows it, nor a «اعتماد الحضور» that can never be pressed", async () => {
+    sheet = base({ tracked: false, course_id: null, can_confirm_now: false, due: false, session_status: "completed" });
+    renderPanel(<AttendanceSheetPanel sessionId="sess-1" />);
+    await screen.findByTestId("attendance-sheet");
+    expect(screen.getByTestId("attendance-sheet")).not.toHaveTextContent("attendance.confirmAfterStart");
+    expect(screen.queryByTestId("attendance-confirm")).toBeNull();
+    expect(screen.getByTestId("attendance-free-halaqa")).toHaveTextContent("attendance.freeHalaqa");
+  });
+
+  it("an untracked sheet with a مقرر keeps «اعتماد الحضور» once it can be confirmed", async () => {
+    sheet = base({ tracked: false, can_confirm_now: true });
+    renderPanel(<AttendanceSheetPanel sessionId="sess-1" />);
+    await screen.findByTestId("attendance-sheet");
+    expect(screen.getByTestId("attendance-confirm")).toBeInTheDocument();
+    expect(screen.queryByTestId("attendance-free-halaqa")).toBeNull();
+  });
+});

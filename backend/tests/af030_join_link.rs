@@ -1188,7 +1188,9 @@ async fn t_room_venue_get_and_put() {
     assert_eq!(
         r.json,
         json!({ "room_id": room, "venue": "livekit", "delivery_mode": "online", "meet_link": null,
-                "meet_delivery_enabled": true })
+                "meet_delivery_enabled": true,
+                // AF-035: the source of the link and Afifa's Meet room (none here).
+                "meet_link_source": null, "meet_space": null, "meet_create_offered": false })
     );
     // Meet without a link.
     let r = f
@@ -1353,7 +1355,9 @@ async fn t_session_venue_get_put_switch_and_series() {
     assert_eq!(
         r.json,
         json!({ "session_id": s, "status": "scheduled", "venue_override": null, "venue": "livekit",
-                "meet_link": null, "room_meet_link": null, "venue_changed_at": null, "join_code": link })
+                "meet_link": null, "room_meet_link": null, "venue_changed_at": null, "join_code": link,
+                // AF-035: the source of the link and Afifa's Meet room (none here).
+                "meet_link_source": null, "meet_space": null, "meet_create_offered": false })
     );
     // This حلقة on Meet, with its own link.
     let r = f

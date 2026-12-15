@@ -27,6 +27,10 @@ use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 
 pub const DEFAULT_DAILY_BUDGET: u32 = 100;
+/// AF-036: `EMAIL_MONTHLY_BUDGET` default (Resend's free plan, 3,000 a month).
+pub const DEFAULT_MONTHLY_BUDGET: u32 = 3000;
+/// AF-036: share of the month's budget at which the super admins are told.
+pub const MONTH_WARN_PERCENT: u32 = 80;
 /// Share of the budget at which the day's warning is logged.
 pub const WARN_PERCENT: u32 = 80;
 
@@ -239,6 +243,21 @@ pub async fn refund(pool: &PgPool, now: DateTime<Utc>) -> Result<(), sqlx::Error
         .execute(pool)
         .await?;
     Ok(())
+}
+
+/// AF-036: mails counted from the 1st of the Asia/Muscat month of `now` up to
+/// its day (the sum of the daily counts).
+pub async fn sent_in_month(pool: &PgPool, now: DateTime<Utc>) -> Result<u32, sqlx::Error> {
+    use chrono::Datelike;
+    let today = crate::timezone::muscat_day(now);
+    let first = today.with_day(1).unwrap_or(today);
+    let sent: Option<i64> =
+        sqlx::query_scalar("SELECT SUM(sent)::bigint FROM email_daily_counts WHERE day >= $1 AND day <= $2")
+            .bind(first)
+            .bind(today)
+            .fetch_one(pool)
+            .await?;
+    Ok(sent.unwrap_or(0).clamp(0, i64::from(u32::MAX)) as u32)
 }
 
 /// Mails counted on the Asia/Muscat day of `now`.

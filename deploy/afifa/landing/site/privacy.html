@@ -43,15 +43,10 @@
 
       <h2>بيانات Google</h2>
       <p><strong>تسجيل الدخول بحساب Google:</strong> نستلم من Google اسمك وبريدك الإلكتروني وصورتك ومعرّف حسابك فقط، لنعرّفك عند الدخول. لا نستلم كلمة مرور Google أبدًا.</p>
-      <p><strong>تقويم Google وGoogle Meet (لأميرات الحلقات اللواتي يخترن الربط):</strong></p>
-      <ul>
-        <li>نطلب صلاحية واحدة فقط: <span dir="ltr">calendar.events.owned</span>، أي إنشاء أحداث في تقاويم تملكها أميرة الحلقة وتعديلها وإلغاؤها.</li>
-        <li>نستخدمها لإضافة حصص الحلقة إلى تقويمها، مع الطالبات المسجلات ضيوفًا، ورابط Google Meet حين تختار Meet مكانًا للحصة، ولتحديث هذه الأحداث أو إلغائها حين تتغير الحصص في عفيفة.</li>
-        <li>لا نقرأ أي حدث آخر في تقويمها، ولا نطّلع على بريدها أو ملفاتها أو جهات اتصالها.</li>
-        <li>نحفظ رمز التحديث (refresh token) الذي يعطيه Google مشفرًا على خوادمنا، ولا نحفظ رموز الوصول.</li>
-        <li>لا تحتاج الطالبة إلى ربط تقويمها: تصلها الدعوة من تقويم أميرة الحلقة. ترى الطالبة عنوان Google الخاص بأميرة الحلقة (منظِّمة الحدث)، ولا ترى عناوين بقية الطالبات.</li>
-        <li>يمكن قطع الربط في أي وقت من الملف الشخصي في عفيفة أو من صفحة أمان حساب Google. عند قطع الربط نلغي الصلاحية لدى Google ونحذف الرمز المحفوظ. الأحداث التي أُنشئت تبقى في التقويم لأنها ملك صاحبته، ويمكنها حذفها.</li>
-      </ul>
+      <p><strong>تقويم Google (لأميرات الحلقات اللواتي يخترن الربط).</strong> نطلب صلاحية واحدة للتقويم، <span dir="ltr">calendar.events.owned</span>، أي إنشاء أحداث في تقاويم تملكها أميرة الحلقة وتعديلها وإلغاؤها. نستخدمها لإضافة حلقات سلسلتها إلى تقويمها، مع الطالبات المسجلات ضيوفًا ورابط الانضمام في عفيفة، ولتحديث هذه الأحداث أو إلغائها حين تتغير الحلقات في عفيفة. لا نرفق اجتماع Google Meet بهذه الأحداث، ولا نقرأ أي حدث آخر في تقويمها.</p>
+      <p><strong>Google Meet (لأميرات الحلقات اللواتي يخترن «تنشئه عفيفة في حسابكِ على Google»).</strong> نطلب صلاحية واحدة لـ Meet، <span dir="ltr">meetings.space.created</span>، وهي تشمل فقط غرف الاجتماعات التي تنشئها عفيفة نفسها. نستخدمها لإنشاء غرفة Google Meet في حساب أميرة الحلقة لسلسلتها، ولفتحها حين تبدأ الحلقة حتى تدخل طالباتها بلا انتظار ثم إغلاقها بعدها، وللتأكد قبل كل حلقة من أنها ما زالت قائمة، ولاستبدالها حين تطلب الأميرة رابطًا جديدًا. نحفظ معرّف الغرفة ورابطها. لا يظهر الرابط إلا لأميرة الحلقة ومشرفتها ومديرات المنصة، ويُعطى للطالبة المسجلة بعد تسجيل دخولها وبعد بدء الحلقة.</p>
+      <p><strong>الحضور في هذه الحلقات.</strong> بعد الحلقة نقرأ من Google، لتلك الغرفة فقط، من شاركت ومتى دخلت كل واحدة وخرجت (الاسم الظاهر، ومعرّف الحساب لدى Google، والأوقات). نستخدم ذلك لغرض واحد هو كشف حضور الحلقة. تُعرف الطالبة بمعرّف حساب Google الذي تدخل به عفيفة، أو بحساب أكّدت أميرة الحلقة أنه لها؛ فإذا كان في القائمة سُجّلت حاضرة مع وقت دخولها ومدة بقائها دون أن يسجّلها أحد. ترى أميرة الحلقة المشاركات اللواتي لم نتعرّف عليهن فتُكمل الكشف، ولها أن تصحّح أي خانة. يرى الكشف أميرة الحلقة ومشرفتها ومديرات المنصة، ويُحفظ مع سجل حضور المقرر. تُحذف أسماء ومعرّفات المشاركات اللواتي لسن من مستخدمات عفيفة بعد 30 يومًا من الحلقة. لا نطّلع أبدًا على التسجيلات ولا النصوص المكتوبة ولا رسائل المحادثة ولا الصوت أو الصورة، ولا على أي اجتماع لم تنشئه عفيفة.</p>
+      <p>لا نطلب من الطالبات أي صلاحية للتقويم أو لـ Meet. نحفظ رمز التحديث الذي يعطيه Google مشفرًا على خوادمنا، ولا نحفظ رموز الوصول. يمكن قطع الربط في أي وقت من الملف الشخصي في عفيفة أو من صفحة أمان حساب Google؛ يزيل ذلك الصلاحيتين معًا، ونلغي الوصول لدى Google ونحذف الرمز المحفوظ. الأحداث وغرف Meet التي أُنشئت تبقى في حسابكِ لأنها ملككِ. لطلب حذف ما نحفظه من بيانات، راسلينا على العنوان في آخر هذه الصفحة.</p>
       <h2>الاستخدام المحدود لبيانات Google</h2>
       <p>يلتزم استخدام عفيفة للمعلومات التي تتلقاها من واجهات Google البرمجية ونقلها بسياسة بيانات المستخدم لخدمات Google API، بما في ذلك متطلبات الاستخدام المحدود. لا نبيع بيانات Google، ولا نستخدمها للإعلانات ولا لتدريب نماذج الذكاء الاصطناعي، ولا يطّلع عليها أحد إلا بموافقتك أو للأمان أو لما يفرضه القانون.</p>
 
@@ -72,7 +67,7 @@
         <li>المشرفة التي تُسند إليها الإدارة أميرة حلقتك، إن وُجدت: ما تراه أميرة حلقتك، ومعه بريدك الإلكتروني ورقم هاتفك ودولتك.</li>
         <li>إدارة المنصة: لإدارة الحسابات والدعم.</li>
         <li>مزودو خدمات نستعين بهم لتشغيل المنصة: استضافة الخوادم، وخدمة إرسال البريد الإلكتروني. يعالجون البيانات نيابة عنا فقط.</li>
-        <li>Google، حين تسجلين الدخول بحساب Google أو تربط أميرة الحلقة تقويمها، في حدود ما سبق.</li>
+        <li>Google، حين تسجلين الدخول بحساب Google أو تربط أميرة الحلقة تقويمها أو Google Meet، في حدود ما سبق.</li>
       </ul>
       <p>لا نبيع بياناتك لأي جهة.</p>
 
@@ -105,15 +100,10 @@
 
         <h2>Google user data</h2>
         <p><strong>Sign in with Google:</strong> Google gives us only your name, email address, picture and Google account ID, to identify you when you sign in. We never receive your Google password.</p>
-        <p><strong>Google Calendar and Google Meet (circle leaders who choose to connect):</strong></p>
-        <ul>
-          <li>We ask for one permission only: calendar.events.owned, which lets us create, change and cancel events on calendars the circle leader owns.</li>
-          <li>We use it to add the circle's sessions to her calendar, with the enrolled students as guests and a Google Meet link when she chooses Meet as the venue, and to update or cancel those events when the sessions change in Afifa.</li>
-          <li>We never read any other event in her calendar, and we do not access her email, files or contacts.</li>
-          <li>The refresh token Google issues is stored encrypted on our servers. Access tokens are not stored.</li>
-          <li>Students do not need to connect their calendar: the invitation comes from the circle leader's calendar. Students see the circle leader's Google address (the event organiser), not other students' addresses.</li>
-          <li>You can disconnect at any time from your Afifa profile or from your Google Account security page. When you disconnect, we revoke access at Google and delete the stored token. Events already created stay in the calendar, because they belong to its owner, who can delete them.</li>
-        </ul>
+        <p><strong>Google Calendar (circle leaders who choose to connect it).</strong> We ask for one Calendar permission, calendar.events.owned, which lets us create, change and cancel events on calendars the circle leader owns. We use it to add her circle's sessions to her calendar, with the enrolled students as guests and the Afifa join link, and to update or cancel those events when the sessions change in Afifa. We do not attach a Google Meet conference to these events. We never read any other event in her calendar.</p>
+        <p><strong>Google Meet (circle leaders who choose "Afifa creates it in your Google account").</strong> We ask for one Meet permission, meetings.space.created, which covers only meeting spaces that Afifa itself creates. We use it to create a Google Meet space in the circle leader's account for her series, to open it when she starts a session so that her students can enter without waiting and to close it afterwards, to check before each session that it still exists, and to replace it when she asks for a new link. We store the space's identifier and its link. The link is shown only to the circle leader, her supervisor and the platform's administrators, and is given to an enrolled, signed-in student once the session has started.</p>
+        <p><strong>Attendance in such a session.</strong> After the session we read from Google, for that space only, who took part and when each person joined and left (display name, Google's identifier of the account, times). We use it for one purpose, the attendance register of the class. A student is recognised by the identifier of the Google account she signs in to Afifa with, or of an account her circle leader has confirmed as hers; when it is in the list she is recorded as present, with her arrival time and the length of her stay, without anyone marking her. The circle leader sees the participants we could not recognise and completes the register, and she can correct any entry. The register is visible to the circle leader, her supervisor and the platform's administrators, and is kept with the attendance record of the course. Names and identifiers of participants who are not Afifa users are deleted 30 days after the session. We never access recordings, transcripts, chat messages, audio or video, or any meeting that Afifa did not create.</p>
+        <p>Students are never asked for a Calendar or Meet permission. The refresh token Google issues is stored encrypted on our servers; access tokens are not stored. You can disconnect at any time from your Afifa profile or from your Google Account's security page; this removes both permissions, we revoke access at Google and delete the stored token. Events and Meet spaces already created stay in your Google account, because they are yours. To have the data we hold deleted, write to the address at the end of this page.</p>
         <h2>Limited Use of Google data</h2>
         <p>Afifa's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements. We do not sell Google user data, use it for advertising or use it to train AI models, and no person reads it except with your consent, for security, or where the law requires it.</p>
 
@@ -134,7 +124,7 @@
           <li>The supervisor the administration assigns to your circle leader, if any: what your circle leader sees, plus your email address, phone number and country.</li>
           <li>The platform's administrators, to manage accounts and give support.</li>
           <li>Service providers that run the platform for us (server hosting, email delivery), only on our behalf.</li>
-          <li>Google, when you sign in with Google or a circle leader connects her calendar, within the limits above.</li>
+          <li>Google, when you sign in with Google or a circle leader connects her calendar or Google Meet, within the limits above.</li>
         </ul>
         <p>We do not sell your data.</p>
 

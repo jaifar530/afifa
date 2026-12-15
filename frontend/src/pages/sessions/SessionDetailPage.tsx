@@ -43,6 +43,9 @@ import { cn } from "@/lib/utils";
 import { meetJoinWindowOpen, useMeetDeliveryEnabled, useNowTick } from "../../data/google";
 import { VenueBadge } from "../../components/google/VenueBadge";
 import { SessionDeliveryCard } from "../../components/delivery/SessionDeliveryCard";
+import { StartNotices } from "../../components/session/StartNotices";
+import { useMeetLinkInEffect } from "../../data/venue";
+import { clearStartNotice, readStartNotice, saveStartNotice, startNoticeFrom, type StartNotice } from "../../lib/startNotices";
 import { joinPath, meetInEffect } from "../../lib/joinLink";
 import {
   downloadSessionIcs,
@@ -175,6 +178,11 @@ export function SessionDetailPage() {
   const [earlyStartConfirmOpen, setEarlyStartConfirmOpen] = useState(false);
   const [liveTick, setLiveTick] = useState(0);
   const [icsLoading, setIcsLoading] = useState(false);
+  // AF-039 / AF-035: what her start answered (also after coming back from Meet).
+  const [startNotice, setStartNotice] = useState<StartNotice | null>(() => (id ? readStartNotice(id) : null));
+  useEffect(() => {
+    setStartNotice(id ? readStartNotice(id) : null);
+  }, [id]);
   const patchSessionDetail = usePatchSessionDetailCache(id ?? "");
   const patchSessionRecitations = usePatchSessionRecitationsCache(id);
 
@@ -230,6 +238,13 @@ export function SessionDetailPage() {
 
   const manage = detail && user ? canManage(user, detail) : false;
   const runs = detail && user ? canRun(user, detail) : false;
+  // AF-035: a running حلقة on a Google-made room: «العودة إلى Google Meet».
+  const meetFromGoogle =
+    useMeetLinkInEffect(
+      detail?.id ?? "",
+      detail?.room_id ?? "",
+      !!detail && runs && meetOn && detail.status === "in_progress" && detail.venue === "google_meet",
+    ).source === "google";
   // AF-019 phase 5: she would only listen to this session live (the admin, a
   // supervisor on her teacher's session): her own wording, not the teacher's
   // or the student's.
@@ -357,6 +372,14 @@ export function SessionDetailPage() {
       patchSessionDetail((prev) =>
         prev ? { ...prev, ...data, attendance: prev.attendance } : prev,
       );
+      // AF-039: her earlier حلقة was ended by this start: she reads it here
+      // first, then enters from the running card.
+      const notice = startNoticeFrom(data);
+      if (notice && id) {
+        saveStartNotice(id, notice);
+        setStartNotice(notice);
+        return;
+      }
       navigate(`/sessions/${id}/live`);
     },
     (message, error) => {
@@ -604,6 +627,16 @@ export function SessionDetailPage() {
         </div>
       ) : null}
 
+      {runs && startNotice && status === "in_progress" ? (
+        <StartNotices
+          notice={startNotice}
+          onClose={() => {
+            if (id) clearStartNotice(id);
+            setStartNotice(null);
+          }}
+        />
+      ) : null}
+
       {isMeet && status === "scheduled" && runs ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--color-primary)]/20 bg-[var(--color-primary-tint)] p-4 text-center">
           <VenueBadge venue={detail.venue} />
@@ -644,7 +677,12 @@ export function SessionDetailPage() {
       ) : null}
 
       {manage && !inPerson && (status === "scheduled" || status === "in_progress") ? (
-        <SessionDeliveryCard sessionId={detail.id} roomId={detail.room_id} seriesVenue={roomQuery.data?.venue ?? null} />
+        <SessionDeliveryCard
+          sessionId={detail.id}
+          roomId={detail.room_id}
+          seriesVenue={roomQuery.data?.venue ?? null}
+          teacherId={detail.teacher_id}
+        />
       ) : null}
 
       {inPerson ? (
@@ -700,7 +738,8 @@ export function SessionDetailPage() {
             {isMeet && joinCode ? (
               <Link to={joinPath(joinCode)}>
                 <Button type="button" variant="primary" size="lg" data-testid="session-meet-entry">
-                  {t("join.goMeet")}
+                  {/* AF-035 (plan 5.8): after Google's 60-minute cut she goes back the same way. */}
+                  {meetFromGoogle ? t("meetLink.backToMeet") : t("join.goMeet")}
                 </Button>
               </Link>
             ) : (

@@ -4,21 +4,30 @@
 // manages its sessions. Before the start: follow the series / غرفة عفيفة /
 // Google Meet (with its own optional link). While it runs: the switch, and
 // «العودة إلى غرفة عفيفة» when it is on Meet.
+// AF-035 (plan 5.5, 5.8): the two sources of the link for this حلقة
+// (`MeetLinkPicker`, with «رابط السلسلة»), and while a Google-made room is in
+// effect: «رابط جديد الآن» and the 60-minute guidance.
+// W4: a switch of the running حلقة onto a Google-made room opens it; its
+// `meet_open` shows the start's lines here (`failed`, `unmanaged`).
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { Mic, Repeat, Video } from "lucide-react";
+import { AlertTriangle, Mic, RefreshCw, Repeat, Video } from "lucide-react";
 import axios from "axios";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/Button";
-import { useSessionVenue, useSetSessionVenue } from "../../data/venue";
-import { useMeetDeliveryEnabled } from "../../data/google";
+import { useCreateMeetSpace, useMeetLinkInEffect, useSessionVenue, useSetSessionVenue } from "../../data/venue";
+import { useGoogleStatus, useMeetDeliveryEnabled } from "../../data/google";
+import { useAuthStore } from "../../stores/authStore";
+import { MeetLinkPicker, meetAutoAvailability } from "./MeetLinkPicker";
 import { normalizeMeetLink } from "../../lib/meetLink";
 import type { SessionVenue } from "../../types";
 import { MeetLinkField } from "./MeetLinkField";
 import { ModeOption } from "./DeliveryModeCard";
 import { SwitchToMeetDialog } from "./SwitchToMeetDialog";
+import { StartNotices } from "../session/StartNotices";
+import { recordVenueSwitch, type StartNotice } from "../../lib/startNotices";
 
 type Choice = "follow" | SessionVenue;
 
@@ -31,17 +40,30 @@ export interface SessionDeliveryCardProps {
   roomId: string;
   /** The series' own mode, for «كما في السلسلة (…)». */
   seriesVenue?: SessionVenue | null;
+  /** AF-035: the حلقة's أميرة (row A uses her Google account). */
+  teacherId?: string | null;
 }
 
-export function SessionDeliveryCard({ sessionId, roomId, seriesVenue }: SessionDeliveryCardProps) {
+export function SessionDeliveryCard({ sessionId, roomId, seriesVenue, teacherId }: SessionDeliveryCardProps) {
   const { t } = useTranslation();
   const meetOn = useMeetDeliveryEnabled();
   const query = useSessionVenue(sessionId);
   const data = query.data;
+  const viewerId = useAuthStore((s) => s.user?.id ?? null);
+  const live = data?.status === "in_progress";
+  const googleStatus = useGoogleStatus(meetOn && !!data && !live);
+  const inEffect = useMeetLinkInEffect(sessionId, roomId, meetOn && live && data?.venue === "google_meet");
   const [choice, setChoice] = useState<Choice>("follow");
   const [draft, setDraft] = useState("");
   const [switchOpen, setSwitchOpen] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string; live?: boolean } | null>(null);
+  const [openNotice, setOpenNotice] = useState<StartNotice | null>(null);
+  const replace = useCreateMeetSpace(
+    roomId,
+    sessionId,
+    () => setMessage({ kind: "ok", text: t("meetLink.newNowDone") }),
+    (text) => setMessage({ kind: "error", text }),
+  );
 
   const save = useSetSessionVenue(
     sessionId,
@@ -49,6 +71,7 @@ export function SessionDeliveryCard({ sessionId, roomId, seriesVenue }: SessionD
     (next) => {
       const backInRoom = next.status === "in_progress" && next.venue === "livekit";
       setMessage({ kind: "ok", text: backInRoom ? t("switch.toAfifaDone") : t("delivery.saved"), live: backInRoom });
+      if (next.status === "in_progress") setOpenNotice(recordVenueSwitch(sessionId, next));
     },
     (text) => setMessage({ kind: "error", text }),
   );
@@ -106,7 +129,29 @@ export function SessionDeliveryCard({ sessionId, roomId, seriesVenue }: SessionD
               {t("switch.toMeet")}
             </Button>
           ) : null}
+          {onMeet && inEffect.source === "google" && inEffect.target ? (
+            <Button
+              type="button"
+              variant="outline"
+              loading={replace.isPending}
+              data-testid="session-meet-new-now"
+              onClick={() => {
+                if (!inEffect.target || !window.confirm(t("meetLink.newConfirm"))) return;
+                setMessage(null);
+                replace.mutate(inEffect.target);
+              }}
+            >
+              <RefreshCw aria-hidden />
+              {t("meetLink.newNow")}
+            </Button>
+          ) : null}
         </div>
+        {onMeet && inEffect.source === "google" ? (
+          <p className="mt-3 flex items-start gap-2 text-xs text-[var(--color-gold-text)]" data-testid="session-meet-sixty">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            <span>{t("meetLink.sixtyMinutes")}</span>
+          </p>
+        ) : null}
         {message ? (
           <p
             className={cn("mt-3 text-sm", message.kind === "ok" ? "text-[var(--color-primary)]" : "text-red-600")}
@@ -120,12 +165,21 @@ export function SessionDeliveryCard({ sessionId, roomId, seriesVenue }: SessionD
             ) : null}
           </p>
         ) : null}
+        {openNotice ? (
+          <div className="mt-3">
+            <StartNotices notice={openNotice} onClose={() => setOpenNotice(null)} />
+          </div>
+        ) : null}
         <SwitchToMeetDialog
           open={switchOpen}
           onOpenChange={setSwitchOpen}
           sessionId={sessionId}
           roomId={roomId}
-          onSwitched={() => setMessage({ kind: "ok", text: t("switch.notice") })}
+          teacherId={teacherId}
+          onSwitched={(result) => {
+            setMessage({ kind: "ok", text: t("switch.notice") });
+            setOpenNotice(recordVenueSwitch(sessionId, result));
+          }}
         />
       </section>
     );
@@ -138,6 +192,18 @@ export function SessionDeliveryCard({ sessionId, roomId, seriesVenue }: SessionD
   const linkChanged = (draftEmpty ? null : normalized) !== (data.meet_link ?? null);
   const dirty = choice !== (data.venue_override ?? "follow") || (choice === "google_meet" && linkChanged);
   const needsLink = choice === "google_meet" && draftEmpty && !data.room_meet_link;
+  // The venue answer's source and room describe the link in effect (the
+  // حلقة's own, else the series'); the picker works on this حلقة's own link.
+  const ownSource = data.meet_link ? (data.meet_link_source ?? "pasted") : null;
+  const ownSpace = data.meet_link ? data.meet_space : null;
+  const availability = meetAutoAvailability({
+    status: googleStatus.data,
+    viewerId,
+    teacherId,
+    source: ownSource,
+    createOffered: data.meet_create_offered,
+  });
+  const usePicker = choice === "google_meet" && availability.shown;
 
   return (
     <section className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm" data-testid="session-delivery-card">
@@ -175,7 +241,21 @@ export function SessionDeliveryCard({ sessionId, roomId, seriesVenue }: SessionD
         ) : null}
       </div>
 
-      {choice === "google_meet" ? (
+      {usePicker ? (
+        <MeetLinkPicker
+          scope="session"
+          roomId={roomId}
+          sessionId={sessionId}
+          link={data.meet_link}
+          source={ownSource}
+          space={ownSpace}
+          seriesLink={data.room_meet_link}
+          availability={availability}
+          venueIsMeet={data.venue_override === "google_meet"}
+          disabled={busy}
+          onSave={(input) => save.mutateAsync({ venue: "google_meet", ...input })}
+        />
+      ) : choice === "google_meet" ? (
         <div className="mt-4">
           <MeetLinkField
             value={draft}
@@ -192,7 +272,7 @@ export function SessionDeliveryCard({ sessionId, roomId, seriesVenue }: SessionD
         </div>
       ) : null}
 
-      <div className="mt-4">
+      <div className={usePicker ? "hidden" : "mt-4"}>
         <Button
           type="button"
           size="sm"

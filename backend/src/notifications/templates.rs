@@ -408,6 +408,72 @@ fn render_custom_message(locale: &str, vars: &TemplateVars, sub: &dyn Fn(&str) -
     }
 }
 
+/// AF-036 (plan 13.3): the `session_reminder` of an online حلقة at a stage
+/// (`stage` = `a`, hours before, or `b`, minutes before). Students: the
+/// button «ادخلي إلى الحلقة» to the join link and AF-030's sentence. The
+/// أميرة (`audience` = `teacher`): her stage A subject carries the number of
+/// students (R7: it replaces the old nudge), the button «افتحي الحلقة» to the
+/// same link (for her it leads to the start) and the link for her students.
+/// Never a Meet address and never the mode (R8).
+fn staged_session_reminder(locale: &str, vars: &TemplateVars, stage_b: bool) -> RenderedEmail {
+    let sub = |s: &str| substitute(s, vars);
+    let for_teacher = vars.values.get("audience").map(String::as_str) == Some("teacher");
+    let subject = match (locale, stage_b, for_teacher) {
+        ("ar", false, false) => "تذكير: حلقتكِ {{day}} الساعة {{time}}",
+        ("ar", false, true) => "تذكير: حلقتكِ {{day}} الساعة {{time}}، {{students_phrase}}",
+        ("ar", true, _) => "تبدأ حلقتكِ بعد {{minutes_phrase}}",
+        ("fr", false, false) => "Rappel : votre séance {{day}} à {{time}}",
+        ("fr", false, true) => "Rappel : votre séance {{day}} à {{time}}, {{students_phrase}}",
+        ("fr", true, _) => "Votre séance commence dans {{minutes_phrase}}",
+        (_, false, false) => "Reminder: your session {{day}} at {{time}}",
+        (_, false, true) => "Reminder: your session {{day}} at {{time}}, {{students_phrase}}",
+        (_, true, _) => "Your session starts in {{minutes_phrase}}",
+    };
+    let (heading, series, time, students, cta) = match (locale, for_teacher) {
+        ("ar", t) => (
+            "تذكير بالحلقة",
+            "سلسلة حلقات «{{room_name}}»: {{session_title}}.",
+            "الموعد: {{session_time}}.",
+            "عدد الطالبات المسجَّلات: {{count}}.",
+            if t { "افتحي الحلقة" } else { "ادخلي إلى الحلقة" },
+        ),
+        ("fr", t) => (
+            "Rappel de séance",
+            "Série « {{room_name}} » : {{session_title}}.",
+            "Horaire : {{session_time}}.",
+            "Étudiantes inscrites : {{count}}.",
+            if t { "Ouvrir la séance" } else { "Rejoindre la séance" },
+        ),
+        (_, t) => (
+            "Session reminder",
+            "Series \"{{room_name}}\": {{session_title}}.",
+            "Time: {{session_time}}.",
+            "Students enrolled: {{count}}.",
+            if t { "Open the session" } else { "Join the session" },
+        ),
+    };
+    let mut paragraphs = vec![sub(series), sub(time)];
+    let session_url = vars.values.get("session_url").cloned().unwrap_or_default();
+    let button = match join_url(vars) {
+        Some(url) if for_teacher => {
+            paragraphs.push(sub(students));
+            paragraphs.push(join_link_line(locale, url, true));
+            url.to_string()
+        }
+        Some(url) => {
+            paragraphs.push(join_sentence(locale).to_string());
+            url.to_string()
+        }
+        None => session_url,
+    };
+    let (html, text) = email_layout(locale, heading, &paragraphs, Some((cta, &button)));
+    RenderedEmail {
+        subject: sub(subject),
+        html,
+        text,
+    }
+}
+
 pub fn render(template_key: &str, locale: &str, vars: &TemplateVars) -> RenderedEmail {
     let mut rendered = render_arm(template_key, locale, vars);
     // Fix pass 1 (finding 5): whatever an arm built its subject from, the
@@ -717,6 +783,14 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
             // AF-024 phase D (B8): a حضوري حلقة of a course series is
             // reminded the evening before, with its place and no join link.
             let place = vars.values.get("place_name").map(|p| p.trim()).filter(|p| !p.is_empty());
+            // AF-036: an online حلقة at a stage (A or B).
+            if place.is_none() {
+                match vars.values.get("stage").map(String::as_str) {
+                    Some("a") => return staged_session_reminder(locale, vars, false),
+                    Some("b") => return staged_session_reminder(locale, vars, true),
+                    _ => {}
+                }
+            }
             let (subject, heading, p1, p2, cta_label) = match (locale, place.is_some()) {
                 ("ar", true) => (
                     "تذكير: حلقة «{{room_name}}» الحضورية",
@@ -859,6 +933,26 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
                     "Attendance sheet",
                 ),
             };
+            // AF-035 (plan 5.9.6, `att.meet.reminderLeft`): a sheet read from
+            // Google Meet with students left says how many need her decision.
+            // The number decides the words, as the website's `reminderLeft`
+            // plural forms do: 1, 2, 3 to 10, and 11 or more.
+            let left_n: usize = vars
+                .values
+                .get("left_count")
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(3);
+            let left = match (locale, left_n) {
+                ("ar", 1) => "بقيت طالبة واحدة تحتاج قراركِ في حضور حلقة اليوم.",
+                ("ar", 2) => "بقيت طالبتان تحتاجان قراركِ في حضور حلقة اليوم.",
+                ("ar", 3..=10) => "بقيت {{left_count}} طالبات يحتجن قراركِ في حضور حلقة اليوم.",
+                ("ar", _) => "بقيت {{left_count}} طالبة تحتاج قراركِ في حضور حلقة اليوم.",
+                ("fr", 1) => "1 étudiante de la séance d'aujourd'hui attend encore votre décision.",
+                ("fr", _) => "{{left_count}} étudiantes de la séance d'aujourd'hui attendent encore votre décision.",
+                (_, 1) => "1 student in today's attendance still needs your decision.",
+                _ => "{{left_count}} students in today's attendance still need your decision.",
+            };
+            let p2 = if vars.values.contains_key("left_count") { left } else { p2 };
             let sheet_url = vars.values.get("sheet_url").cloned().unwrap_or_default();
             let (html, text) = email_layout(
                 locale,
@@ -2212,6 +2306,33 @@ mod tests {
             let r = render(key, "ar", &vars());
             assert!(!r.html.contains("تسجيل الحضور"), "{key}");
         }
+    }
+
+    /// AF-035 (plan 5.9.6): the reminder of a sheet read from Google Meet with
+    /// students left says how many (`att.meet.reminderLeft`); without the
+    /// count it is AF-024's text.
+    #[test]
+    fn attendance_reminder_left_line() {
+        let r = render("attendance_reminder", "ar", &vars().with("left_count", "3"));
+        assert!(r.text.contains("بقيت 3 طالبات يحتجن قراركِ في حضور حلقة اليوم."), "{}", r.text);
+        for (n, line) in [
+            ("1", "بقيت طالبة واحدة تحتاج قراركِ"),
+            ("2", "بقيت طالبتان تحتاجان قراركِ"),
+            ("10", "بقيت 10 طالبات يحتجن قراركِ"),
+            ("11", "بقيت 11 طالبة تحتاج قراركِ"),
+        ] {
+            let r = render("attendance_reminder", "ar", &vars().with("left_count", n));
+            assert!(r.text.contains(line), "{n}: {}", r.text);
+        }
+        let r = render("attendance_reminder", "en", &vars().with("left_count", "1"));
+        assert!(r.text.contains("1 student in today's attendance still needs your decision."), "{}", r.text);
+        assert!(!r.text.contains("اعتماد الحضور"), "the left line replaces the instruction");
+        let r = render("attendance_reminder", "en", &vars().with("left_count", "3"));
+        assert!(r.text.contains("3 students in today's attendance still need your decision."), "{}", r.text);
+        let r = render("attendance_reminder", "fr", &vars().with("left_count", "3"));
+        assert!(r.text.contains("3 étudiantes"), "{}", r.text);
+        let r = render("attendance_reminder", "ar", &vars());
+        assert!(r.text.contains("اعتماد الحضور") && !r.text.contains("بقيت"), "{}", r.text);
     }
 
     #[test]

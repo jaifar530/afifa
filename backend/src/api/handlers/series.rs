@@ -678,8 +678,11 @@ pub async fn delete_series(
         .bind(room_id)
         .execute(&mut *tx)
         .await?;
+    // AF-035: its Meet rooms go with it (cascade); closed after the commit.
+    let retired = crate::google::meet_space::active_of_room(&mut tx, room_id).await?;
     sqlx::query("DELETE FROM rooms WHERE id = $1").bind(room_id).execute(&mut *tx).await?;
     tx.commit().await?;
+    crate::google::meet_space::close_all(&state, &retired).await;
     tracing::info!(actor = %auth.id, room = %room_id, "series deleted");
     Ok(StatusCode::NO_CONTENT)
 }

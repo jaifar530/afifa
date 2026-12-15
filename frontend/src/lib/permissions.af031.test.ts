@@ -24,10 +24,12 @@ describe("AF-031 permission names", () => {
     }
   });
 
-  it("matches the plan's counts: the super admin 46, platform staff 41", () => {
-    expect(PERMISSIONS.length).toBe(50);
-    expect(SUPER_ADMIN.length).toBe(46);
-    expect(PLATFORM_STAFF.length).toBe(41);
+  it("matches the plan's counts: the super admin 46, platform staff 41 (+1 each for AF-035)", () => {
+    // AF-035 added `meet_connect`, held by exactly the roles that hold
+    // `calendar_connect` (build notes 1.3): 51 names, 47 and 42.
+    expect(PERMISSIONS.length).toBe(51);
+    expect(SUPER_ADMIN.length).toBe(47);
+    expect(PLATFORM_STAFF.length).toBe(42);
     expect(can(staff, "operations_settings")).toBe(true);
     expect(can(staff, "users_manage")).toBe(true);
     expect(can(staff, "app_settings")).toBe(false);

@@ -107,6 +107,8 @@ pub struct CourseBody {
     pub attendance_notice_hour: Option<i16>,
     pub teacher_attendance_edit_days: Option<i32>,
     pub attendance_certificate_percent: Option<i16>,
+    /// AF-035: 0..100 (default 50).
+    pub meet_min_presence_percent: Option<i16>,
     pub breaks: Option<Vec<BreakBody>>,
 }
 
@@ -183,6 +185,7 @@ fn check_numbers(b: &CourseBody) -> Result<(), CodedError> {
     in_range(b.attendance_notice_hour, 0, 23)?;
     in_range(b.teacher_attendance_edit_days, 0, 365)?;
     in_range(b.attendance_certificate_percent, 0, 100)?;
+    in_range(b.meet_min_presence_percent, 0, 100)?;
     Ok(())
 }
 
@@ -401,9 +404,9 @@ pub async fn create_course(
         "INSERT INTO courses (name_ar, name_en, academic_year, timezone, registration_opens_at, \
          registration_closes_at, teaching_starts_on, teaching_ends_on, default_capacity, default_duration_minutes, \
          late_after_minutes, attendance_reminder_after_minutes, attendance_notice_hour, \
-         teacher_attendance_edit_days, attendance_certificate_percent, created_by) \
+         teacher_attendance_edit_days, attendance_certificate_percent, created_by, meet_min_presence_percent) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, 15), COALESCE($10, 60), COALESCE($11, 10), \
-         COALESCE($12, 60), COALESCE($13, 8), COALESCE($14, 7), COALESCE($15, 75), $16) RETURNING id",
+         COALESCE($12, 60), COALESCE($13, 8), COALESCE($14, 7), COALESCE($15, 75), $16, COALESCE($17, 50)) RETURNING id",
     )
     .bind(&name_ar)
     .bind(&name_en)
@@ -421,6 +424,7 @@ pub async fn create_course(
     .bind(b.teacher_attendance_edit_days)
     .bind(b.attendance_certificate_percent)
     .bind(auth.id)
+    .bind(b.meet_min_presence_percent)
     .fetch_one(&mut *tx)
     .await?;
     replace_breaks(&mut tx, id, &breaks).await?;
@@ -500,6 +504,7 @@ pub async fn update_course(
          attendance_notice_hour = COALESCE($12, attendance_notice_hour), \
          teacher_attendance_edit_days = COALESCE($13, teacher_attendance_edit_days), \
          attendance_certificate_percent = COALESCE($14, attendance_certificate_percent), \
+         meet_min_presence_percent = COALESCE($15, meet_min_presence_percent), \
          updated_at = NOW() WHERE id = $1",
     )
     .bind(id)
@@ -516,6 +521,7 @@ pub async fn update_course(
     .bind(b.attendance_notice_hour)
     .bind(b.teacher_attendance_edit_days)
     .bind(b.attendance_certificate_percent)
+    .bind(b.meet_min_presence_percent)
     .execute(&mut *tx)
     .await?;
     if timezone != c.timezone {
@@ -616,7 +622,10 @@ pub async fn archive_course(
         )
         .await?;
     }
+    // AF-035: the series of a finished مقرر keep no Meet room.
+    let retired = crate::google::meet_space::retire_course(&mut tx, id).await?;
     tx.commit().await?;
+    crate::google::meet_space::close_all(&state, &retired).await;
     let c = load_or_404(&state.db, id).await?;
     Ok(Json(view(&state.db, c, true, Utc::now()).await?))
 }
@@ -766,8 +775,9 @@ pub async fn clone_course(
         "INSERT INTO courses (name_ar, name_en, academic_year, timezone, registration_opens_at, \
          registration_closes_at, teaching_starts_on, teaching_ends_on, default_capacity, default_duration_minutes, \
          late_after_minutes, attendance_reminder_after_minutes, attendance_notice_hour, \
-         teacher_attendance_edit_days, attendance_certificate_percent, cloned_from_id, created_by) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id",
+         teacher_attendance_edit_days, attendance_certificate_percent, cloned_from_id, created_by, \
+         meet_min_presence_percent) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id",
     )
     .bind(&name_ar)
     .bind(&name_en)
@@ -786,6 +796,7 @@ pub async fn clone_course(
     .bind(b.attendance_certificate_percent.unwrap_or(src.attendance_certificate_percent))
     .bind(source_id)
     .bind(auth.id)
+    .bind(b.meet_min_presence_percent.unwrap_or(src.meet_min_presence_percent))
     .fetch_one(&mut *tx)
     .await?;
     replace_breaks(&mut tx, id, &breaks).await?;

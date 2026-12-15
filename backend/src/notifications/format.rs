@@ -123,6 +123,34 @@ fn format_local_body(scheduled_at: DateTime<Utc>, locale: &str, display_tz: &str
     }
 }
 
+/// AF-036: the time of day only, in `tz` (`٧:٣٠ م`, `7:30 PM`, `19:30`).
+pub fn format_clock(at: DateTime<Utc>, locale: &str, tz: chrono_tz::Tz) -> String {
+    let local = at.with_timezone(&tz);
+    let (hour, minute) = (local.hour(), local.minute());
+    let h12 = match hour % 12 {
+        0 => 12,
+        h => h,
+    };
+    match locale {
+        "fr" => format!("{hour:02}:{minute:02}"),
+        "en" => format!("{h12}:{minute:02} {}", if hour < 12 { "AM" } else { "PM" }),
+        _ => to_arabic_numerals(&format!("{h12}:{minute:02} {}", if hour < 12 { "ص" } else { "م" })),
+    }
+}
+
+/// AF-036: a day further than tomorrow, for a reminder subject («الثلاثاء ٧
+/// مايو», "on Tue 7 May", "le mar. 7 mai").
+pub fn format_day(at: DateTime<Utc>, locale: &str, tz: chrono_tz::Tz) -> String {
+    let local = at.with_timezone(&tz);
+    let wd = local.weekday().num_days_from_sunday() as usize;
+    let month = (local.month() as usize).saturating_sub(1);
+    match locale {
+        "fr" => format!("le {} {} {}", FR_WEEKDAYS[wd], local.day(), FR_MONTHS[month]),
+        "en" => format!("on {} {} {}", EN_WEEKDAYS[wd], local.day(), EN_MONTHS[month]),
+        _ => to_arabic_numerals(&format!("{} {} {}", AR_WEEKDAYS[wd], local.day(), AR_MONTHS[month])),
+    }
+}
+
 pub fn format_session_time(
     scheduled_at: DateTime<Utc>,
     locale: &str,
@@ -157,6 +185,39 @@ pub fn format_count(n: usize, locale: &str) -> String {
         to_arabic_numerals(&s)
     } else {
         s
+    }
+}
+
+/// AF-036 (fix pass 1): «n minutes» as a reader says it, for the stage B
+/// subject. Arabic: «دقيقة واحدة» (1), «دقيقتين» (2), «n دقائق» (3 to 10),
+/// «n دقيقة» otherwise, with Arabic digits; English and French: "1 minute",
+/// "n minutes".
+pub fn minutes_phrase(n: usize, locale: &str) -> String {
+    match (locale, n) {
+        ("ar", 1) => "دقيقة واحدة".to_string(),
+        ("ar", 2) => "دقيقتين".to_string(),
+        ("ar", 3..=10) => format!("{} دقائق", format_count(n, locale)),
+        ("ar", _) => format!("{} دقيقة", format_count(n, locale)),
+        (_, 1) => "1 minute".to_string(),
+        (_, _) => format!("{n} minutes"),
+    }
+}
+
+/// AF-036: «n students» for the أميرة's stage A subject. Arabic: «لا طالبات»
+/// (0), «طالبة واحدة» (1), «طالبتان» (2), «n طالبات» (3 to 10), «n طالبة»
+/// otherwise, with Arabic digits; English "1 student" / "n students", French
+/// "1 étudiante" / "n étudiantes".
+pub fn students_phrase(n: usize, locale: &str) -> String {
+    match (locale, n) {
+        ("ar", 0) => "لا طالبات".to_string(),
+        ("ar", 1) => "طالبة واحدة".to_string(),
+        ("ar", 2) => "طالبتان".to_string(),
+        ("ar", 3..=10) => format!("{} طالبات", format_count(n, locale)),
+        ("ar", _) => format!("{} طالبة", format_count(n, locale)),
+        ("fr", 1) => "1 étudiante".to_string(),
+        ("fr", _) => format!("{n} étudiantes"),
+        (_, 1) => "1 student".to_string(),
+        (_, _) => format!("{n} students"),
     }
 }
 
@@ -428,6 +489,46 @@ mod wording_tests {
         }
         assert!(seen >= 5, "the scan saw only {seen} lines");
         assert!(bad.is_empty(), "bare «مشرفة» in user-visible strings:\n{}", bad.join("\n"));
+    }
+}
+
+#[cfg(test)]
+mod minutes_phrase_tests {
+    use super::{minutes_phrase, students_phrase};
+
+    #[test]
+    fn arabic_counts_students_as_a_reader_says_them() {
+        assert_eq!(students_phrase(0, "ar"), "لا طالبات");
+        assert_eq!(students_phrase(1, "ar"), "طالبة واحدة");
+        assert_eq!(students_phrase(2, "ar"), "طالبتان");
+        assert_eq!(students_phrase(3, "ar"), "٣ طالبات");
+        assert_eq!(students_phrase(10, "ar"), "١٠ طالبات");
+        assert_eq!(students_phrase(11, "ar"), "١١ طالبة");
+        assert_eq!(students_phrase(15, "ar"), "١٥ طالبة");
+        assert_eq!(students_phrase(1, "en"), "1 student");
+        assert_eq!(students_phrase(15, "en"), "15 students");
+        assert_eq!(students_phrase(1, "fr"), "1 étudiante");
+        assert_eq!(students_phrase(15, "fr"), "15 étudiantes");
+    }
+
+    #[test]
+    fn arabic_counts_minutes_as_a_reader_says_them() {
+        assert_eq!(minutes_phrase(1, "ar"), "دقيقة واحدة");
+        assert_eq!(minutes_phrase(2, "ar"), "دقيقتين");
+        assert_eq!(minutes_phrase(3, "ar"), "٣ دقائق");
+        assert_eq!(minutes_phrase(9, "ar"), "٩ دقائق");
+        assert_eq!(minutes_phrase(10, "ar"), "١٠ دقائق");
+        assert_eq!(minutes_phrase(11, "ar"), "١١ دقيقة");
+        assert_eq!(minutes_phrase(15, "ar"), "١٥ دقيقة");
+    }
+
+    #[test]
+    fn english_and_french_say_minute_or_minutes() {
+        assert_eq!(minutes_phrase(1, "en"), "1 minute");
+        assert_eq!(minutes_phrase(2, "en"), "2 minutes");
+        assert_eq!(minutes_phrase(15, "en"), "15 minutes");
+        assert_eq!(minutes_phrase(1, "fr"), "1 minute");
+        assert_eq!(minutes_phrase(10, "fr"), "10 minutes");
     }
 }
 

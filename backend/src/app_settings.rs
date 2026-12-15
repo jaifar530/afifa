@@ -75,6 +75,91 @@ where
     Ok(())
 }
 
+/// AF-035: an integer setting; `default` when the row is absent or not an integer.
+pub async fn get_i64<'e, E>(db: E, key: &str, default: i64) -> Result<i64, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let value: Option<Value> = sqlx::query_scalar("SELECT value FROM app_settings WHERE key = $1")
+        .bind(key)
+        .fetch_optional(db)
+        .await?;
+    Ok(value.and_then(|v| v.as_i64()).unwrap_or(default))
+}
+
+/// AF-035: stores an integer setting (insert or replace).
+pub async fn set_i64<'e, E>(
+    db: E,
+    key: &str,
+    value: i64,
+    updated_by: Uuid,
+) -> Result<(), sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    set_json(db, key, Value::from(value), Some(updated_by)).await
+}
+
+/// AF-035: a text setting that must be one of `allowed`; `default` when the
+/// row is absent, not a string, or not one of them.
+pub async fn get_enum<'e, E>(
+    db: E,
+    key: &str,
+    allowed: &[&'static str],
+    default: &'static str,
+) -> Result<&'static str, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let stored = get_string(db, key).await?;
+    Ok(stored
+        .and_then(|s| allowed.iter().copied().find(|a| *a == s))
+        .unwrap_or(default))
+}
+
+/// AF-035: stores any JSON value (insert or replace).
+pub async fn set_json<'e, E>(
+    db: E,
+    key: &str,
+    value: Value,
+    updated_by: Option<Uuid>,
+) -> Result<(), sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    sqlx::query(
+        "INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ($1, $2, NOW(), $3) \
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW(), \
+         updated_by = EXCLUDED.updated_by",
+    )
+    .bind(key)
+    .bind(value)
+    .bind(updated_by)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// AF-035: adds `by` to an integer counter kept as a setting, atomically;
+/// returns the new value (a missing or non-integer value counts as 0).
+pub async fn increment_i64<'e, E>(db: E, key: &str, by: i64) -> Result<i64, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let value: Value = sqlx::query_scalar(
+        "INSERT INTO app_settings (key, value, updated_at) VALUES ($1, to_jsonb($2::bigint), NOW()) \
+         ON CONFLICT (key) DO UPDATE SET value = to_jsonb( \
+             (CASE WHEN jsonb_typeof(app_settings.value) = 'number' THEN (app_settings.value #>> '{}')::bigint ELSE 0 END) + $2::bigint), \
+           updated_at = NOW() \
+         RETURNING value",
+    )
+    .bind(key)
+    .bind(by)
+    .fetch_one(db)
+    .await?;
+    Ok(value.as_i64().unwrap_or(0))
+}
+
 /// AF-026: the public support contact (switch, WhatsApp, e-mail), in one query.
 pub async fn support_contact<'e, E>(db: E) -> Result<(bool, Option<String>, Option<String>), sqlx::Error>
 where

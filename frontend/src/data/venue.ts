@@ -9,7 +9,7 @@ import i18n from "../i18n";
 import { api } from "../lib/api";
 import { attendanceKeys, courseKeys, roomKeys, sessionKeys } from "../lib/queryKeys";
 import { useApiMutation } from "../lib/useApiMutation";
-import type { RoomVenueSettings, SessionVenue, SessionVenueSettings } from "../types";
+import type { MeetSpaceAnswer, RoomVenueSettings, SessionVenue, SessionVenueSettings } from "../types";
 import { apiErrorCode } from "./join";
 
 /** Localised message for a venue refusal. */
@@ -86,4 +86,82 @@ export function useSetSessionVenue(
     onSuccess: (data) => onSuccess?.(data),
     onError: (_message, err) => onError?.(venueErrorMessage(err), err),
   });
+}
+
+// ─── AF-035: Meet rooms made by Afifa ─────────────────────────────────────
+
+/**
+ * Localised message for a refused Meet-room or Google call. W3: the codes are
+ * the server's (`google/meet_space.rs`, `google/connection.rs`); the ones a
+ * venue change shares (`session_completed`, `meet_delivery_disabled`,
+ * `in_person_session`, `permission_disabled`) read as `delivery.errors.*`.
+ */
+export function meetLinkErrorMessage(err: unknown): string {
+  const code = apiErrorCode(err);
+  if (code) {
+    for (const key of [`meetLink.errors.${code}`, `delivery.errors.${code}`]) {
+      if (i18n.exists(key)) return i18n.t(key);
+    }
+  }
+  return i18n.t("meetLink.errors.generic");
+}
+
+/** `POST /api/rooms/{id}/meet-space`: create, or replace the active room («رابط جديد»). */
+export async function createRoomMeetSpace(roomId: string): Promise<MeetSpaceAnswer> {
+  return (await api.post<MeetSpaceAnswer>(`rooms/${roomId}/meet-space`, {})).data;
+}
+
+/** `POST /api/sessions/{id}/meet-space`: a room for this حلقة only (it wins over the series'). */
+export async function createSessionMeetSpace(sessionId: string): Promise<MeetSpaceAnswer> {
+  return (await api.post<MeetSpaceAnswer>(`sessions/${sessionId}/meet-space`, {})).data;
+}
+
+export interface MeetSpaceTarget {
+  kind: "room" | "session";
+  id: string;
+}
+
+/**
+ * Create or replace a Google-made room for a series or one حلقة. The venue
+ * caches are read again (the link and its source changed).
+ */
+export function useCreateMeetSpace(
+  roomId: string,
+  sessionId?: string,
+  onSuccess?: (answer: MeetSpaceAnswer, target: MeetSpaceTarget) => void,
+  onError?: (message: string, err: unknown) => void,
+) {
+  return useApiMutation<MeetSpaceAnswer, MeetSpaceTarget>({
+    mutationFn: async (target) =>
+      target.kind === "room" ? createRoomMeetSpace(target.id) : createSessionMeetSpace(target.id),
+    invalidates: [
+      roomKeys.venue(roomId),
+      roomKeys.detail(roomId),
+      sessionKeys.all,
+      ...(sessionId ? [sessionKeys.venue(sessionId)] : []),
+    ],
+    onSuccess: (answer, target) => onSuccess?.(answer, target),
+    onError: (_message, err) => onError?.(meetLinkErrorMessage(err), err),
+  });
+}
+
+/**
+ * AF-035: where the Meet link in effect for a حلقة comes from, and which
+ * room «رابط جديد الآن» replaces: this حلقة's own Google-made room when it has
+ * its own link, otherwise the series' (so a leaked series room is the one
+ * closed). Staff only (both venue endpoints are).
+ */
+export function useMeetLinkInEffect(sessionId: string, roomId: string, enabled = true) {
+  const sessionVenue = useSessionVenue(sessionId, enabled);
+  const ownLink = !!sessionVenue.data?.meet_link;
+  const roomVenue = useRoomVenue(roomId, enabled && !!sessionVenue.data && !ownLink);
+  if (!sessionVenue.data) return { source: null, target: null } as const;
+  if (ownLink) {
+    return {
+      source: sessionVenue.data.meet_link_source ?? "pasted",
+      target: { kind: "session", id: sessionId } as MeetSpaceTarget,
+    } as const;
+  }
+  const roomSource = roomVenue.data?.meet_link ? roomVenue.data.meet_link_source ?? "pasted" : null;
+  return { source: roomSource, target: { kind: "room", id: roomId } as MeetSpaceTarget } as const;
 }

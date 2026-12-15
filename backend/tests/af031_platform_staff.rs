@@ -1113,6 +1113,8 @@ fn matrix() -> Vec<Row> {
         ("GET", "/api/admin/recordings/usage", "/api/admin/recordings/usage".into(), None, wants("ynnnn")),
         ("GET", "/api/admin/google", "/api/admin/google".into(), None, wants("ynnnn")),
         ("POST", "/api/admin/google/jobs/{id}/retry", format!("/api/admin/google/jobs/{}/retry", id()), None, wants("ynnnn")),
+        // AF-035: an unknown id, so the allowed call writes nothing (400 unknown_user).
+        ("PUT", "/api/admin/google/testers", "/api/admin/google/testers".into(), Some(json!({ "user_ids": [id()] })), wants("ynnnn")),
         // ---- users
         ("GET", "/api/users", "/api/users".into(), None, wants("yynnn")),
         ("POST", "/api/users", "/api/users".into(), Some(json!({ "name": "س", "email": "matrix@example.com", "role": "no_such_role" })), wants("yynnn")),

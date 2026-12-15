@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { LanguageSwitcher } from "../../components/ui/LanguageSwitcher";
 import { Button } from "../../components/ui/Button";
 import { apiErrorCode, fetchJoinStatus, openJoinLink } from "../../data/join";
+import { StartNotices } from "../../components/session/StartNotices";
+import { saveStartNotice, startNoticeFrom, type StartNotice } from "../../lib/startNotices";
 import { useNowTick } from "../../data/google";
 import { isDesktopPointer } from "../../lib/joinLink";
 import { isMeetUrl } from "../../lib/meetUrl";
@@ -58,6 +60,12 @@ export const meetNavigation = {
   },
 };
 
+/** AF-035 (5.8 point 6): the account line, for a student on a Google Meet answer only. */
+function sameAccountFor(answer: JoinAnswer, kept: string | null): string | null {
+  if (answer.relation !== "student" || answer.mode !== "google_meet") return null;
+  return answer.same_account_email || kept;
+}
+
 function modeLabelKey(mode: JoinMode | null): string {
   if (mode === "google_meet") return "delivery.meet";
   if (mode === "in_person") return "delivery.inPerson";
@@ -73,6 +81,11 @@ export function JoinLinkPage() {
   const user = useAuthStore((s) => s.user);
   const [view, setView] = useState<View>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
+  /** AF-039 / AF-035: what her start answered (an earlier حلقة ended, the room not opened). */
+  const [startNotice, setStartNotice] = useState<StartNotice | null>(null);
+  /** AF-035: the e-mail of `join.sameAccount`. Only the logged POST carries it, so
+   * the read-only status checks while she waits do not make the line vanish. */
+  const [sameAccountEmail, setSameAccountEmail] = useState<string | null>(null);
 
   /** The code whose first opening went out (StrictMode runs effects twice). */
   const openedFor = useRef<string | null>(null);
@@ -93,6 +106,7 @@ export function JoinLinkPage() {
   const show = useCallback(
     (answer: JoinAnswer) => {
       if (!mounted.current) return;
+      if (answer.same_account_email) setSameAccountEmail(answer.same_account_email);
       const session = answer.session;
       if (answer.state === "enter" && answer.mode === "livekit" && session) {
         // The live page reads the حلقة again (its mode may just have changed).
@@ -115,6 +129,11 @@ export function JoinLinkPage() {
       setBusy(true);
       try {
         const answer = await openJoinLink(code, { start });
+        if (start && mounted.current) {
+          const notice = startNoticeFrom(answer);
+          if (notice && answer.session) saveStartNotice(answer.session.id, notice);
+          setStartNotice(notice);
+        }
         show(answer);
         return answer;
       } catch (err) {
@@ -188,11 +207,13 @@ export function JoinLinkPage() {
   // A computer moves on to Meet by itself after a moment; a phone never does.
   // Not when her start was refused: she reads why first (review L3).
   const startRefused = answer?.start_refused ?? null;
+  // AF-039 / AF-035: nor when her start brought a notice to read first.
+  const holdMove = !!startRefused || !!startNotice;
   useEffect(() => {
-    if (!meetUrl || startRefused || !isDesktopPointer()) return;
+    if (!meetUrl || holdMove || !isDesktopPointer()) return;
     const id = window.setTimeout(() => meetNavigation.go(meetUrl), MEET_AUTO_MOVE_MS);
     return () => window.clearTimeout(id);
-  }, [meetUrl, startRefused]);
+  }, [meetUrl, holdMove]);
 
   // `?start=1&s=<id>` from the حلقة page: she already pressed «ابدئي الحلقة».
   useEffect(() => {
@@ -216,7 +237,16 @@ export function JoinLinkPage() {
       ) : view.kind === "refused" ? (
         <RefusalView reason={view.reason} busy={busy} onRetry={() => void post(false)} studentHome={can(user, "room_join")} />
       ) : (
-        <AnswerView answer={view.answer} lang={lang} busy={busy} meetUrl={meetUrl} onStart={() => void post(true)} onRetry={() => void post(false)} />
+        <AnswerView
+          answer={view.answer}
+          lang={lang}
+          busy={busy}
+          meetUrl={meetUrl}
+          startNotice={startNotice}
+          sameAccountEmail={sameAccountFor(view.answer, sameAccountEmail)}
+          onStart={() => void post(true)}
+          onRetry={() => void post(false)}
+        />
       )}
     </JoinShell>
   );
@@ -328,6 +358,8 @@ function AnswerView({
   lang,
   busy,
   meetUrl,
+  startNotice,
+  sameAccountEmail,
   onStart,
   onRetry,
 }: {
@@ -335,6 +367,8 @@ function AnswerView({
   lang: string;
   busy: boolean;
   meetUrl: string | null;
+  startNotice: StartNotice | null;
+  sameAccountEmail: string | null;
   onStart: () => void;
   onRetry: () => void;
 }) {
@@ -356,7 +390,13 @@ function AnswerView({
                 {t(`join.startRefused.${answer.start_refused}`)}
               </p>
             ) : null}
-            <MeetEnter url={meetUrl} recorded={answer.relation === "student"} noAutoMove={!!answer.start_refused} />
+            {answer.relation === "teacher" ? <StartNotices notice={startNotice} reconnectInNewTab /> : null}
+            <MeetEnter
+              url={meetUrl}
+              recorded={answer.relation === "student"}
+              noAutoMove={!!answer.start_refused || !!startNotice}
+            />
+            <SameAccountLine email={sameAccountEmail} />
           </>
         ) : answer.needs_start ? (
           <div className="flex flex-col items-center gap-3" data-testid="join-needs-start">
@@ -396,9 +436,11 @@ function AnswerView({
           <Hourglass className="size-10 animate-pulse text-[var(--color-primary)]" aria-hidden />
           <p className="text-base font-semibold text-[var(--color-text)]">{t("join.waitingTitle")}</p>
           <p className="text-sm text-[var(--color-text-muted)]" role="status">
-            {t("join.waitingTeacher")}
+            {/* AF-035: a phone never moves on by itself (app links need a tap), so it says where the button will be. */}
+            {answer.mode === "google_meet" && !isDesktopPointer() ? t("join.waitingTeacherPhone") : t("join.waitingTeacher")}
           </p>
           {when ? <p className="text-sm text-[var(--color-text)]">{when}</p> : null}
+          <SameAccountLine email={sameAccountEmail} />
         </div>
       );
       break;
@@ -442,6 +484,20 @@ function AnswerView({
         </Link>
       ) : null}
     </div>
+  );
+}
+
+/** «ادخلي Google Meet بحساب Google نفسه …» with her Afifa e-mail (never the Meet address). */
+function SameAccountLine({ email }: { email: string | null }) {
+  const { t } = useTranslation();
+  if (!email) return null;
+  return (
+    <p
+      className="w-full min-w-0 break-words rounded-xl bg-[var(--color-primary)]/5 px-3 py-2 text-sm text-[var(--color-text)]"
+      data-testid="join-same-account"
+    >
+      {t("join.sameAccount", { email: `⁨${email}⁩` })}
+    </p>
   );
 }
 

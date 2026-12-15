@@ -22,7 +22,7 @@ use crate::api::types::{
 };
 use crate::api::AppState;
 use crate::authz::{self, Permission, Refused, Role};
-use crate::notifications::{enqueue, enqueue_session_summaries, format_session_time_dual, TemplateVars};
+use crate::notifications::{enqueue, format_session_time_dual, TemplateVars};
 use crate::services::ics::{build_session_ics, ics_calendar_response, SessionIcsInput};
 use crate::timezone::{default_timezone, parse_tz};
 
@@ -1046,7 +1046,7 @@ pub async fn update_session(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateSessionRequest>,
-) -> Result<Json<SessionPublic>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<UpdatedSession>, (StatusCode, Json<serde_json::Value>)> {
     let session = fetch_session_public(&state, id)
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?
@@ -1131,30 +1131,27 @@ pub async fn update_session(
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
 
         // Serialize "start session" transitions per teacher to prevent race conditions where
-        // two concurrent requests both pass the in-progress check.
-        sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-            .bind(session.teacher_id.to_string())
-            .execute(&mut *tx)
+        // two concurrent requests both pass the in-progress check. AF-039:
+        // inside the lock, her forgotten حلقات (past their scheduled end) are
+        // completed; one still inside its time refuses the start as before.
+        crate::session_life::lock_teacher(&mut tx, session.teacher_id)
             .await
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
-
-        let active_session_id: Option<Uuid> = sqlx::query_scalar(
-            "SELECT s.id \
-             FROM sessions s \
-             INNER JOIN rooms r ON r.id = s.room_id \
-             WHERE r.teacher_id = $1 \
-               AND s.status::text = 'in_progress' \
-               AND s.id <> $2 \
-             ORDER BY s.scheduled_at DESC \
-             LIMIT 1",
+        let check = crate::session_life::clear_for_start(
+            &mut tx,
+            &state.rooms,
+            session.teacher_id,
+            id,
+            crate::audit::Who::from(&auth),
+            Utc::now(),
         )
-        .bind(session.teacher_id)
-        .bind(id)
-        .fetch_optional(&mut *tx)
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
 
-        if let Some(active_id) = active_session_id {
+        if let crate::session_life::StartCheck::Busy {
+            active_session_id: active_id,
+        } = check
+        {
             return Err((
                 StatusCode::CONFLICT,
                 Json(json!({
@@ -1183,6 +1180,11 @@ pub async fn update_session(
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
 
+        // AF-035: every start writes its moment.
+        crate::session_life::mark_started(&mut tx, id, Utc::now())
+            .await
+            .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
+
         crate::google::sync::enqueue_room_sync(&mut *tx, session.room_id)
             .await
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "code": "server_error" }))))?;
@@ -1198,9 +1200,10 @@ pub async fn update_session(
 
         notify_session_update(&state, &session, &updated).await;
 
-        if matches!(updated.status.as_str(), "completed" | "cancelled") {
-            crate::api::ws::signaling::on_session_ended(&state, id).await;
-        }
+        // AF-039: the ordinary end of each forgotten حلقة.
+        crate::session_life::after_auto_completed(&state, check.ended()).await;
+        // AF-035: a Google-made Meet room is opened.
+        let meet_open = crate::session_life::after_start(&state, id, Utc::now()).await;
 
         if updated.status == "in_progress" && session.status != "in_progress" {
             crate::services::product_events::track(
@@ -1216,7 +1219,11 @@ pub async fn update_session(
             .await;
         }
 
-        return Ok(Json(updated));
+        return Ok(Json(UpdatedSession {
+            ended_previous: crate::session_life::ended_previous(check.ended()),
+            meet_open,
+            session: updated,
+        }));
     }
     let mut tx = state
         .db
@@ -1263,13 +1270,6 @@ pub async fn update_session(
 
     notify_session_update(&state, &session, &updated).await;
 
-    if matches!(
-        updated.status.as_str(),
-        "completed" | "cancelled"
-    ) {
-        crate::api::ws::signaling::on_session_ended(&state, id).await;
-    }
-
     if status_bind == Some("completed") && session.status != "completed" {
         crate::services::product_events::track(
             &state.db,
@@ -1282,25 +1282,38 @@ pub async fn update_session(
             }),
         )
         .await;
-
-        if let Err(e) = enqueue_session_summaries(
-            &state.db,
-            &state.config,
-            id,
-            session.room_id,
-            &session.room_name,
-        )
-        .await
-        {
-            tracing::error!(
-                error = %e,
-                session_id = %id,
-                "failed to enqueue session summary emails"
-            );
-        }
+        // AF-039: the one end path (live room, recording, LiveKit room,
+        // summary e-mails; AF-035's Meet close).
+        crate::session_life::on_completed(&state, id, crate::session_life::EndKind::Page).await;
+    } else if updated.status == "cancelled" && session.status == "in_progress" {
+        // AF-035 fix pass 1 (review 9): a running حلقة cancelled is ended
+        // like any end (live room, LiveKit room, its Google-made Meet room
+        // closed), without the summaries; the cancel bookkeeping above
+        // (reminders released, calendar) stays.
+        crate::session_life::on_completed(&state, id, crate::session_life::EndKind::Cancelled).await;
+    } else if updated.status == "cancelled" {
+        crate::api::ws::signaling::on_session_ended(&state, id).await;
     }
 
-    Ok(Json(updated))
+    Ok(Json(UpdatedSession {
+        session: updated,
+        ended_previous: None,
+        meet_open: None,
+    }))
+}
+
+/// AF-039: the answer of `PUT /api/sessions/{id}`: the session, and the
+/// forgotten حلقة its start completed (`null` otherwise).
+#[derive(serde::Serialize)]
+pub struct UpdatedSession {
+    #[serde(flatten)]
+    pub session: SessionPublic,
+    pub ended_previous: Option<crate::session_life::EndedPrevious>,
+    /// AF-035: a start opened the حلقة's Meet room made by Afifa: `ok`,
+    /// `failed` (retried for 5 minutes; she admits students in Meet
+    /// meanwhile), `unmanaged` (her Google permission is dead: the room was
+    /// not opened); null otherwise.
+    pub meet_open: Option<&'static str>,
 }
 
 pub async fn delete_session(
@@ -1553,6 +1566,10 @@ pub struct InstantSessionResponse {
     /// The halaqah's invitation token; `null` for a teacher whose
     /// `teacher_invite_students` switch is off (AF-019 phase 2).
     pub share_token: Option<String>,
+    /// AF-039 (fix pass 1, review 10): the forgotten حلقة of hers this start
+    /// completed (`{id, title, scheduled_at}`), as the other start answers
+    /// say; null otherwise (also when her running حلقة was reused).
+    pub ended_previous: Option<crate::session_life::EndedPrevious>,
 }
 
 /// The halaqah's invitation token for the instant-session answer, creating
@@ -1622,28 +1639,37 @@ pub async fn create_instant_session(
         .await
         .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
 
-    // Serialize per-teacher so concurrent instant starts cannot create two live sessions.
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-        .bind(teacher_id.to_string())
-        .execute(&mut *tx)
+    // Serialize per-teacher so concurrent instant starts cannot create two
+    // live sessions (the lock every start takes, AF-039).
+    crate::session_life::lock_teacher(&mut tx, teacher_id)
         .await
         .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
 
-    // If the teacher already has a live session, reuse it.
-    let existing_live: Option<(Uuid, Uuid)> = sqlx::query_as(
-        "SELECT s.id, s.room_id \
-         FROM sessions s \
-         INNER JOIN rooms r ON r.id = s.room_id \
-         WHERE r.teacher_id = $1 AND r.is_active = true AND s.status::text = 'in_progress' \
-         ORDER BY s.scheduled_at DESC \
-         LIMIT 1",
+    // AF-039 (fix pass 1, review 10): her forgotten حلقات (past their
+    // scheduled end) are completed, as every other start does (audit
+    // `session_auto_completed`, `ended_previous` in the answer); one still
+    // inside its time is reused as before. The new حلقة's id is chosen
+    // first so the audit rows name it.
+    let new_session_id = Uuid::new_v4();
+    let check = crate::session_life::clear_for_start(
+        &mut tx,
+        &state.rooms,
+        teacher_id,
+        new_session_id,
+        crate::audit::Who::from(&auth),
+        now,
     )
-    .bind(teacher_id)
-    .fetch_optional(&mut *tx)
     .await
     .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
-
-    if let Some((session_id, room_id)) = existing_live {
+    if let crate::session_life::StartCheck::Busy {
+        active_session_id: session_id,
+    } = check
+    {
+        let room_id: Uuid = sqlx::query_scalar("SELECT room_id FROM sessions WHERE id = $1")
+            .bind(session_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
         tx.commit()
             .await
             .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
@@ -1656,6 +1682,7 @@ pub async fn create_instant_session(
                 session_id,
                 room_id,
                 share_token,
+                ended_previous: None,
             }),
         ));
     }
@@ -1715,13 +1742,14 @@ pub async fn create_instant_session(
     };
 
     let session_id: Uuid = sqlx::query_scalar(
-        "INSERT INTO sessions (room_id, title, scheduled_at, duration_minutes, status) \
-         VALUES ($1, NULL, $2, $3, 'in_progress'::session_status) \
+        "INSERT INTO sessions (id, room_id, title, scheduled_at, duration_minutes, status, started_at) \
+         VALUES ($4, $1, NULL, $2, $3, 'in_progress'::session_status, $2) \
          RETURNING id",
     )
     .bind(room_id)
     .bind(now)
     .bind(duration)
+    .bind(new_session_id)
     .fetch_one(&mut *tx)
     .await
     .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
@@ -1744,6 +1772,8 @@ pub async fn create_instant_session(
     tx.commit()
         .await
         .map_err(|_| json_err(StatusCode::INTERNAL_SERVER_ERROR, "server_error"))?;
+    // AF-039: the ordinary end of each forgotten حلقة.
+    crate::session_life::after_auto_completed(&state, check.ended()).await;
 
     if halaqah_created {
         crate::services::product_events::track(
@@ -1782,6 +1812,7 @@ pub async fn create_instant_session(
             session_id,
             room_id,
             share_token,
+            ended_previous: crate::session_life::ended_previous(check.ended()),
         }),
     ))
 }
