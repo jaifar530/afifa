@@ -1096,6 +1096,13 @@ fn matrix() -> Vec<Row> {
         ("POST", "/api/admin/institutions", "/api/admin/institutions".into(), Some(json!({})), wants("yynnn")),
         ("PUT", "/api/admin/institutions/{code}", "/api/admin/institutions/inst_none0000".into(), Some(json!({})), wants("yynnn")),
         ("DELETE", "/api/admin/institutions/{code}", "/api/admin/institutions/inst_none0000".into(), None, wants("yynnn")),
+        // AF-042: the help videos catalogue (operations_settings). Empty bodies and
+        // unknown ids, so an allowed call writes nothing (400 or 404).
+        ("GET", "/api/admin/help-videos", "/api/admin/help-videos".into(), None, wants("yynnn")),
+        ("POST", "/api/admin/help-videos", "/api/admin/help-videos".into(), Some(json!({})), wants("yynnn")),
+        ("POST", "/api/admin/help-videos/import", "/api/admin/help-videos/import".into(), Some(json!({})), wants("yynnn")),
+        ("PUT", "/api/admin/help-videos/{id}", format!("/api/admin/help-videos/{}", id()), Some(json!({})), wants("yynnn")),
+        ("DELETE", "/api/admin/help-videos/{id}", format!("/api/admin/help-videos/{}", id()), None, wants("yynnn")),
         ("PUT", "/api/admin/rooms/{id}/website-listing", format!("/api/admin/rooms/{}/website-listing", id()), Some(json!({ "website_listed": false })), wants("yynnn")),
         ("GET", "/api/admin/courses", "/api/admin/courses".into(), None, wants("yynnn")),
         ("POST", "/api/admin/courses", "/api/admin/courses".into(), Some(json!({})), wants("yynnn")),

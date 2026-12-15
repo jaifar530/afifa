@@ -322,12 +322,14 @@ async fn platform_staff_edit_the_catalogue_with_audit_rows() {
     // One audit row per write (create, update, delete), by platform staff,
     // without the video ID itself.
     assert_eq!(ctx.audit_rows().await - before, 3);
-    let rows: Vec<(String, Value)> = sqlx::query_as(
-        "SELECT actor_role, details FROM audit_log WHERE action = 'help_video_changed' AND target_label = 'T09' ORDER BY id",
+    // The last three rows for T09 (a reused test database keeps older runs).
+    let mut rows: Vec<(String, Value)> = sqlx::query_as(
+        "SELECT actor_role, details FROM audit_log WHERE action = 'help_video_changed' AND target_label = 'T09' ORDER BY id DESC LIMIT 3",
     )
     .fetch_all(&ctx.pool)
     .await
     .unwrap();
+    rows.reverse();
     let ops: Vec<&str> = rows.iter().map(|(_, d)| d["op"].as_str().unwrap()).collect();
     assert_eq!(ops, ["created", "updated", "deleted"]);
     assert!(rows.iter().all(|(role, _)| role == "platform_staff"));
