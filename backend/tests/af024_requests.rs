@@ -1267,6 +1267,11 @@ async fn t_course_figures() {
 #[tokio::test]
 async fn t_migrations_080_081_run_twice() {
     let Some(f) = Fx::new().await else { return };
+    // AF-046 phase B2: the suite's lock, so re-running 080 (which locks
+    // `sessions`) never meets another test's `clean()` deleting rooms (which
+    // cascades into `session_change_requests`): a deadlock between the two
+    // tests, not a fault of the code under test.
+    let _g = lock().lock().await;
     for sql in [
         include_str!("../migrations/080_session_change_requests.sql"),
         include_str!("../migrations/081_course_clone.sql"),
