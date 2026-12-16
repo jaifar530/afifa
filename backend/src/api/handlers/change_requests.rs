@@ -60,6 +60,7 @@ use crate::courses::requests::{
     STATUS_PENDING, STATUS_REJECTED,
 };
 use crate::courses::schedule::Slot;
+use crate::courses::teaching;
 use crate::courses::{self, Course, SeriesFacts, CODE_COURSE_READ_ONLY, SERIES_CONFIRMED};
 use crate::in_app;
 use crate::notifications::course_jobs::{notice_target, NoticeTarget};
@@ -502,6 +503,9 @@ pub async fn create_for_series(
     if new_slot == old {
         return Err(err(StatusCode::BAD_REQUEST, rq::CODE_SAME_TIME));
     }
+    // AF-046 (1.4): not into an hour another confirmed series of hers holds
+    // (checked again, under her lock, when it is approved).
+    teaching::check_hour(&mut tx, facts.teacher_id, &course, new_slot, Some(room_id)).await?;
     let plan = rq::plan_series_move(&mut tx, room_id, &course, new_slot, now).await?;
     if plan.moves.is_empty() {
         return Err(err(StatusCode::BAD_REQUEST, rq::CODE_OUTSIDE_PERIOD));
@@ -864,6 +868,10 @@ async fn apply(
                 return Err(CodedError::server());
             };
             let new_slot = Slot { weekday, start_minute: minute, duration_minutes: old.duration_minutes };
+            // AF-046 (1.4): the series' new slot keeps her hour, whoever
+            // approves (her row locked after the room's, as a slot change).
+            teaching::lock_teacher(conn, facts.teacher_id).await?;
+            teaching::check_hour(conn, facts.teacher_id, course, new_slot, Some(room_id)).await?;
             let plan = rq::plan_series_move(conn, room_id, course, new_slot, now).await?;
             let Some(first) = plan.moves.first().map(|m| m.to) else {
                 return Err(conflict(rq::CODE_OUTSIDE_PERIOD));
@@ -1002,6 +1010,12 @@ pub async fn preview(
                         out.refusal = Some(rq::CODE_OUTSIDE_PERIOD);
                     } else if plan.collides {
                         out.refusal = Some(rq::CODE_COLLIDES);
+                    } else if teaching::time_clash(&mut tx, facts.teacher_id, &course, new_slot, Some(room_id))
+                        .await?
+                        .is_some()
+                    {
+                        // AF-046 (1.4): another series of hers holds that hour.
+                        out.refusal = Some(teaching::CODE_TEACHER_TIME_CLASH);
                     }
                 }
             }

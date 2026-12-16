@@ -694,6 +694,78 @@ async fn t_hour_clash_across_courses() {
     clean(&f.pool).await;
 }
 
+/// Phase R: a series-wide change request (AF-024 phase E) moves the series'
+/// slot when it is approved, so it keeps her hour too (1.4: "on a slot
+/// change, whoever acts"). Asking for an hour another series of hers holds is
+/// refused; a request whose hour was taken after it was asked is refused at
+/// approval and stays pending, the slot unchanged; once that hour is free
+/// again the approval passes.
+#[tokio::test]
+async fn t_series_request_keeps_her_hour() {
+    let Some(f) = Fx::new().await else { return };
+    let _g = lock().lock().await;
+    clean(&f.pool).await;
+    let y = year_text();
+    let p = f.preparing("سورة يس", &y).await;
+    let moving = f.series(p, f.a, f.t1, 0, 7 * 60, false).await;
+    let held = f.series(p, f.a, f.t1, 1, 18 * 60, false).await;
+    let switch = |on: bool| json!({ "key": "teacher_change_series_time", "enabled": on });
+    let r = f.put("/api/admin/role-settings", switch(true), f.a).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let ask = |weekday: i16, minute: i16| json!({ "proposed_weekday": weekday, "proposed_start_minute": minute, "reason": "تغيّر جدول المحاضرات" });
+    let slot = || async {
+        sqlx::query_as::<_, (i16, i16)>(
+            "SELECT series_weekday, series_start_minute FROM rooms WHERE id = $1",
+        )
+        .bind(moving)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap()
+    };
+
+    // Into the hour of her other series: refused when asked.
+    let uri = format!("/api/series/{moving}/change-requests");
+    let r = f.post(&uri, ask(1, 18 * 60 + 30), f.t1).await;
+    assert_clash(&r, held, p, "سورة يس");
+
+    // Asked for a free hour; another series of hers takes it before the
+    // approval: refused, nothing moves, the request stays pending.
+    let r = f.post(&uri, ask(2, 18 * 60), f.t1).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let q = id_of(&r);
+    let taker = f.series(p, f.a, f.t1, 2, 18 * 60 + 30, false).await;
+    let r = f
+        .get(&format!("/api/change-requests/{q}/preview"), f.s1)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["refusal"], json!("teacher_time_clash"), "{}", r.text);
+    let approve = format!("/api/change-requests/{q}/approve");
+    let r = f.post(&approve, json!({}), f.s1).await;
+    assert_clash(&r, taker, p, "سورة يس");
+    assert_eq!(slot().await, (0, 7 * 60));
+    let status: String =
+        sqlx::query_scalar("SELECT status::text FROM session_change_requests WHERE id = $1")
+            .bind(q)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(status, "pending");
+
+    // The hour free again (that series archived): the approval passes.
+    sqlx::query("UPDATE rooms SET is_active = false WHERE id = $1")
+        .bind(taker)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let r = f.post(&approve, json!({}), f.s1).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(slot().await, (2, 18 * 60));
+
+    let r = f.put("/api/admin/role-settings", switch(false), f.a).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    clean(&f.pool).await;
+}
+
 // ------------------------------------------------------------------ the limit (1.5)
 
 /// Limit 1 refuses a confirmed series in a second course of the year, from
