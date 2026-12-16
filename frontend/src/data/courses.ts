@@ -4,6 +4,9 @@
 // Admin: `/api/admin/courses*`. Staff: `/api/courses/{id}/series*`,
 // `/api/series/{id}*`, `/api/places*`, `/api/sessions/{id}/title|place`.
 // Every signed-in user: `/api/courses/current`.
+// AF-046: several مقررات in one academic year. Every signed-in user:
+// `/api/courses/open`. Staff: `/api/admin/academic-years*` (list, create,
+// rename, merge, copy, archive) and `/api/admin/course-settings`.
 
 import axios from "axios";
 import { useQuery } from "@tanstack/react-query";
@@ -36,6 +39,8 @@ export interface CourseTotals {
   attendance_open?: number;
   requests_pending?: number;
   requests_total?: number;
+  /** AF-046 (B2): series of this مقرر waiting for the مشرفة's approval. */
+  series_pending_approval?: number;
 }
 
 export interface Course {
@@ -43,6 +48,13 @@ export interface Course {
   name_ar: string;
   name_en: string | null;
   academic_year: string;
+  /** AF-046: the academic year record (older servers omit it). */
+  academic_year_id?: string | null;
+  /** AF-046 (B2): one line for the student's card, ≤ 300 characters each. */
+  description_ar?: string | null;
+  description_en?: string | null;
+  /** AF-046 (B2): order of the open مقررات (smaller first). */
+  sort_order?: number;
   timezone: string;
   registration_opens_at: string;
   registration_closes_at: string;
@@ -75,7 +87,13 @@ export interface CurrentCourse {
 export interface CourseInput {
   name_ar: string;
   name_en?: string | null;
-  academic_year: string;
+  /** The year's name; AF-046 sends `academic_year_id` as well (the server
+   * still matches a name by its key for older clients). */
+  academic_year?: string;
+  academic_year_id?: string;
+  description_ar?: string | null;
+  description_en?: string | null;
+  sort_order?: number;
   registration_opens_at: string;
   registration_closes_at: string;
   teaching_starts_on?: string;
@@ -147,6 +165,10 @@ export interface ScheduleChangeResult extends SyncCounts {
 
 export type DeliveryMode = "online" | "in_person";
 
+/** AF-046 (B2, build notes 1.6): a series under the مشرفة's approval. `null` or
+ * absent = never under approval (counts as approved; no badge). */
+export type SeriesApproval = "pending" | "approved" | "returned";
+
 export interface Series {
   id: string;
   name: string;
@@ -179,6 +201,14 @@ export interface Series {
   can_edit_titles: boolean;
   /** AF-030: the series' join link code (`k7m2-p9xd`), for its staff only. */
   join_code?: string | null;
+  /** AF-046 (B2): the مقرر's name and the approval state (older servers omit them). */
+  course_name?: string | null;
+  approval?: SeriesApproval | null;
+  /** The note of a return («أُعيدت للتعديل»). */
+  approval_note?: string | null;
+  submitted_at?: string | null;
+  /** Staff only: the caller may approve or return it now. */
+  can_approve?: boolean;
 }
 
 export interface SeriesInput {
@@ -340,15 +370,95 @@ const ERROR_CODES = new Set([
   "course_not_finished",
   // Fix pass 1 (finding 5): control or bidi characters in a name, title or reason.
   "invalid_text",
+  // AF-046: years, settings, the seat per year, approval.
+  "already_in_other_course",
+  "year_exists",
+  "year_required",
+  "two_seats_in_year",
+  "series_not_approved",
+  "app_settings_required",
+  "invalid_setting",
+  // AF-046 (B2): the أميرة's hour, the limit of مقررات, the approval.
+  "teacher_time_clash",
+  "teacher_course_limit",
+  "series_not_pending",
+  // Phase R: the other refusals of the years, descriptions and approval.
+  "invalid_note",
+  "invalid_description",
+  "same_year",
+  "year_not_found",
 ]);
+
+/** The code of an API refusal (`{"error": code, "code": code, …}`), else null. */
+export function apiCode(err: unknown): string | null {
+  if (!axios.isAxiosError(err)) return null;
+  const data = err.response?.data as { code?: unknown; error?: unknown } | undefined;
+  return typeof data?.code === "string" ? data.code : typeof data?.error === "string" ? data.error : null;
+}
+
+/** The extra keys of a refusal (`count`, `id`, `course_name`, …), else `{}`. */
+export function apiErrorData(err: unknown): Record<string, unknown> {
+  if (!axios.isAxiosError(err)) return {};
+  const data = err.response?.data;
+  return data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+}
 
 /** `courses.errors.<code>` for a known API refusal, else null. */
 export function courseErrorKey(err: unknown): string | null {
-  if (!axios.isAxiosError(err)) return null;
-  const data = err.response?.data as { code?: unknown; error?: unknown } | undefined;
-  const code = typeof data?.code === "string" ? data.code : typeof data?.error === "string" ? data.error : null;
+  const code = apiCode(err);
   if (code && ERROR_CODES.has(code)) return `courses.errors.${code}`;
   return null;
+}
+
+/** A course refusal in words. AF-046: `two_seats_in_year` adds the number of
+ * students it would affect (`count`). Texts of `courses.errors.*` carry no
+ * placeholders, since some screens show them through `t(key)` alone. */
+export function courseErrorText(
+  t: (key: string, opts?: Record<string, unknown>) => string,
+  err: unknown,
+  fallback: string,
+): string {
+  const key = courseErrorKey(err);
+  if (!key) return fallback;
+  const data = apiErrorData(err);
+  const count = data.count;
+  if (key.endsWith(".two_seats_in_year") && typeof count === "number")
+    return `${t(key)} ${t("courses.years.twoSeatsCount", { n: count })}`;
+  return t(key);
+}
+
+/**
+ * A series refusal in words (create, slot change, confirm). AF-046 (B2):
+ * `teacher_time_clash` names the series and the مقرر holding that hour;
+ * `teacher_course_limit` names the limit and her مقررات. `own`: the أميرة
+ * acting for herself («سلسلتكِ», «بلغتِ»); otherwise staff acting for her.
+ */
+export function seriesErrorText(
+  t: (key: string, opts?: Record<string, unknown>) => string,
+  err: unknown,
+  fallback: string,
+  own: boolean,
+): string {
+  const code = apiCode(err);
+  const data = apiErrorData(err);
+  const who = own ? "Own" : "Her";
+  if (code === "teacher_time_clash" && typeof data.series_name === "string" && data.series_name) {
+    const course = typeof data.course_name === "string" ? data.course_name : "";
+    return course
+      ? t(`courses.refusal.timeClash${who}`, { series: data.series_name, course })
+      : t(`courses.refusal.timeClash${who}NoCourse`, { series: data.series_name });
+  }
+  if (code === "teacher_course_limit") {
+    const names = Array.isArray(data.courses)
+      ? (data.courses as unknown[])
+          .map((c) => (c && typeof c === "object" ? (c as { name_ar?: unknown }).name_ar : null))
+          .filter((n): n is string => typeof n === "string" && n.length > 0)
+      : [];
+    const limit = typeof data.limit === "number" ? data.limit : null;
+    if (limit !== null)
+      return t(`courses.refusal.courseLimit${who}`, { limit, courses: names.length > 0 ? names.join("، ") : "—" });
+  }
+  return courseErrorText(t, err, fallback);
 }
 
 type OnError = (message: string, err: unknown) => void;
@@ -475,10 +585,11 @@ export function useScheduleChange(
   });
 }
 
-export function useCourseSeries(courseId: string | undefined, teacherId?: string | null) {
-  return useQuery({
+/** The options of a مقرر's series list (AF-046: shared by `useQueries`). */
+export function courseSeriesQuery(courseId: string | undefined, teacherId?: string | null) {
+  return {
     queryKey: courseKeys.series(courseId ?? "", teacherId),
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const { data } = await api.get<Series[]>(`courses/${courseId}/series`, {
         signal,
         params: teacherId ? { teacher_id: teacherId } : undefined,
@@ -486,7 +597,11 @@ export function useCourseSeries(courseId: string | undefined, teacherId?: string
       return Array.isArray(data) ? data : [];
     },
     enabled: !!courseId,
-  });
+  };
+}
+
+export function useCourseSeries(courseId: string | undefined, teacherId?: string | null) {
+  return useQuery(courseSeriesQuery(courseId, teacherId));
 }
 
 export function usePreviewSeries(courseId: string, onSuccess?: (p: SeriesPreview) => void, onError?: OnError) {
@@ -537,6 +652,19 @@ export function useUpdateSeriesCapacity(onSuccess?: () => void, onError?: OnErro
     onError: (m, e) => onError?.(m, e),
   });
 }
+
+/** AF-046 (B2, 1.6): approve or return a series under approval (the admin,
+ * مشرفة المنصة, her مشرفة). A return needs a note (1..500 characters). */
+export function useSeriesApproval(onSuccess?: (s: Series, decision: "approve" | "return") => void, onError?: OnError) {
+  return useApiMutation<Series, { id: string; decision: "approve" | "return"; note?: string }>({
+    mutationFn: async ({ id, ...body }) => (await api.post<Series>(`series/${id}/approval`, body)).data,
+    invalidates: [courseKeys.all, roomKeys.all, supervisionKeys.all],
+    onSuccess: (s, v) => onSuccess?.(s, v.decision),
+    onError: (m, e) => onError?.(m, e),
+  });
+}
+
+export const APPROVAL_NOTE_MAX = 500;
 
 export function useSeriesSessions(roomId: string | undefined) {
   return useQuery({
@@ -598,6 +726,299 @@ export function useSavePlace(onSuccess?: () => void, onError?: OnError) {
     },
     invalidates: [courseKeys.all],
     onSuccess: () => onSuccess?.(),
+    onError: (m, e) => onError?.(m, e),
+  });
+}
+
+// ─── AF-046: several مقررات in one academic year ─────────────────────────
+
+/** Her seat in a مقرر (`my_seat`) on the open list. */
+export interface OpenCourseSeat {
+  room_id: string;
+  room_name: string;
+  status: "pending" | "approved";
+}
+
+/** Her seat in another مقرر of the same academic year (`year_seat`). */
+export interface OpenCourseYearSeat extends OpenCourseSeat {
+  course_id: string;
+  course_name: string;
+}
+
+/** One entry of `GET /api/courses/open` (contract 1.3). Registration times on
+ * the cards are shown in the default zone (Muscat). */
+export interface OpenCourse {
+  id: string;
+  name_ar: string;
+  name_en: string | null;
+  description_ar?: string | null;
+  description_en?: string | null;
+  academic_year_id: string;
+  academic_year: string;
+  state: CourseState;
+  registration_opens_at: string;
+  registration_closes_at: string;
+  teaching_starts_on: string;
+  teaching_ends_on: string;
+  last_day_to_add: string;
+  teacher_add_closed: boolean;
+  series_count: number;
+  seats_free: number;
+  /** A student only. */
+  my_seat?: OpenCourseSeat | null;
+  year_seat?: OpenCourseYearSeat | null;
+  /** A teaching account only. */
+  my_series_count?: number;
+  /** The course zone and a series' default length (B1; absent from an older
+   * server). */
+  timezone?: string;
+  default_duration_minutes?: number;
+  /** Phase R, a teaching account: a new confirmed series of hers here would be
+   * refused `teacher_course_limit` now (the server's own count). */
+  limit_reached?: boolean;
+  /** Phase R (plan M8a), a student: the earlier year she studied the مقرر this
+   * one was copied from, else null. */
+  earlier_year?: string | null;
+}
+
+export interface OpenCourses {
+  courses: OpenCourse[];
+  parallel_courses: boolean;
+  teacher_course_limit: number;
+  series_approval: boolean;
+  now: string;
+}
+
+/** The answer read defensively: an older server (or a test that does not
+ * know the address) gives no list, which every screen reads as "one مقرر". */
+function readOpenCourses(data: unknown): OpenCourses {
+  const d = (data && typeof data === "object" ? data : {}) as Partial<OpenCourses>;
+  return {
+    courses: Array.isArray(d.courses) ? d.courses : [],
+    parallel_courses: d.parallel_courses === true,
+    teacher_course_limit: typeof d.teacher_course_limit === "number" ? d.teacher_course_limit : 1,
+    series_approval: d.series_approval === true,
+    now: typeof d.now === "string" ? d.now : new Date().toISOString(),
+  };
+}
+
+export function useOpenCourses(enabled = true) {
+  return useQuery({
+    queryKey: courseKeys.open(),
+    queryFn: async ({ signal }) => readOpenCourses((await api.get<OpenCourses>("courses/open", { signal })).data),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+/** The open مقررات when there is more than one, else null: the rule of the
+ * whole build (build notes 1.8) is that the مقرر level appears only then. An
+ * error or a missing list counts as one مقرر (today's screens). */
+export function severalOpen(q: { data?: OpenCourses; isError?: boolean }): OpenCourse[] | null {
+  if (q.isError || !q.data) return null;
+  return q.data.courses.length > 1 ? q.data.courses : null;
+}
+
+/** The link to «اختاري حلقتك», with the مقرر when several are open. */
+export function chooseSeriesHref(courseId: string | null | undefined, several: boolean): string {
+  return several && courseId ? `/choose-series?course=${encodeURIComponent(courseId)}` : "/choose-series";
+}
+
+/** The مقرر's name in the interface language (Arabic when no English name). */
+export function courseName(c: { name_ar: string; name_en?: string | null }, locale: string): string {
+  return locale.startsWith("ar") ? c.name_ar : c.name_en?.trim() || c.name_ar;
+}
+
+/** The description in the interface language (falls back to the other one). */
+export function courseDescription(
+  c: { description_ar?: string | null; description_en?: string | null },
+  locale: string,
+): string | null {
+  const ar = c.description_ar?.trim() || null;
+  const en = c.description_en?.trim() || null;
+  return locale.startsWith("ar") ? ar ?? en : en ?? ar;
+}
+
+export interface AcademicYear {
+  id: string;
+  name: string;
+  courses_count: number;
+  series_count: number;
+  enrolled_count: number;
+  created_at: string;
+}
+
+/**
+ * The year's key as the server computes it (migration 098,
+ * `academic_year_key`): lower case, Arabic-Indic and Persian digits to
+ * Western, tatweel removed, a trailing «هـ»/«ه» removed, no whitespace. Used
+ * only to pick an existing year instead of asking the server for a new one;
+ * the server decides (`year_exists`).
+ */
+export function yearKey(name: string): string {
+  let s = name.toLowerCase().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+  s = s.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0)).replace(/ـ/g, "");
+  s = s.replace(/\s+$/u, "").replace(/ه$/u, "");
+  return s.replace(/\s+/gu, "");
+}
+
+export function useAcademicYears(enabled = true) {
+  return useQuery({
+    queryKey: courseKeys.years(),
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<AcademicYear[]>("admin/academic-years", { signal });
+      return Array.isArray(data) ? data : [];
+    },
+    enabled,
+  });
+}
+
+export function useCreateYear(onSuccess?: (y: AcademicYear) => void, onError?: OnError) {
+  return useApiMutation<AcademicYear, { name: string }>({
+    mutationFn: async (body) => (await api.post<AcademicYear>("admin/academic-years", body)).data,
+    invalidates: [courseKeys.all],
+    onSuccess: (y) => onSuccess?.(y),
+    onError: (m, e) => onError?.(m, e),
+  });
+}
+
+export function useRenameYear(onSuccess?: (y: AcademicYear) => void, onError?: OnError) {
+  return useApiMutation<AcademicYear, { id: string; name: string }>({
+    mutationFn: async ({ id, name }) => (await api.put<AcademicYear>(`admin/academic-years/${id}`, { name })).data,
+    invalidates: [courseKeys.all],
+    onSuccess: (y) => onSuccess?.(y),
+    onError: (m, e) => onError?.(m, e),
+  });
+}
+
+export function useMergeYear(onSuccess?: () => void, onError?: OnError) {
+  return useApiMutation<unknown, { id: string; into_id: string }>({
+    mutationFn: async ({ id, into_id }) => (await api.post(`admin/academic-years/${id}/merge`, { into_id })).data,
+    invalidates: [courseKeys.all],
+    onSuccess: () => onSuccess?.(),
+    onError: (m, e) => onError?.(m, e),
+  });
+}
+
+export interface YearCopyInput {
+  id: string;
+  /** A new year by name, or an existing one. */
+  name?: string;
+  academic_year_id?: string;
+  /** Whole weeks the dates move, 1..104 (default 52). */
+  weeks: number;
+}
+
+export interface YearCopyResult {
+  year: { id: string; name: string };
+  /** One clone answer per course copied. */
+  courses: CloneResult[];
+}
+
+export function useCopyYear(onSuccess?: (r: YearCopyResult) => void, onError?: OnError) {
+  return useApiMutation<YearCopyResult, YearCopyInput>({
+    mutationFn: async ({ id, ...body }) =>
+      (await api.post<YearCopyResult>(`admin/academic-years/${id}/copy`, body)).data,
+    invalidates: [courseKeys.all],
+    onSuccess: (r) => onSuccess?.(r),
+    onError: (m, e) => onError?.(m, e),
+  });
+}
+
+export interface YearArchiveResult {
+  archived: number;
+  skipped: number;
+}
+
+export function useArchiveYear(onSuccess?: (r: YearArchiveResult) => void, onError?: OnError) {
+  return useApiMutation<YearArchiveResult, string>({
+    mutationFn: async (id) => (await api.post<YearArchiveResult>(`admin/academic-years/${id}/archive`, {})).data,
+    invalidates: [courseKeys.all],
+    onSuccess: (r) => onSuccess?.(r),
+    onError: (m, e) => onError?.(m, e),
+  });
+}
+
+/** «نسخ داخل العام»: the same year, dates, breaks and values; a new name; no
+ * series (`copy_series: false`). */
+export function cloneInYearBody(source: Course, nameAr: string, nameEn: string | null) {
+  return {
+    name_ar: nameAr,
+    name_en: nameEn,
+    academic_year: source.academic_year,
+    ...(source.academic_year_id ? { academic_year_id: source.academic_year_id } : {}),
+    timezone: source.timezone,
+    registration_opens_at: source.registration_opens_at,
+    registration_closes_at: source.registration_closes_at,
+    teaching_starts_on: source.teaching_starts_on,
+    teaching_ends_on: source.teaching_ends_on,
+    breaks: source.breaks.map((b) => ({ starts_on: b.starts_on, ends_on: b.ends_on, label: b.label })),
+    default_capacity: source.default_capacity,
+    default_duration_minutes: source.default_duration_minutes,
+    ...(source.meet_min_presence_percent !== undefined
+      ? { meet_min_presence_percent: source.meet_min_presence_percent }
+      : {}),
+    description_ar: source.description_ar ?? null,
+    description_en: source.description_en ?? null,
+    sort_order: source.sort_order ?? 0,
+    copy_series: false,
+  };
+}
+
+export function useCloneInYear(sourceId: string, onSuccess?: (r: CloneResult) => void, onError?: OnError) {
+  return useApiMutation<CloneResult, ReturnType<typeof cloneInYearBody>>({
+    mutationFn: async (body) => (await api.post<CloneResult>(`admin/courses/${sourceId}/clone`, body)).data,
+    invalidates: [courseKeys.all],
+    onSuccess: (r) => onSuccess?.(r),
+    onError: (m, e) => onError?.(m, e),
+  });
+}
+
+export interface CourseSettings {
+  parallel_courses: boolean;
+  /** 1..10. */
+  teacher_course_limit: number;
+  series_approval: boolean;
+  /** Only the super admin (`app_settings`). */
+  can_change_parallel: boolean;
+}
+
+export type CourseSettingsInput = Partial<Pick<CourseSettings, "parallel_courses" | "teacher_course_limit" | "series_approval">>;
+
+export interface CourseSettingsResult extends Partial<CourseSettings> {
+  /** Turning approval off approves every waiting series at once. */
+  approved_now?: number;
+}
+
+export const TEACHER_LIMIT_MIN = 1;
+export const TEACHER_LIMIT_MAX = 10;
+
+export function useCourseSettings(enabled = true) {
+  return useQuery({
+    queryKey: courseKeys.settings(),
+    queryFn: async ({ signal }) => (await api.get<CourseSettings>("admin/course-settings", { signal })).data,
+    enabled,
+  });
+}
+
+/** Only the changed keys: a body touching `parallel_courses` without the
+ * right to change it is refused whole (`app_settings_required`). */
+export function courseSettingsDiff(before: CourseSettings, after: CourseSettingsInput): CourseSettingsInput {
+  const body: CourseSettingsInput = {};
+  if (after.parallel_courses !== undefined && after.parallel_courses !== before.parallel_courses && before.can_change_parallel)
+    body.parallel_courses = after.parallel_courses;
+  if (after.teacher_course_limit !== undefined && after.teacher_course_limit !== before.teacher_course_limit)
+    body.teacher_course_limit = after.teacher_course_limit;
+  if (after.series_approval !== undefined && after.series_approval !== before.series_approval)
+    body.series_approval = after.series_approval;
+  return body;
+}
+
+export function useSaveCourseSettings(onSuccess?: (r: CourseSettingsResult) => void, onError?: OnError) {
+  return useApiMutation<CourseSettingsResult, CourseSettingsInput>({
+    mutationFn: async (body) => (await api.put<CourseSettingsResult>("admin/course-settings", body)).data,
+    invalidates: [courseKeys.all],
+    onSuccess: (r) => onSuccess?.(r),
     onError: (m, e) => onError?.(m, e),
   });
 }

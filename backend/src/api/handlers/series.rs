@@ -46,8 +46,11 @@ use crate::api::coded_error::CodedError;
 use crate::api::extractors::AuthenticatedUser;
 use crate::api::AppState;
 use crate::authz::{self, Actor, Permission, Role, RoomRelation};
+use crate::audit;
+use crate::courses::approval::{self, Change};
 use crate::courses::schedule::Slot;
 use crate::courses::series::{self as sync, SyncCounts};
+use crate::courses::teaching;
 use crate::courses::{
     self, course_state, Course, CourseState, SeriesFacts, CODE_COURSE_READ_ONLY, CODE_SERIES_ADD_CLOSED,
     DELIVERY_IN_PERSON, DELIVERY_ONLINE, SERIES_CONFIRMED, SERIES_DRAFT,
@@ -65,8 +68,10 @@ const SERIES_SELECT: &str = "SELECT r.id, r.name, r.teacher_id, u.name AS teache
      (SELECT MIN(s.scheduled_at) FROM sessions s WHERE s.room_id = r.id AND s.status <> 'cancelled') AS first_session_at, \
      (SELECT MAX(s.scheduled_at) FROM sessions s WHERE s.room_id = r.id AND s.status <> 'cancelled') AS last_session_at, \
      r.series_added_by AS added_by, r.created_at, \
-     substr(r.join_code, 1, 4) || '-' || substr(r.join_code, 5) AS join_code \
-     FROM rooms r JOIN users u ON u.id = r.teacher_id \
+     substr(r.join_code, 1, 4) || '-' || substr(r.join_code, 5) AS join_code, \
+     c.name_ar AS course_name, r.series_approval AS approval, r.series_approval_note AS approval_note, \
+     r.series_submitted_at AS submitted_at \
+     FROM rooms r JOIN users u ON u.id = r.teacher_id JOIN courses c ON c.id = r.course_id \
      LEFT JOIN institutions i ON i.code = r.institution_code \
      LEFT JOIN places p ON p.id = r.place_id \
      WHERE r.course_id IS NOT NULL";
@@ -156,9 +161,17 @@ pub struct SeriesRow {
     /// AF-030 (contract 2.2): the series' join code `xxxx-xxxx`. These rows
     /// go only to the series' staff (students are refused, lists are scoped).
     pub join_code: Option<String>,
+    /// AF-046 (build notes 1.3, 1.6): the course's Arabic name, the approval
+    /// state (`null` = never under approval, `pending`, `approved`,
+    /// `returned`), the مشرفة's note on a return, and when it was last sent
+    /// for approval.
+    pub course_name: String,
+    pub approval: Option<String>,
+    pub approval_note: Option<String>,
+    pub submitted_at: Option<DateTime<Utc>>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct SeriesView {
     #[serde(flatten)]
     pub series: SeriesRow,
@@ -169,6 +182,30 @@ pub struct SeriesView {
     pub can_edit_capacity: bool,
     pub can_change_place: bool,
     pub can_edit_titles: bool,
+    /// AF-046, staff only (absent for an أميرة): may approve or return it now
+    /// (`POST /api/series/{id}/approval`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_approve: Option<bool>,
+}
+
+/// AF-046: the decision right (build notes 1.6): the admin, مشرفة المنصة
+/// (relation Admin) or her مشرفة in scope (relation Supervisor), with
+/// `SeriesManage`; never the أميرة herself.
+fn approval_right(rel: RoomRelation, actor: Actor) -> Result<(), CodedError> {
+    match rel {
+        RoomRelation::Admin | RoomRelation::Supervisor => Ok(rel.check(actor, Permission::SeriesManage)?),
+        RoomRelation::Owner
+        | RoomRelation::Student(_)
+        | RoomRelation::PublicVisitor
+        | RoomRelation::None => Err(CodedError::from(StatusCode::FORBIDDEN)),
+    }
+}
+
+fn is_staff(actor: Actor) -> bool {
+    match actor.role {
+        Role::Admin | Role::PlatformStaff | Role::Supervisor => true,
+        Role::Teacher | Role::Student => false,
+    }
 }
 
 async fn fetch_series_row(db: &sqlx::PgPool, room_id: Uuid) -> Result<Option<SeriesRow>, sqlx::Error> {
@@ -182,7 +219,11 @@ fn flags(rel: RoomRelation, actor: Actor, row: SeriesRow, course: &Course, now: 
     let read_only = courses::read_only(course, now);
     let can_edit = series_right(rel, actor, row.teacher_id, course, now).is_ok();
     let has_students = row.enrolled_count + row.pending_count > 0;
+    let can_approve = is_staff(actor).then(|| {
+        !read_only && row.approval.as_deref() == Some(approval::PENDING) && approval_right(rel, actor).is_ok()
+    });
     SeriesView {
+        can_approve,
         can_delete: can_edit && !has_students,
         can_confirm: can_edit && row.series_state == SERIES_DRAFT,
         can_edit_capacity: !read_only && capacity_right(rel, actor, row.teacher_id).is_ok(),
@@ -420,6 +461,13 @@ pub async fn create_series(
 
     let mut tx = state.db.begin().await?;
     let institution = teacher_institution(&mut tx, teacher_id).await?;
+    // AF-046 (1.4, 1.5): her hour and, for a confirmed series, the limit of
+    // مقررات, under her row's lock.
+    teaching::lock_teacher(&mut tx, teacher_id).await?;
+    teaching::check_hour(&mut tx, teacher_id, &course, slot, None).await?;
+    if !draft {
+        teaching::check_limit(&mut tx, teacher_id, &course).await?;
+    }
     let place_id = if mode == DELIVERY_IN_PERSON {
         let place = b.place_id.ok_or(err(StatusCode::BAD_REQUEST, "place_required"))?;
         check_place(&mut tx, place, institution.as_deref()).await?;
@@ -459,6 +507,9 @@ pub async fn create_series(
         let before = sync::Before { course: &course, breaks: &breaks, slot };
         sync::sync_sessions(&mut tx, room_id, &course, &breaks, slot, before, now, true).await?
     };
+    if !draft {
+        approval::on_series_write(&mut tx, room_id, auth.id, Change::Confirmed, now).await?;
+    }
     tx.commit().await?;
     tracing::info!(actor = %auth.id, teacher = %teacher_id, room = %room_id, added = counts.added, "series added");
     let series = view_of(&state, actor, room_id, Utc::now()).await?;
@@ -538,6 +589,11 @@ pub async fn update_series(
     if (mode_changed || place_changed) && !draft {
         return Err(err(StatusCode::CONFLICT, "use_place_change"));
     }
+    // AF-046 (1.4): a new slot may not meet another confirmed series of hers.
+    teaching::lock_teacher(&mut tx, facts.teacher_id).await?;
+    if slot_changed {
+        teaching::check_hour(&mut tx, facts.teacher_id, &course, slot, Some(room_id)).await?;
+    }
     let mode = match b.delivery_mode.as_deref() {
         Some(m) => parse_mode(m)?,
         None => parse_mode(&facts.delivery_mode)?,
@@ -554,6 +610,13 @@ pub async fn update_series(
     let name = match b.name.as_deref() {
         Some(n) => Some(series_name(Some(n), &course, slot)?),
         None => None,
+    };
+    let approval_change = if slot_changed || mode_changed || place_changed {
+        Some(Change::Substantive)
+    } else if name.is_some() {
+        Some(Change::NameOnly)
+    } else {
+        None
     };
     sqlx::query(
         "UPDATE rooms SET name = COALESCE($2, name), series_weekday = $3, series_start_minute = $4, \
@@ -589,6 +652,10 @@ pub async fn update_series(
         )
         .await?;
     }
+    // AF-046 (1.6): her edit sends it for approval again; staff's approves it.
+    if let Some(change) = approval_change {
+        approval::on_series_write(&mut tx, room_id, auth.id, change, now).await?;
+    }
     tx.commit().await?;
     let series = view_of(&state, actor, room_id, Utc::now()).await?;
     Ok(Json(SeriesWriteResponse { series, sessions: counts }))
@@ -611,6 +678,11 @@ pub async fn confirm_series(
     if facts.series_state.as_deref() != Some(SERIES_DRAFT) {
         return Err(err(StatusCode::CONFLICT, "series_already_confirmed"));
     }
+    // AF-046 (1.4, 1.5): her hour and the limit of مقررات, under her lock.
+    let slot = facts.slot.ok_or(CodedError::server())?;
+    teaching::lock_teacher(&mut tx, facts.teacher_id).await?;
+    teaching::check_hour(&mut tx, facts.teacher_id, &course, slot, Some(room_id)).await?;
+    teaching::check_limit(&mut tx, facts.teacher_id, &course).await?;
     // AF-024 phase E: a draft copied from last year may carry a place that
     // was disabled since (or is not of her institution): she picks another.
     // Fix pass 2 (finding 8): checked against her institution of now, which
@@ -627,7 +699,6 @@ pub async fn confirm_series(
             .execute(&mut *tx)
             .await?;
     }
-    let slot = facts.slot.ok_or(CodedError::server())?;
     sqlx::query("UPDATE rooms SET series_state = 'confirmed' WHERE id = $1")
         .bind(room_id)
         .execute(&mut *tx)
@@ -635,6 +706,7 @@ pub async fn confirm_series(
     let breaks = courses::breaks(&mut *tx, course.id).await?;
     let before = sync::Before { course: &course, breaks: &breaks, slot };
     let counts = sync::sync_sessions(&mut tx, room_id, &course, &breaks, slot, before, now, true).await?;
+    approval::on_series_write(&mut tx, room_id, auth.id, Change::Confirmed, now).await?;
     tx.commit().await?;
     let series = view_of(&state, actor, room_id, Utc::now()).await?;
     Ok(Json(SeriesWriteResponse { series, sessions: counts }))
@@ -850,6 +922,9 @@ pub async fn change_series_place(
         )
         .await?;
         crate::google::sync::enqueue_room_sync(&mut *tx, room_id).await?;
+        // AF-046 (1.6): a new place is sent for approval again (her change)
+        // or approved (staff's).
+        approval::on_series_write(&mut tx, room_id, auth.id, Change::Substantive, now).await?;
     }
     tx.commit().await?;
     Ok(Json(PlaceChangeResponse { place_id: Some(place), place_name: Some(place_name), notified, changed }))
@@ -1121,4 +1196,198 @@ pub async fn update_session_title(
     .fetch_one(&state.db)
     .await?;
     Ok(Json(row))
+}
+
+// ─── AF-046: approval of an أميرة's series (build notes 1.6) ─────────────
+
+#[derive(Deserialize)]
+pub struct ApprovalBody {
+    /// `approve` | `return`.
+    pub decision: String,
+    /// Required to return (1..500 characters); optional to approve.
+    pub note: Option<String>,
+}
+
+/// The note of a decision: trimmed, 1..500 characters, the text policy
+/// (`400 invalid_note`); empty is `None`.
+fn approval_note(raw: Option<&str>) -> Result<Option<String>, CodedError> {
+    match raw.map(str::trim).filter(|n| !n.is_empty()) {
+        None => Ok(None),
+        Some(n) if n.chars().count() <= 500 => {
+            crate::text_policy::check(n).map_err(|c| err(StatusCode::BAD_REQUEST, c))?;
+            Ok(Some(n.to_string()))
+        }
+        Some(_) => Err(err(StatusCode::BAD_REQUEST, "invalid_note")),
+    }
+}
+
+/// `POST /api/series/{id}/approval {decision: "approve"|"return", note?}`:
+/// the admin, مشرفة المنصة or her مشرفة in scope decide on a pending series
+/// (`409 series_not_pending` otherwise; the أميرة herself `403`). `return`
+/// needs a note. Audit row (`series_approved` / `series_returned`) and an
+/// in-app notice to the أميرة.
+pub async fn decide_approval(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Path(room_id): Path<Uuid>,
+    Json(b): Json<ApprovalBody>,
+) -> Result<Json<SeriesView>, CodedError> {
+    no_students(&auth)?;
+    let actor = auth.actor();
+    let now = Utc::now();
+    let mut tx = state.db.begin().await?;
+    let (facts, course, rel) = locked_series(&mut tx, &state, actor, room_id).await?;
+    approval_right(rel, actor)?;
+    if courses::read_only(&course, now) {
+        return Err(err(StatusCode::CONFLICT, CODE_COURSE_READ_ONLY));
+    }
+    let approve = match b.decision.trim() {
+        "approve" => true,
+        "return" => false,
+        _ => return Err(err(StatusCode::BAD_REQUEST, "invalid_decision")),
+    };
+    let note = approval_note(b.note.as_deref())?;
+    if !approve && note.is_none() {
+        return Err(err(StatusCode::BAD_REQUEST, "invalid_note"));
+    }
+    let (name, current) = approval::name_and_state(&mut tx, room_id).await?;
+    if current.as_deref() != Some(approval::PENDING) {
+        return Err(err(StatusCode::CONFLICT, approval::CODE_SERIES_NOT_PENDING));
+    }
+    let to = if approve { approval::APPROVED } else { approval::RETURNED };
+    sqlx::query(
+        "UPDATE rooms SET series_approval = $2, series_approval_note = $3, series_approval_at = $4, \
+         series_approval_by = $5 WHERE id = $1",
+    )
+    .bind(room_id)
+    .bind(to)
+    .bind(&note)
+    .bind(now)
+    .bind(auth.id)
+    .execute(&mut *tx)
+    .await?;
+    audit::record(
+        &mut tx,
+        audit::Who::from(&auth),
+        if approve { audit::Action::SeriesApproved } else { audit::Action::SeriesReturned },
+        audit::Target::room(room_id, &name),
+        serde_json::json!({ "course_id": course.id, "teacher_id": facts.teacher_id, "note": note }),
+        None,
+    )
+    .await?;
+    crate::in_app::notify(
+        &mut tx,
+        facts.teacher_id,
+        approval::KIND_SERIES_APPROVAL_DECIDED,
+        serde_json::json!({
+            "room_id": room_id, "room_name": name, "course_id": course.id, "course_name": course.name_ar,
+            "decision": to, "note": note,
+        }),
+        None,
+        now,
+    )
+    .await?;
+    tx.commit().await?;
+    tracing::info!(actor = %auth.id, room = %room_id, decision = to, "series approval decided");
+    Ok(Json(view_of(&state, actor, room_id, Utc::now()).await?))
+}
+
+#[derive(Deserialize, Default)]
+pub struct ApprovalsQuery {
+    pub course_id: Option<Uuid>,
+    /// `pending` (default) | `returned` | `all` (every series ever under
+    /// approval: pending, returned, approved).
+    pub status: Option<String>,
+}
+
+/// `GET /api/series/approvals?course_id=&status=`: the series under approval
+/// in the caller's scope (her own for an أميرة, her أميرات' for a مشرفة, all
+/// for the admin and مشرفة المنصة), oldest submission first. Each is a series
+/// view (with `teacher_name` and `course_name`).
+pub async fn list_approvals(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Query(q): Query<ApprovalsQuery>,
+) -> Result<Json<Vec<SeriesView>>, CodedError> {
+    no_students(&auth)?;
+    let actor = auth.actor();
+    authz::check(actor, Permission::SeriesManage)?;
+    let states: &[&str] = match q.status.as_deref().map(str::trim) {
+        None | Some("") | Some("pending") => &[approval::PENDING],
+        Some("returned") => &[approval::RETURNED],
+        Some("all") => &[approval::PENDING, approval::RETURNED, approval::APPROVED],
+        Some(_) => return Err(err(StatusCode::BAD_REQUEST, "invalid_status")),
+    };
+    let states: Vec<String> = states.iter().map(|s| s.to_string()).collect();
+    let mut qb = QueryBuilder::new(SERIES_SELECT);
+    qb.push(" AND r.series_approval = ANY(");
+    qb.push_bind(states);
+    qb.push(")");
+    if let Some(c) = q.course_id {
+        qb.push(" AND r.course_id = ");
+        qb.push_bind(c);
+    }
+    authz::push_room_scope(&mut qb, actor, "r");
+    qb.push(" ORDER BY r.series_submitted_at NULLS LAST, u.name, r.id");
+    let rows: Vec<SeriesRow> = qb.build_query_as().fetch_all(&state.db).await?;
+    let now = Utc::now();
+    let mut relations: HashMap<Uuid, RoomRelation> = HashMap::new();
+    let mut course_cache: HashMap<Uuid, Course> = HashMap::new();
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let rel = match relations.get(&row.teacher_id) {
+            Some(r) => *r,
+            None => {
+                let r = authz::teacher_relation(&state.db, actor, row.teacher_id).await?;
+                relations.insert(row.teacher_id, r);
+                r
+            }
+        };
+        let course = match course_cache.get(&row.course_id) {
+            Some(c) => c.clone(),
+            None => {
+                let c = courses::load(&state.db, row.course_id).await?.ok_or(CodedError::server())?;
+                course_cache.insert(row.course_id, c.clone());
+                c
+            }
+        };
+        out.push(flags(rel, actor, row, &course, now));
+    }
+    Ok(Json(out))
+}
+
+/// AF-046 (1.7): every series of the given teachers in the given courses,
+/// as series views for `actor` (the overview of `GET
+/// /api/supervision/series-overview`).
+pub async fn views_of_teachers(
+    db: &sqlx::PgPool,
+    actor: Actor,
+    teacher_ids: &[Uuid],
+    course_list: &[Course],
+    now: DateTime<Utc>,
+) -> Result<Vec<SeriesView>, CodedError> {
+    let course_ids: Vec<Uuid> = course_list.iter().map(|c| c.id).collect();
+    let rows: Vec<SeriesRow> = sqlx::query_as(&format!(
+        "{SERIES_SELECT} AND r.is_active AND r.teacher_id = ANY($1) AND r.course_id = ANY($2) \
+         ORDER BY u.name, c.sort_order, c.registration_opens_at, r.series_weekday, r.series_start_minute, r.id"
+    ))
+    .bind(teacher_ids)
+    .bind(&course_ids)
+    .fetch_all(db)
+    .await?;
+    let mut relations: HashMap<Uuid, RoomRelation> = HashMap::new();
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let rel = match relations.get(&row.teacher_id) {
+            Some(r) => *r,
+            None => {
+                let r = authz::teacher_relation(db, actor, row.teacher_id).await?;
+                relations.insert(row.teacher_id, r);
+                r
+            }
+        };
+        let Some(course) = course_list.iter().find(|c| c.id == row.course_id) else { continue };
+        out.push(flags(rel, actor, row, course, now));
+    }
+    Ok(out)
 }

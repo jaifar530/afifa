@@ -22,6 +22,8 @@ import { VenueBadge } from "../google/VenueBadge";
 import { joinPath, meetInEffect } from "../../lib/joinLink";
 import { sessionTitle } from "../../lib/sessionTitle";
 import { InPersonPlace, isInPerson } from "../courses/InPersonPlace";
+import { CourseChip } from "../courses/CourseChip";
+import { spansCourses } from "../../lib/courseChips";
 
 function startOfLocalDay(d: Date): Date {
   const x = new Date(d);
@@ -83,6 +85,8 @@ export function TodayAgenda() {
 
   const sessionsQuery = useCalendarSessions(fromIso, toIso, "", true);
   const sessions = sessionsQuery.data ?? [];
+  // AF-046: a مقرر chip only when her حلقات of these days span more than one مقرر.
+  const showCourse = spansCourses(sessions);
 
   const daySessions = useMemo(() => {
     return sessions
@@ -215,6 +219,7 @@ export function TodayAgenda() {
                       >
                         {t("session.halaqahChip", { name: s.room_name })}
                       </Link>
+                      {showCourse ? <CourseChip name={s.course_name} className="ms-1" /> : null}
                       {inPerson ? <InPersonPlace place={s.place_name} className="flex" /> : null}
                     </div>
                     {canJoin && isMeet && s.join_code ? (

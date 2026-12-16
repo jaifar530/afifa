@@ -183,6 +183,9 @@ export const supervisionKeys = {
   teachers: (supervisorId?: string) => ["supervision", "teachers", supervisorId ?? null] as const,
   teacher: (id: string) => ["supervision", "teacher", id] as const,
   teacherStudents: (id: string) => ["supervision", "teacher", id, "students"] as const,
+  /** AF-046 (1.7): «حلقات الأميرات», per year (null = the server's default) and مشرفة. */
+  seriesOverview: (yearId: string | null, supervisorId: string | null = null) =>
+    ["supervision", "series-overview", yearId, supervisorId] as const,
 };
 
 // ─── Institutions (AF-023) ──────────────────────────────────────────────
@@ -269,9 +272,16 @@ export const courseKeys = {
     ["courses", "series", courseId, teacherId ?? null] as const,
   seriesSessions: (roomId: string) => ["courses", "series-sessions", roomId] as const,
   places: (institution?: string | null) => ["courses", "places", institution ?? null] as const,
-  /** AF-024 phase C: «اختاري حلقتك» with its filters (the query string). */
-  choice: (params: Record<string, string>) =>
-    ["courses", "choice", new URLSearchParams(params).toString()] as const,
+  /** AF-024 phase C: «اختاري حلقتك» with its filters (the query string).
+   * AF-046: per مقرر (`null` = the current one, `courses/current/series-choice`). */
+  choice: (params: Record<string, string>, courseId: string | null = null) =>
+    ["courses", "choice", courseId ?? "current", new URLSearchParams(params).toString()] as const,
+  /** AF-046: `GET /api/courses/open` (every signed-in user). */
+  open: () => ["courses", "open"] as const,
+  /** AF-046: `GET /api/admin/academic-years`. */
+  years: () => ["courses", "admin", "years"] as const,
+  /** AF-046: `GET /api/admin/course-settings`. */
+  settings: () => ["courses", "admin", "settings"] as const,
 };
 
 // ─── AF-024 phase D: attendance, teaching banners, in-app notifications ──

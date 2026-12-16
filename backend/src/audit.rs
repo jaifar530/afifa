@@ -105,10 +105,25 @@ pub enum Action {
     /// imported; the video ID itself is never written, only `has_video`).
     /// Target type `help_video` (label: its code, or `import`).
     HelpVideoChanged,
+    /// AF-046 (build notes 1.6): an أميرة's pending series approved by the
+    /// admin, مشرفة المنصة or her مشرفة: `{course_id, teacher_id, note}`
+    /// (target: the series).
+    SeriesApproved,
+    /// The same, returned to her for changes: `{course_id, teacher_id, note}`.
+    SeriesReturned,
+    /// `courses.series_approval` turned off: every pending or returned series
+    /// approved at once: `{count}` (target: the setting).
+    SeriesApprovedAll,
+    /// AF-046: every course of an academic year copied into another:
+    /// `{source_year_id, weeks, courses, drafts}` (target: the new year).
+    AcademicYearCopied,
+    /// AF-046: a year's courses moved into another year and the year deleted:
+    /// `{from_id, from_name, courses}` (target: the year kept).
+    AcademicYearMerged,
 }
 
 impl Action {
-    pub const ALL: [Action; 27] = [
+    pub const ALL: [Action; 32] = [
         Action::RoleChanged,
         Action::StaffInvited,
         Action::SettingChanged,
@@ -136,6 +151,11 @@ impl Action {
         Action::SessionAutoCompleted,
         Action::SessionAutoStarted,
         Action::HelpVideoChanged,
+        Action::SeriesApproved,
+        Action::SeriesReturned,
+        Action::SeriesApprovedAll,
+        Action::AcademicYearCopied,
+        Action::AcademicYearMerged,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -167,6 +187,11 @@ impl Action {
             Action::SessionAutoCompleted => "session_auto_completed",
             Action::SessionAutoStarted => "session_auto_started",
             Action::HelpVideoChanged => "help_video_changed",
+            Action::SeriesApproved => "series_approved",
+            Action::SeriesReturned => "series_returned",
+            Action::SeriesApprovedAll => "series_approved_all",
+            Action::AcademicYearCopied => "academic_year_copied",
+            Action::AcademicYearMerged => "academic_year_merged",
         }
     }
 
@@ -262,6 +287,15 @@ impl<'a> Target<'a> {
             kind: "help_video",
             id,
             label: Some(label),
+        }
+    }
+
+    /// AF-046: an academic year (`label`: its name).
+    pub fn academic_year(id: Uuid, name: &'a str) -> Self {
+        Target {
+            kind: "academic_year",
+            id: Some(id),
+            label: Some(name),
         }
     }
 

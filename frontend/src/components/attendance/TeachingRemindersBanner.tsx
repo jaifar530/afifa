@@ -3,6 +3,7 @@
 // AF-024 phase D: the home-page banners of an أميرة. Her open attendance
 // (D32: with whether her مشرفة was told) and her untitled course حلقات of
 // the next 7 days (D8).
+// AF-046: a مقرر chip per line when her lines span more than one مقرر.
 
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -11,13 +12,17 @@ import { useTeachingReminders, type UntitledItem } from "../../data/attendance";
 import { isTeachingRole } from "../../lib/roleLabels";
 import { formatAgeMinutes, formatDayTime } from "./format";
 import { sheetLabel } from "./AttendanceSheetPanel";
+import { CourseChip } from "../courses/CourseChip";
+import { spansCourses } from "../../lib/courseChips";
 
-function byRoom(items: UntitledItem[]): { roomId: string; name: string; items: UntitledItem[] }[] {
-  const out: { roomId: string; name: string; items: UntitledItem[] }[] = [];
+function byRoom(
+  items: UntitledItem[],
+): { roomId: string; name: string; courseName: string | null; items: UntitledItem[] }[] {
+  const out: { roomId: string; name: string; courseName: string | null; items: UntitledItem[] }[] = [];
   for (const it of items) {
     let g = out.find((x) => x.roomId === it.room_id);
     if (!g) {
-      g = { roomId: it.room_id, name: it.room_name, items: [] };
+      g = { roomId: it.room_id, name: it.room_name, courseName: it.course_name ?? null, items: [] };
       out.push(g);
     }
     g.items.push(it);
@@ -31,6 +36,7 @@ export function TeachingRemindersBanner({ role }: { role: string }) {
   const query = useTeachingReminders(isTeachingRole(role));
   const data = query.data;
   if (!data || (data.open_attendance.length === 0 && data.untitled.length === 0)) return null;
+  const showCourse = spansCourses([...data.open_attendance, ...data.untitled]);
 
   return (
     <div className="space-y-3" data-testid="teaching-reminders">
@@ -50,6 +56,7 @@ export function TeachingRemindersBanner({ role }: { role: string }) {
                 <Link className="font-medium underline underline-offset-2" to={`/sessions/${s.session_id}/attendance`}>
                   <bdi>{s.room_name}</bdi> · <bdi>{sheetLabel(t, s.title, s.sequence_no)}</bdi>
                 </Link>
+                {showCourse ? <CourseChip name={s.course_name} /> : null}
                 <span className="text-xs">{formatDayTime(s.scheduled_at, s.timezone, lang)}</span>
                 <span className="text-xs">· {t("attendance.banner.endedAgo", { age: formatAgeMinutes(s.age_minutes, lang) })}</span>
                 {s.supervisor_told_at ? (
@@ -79,6 +86,7 @@ export function TeachingRemindersBanner({ role }: { role: string }) {
                 <Link className="font-medium underline underline-offset-2" to={`/series/${g.roomId}/titles`}>
                   <bdi>{g.name}</bdi>
                 </Link>
+                {showCourse ? <CourseChip name={g.courseName} className="ms-2 align-middle" /> : null}
                 <span className="ms-2 text-xs">
                   {g.items
                     .map((s) => `${sheetLabel(t, null, s.sequence_no)} (${formatDayTime(s.scheduled_at, s.timezone, lang)})`)

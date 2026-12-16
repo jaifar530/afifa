@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import {
   AlarmClock,
   Award,
+  BadgeCheck,
   BellOff,
   CalendarClock,
   ClipboardCheck,
@@ -54,6 +55,8 @@ const ICONS = {
   meet_attendance_unregistered: UserRoundX,
   // AF-047: a certificate was handed over to her.
   certificate_released: Award,
+  series_pending_approval: BadgeCheck,
+  series_approval_decided: BadgeCheck,
 } as const;
 
 const num = (v: unknown): number => (typeof v === "number" ? v : 0);
@@ -295,6 +298,42 @@ function EntryText({ entry, lang }: { entry: InboxEntry; lang: string }) {
           ? p.template_name
           : kindLabel(t, typeof p.kind === "string" ? p.kind : undefined);
       return <p className="font-medium">{t("inbox.kinds.certificate_released", { title })}</p>;
+    }
+    // AF-046: series waiting for her approval in a مقرر (one line per مقرر).
+    case "series_pending_approval": {
+      const p = entry.payload;
+      return (
+        <>
+          <p className="font-medium break-words">{t("inbox.kinds.series_pending_approval", { course: str(p.course_name) })}</p>
+          <p className="mt-1 break-words text-sm text-[var(--color-text-muted)]">
+            {t("inbox.kinds.series_pending_approval_detail", {
+              n: num(p.count),
+              room: str(p.room_name),
+              teacher: str(p.teacher_name),
+            })}
+          </p>
+        </>
+      );
+    }
+    // AF-046: her series approved or returned (with the reason).
+    case "series_approval_decided": {
+      const p = entry.payload;
+      const returned = p.decision === "returned";
+      return (
+        <>
+          <p className="font-medium break-words">
+            {t(returned ? "inbox.kinds.series_approval_returned" : "inbox.kinds.series_approval_approved", {
+              room: str(p.room_name),
+              course: str(p.course_name),
+            })}
+          </p>
+          {returned && str(p.note) ? (
+            <p className="mt-1 break-words text-sm text-[var(--color-text-muted)]">
+              {t("courses.approval.note", { note: str(p.note) })}
+            </p>
+          ) : null}
+        </>
+      );
     }
     default:
       return <p className="font-medium">{t("inbox.kinds.other")}</p>;

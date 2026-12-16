@@ -917,7 +917,11 @@
       "none": "There is no other halaqah to move her to.",
       "loading": "Loading halaqat…",
       "confirm": "Move",
-      "done": "{{name}} was moved to {{room}}."
+      "done": "{{name}} was moved to {{room}}.",
+      "courseChanged": "This series is in another course. Her attendance share starts again in the new series.",
+      "courseGroup": "Course {{course}}",
+      "courseGroupCurrent": "Course {{course}} (her current one)",
+      "noCourse": "Series outside courses"
     },
     "openHerSeries": "Open her current series to move her"
   },
@@ -986,7 +990,7 @@
     "join_session_first": "Join the session first",
     "university_required": "Choose your place of study",
     "university_email_required": "Finish checking your university e-mail first",
-    "already_in_series": "Already in another series of this course; each student has one series.",
+    "already_in_series": "Already in another series of this course; each student has one series per academic year.",
     "series_full": "The series is full.",
     "registration_not_open": "Registration for the course has not opened yet.",
     "registration_closed": "Registration for the course has closed.",
@@ -1000,7 +1004,10 @@
     "use_supervisor": "Once registration opens, only the administration or the teachers' supervisor can remove students from the series.",
     "use_series_capacity": "The capacity of a course series is changed on the series page.",
     "course_read_only": "The course is finished or archived, so it is read-only.",
-    "series_has_history": "A series cannot be deleted once one of its sessions has started or its attendance was confirmed."
+    "series_has_history": "A series cannot be deleted once one of its sessions has started or its attendance was confirmed.",
+    "already_in_other_course": "The student has a seat in another course of this year; each student has one course per academic year.",
+    "series_not_approved": "This series is not approved yet.",
+    "two_seats_in_year": "Not possible: a student would hold two seats in the same year."
   },
   "placeholder": {
     "calendar": "Calendar"
@@ -2195,7 +2202,12 @@
       "google_connected": "Google connected",
       "google_disconnected": "Google disconnected",
       "session_auto_started": "Session started automatically",
-      "help_video_changed": "Help videos changed"
+      "help_video_changed": "Help videos changed",
+      "series_approved": "Series approved",
+      "series_returned": "Series returned for changes",
+      "series_approved_all": "All waiting series approved",
+      "academic_year_copied": "Academic year copied",
+      "academic_year_merged": "Academic years merged"
     },
     "details": {
       "venueChanged": "From {{from}} to {{to}}",
@@ -2241,7 +2253,11 @@
       "helpVideo_created": "Video {{code}} added",
       "helpVideo_updated": "Video {{code}} changed",
       "helpVideo_deleted": "Video {{code}} deleted",
-      "helpVideosImported": "Import: new {{created}} · updated {{updated}}"
+      "helpVideosImported": "Import: new {{created}} · updated {{updated}}",
+      "approvalNote": "Reason: {{note}}",
+      "approvedAll": "Approved: {{n}}",
+      "yearCopied": "Courses: {{courses}} · drafts: {{drafts}} · dates moved by {{weeks}} weeks",
+      "yearMerged": "From “{{from}}” · courses moved: {{courses}}"
     },
     "system": "Afifa (automatically)"
   },
@@ -3039,7 +3055,11 @@
       "defaults": "Defaults",
       "defaultsValue": "{{capacity}} seats, {{minutes}} minutes per session",
       "timesInZone": "Times are in {{zone}}.",
-      "datesUseScheduleChange": "Teaching dates and breaks change through “Change teaching dates” below."
+      "datesUseScheduleChange": "Teaching dates and breaks change through “Change teaching dates” below.",
+      "descriptionAr": "Description in Arabic (one line for the student)",
+      "descriptionEn": "Description in English (optional)",
+      "sortOrder": "Display order",
+      "sortOrderHelp": "Smaller first in the student's list."
     },
     "admin": {
       "description": "A course sets the registration and teaching dates and the breaks; series are built on it.",
@@ -3067,7 +3087,8 @@
       "attendanceRate": "Attendance rate",
       "attendanceOpen": "Attendance not taken",
       "requests": "Change requests",
-      "requestsValue": "{{pending}} pending of {{total}}"
+      "requestsValue": "{{pending}} pending of {{total}}",
+      "seriesPendingApproval": "Series awaiting approval"
     },
     "schedule": {
       "title": "Change teaching dates",
@@ -3090,7 +3111,9 @@
       "lastSent": "Last sent: {{when}} (times: {{n}})",
       "notSent": "Not sent yet",
       "seriesCounts": "Confirmed {{confirmed}} · Draft {{draft}}",
-      "noTeachers": "No teachers yet."
+      "noTeachers": "No teachers yet.",
+      "several": "Several courses are open: pick the teachers you invite to this course.",
+      "allConfirm": "Several courses are open. Send the invitation for this course to every teacher?"
     },
     "series": {
       "weekday": "Day",
@@ -3136,14 +3159,20 @@
       "mine": "My series",
       "none": "You have not added a series yet.",
       "closed": "After registration opens, a new series is added through your supervisor",
-      "closedRequests": "To change a session's time, ask from its page and follow your requests in"
+      "closedRequests": "To change a session's time, ask from its page and follow your requests in",
+      "severalDescription": "The courses open now, each with its own series. Choose the day and time, and a session is created every week from the start of teaching to its end.",
+      "blockMine": "My series in this course",
+      "limitReached": "You have reached the number of courses allowed for this year",
+      "limitHint": "The limit per teacher: {{limit}} a year. The super admin or platform staff can raise it.",
+      "approvalOn": "Your supervisor reviews each new series before students see it."
     },
     "teacherSeries": {
       "title": "Series in {{course}}",
       "hint": "{{name}}'s series in the course.",
       "addFor": "Add a series for {{name}}",
       "add": "Add series",
-      "none": "She has no series in this course."
+      "none": "She has no series in this course.",
+      "severalTitle": "{{name}}'s series in the open courses"
     },
     "titles": {
       "title": "Session titles",
@@ -3182,7 +3211,7 @@
       "noneYet": "No places yet."
     },
     "errors": {
-      "course_overlap": "These dates overlap another course.",
+      "course_overlap": "These dates overlap another course. To run several courses at once, the super admin turns on \"Parallel courses\" in \"Course settings\".",
       "course_read_only": "The course is finished or archived, so it is read-only.",
       "registration_order": "Registration must close after it opens.",
       "teaching_order": "Teaching must end after it starts.",
@@ -3226,7 +3255,21 @@
       "not_a_series": "This is not a course series.",
       "too_many_titles": "Too many titles in one request.",
       "course_not_finished": "A course is archived only once it has finished.",
-      "invalid_text": "The text contains characters that are not allowed (control or direction marks). Remove them and try again."
+      "invalid_text": "The text contains characters that are not allowed (control or direction marks). Remove them and try again.",
+      "already_in_other_course": "The student has a seat in another course of this year. Move her from her series there instead of adding a second seat.",
+      "year_exists": "A year with this name (or another spelling of it) exists.",
+      "year_required": "Pick the academic year.",
+      "two_seats_in_year": "Not possible: a student would hold two seats in the same year.",
+      "series_not_approved": "This series is not approved yet, so no student can be added.",
+      "app_settings_required": "Only the super admin changes parallel courses.",
+      "invalid_setting": "Invalid setting value.",
+      "teacher_time_clash": "This time clashes with another series of the same teacher.",
+      "teacher_course_limit": "The teacher has reached the number of courses allowed for this year.",
+      "series_not_pending": "This series is not waiting for approval now.",
+      "invalid_note": "A reason is required, at most 500 characters.",
+      "invalid_description": "The description is longer than 300 characters.",
+      "same_year": "Pick a year other than this one.",
+      "year_not_found": "This year was not found. Reload the page and try again."
     },
     "inPerson": {
       "at": "In-person session at: {{place}}",
@@ -3238,8 +3281,8 @@
     },
     "choose": {
       "title": "Choose your series",
-      "description": "Pick the series that suits you among the series of the current course.",
-      "noCourse": "No current course",
+      "description": "Pick the series that suits you among the series of the open courses.",
+      "noCourse": "No open course",
       "noCourseHint": "The series will appear here once the course is published.",
       "mine": "Your series",
       "others": "Other series",
@@ -3265,7 +3308,7 @@
       "noMatchHint": "Change or clear the filters to see every series.",
       "closedNoSeries": "Registration has closed",
       "closedNoSeriesHint": "You have no series. For late registration, contact the administration or a teachers' supervisor.",
-      "oneSeries": "Each student has one series per course. You can move to another series or leave while registration is open.",
+      "oneSeries": "Each student has one series in one course per academic year. You can move to another series or leave while registration is open.",
       "emailRequired": "You cannot subscribe before verifying your university e-mail.",
       "emailRequiredLink": "Finish verification",
       "institutionRequired": "Choose your institution in your profile before joining a series.",
@@ -3294,17 +3337,20 @@
       },
       "confirm": {
         "subscribeTitle": "Confirm subscription",
-        "subscribeBody": "You will subscribe to \"{{series}}\" with {{teacher}}. Each student has one series per course.",
+        "subscribeBody": "You will subscribe to \"{{series}}\" with {{teacher}}. Each student has one series per academic year.",
         "switchTitle": "Move to another series",
         "switchBody": "You will move from \"{{from}}\" to \"{{series}}\" with {{teacher}}, and your seat in the previous series is freed.",
         "switchYes": "Confirm move",
         "leaveTitle": "Leave the series",
-        "leaveBody": "You will leave \"{{series}}\" and your seat is freed. You can subscribe to another series while registration is open."
+        "leaveBody": "You will leave \"{{series}}\" and your seat is freed. You can subscribe to another series while registration is open.",
+        "moveCourseTitle": "Move to another course",
+        "moveCourseBody": "You will move from \"{{from}}\" in \"{{fromCourse}}\" to \"{{series}}\" with {{teacher}} in \"{{course}}\"; your previous seat is freed."
       },
       "done": {
         "subscribed": "You are subscribed. A confirmation e-mail is on its way.",
         "switched": "You moved to the new series.",
-        "left": "You left the series."
+        "left": "You left the series.",
+        "movedCourse": "You moved to the new course."
       },
       "errors": {
         "already_in_series": "You are in another series of this course. Use \"Move to this series\".",
@@ -3317,21 +3363,50 @@
         "not_found": "This series is no longer available.",
         "students_only": "Subscribing is for students only.",
         "too_many_seat_changes": "You changed your series 6 times today; you can change it again tomorrow.",
-        "institution_required": "Choose your institution in your profile first."
+        "institution_required": "Choose your institution in your profile first.",
+        "already_in_other_course": "You are in \"{{series}}\" of \"{{course}}\" this year, and each student has one course per year. Move from this course's page while registration is open in both, or ask a teachers' supervisor or the administration.",
+        "already_in_other_course_plain": "You are registered in another course this year, and each student has one course per year."
       },
       "home": {
         "title": "Choose your series",
         "open": "Registration for \"{{course}}\" is open. Pick the series that suits you.",
         "notOpen": "Registration for \"{{course}}\" opens soon. Have a look at the series now.",
-        "cta": "Choose your series"
+        "cta": "Choose your series",
+        "pickTitle": "Pick your course and series",
+        "mineTitle": "Your course and series",
+        "mine": "\"{{course}}\" · \"{{series}}\"",
+        "line": "{{course}}: {{state}}",
+        "openMine": "Open my course"
       },
       "fromRoom": "To change or leave your series while registration is open, use \"Choose your series\".",
-      "whereLabel": "Where it meets"
+      "whereLabel": "Where it meets",
+      "pickCourse": "Pick a course",
+      "pickCourseHint": "You have one course and one series per academic year. Open a course to see its series.",
+      "back": "Courses",
+      "yourCourse": "Your course",
+      "inOtherCourse": "You are registered in \"{{course}}\"",
+      "courseTeaching": "Teaching: {{from}} – {{to}}",
+      "courseCounts": "Series: {{series}} · Free seats: {{free}}",
+      "state": {
+        "registration": "Registration open until {{date}}",
+        "preparing": "Registration opens {{date}}",
+        "closed": "Registration closed"
+      },
+      "openCourse": "See the series",
+      "courseNotOpen": "This course is not open now. Pick one from the list.",
+      "otherSeat": {
+        "title": "Your seat this year",
+        "body": "You are in \"{{series}}\" of the course \"{{course}}\". Each student has one course per academic year.",
+        "open": "Go to my course"
+      },
+      "moveCourse": "Move to this course",
+      "moveByStaff": "You cannot move to this course yourself now; a teachers' supervisor or the administration moves you.",
+      "earlierYear": "You took this course in {{year}}"
     },
     "clone": {
       "action": "Copy to a new year",
       "title": "A new course from this one",
-      "hint": "Confirmed series are copied as drafts for their teachers, same day, time and place. Enter the new course's year, dates and breaks.",
+      "hint": "Confirmed series are copied as drafts for their teachers, same day, time and place. Pick the new course's year and enter its dates and breaks.",
       "submit": "Create the new course",
       "done": "“{{name}}” ({{year}}) created with {{drafts}} draft series.",
       "skipped": "Not copied ({{n}}): the teacher no longer teaches.",
@@ -3339,6 +3414,127 @@
       "next": "Publish the course so each teacher can review and confirm her drafts in “Add your sessions”.",
       "open": "Open the new course",
       "institutionChanged": "The teacher’s institution changed since last year ({{n}}): copied with her current institution; check the place before confirming."
+    },
+    "years": {
+      "heading": "Academic year {{name}}",
+      "totals": "Courses: {{courses}} · Series: {{series}} · Seats taken: {{enrolled}}",
+      "noYear": "No year",
+      "actions": "Year actions",
+      "copy": "Copy the year to a new year",
+      "copyTitle": "Copy the courses of {{name}}",
+      "copyHint": "Every course of the year that is not archived is copied with its dates, breaks and values, moved by the number of weeks; confirmed series are copied as drafts for their teachers, without students.",
+      "copyTarget": "Target year",
+      "copyNew": "A new year",
+      "copyName": "New year's name",
+      "copyWeeks": "Move the dates by (weeks)",
+      "copyWeeksHint": "1 to 104; 52 weeks = next year on the same weekdays.",
+      "copySubmit": "Copy the year",
+      "copyDone": "Courses copied to {{name}}: {{n}}.",
+      "weeksInvalid": "Enter 1 to 104 weeks.",
+      "nameRequired": "Enter the year's name.",
+      "archive": "Archive the finished courses",
+      "archiveConfirm": "Archive every finished course of {{name}}? Courses that have not finished stay as they are.",
+      "archiveDone": "Archived: {{archived}} · Not finished, left: {{skipped}}",
+      "rename": "Rename",
+      "renameLabel": "Year's name",
+      "renameDone": "The year was renamed in every course.",
+      "merge": "Merge into another year",
+      "mergeInto": "Year that receives the courses",
+      "mergeConfirm": "Every course of {{from}} moves to {{into}} and {{from}} is deleted. Continue?",
+      "mergeDone": "The year was merged.",
+      "mergeNone": "There is no other year to merge into.",
+      "twoSeatsCount": "Students: {{n}}.",
+      "choose": "Pick the year",
+      "new": "New year",
+      "newTitle": "Create a new academic year",
+      "existing": "Existing years: {{list}}",
+      "existingNone": "No years yet.",
+      "newName": "New year's name",
+      "newNext": "Continue",
+      "newConfirm": "The year \"{{name}}\" will be created. Make sure it is not one of the existing years written differently.",
+      "newCreate": "Create the year",
+      "exists": "The year \"{{name}}\" exists; it is now selected.",
+      "created": "The year \"{{name}}\" was created and selected.",
+      "differs": "This course's dates or attendance notice hour differ from \"{{name}}\" of the same year. That is allowed; make sure it is intended.",
+      "loadError": "Could not load the academic years."
+    },
+    "cloneInYear": {
+      "action": "Copy within the year",
+      "title": "Copy \"{{name}}\" within the year",
+      "hint": "Dates, breaks and values are copied in the same year under a new name, without series.",
+      "submit": "Copy",
+      "done": "\"{{name}}\" was created."
+    },
+    "settings": {
+      "title": "Course settings",
+      "hint": "They apply to every course.",
+      "parallel": "Parallel courses",
+      "parallelHelp": "Allows more than one course in the same period. When off, a course whose dates overlap another is refused.",
+      "parallelReadOnly": "Only the super admin changes it.",
+      "limit": "Courses per teacher per year",
+      "limitHelp": "1 to 10. Lowering it removes nothing; it only refuses new confirmations.",
+      "limitInvalid": "Enter a number from 1 to 10.",
+      "approval": "Supervisor approval of teachers' series",
+      "approvalHelp": "When on, a teacher's series is not offered to students until her supervisor approves it.",
+      "approvalOffConfirm": "Turning approval off approves every series that is waiting or was returned. Continue?",
+      "readOnly": "The super admin and platform staff change these settings.",
+      "save": "Save settings",
+      "saved": "Settings saved.",
+      "approvedNow": "Saved. Series approved now: {{n}}."
+    },
+    "refusal": {
+      "timeClashOwn": "This time clashes with your series “{{series}}” in “{{course}}”.",
+      "timeClashOwnNoCourse": "This time clashes with your series “{{series}}”.",
+      "timeClashHer": "This time clashes with her series “{{series}}” in “{{course}}”.",
+      "timeClashHerNoCourse": "This time clashes with her series “{{series}}”.",
+      "courseLimitOwn": "You have reached the number of courses allowed for this year ({{limit}}): {{courses}}.",
+      "courseLimitHer": "The teacher has reached the number of courses allowed for this year ({{limit}}): {{courses}}. The super admin or platform staff raise the limit in “Course settings”."
+    },
+    "chip": {
+      "title": "Course: {{name}}"
+    },
+    "approval": {
+      "pending": "Waiting for the supervisor's approval",
+      "returned": "Returned for changes",
+      "approved": "Approved",
+      "note": "Reason: {{note}}",
+      "ownPending": "Students do not see it until your supervisor approves it.",
+      "ownReturned": "Change its time or place and it goes back to your supervisor for approval.",
+      "overdue": "Teaching has started and it is not approved",
+      "approve": "Approve",
+      "return": "Return for changes",
+      "returnNote": "Reason for returning (sent to the teacher)",
+      "returnSend": "Send back",
+      "noteRequired": "Write the reason for returning it.",
+      "noteTooLong": "The reason is longer than {{max}} characters.",
+      "approvedDone": "The series is approved.",
+      "returnedDone": "The series was returned to the teacher.",
+      "ownReturnedLocked": "Registration has opened, so you cannot change it yourself now. Ask your supervisor to change or approve it."
+    },
+    "overview": {
+      "nav": "Teachers' series",
+      "title": "Teachers' series",
+      "subtitle": "The teachers' series in the academic year: course, time, seats and approval state.",
+      "year": "Academic year {{name}}",
+      "yearLabel": "Academic year",
+      "noYear": "No academic year with open courses now.",
+      "filterLabel": "Filter the teachers' series",
+      "allCourses": "All courses",
+      "pendingOnly": "Waiting for approval",
+      "gapsTitle": "Needs attention",
+      "noSeries": "Teachers without a series this year: {{count}}",
+      "noSeriesNone": "Every teacher has a series this year.",
+      "pendingCount": "Waiting for approval: {{count}}",
+      "returnedCount": "Returned for changes: {{count}}",
+      "coursesCount": "Courses: {{count}}",
+      "supervisor": "Supervisor: {{name}}",
+      "noSupervisor": "No supervisor",
+      "teacherNone": "No series this year.",
+      "empty": "No teachers in your scope yet.",
+      "emptyFiltered": "No series match the filter.",
+      "loadError": "Could not load the teachers' series.",
+      "openTeacher": "Teacher's page",
+      "teachersTitle": "Teachers ({{count}})"
     }
   },
   "attendance": {
@@ -3448,18 +3644,19 @@
     },
     "open": {
       "title": "Attendance not taken",
-      "subtitle": "Sessions that ended without confirmed attendance, and a summary of the current course.",
+      "subtitle": "Sessions that ended without confirmed attendance, and the course's attendance summary.",
       "listTitle": "Open sessions ({{count}})",
       "empty": "No session is waiting for attendance.",
       "age": "ended {{age}}",
       "students": "Students: {{count}}",
       "reminded": "Reminder sent",
       "told": "Teachers' supervisor told",
-      "toldAdmins": "Admins told"
+      "toldAdmins": "Admins told",
+      "courseChips": "Course summary"
     },
     "overview": {
       "teachersTitle": "Teachers",
-      "teachersHint": "attendance confirmation in the current course",
+      "teachersHint": "attendance confirmation in this course",
       "onTime": "On time",
       "late": "Late",
       "open": "Open",
@@ -3525,7 +3722,11 @@
       "review": "Review",
       "newLinkAction": "Make a new link",
       "openSeries": "How the session is held",
-      "certificate_released": "A new certificate for you: {{title}}"
+      "certificate_released": "A new certificate for you: {{title}}",
+      "series_pending_approval": "Series are waiting for your approval in the course “{{course}}”",
+      "series_pending_approval_detail": "Waiting: {{n}} · latest “{{room}}” by {{teacher}}",
+      "series_approval_approved": "Your series “{{room}}” in the course “{{course}}” was approved",
+      "series_approval_returned": "Your series “{{room}}” in the course “{{course}}” was returned for changes"
     }
   },
   "changeRequests": {
@@ -3616,7 +3817,8 @@
       "proposed_collides": "The proposed time falls on another session of the series.",
       "switch_off": "The administration turned off moving whole series: this request cannot be approved; it can be rejected or withdrawn.",
       "too_many_requests": "You sent 10 requests today; you can ask again tomorrow.",
-      "invalid_text": "The text contains characters that are not allowed (control or direction marks). Remove them and try again."
+      "invalid_text": "The text contains characters that are not allowed (control or direction marks). Remove them and try again.",
+      "teacher_time_clash": "The teacher has another series at that time, so the series cannot move there."
     },
     "expiredNote": "The request expired {{at}}: the session started or the course ended before a decision.",
     "approveClosed": "It cannot be approved now: the course has ended, or the administration turned off moving whole series. You can still reject it with a reason.",
@@ -3638,7 +3840,9 @@
         "placed_by_request": "moved or kept by an earlier request",
         "collides": "another session takes its new time"
       }
-    }
+    },
+    "courseFilter": "Course",
+    "allCourses": "All courses"
   },
   "recording": {
     "start": "Record",

@@ -202,6 +202,8 @@ pub struct ListRoomsQuery {
     pub my_status: Option<String>,
     /// `Some(true)` = only public rooms; omitted = no filter.
     pub is_public: Option<bool>,
+    /// AF-046: only the series of this مقرر.
+    pub course_id: Option<Uuid>,
 }
 
 #[derive(Deserialize)]
@@ -417,6 +419,12 @@ fn push_room_list_filters(
         qb.push_bind(active);
     }
 
+    // AF-046: the series of one مقرر.
+    if let Some(course_id) = params.course_id {
+        qb.push(" AND r.course_id = ");
+        qb.push_bind(course_id);
+    }
+
     if let Some(ref ht) = params.halaqah_type {
         let v = parse_halaqah_type(ht.trim())?.to_string();
         qb.push(" AND r.halaqah_type::text = ");
@@ -506,7 +514,7 @@ pub async fn list_rooms(
                  e_my.status AS my_status, \
                  r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-                 r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+                 r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
                  FROM rooms r \
                  INNER JOIN users u ON u.id = r.teacher_id \
                  LEFT JOIN enrollments e_my ON e_my.room_id = r.id AND e_my.student_id = ",
@@ -525,7 +533,7 @@ pub async fn list_rooms(
              CAST(NULL AS TEXT) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+             r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE 1=1",
@@ -586,7 +594,7 @@ pub async fn get_room(
              (SELECT e.status FROM enrollments e WHERE e.room_id = r.id AND e.student_id = $2 LIMIT 1) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+             r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE r.id = $1",
@@ -605,7 +613,7 @@ pub async fn get_room(
              CAST(NULL AS TEXT) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+             r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE r.id = $1",
@@ -784,7 +792,7 @@ pub async fn create_room(
          CAST(NULL AS TEXT) AS my_status, \
          r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-         r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+         r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
          FROM rooms r \
          INNER JOIN users u ON u.id = r.teacher_id \
          WHERE r.id = $1",
@@ -825,7 +833,7 @@ pub async fn update_room(
          CAST(NULL AS TEXT) AS my_status, \
          r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-         r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+         r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
          FROM rooms r \
          INNER JOIN users u ON u.id = r.teacher_id \
          WHERE r.id = $1",
@@ -1010,7 +1018,7 @@ pub async fn update_room(
          CAST(NULL AS TEXT) AS my_status, \
          r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-         r.timezone, r.venue, r.website_listed, r.course_id, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+         r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
          FROM rooms r \
          INNER JOIN users u ON u.id = r.teacher_id \
          WHERE r.id = $1",

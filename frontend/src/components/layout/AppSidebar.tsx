@@ -160,7 +160,8 @@ export function AppSidebar({
             to: "/supervision/teachers",
             label: t("nav.myTeachers"),
             icon: UserRoundSearch,
-            active: navActive.myTeachers,
+            // AF-046: «حلقات الأميرات» lives under /supervision too.
+            active: navActive.myTeachers && !location.pathname.startsWith("/supervision/series"),
           },
         ]
       : [];
@@ -182,9 +183,17 @@ export function AppSidebar({
   ];
 
   // AF-024 phase D (D35): «حضور لم يؤخذ» for a مشرفة and the admin.
+  // AF-046 (1.7): «حلقات الأميرات» before it, for مشرفة الأميرات, مشرفة
+  // المنصة and the admin (the three roles with `supervision_view`).
   const attendanceItems: NavItem[] =
     user && can(user, "supervision_view")
       ? [
+          {
+            to: "/supervision/series",
+            label: t("courses.overview.nav"),
+            icon: ListChecks,
+            active: location.pathname.startsWith("/supervision/series"),
+          },
           {
             to: "/attendance/open",
             label: t("attendance.nav"),

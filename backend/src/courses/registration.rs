@@ -19,6 +19,14 @@
 //! among the series of one course. Rooms outside any course are not counted
 //! and keep their old rules (the handlers never call this module for them).
 //!
+//! AF-046 (build notes 1.3, D1): at most one pending or approved enrolment
+//! per student among the series of every course of one academic year,
+//! checked here on subscribe, switch, staff add, approve and move
+//! (`already_in_other_course`, with her seat), and backed by the unique index
+//! `enrollments_one_seat_per_year` of migration 098. A switch also moves her
+//! from a series of another course of the same year when both registration
+//! windows are open.
+//!
 //! Locks, always in this order so that two of these calls never wait on each
 //! other: the student's `users` row (`FOR NO KEY UPDATE`, which does not block
 //! foreign-key checks elsewhere), then the room rows in id order (`FOR
@@ -71,6 +79,8 @@ pub const CODE_NOT_A_SERIES: &str = "not_a_series";
 pub const CODE_NOT_PENDING: &str = "not_pending";
 /// Fix pass 1 (finding 2): six seat changes a day.
 pub const CODE_TOO_MANY_SEAT_CHANGES: &str = "too_many_seat_changes";
+/// AF-046: she holds a seat in another course of the same academic year.
+pub const CODE_ALREADY_IN_OTHER_COURSE: &str = "already_in_other_course";
 
 /// Fix pass 1 (finding 2): seat changes a student makes herself (subscribe,
 /// switch, leave) per Asia/Muscat day.
@@ -81,6 +91,19 @@ pub const ONE_SERIES_INDEX: &str = "enrollments_one_series_per_course";
 
 /// `enrolled_via` of a seat taken by a switch (migration 076).
 pub const VIA_SWITCH: &str = "series_switch";
+
+/// AF-046: the seat a student holds in another course of the year (the
+/// pointer of `already_in_other_course`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, sqlx::FromRow)]
+pub struct OtherSeat {
+    #[serde(skip)]
+    pub enrollment_id: Uuid,
+    pub room_id: Uuid,
+    pub room_name: String,
+    pub course_id: Uuid,
+    pub course_name: String,
+    pub status: String,
+}
 
 /// A refusal of the seat rules: status, code, an Arabic message for the old
 /// `{message, code}` answers, and what the website needs to help.
@@ -95,15 +118,19 @@ pub struct SeatRefusal {
     pub enrollment_id: Option<Uuid>,
     /// `registration_not_open`: when it opens.
     pub opens_at: Option<DateTime<Utc>>,
+    /// AF-046 `already_in_other_course`: her seat in the other course
+    /// (`room_id`, `room_name`, `course_id`, `course_name` in the body).
+    /// Boxed: keeps the refusal small (it travels in every `Result`).
+    pub other: Option<Box<OtherSeat>>,
 }
 
 impl SeatRefusal {
     const fn new(status: StatusCode, code: &'static str, message: &'static str) -> SeatRefusal {
-        SeatRefusal { status, code, message, series_id: None, enrollment_id: None, opens_at: None }
+        SeatRefusal { status, code, message, series_id: None, enrollment_id: None, opens_at: None, other: None }
     }
 
     /// The JSON body: `{error, code, message, series_id?, enrollment_id?,
-    /// opens_at?}`.
+    /// opens_at?, room_id?, room_name?, course_id?, course_name?}`.
     pub fn body(&self) -> serde_json::Value {
         let mut body = serde_json::json!({ "error": self.code, "code": self.code, "message": self.message });
         if let Some(id) = self.series_id {
@@ -114,6 +141,12 @@ impl SeatRefusal {
         }
         if let Some(at) = self.opens_at {
             body["opens_at"] = serde_json::json!(at);
+        }
+        if let Some(o) = &self.other {
+            body["room_id"] = serde_json::json!(o.room_id);
+            body["room_name"] = serde_json::json!(o.room_name);
+            body["course_id"] = serde_json::json!(o.course_id);
+            body["course_name"] = serde_json::json!(o.course_name);
         }
         body
     }
@@ -195,12 +228,33 @@ pub fn already_in_series(asker: Asker, series_id: Option<Uuid>, enrollment_id: O
     }
 }
 
+/// AF-046: `already_in_other_course`, with her seat when known (the unique
+/// index backstop does not know it).
+pub fn already_in_other_course(asker: Asker, other: Option<OtherSeat>) -> SeatRefusal {
+    let message = match asker {
+        Asker::Student => "أنتِ مسجّلة في مقرر آخر من هذا العام الدراسي؛ لكل طالبة مقرر واحد في العام",
+        Asker::Staff => "الطالبة مسجّلة في مقرر آخر من هذا العام الدراسي؛ استخدمي «نقل» من سلسلتها لنقلها",
+    };
+    SeatRefusal {
+        other: other.map(Box::new),
+        ..SeatRefusal::new(StatusCode::CONFLICT, CODE_ALREADY_IN_OTHER_COURSE, message)
+    }
+}
+
 fn read_only() -> SeatRefusal {
     SeatRefusal::new(StatusCode::CONFLICT, super::CODE_COURSE_READ_ONLY, "المقرر منتهٍ أو مؤرشف")
 }
 
 fn not_confirmed() -> SeatRefusal {
     SeatRefusal::new(StatusCode::CONFLICT, CODE_SERIES_NOT_CONFIRMED, "السلسلة مسودة لم تُعتمد بعد")
+}
+
+fn not_approved() -> SeatRefusal {
+    SeatRefusal::new(
+        StatusCode::CONFLICT,
+        super::approval::CODE_SERIES_NOT_APPROVED,
+        "السلسلة بانتظار الموافقة عليها أو أُعيدت للتعديل",
+    )
 }
 
 fn inactive() -> SeatRefusal {
@@ -285,14 +339,15 @@ pub async fn drop_seat_rows(
 }
 
 /// A unique violation becomes `already_in_series` (the index of migration
-/// 075) or "already in this one" (`UNIQUE (room_id, student_id)`).
+/// 075), `already_in_other_course` (AF-046, the index of migration 098) or
+/// "already in this one" (`UNIQUE (room_id, student_id)`).
 pub fn map_unique(e: sqlx::Error, asker: Asker) -> SeatError {
     if let Some(db) = e.as_database_error() {
         if db.code().as_deref() == Some("23505") {
-            return SeatError::Refused(if db.constraint() == Some(ONE_SERIES_INDEX) {
-                already_in_series(asker, None, None)
-            } else {
-                already_enrolled(asker)
+            return SeatError::Refused(match db.constraint() {
+                Some(ONE_SERIES_INDEX) => already_in_series(asker, None, None),
+                Some(super::years::ONE_SEAT_PER_YEAR_INDEX) => already_in_other_course(asker, None),
+                _ => already_enrolled(asker),
             });
         }
     }
@@ -308,6 +363,8 @@ pub struct LockedRoom {
     pub max_students: i32,
     pub is_active: bool,
     pub series_state: Option<String>,
+    /// AF-046 (1.6): `null`, `pending`, `approved` or `returned`.
+    pub series_approval: Option<String>,
 }
 
 /// Locks the student's `users` row: every seat request of one student waits
@@ -326,7 +383,7 @@ pub async fn lock_rooms(conn: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Loc
     ids.sort();
     ids.dedup();
     sqlx::query_as(
-        "SELECT id, teacher_id, course_id, max_students, is_active, series_state FROM rooms \
+        "SELECT id, teacher_id, course_id, max_students, is_active, series_state, series_approval FROM rooms \
          WHERE id = ANY($1) ORDER BY id FOR UPDATE",
     )
     .bind(ids)
@@ -370,6 +427,46 @@ pub async fn series_in_course(
     .await
 }
 
+/// AF-046: her pending or approved seat in another course of the academic
+/// year of `course` (not counting the enrolment `except`, the one being
+/// moved or approved). Call with her row locked.
+pub async fn seat_elsewhere_in_year(
+    conn: &mut PgConnection,
+    student_id: Uuid,
+    course: &Course,
+    except: Option<Uuid>,
+) -> Result<Option<OtherSeat>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT e.id AS enrollment_id, e.room_id, r.name AS room_name, c.id AS course_id, \
+         c.name_ar AS course_name, e.status \
+         FROM enrollments e JOIN rooms r ON r.id = e.room_id JOIN courses c ON c.id = r.course_id \
+         WHERE e.student_id = $1 AND c.academic_year_id = $2 AND c.id <> $3 \
+         AND e.status IN ('pending', 'approved') AND ($4::uuid IS NULL OR e.id <> $4) \
+         ORDER BY e.enrolled_at, e.id LIMIT 1",
+    )
+    .bind(student_id)
+    .bind(course.academic_year_id)
+    .bind(course.id)
+    .bind(except)
+    .fetch_optional(&mut *conn)
+    .await
+}
+
+/// AF-046: refuses `already_in_other_course` when she holds a seat in another
+/// course of the year of `course` (besides `except`).
+async fn one_seat_per_year(
+    conn: &mut PgConnection,
+    student_id: Uuid,
+    course: &Course,
+    except: Option<Uuid>,
+    asker: Asker,
+) -> Result<(), SeatError> {
+    match seat_elsewhere_in_year(conn, student_id, course, except).await? {
+        Some(other) => Err(already_in_other_course(asker, Some(other)).into()),
+        None => Ok(()),
+    }
+}
+
 async fn approved_count(conn: &mut PgConnection, room_id: Uuid) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar("SELECT COUNT(*) FROM enrollments WHERE room_id = $1 AND status = 'approved'")
         .bind(room_id)
@@ -377,12 +474,16 @@ async fn approved_count(conn: &mut PgConnection, room_id: Uuid) -> Result<i64, s
         .await
 }
 
-/// What a student can see: a published course and a confirmed, active
-/// series. Anything else is 404 for her.
+/// What a student can see: a published course and a series offered to
+/// students (confirmed, active; AF-046: not pending or returned, the same
+/// answer as for a draft). Anything else is 404 for her.
 fn student_visible(room: &LockedRoom, course: &Course) -> Result<(), SeatRefusal> {
     if course.published_at.is_none()
-        || room.series_state.as_deref() != Some(SERIES_CONFIRMED)
-        || !room.is_active
+        || !super::approval::offered_to_students(
+            room.series_state.as_deref(),
+            room.is_active,
+            room.series_approval.as_deref(),
+        )
     {
         return Err(not_found());
     }
@@ -399,6 +500,10 @@ fn staff_target(room: &LockedRoom, course: &Course, now: DateTime<Utc>) -> Resul
     }
     if !room.is_active {
         return Err(inactive());
+    }
+    // AF-046 (1.6): not while it waits for approval or was returned.
+    if !super::approval::approval_offers(room.series_approval.as_deref()) {
+        return Err(not_approved());
     }
     Ok(())
 }
@@ -505,6 +610,7 @@ pub async fn subscribe(
         }
         .into());
     }
+    one_seat_per_year(conn, student_id, &course, None, Asker::Student).await?;
     check_seat_changes(conn, student_id, now).await?;
     if approved_count(conn, room_id).await? >= i64::from(room.max_students) {
         return Err(full().into());
@@ -516,6 +622,11 @@ pub async fn subscribe(
 
 /// D16: inside the window, from her series to `to_room_id` (same course) in
 /// one step. The new series full: refused, she keeps her seat.
+///
+/// AF-046: also from her series in another course of the target's academic
+/// year, when both courses' windows are open (the source's closed:
+/// `registration_closed`); the old seat is freed in the same transaction and
+/// the change counts against the six a day.
 pub async fn switch(
     conn: &mut PgConnection,
     student_id: Uuid,
@@ -524,8 +635,16 @@ pub async fn switch(
 ) -> Result<Seat, SeatError> {
     lock_student(conn, student_id).await?;
     let course_id = course_of_room(conn, to_room_id).await?.ok_or(SeatError::Refused(not_found()))?;
-    let (from_room_id, from_enrollment) =
-        series_in_course(conn, student_id, course_id).await?.ok_or(SeatError::Refused(not_in_series()))?;
+    let (from_room_id, from_enrollment, across) = match series_in_course(conn, student_id, course_id).await? {
+        Some((room, enrollment)) => (room, enrollment, false),
+        None => {
+            let target_course = super::load(&mut *conn, course_id).await?.ok_or(SeatError::Refused(not_found()))?;
+            let other = seat_elsewhere_in_year(conn, student_id, &target_course, None)
+                .await?
+                .ok_or(SeatError::Refused(not_in_series()))?;
+            (other.room_id, other.enrollment_id, true)
+        }
+    };
     if from_room_id == to_room_id {
         return Err(already_enrolled(Asker::Student).into());
     }
@@ -534,6 +653,13 @@ pub async fn switch(
     let course = course(conn, &target).await?;
     student_visible(&target, &course)?;
     window_open(&course, now)?;
+    if across {
+        let source = rooms.iter().find(|r| r.id == from_room_id).cloned().ok_or(SeatError::Refused(not_found()))?;
+        let source_course = self::course(conn, &source).await?;
+        if window(&source_course, now) != Window::Open {
+            return Err(closed().into());
+        }
+    }
     check_seat_changes(conn, student_id, now).await?;
     if approved_count(conn, to_room_id).await? >= i64::from(target.max_students) {
         return Err(full().into());
@@ -593,6 +719,7 @@ pub async fn staff_add(
         }
         .into());
     }
+    one_seat_per_year(conn, student_id, &course, None, Asker::Staff).await?;
     if approved_count(conn, room_id).await? >= i64::from(room.max_students) {
         return Err(full().into());
     }
@@ -630,6 +757,9 @@ pub async fn move_rules(
             return Err(already_in_series(Asker::Staff, Some(series), Some(enrollment)).into());
         }
     }
+    // AF-046: the seat being moved may be in another course of the year (a
+    // move across courses frees it); any other seat of that year refuses.
+    one_seat_per_year(conn, student_id, &target, Some(moving_enrollment_id), Asker::Staff).await?;
     Ok(())
 }
 
@@ -674,6 +804,7 @@ pub async fn approve(
             return Err(already_in_series(Asker::Staff, Some(series), Some(other)).into());
         }
     }
+    one_seat_per_year(conn, student_id, &course, Some(enrollment_id), Asker::Staff).await?;
     if approved_count(conn, room_id).await? >= i64::from(room.max_students) {
         return Err(full().into());
     }
@@ -701,6 +832,7 @@ mod tests {
             name_ar: "سورة مريم".into(),
             name_en: None,
             academic_year: "2026/2027".into(),
+            academic_year_id: Uuid::from_u128(99),
             timezone: "Asia/Muscat".into(),
             registration_opens_at: utc("2027-01-10T04:00:00Z"),
             registration_closes_at: utc("2027-01-20T04:00:00Z"),
@@ -717,6 +849,9 @@ mod tests {
             published_at: Some(utc("2026-12-01T00:00:00Z")),
             archived_at: None,
             cloned_from_id: None,
+            description_ar: None,
+            description_en: None,
+            sort_order: 0,
             created_at: utc("2026-12-01T00:00:00Z"),
             updated_at: utc("2026-12-01T00:00:00Z"),
         }

@@ -43,6 +43,7 @@ import { AuditLogPage } from "./pages/admin/AuditLogPage";
 import { SupervisionBoardPage } from "./pages/admin/SupervisionBoardPage";
 import { SupervisedTeachersPage } from "./pages/supervision/SupervisedTeachersPage";
 import { TeacherDetailPage } from "./pages/supervision/TeacherDetailPage";
+import { SeriesOverviewPage } from "./pages/supervision/SeriesOverviewPage";
 import { UserDetailPage } from "./pages/users/UserDetailPage";
 import { RoomsPage } from "./pages/rooms/RoomsPage";
 import { ArchivedRoomsPage } from "./pages/rooms/ArchivedRoomsPage";
@@ -318,6 +319,15 @@ const router = createBrowserRouter([
         element: (
           <RequirePermission need="supervision_view">
             <TeacherDetailPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        // AF-046 (1.7): «حلقات الأميرات».
+        path: "supervision/series",
+        element: (
+          <RequirePermission need="supervision_view">
+            <SeriesOverviewPage />
           </RequirePermission>
         ),
       },

@@ -362,6 +362,9 @@ struct OpenRow {
     scheduled_at: DateTime<Utc>,
     duration_minutes: i32,
     timezone: String,
+    /// AF-046: the مقرر of the حلقة.
+    course_id: Uuid,
+    course_name: String,
     students: i64,
     reminder_sent_at: Option<DateTime<Utc>>,
     supervisor_told_at: Option<DateTime<Utc>>,
@@ -388,6 +391,7 @@ fn open_select() -> String {
     format!(
         "SELECT s.id AS session_id, s.room_id, r.name AS room_name, r.teacher_id, tu.name AS teacher_name, \
          {full} AS teacher_full_name, s.sequence_no, s.title, s.scheduled_at, s.duration_minutes, c.timezone, \
+         c.id AS course_id, c.name_ar AS course_name, \
          (SELECT COUNT(*) FROM session_attendance sa WHERE sa.session_id = s.id) AS students, \
          {sent} AS reminder_sent_at, {told} AS supervisor_told_at, \
          {notice} AS notice_to_supervisor \
@@ -415,6 +419,8 @@ fn open_json(r: &OpenRow, now: DateTime<Utc>) -> Value {
         "scheduled_at": r.scheduled_at,
         "due_at": due_at,
         "timezone": r.timezone,
+        "course_id": r.course_id,
+        "course_name": r.course_name,
         "students": r.students,
         "age_minutes": (now - due_at).num_minutes().max(0),
         "reminder_sent_at": r.reminder_sent_at,
@@ -423,13 +429,28 @@ fn open_json(r: &OpenRow, now: DateTime<Utc>) -> Value {
     })
 }
 
+/// AF-046: the optional `?course_id=` filter of the lists.
+#[derive(Deserialize, Default)]
+pub struct CourseFilter {
+    pub course_id: Option<Uuid>,
+}
+
 /// `GET /api/attendance/open`: «حضور لم يؤخذ», open حلقات past their end of
-/// the أميرات in her scope (the admin: all), oldest first.
-pub async fn open_list(State(state): State<AppState>, auth: AuthenticatedUser) -> ApiResult<Json<Value>> {
+/// the أميرات in her scope (the admin: all), oldest first. AF-046: each row
+/// names its مقرر; `?course_id=` keeps one.
+pub async fn open_list(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Query(f): Query<CourseFilter>,
+) -> ApiResult<Json<Value>> {
     authz::check(auth.actor(), Permission::SupervisionView).map_err(denial)?;
     let now = Utc::now();
     let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(open_select());
     attendance::push_open_where(&mut qb, now);
+    if let Some(course_id) = f.course_id {
+        qb.push(" AND c.id = ");
+        qb.push_bind(course_id);
+    }
     qb.push(" AND ");
     authz::push_teacher_in_scope(&mut qb, auth.actor(), "r.teacher_id");
     qb.push(" ORDER BY s.scheduled_at ASC LIMIT 500");
@@ -465,8 +486,8 @@ struct PastRow {
 /// the statuses newest first.
 type StudentMarks = (String, String, DateTime<Utc>, Vec<Status>);
 
-/// An untitled حلقة for the banner.
-type UntitledRow = (Uuid, Uuid, String, Option<i32>, DateTime<Utc>, String);
+/// An untitled حلقة for the banner (AF-046: with its مقرر).
+type UntitledRow = (Uuid, Uuid, String, Option<i32>, DateTime<Utc>, String, Uuid, String);
 
 #[derive(sqlx::FromRow)]
 struct MarkRow {
@@ -633,7 +654,7 @@ pub async fn my_teaching_reminders(State(state): State<AppState>, auth: Authenti
     }
     let now = Utc::now();
     let untitled: Vec<UntitledRow> = sqlx::query_as(
-        "SELECT s.id, s.room_id, r.name, s.sequence_no, s.scheduled_at, c.timezone \
+        "SELECT s.id, s.room_id, r.name, s.sequence_no, s.scheduled_at, c.timezone, c.id, c.name_ar \
          FROM sessions s JOIN rooms r ON r.id = s.room_id JOIN courses c ON c.id = r.course_id \
          WHERE r.teacher_id = $1 AND r.series_state = 'confirmed' AND r.is_active \
          AND c.published_at IS NOT NULL AND c.archived_at IS NULL \
@@ -653,9 +674,9 @@ pub async fn my_teaching_reminders(State(state): State<AppState>, auth: Authenti
     qb.push(" ORDER BY s.scheduled_at ASC LIMIT 50");
     let open: Vec<OpenRow> = qb.build_query_as().fetch_all(&state.db).await?;
     Ok(Json(json!({
-        "untitled": untitled.iter().map(|(id, room, name, n, at, tz)| json!({
+        "untitled": untitled.iter().map(|(id, room, name, n, at, tz, course_id, course_name)| json!({
             "session_id": id, "room_id": room, "room_name": name, "sequence_no": n,
-            "scheduled_at": at, "timezone": tz,
+            "scheduled_at": at, "timezone": tz, "course_id": course_id, "course_name": course_name,
         })).collect::<Vec<_>>(),
         "open_attendance": open.iter().map(|r| open_json(r, now)).collect::<Vec<_>>(),
     })))

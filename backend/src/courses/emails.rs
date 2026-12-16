@@ -53,6 +53,12 @@ pub fn add_series_url(config: &AppConfig) -> String {
     format!("{}/my-series", config.app_base_url.trim_end_matches('/'))
 }
 
+/// AF-046: the «أضيفي حلقاتك» page at one course's block
+/// (`/my-series?course=<id>`).
+pub fn add_series_url_for(config: &AppConfig, course_id: Uuid) -> String {
+    format!("{}?course={course_id}", add_series_url(config))
+}
+
 /// One launch e-mail to one أميرة, in the caller's transaction (after the
 /// send was claimed).
 pub async fn enqueue_launch(
@@ -72,7 +78,9 @@ pub async fn enqueue_launch(
         .with("course_name", course.name_ar.clone())
         .with("academic_year", course.academic_year.clone())
         .with("last_day", format_date(course.last_day_to_add(), &locale))
-        .with("add_url", add_series_url(config));
+        .with("add_url", add_series_url_for(config, course.id))
+        // AF-046: «من العام السابق» only for a copied مقرر.
+        .with("cloned", if course.cloned_from_id.is_some() { "yes" } else { "" });
     enqueue_in_tx(conn, config, "course_launch", &locale, &email, Some(teacher_id), vars).await
 }
 

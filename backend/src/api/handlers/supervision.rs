@@ -748,3 +748,165 @@ mod tests {
         assert_eq!(r.supervisor_id, Some(id));
     }
 }
+
+// ------------------------------------------------------- AF-046 overview
+
+#[derive(Deserialize, Default)]
+pub struct OverviewQuery {
+    pub academic_year_id: Option<Uuid>,
+    /// The admin and مشرفة المنصة: the أميرات of this مشرفة only.
+    pub supervisor_id: Option<Uuid>,
+}
+
+#[derive(Serialize)]
+pub struct OverviewYear {
+    pub id: Uuid,
+    pub name: String,
+}
+
+#[derive(Serialize)]
+pub struct OverviewCourse {
+    pub id: Uuid,
+    pub name_ar: String,
+    pub state: crate::courses::CourseState,
+}
+
+#[derive(Serialize)]
+pub struct OverviewTeacher {
+    pub id: Uuid,
+    pub name: String,
+    pub supervisor_name: Option<String>,
+    /// Courses of the year where she has a confirmed series.
+    pub courses_count: i64,
+    /// Her active series (drafts too) in the year's courses: series views
+    /// (with `course_name`, `weekday`, `start_minute`, `duration_minutes`,
+    /// `approval`, `enrolled_count`, `max_students`).
+    pub series: Vec<crate::api::handlers::series::SeriesView>,
+}
+
+#[derive(Serialize, Default)]
+pub struct OverviewGaps {
+    /// أميرات with no confirmed series in the year.
+    pub no_series: Vec<Uuid>,
+    /// Their series waiting for approval, and returned.
+    pub pending: i64,
+    pub returned: i64,
+}
+
+#[derive(Serialize)]
+pub struct SeriesOverview {
+    /// `null` when there is no academic year at all.
+    pub year: Option<OverviewYear>,
+    pub courses: Vec<OverviewCourse>,
+    pub teachers: Vec<OverviewTeacher>,
+    pub gaps: OverviewGaps,
+}
+
+#[derive(sqlx::FromRow)]
+struct OverviewTeacherRow {
+    id: Uuid,
+    name: String,
+    supervisor_name: Option<String>,
+}
+
+/// AF-046 (build notes 1.7): `GET /api/supervision/series-overview
+/// ?academic_year_id=&supervisor_id=`: a مشرفة sees her أميرات; the admin and
+/// مشرفة المنصة every أميرة (or one مشرفة's with `supervisor_id`); others
+/// `403`. Default year: the year of the first open course, else the newest.
+/// The year's non-archived courses (published ones only for those who do not
+/// manage courses), each أميرة with her series there, and the gaps.
+pub async fn series_overview(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Query(q): Query<OverviewQuery>,
+) -> Result<Json<SeriesOverview>, CodedError> {
+    let actor = auth.actor();
+    authz::require(actor, Permission::SupervisionView)?;
+    let now = Utc::now();
+    let year = match q.academic_year_id {
+        Some(id) => Some(
+            crate::courses::years::load(&state.db, id)
+                .await?
+                .ok_or_else(|| CodedError::from(StatusCode::NOT_FOUND))?,
+        ),
+        None => match crate::courses::current_course(&state.db, now).await? {
+            Some(c) => crate::courses::years::load(&state.db, c.academic_year_id).await?,
+            None => match crate::courses::years::list(&state.db).await?.into_iter().next() {
+                Some(y) => crate::courses::years::load(&state.db, y.id).await?,
+                None => None,
+            },
+        },
+    };
+    let Some(year) = year else {
+        return Ok(Json(SeriesOverview {
+            year: None,
+            courses: Vec::new(),
+            teachers: Vec::new(),
+            gaps: OverviewGaps::default(),
+        }));
+    };
+    let manage = authz::allows(actor.role, Permission::CoursesManage, &actor.settings);
+    let year_courses: Vec<crate::courses::Course> = sqlx::query_as(&format!(
+        "SELECT {cols} FROM courses c WHERE c.academic_year_id = $1 AND c.archived_at IS NULL \
+         AND ($2 OR c.published_at IS NOT NULL) ORDER BY {order}",
+        cols = crate::courses::COURSE_COLUMNS,
+        order = crate::courses::OPEN_ORDER
+    ))
+    .bind(year.id)
+    .bind(manage)
+    .fetch_all(&state.db)
+    .await?;
+    let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
+        "SELECT u.id, u.name, su.name AS supervisor_name FROM users u \
+         LEFT JOIN teacher_supervision ts ON ts.teacher_id = u.id \
+         LEFT JOIN users su ON su.id = ts.supervisor_id WHERE u.role = 'teacher'",
+    );
+    push_teachers_scope(&mut qb, actor, q.supervisor_id).map_err(CodedError::from)?;
+    qb.push(" ORDER BY u.name, u.id");
+    let rows: Vec<OverviewTeacherRow> = qb.build_query_as().fetch_all(&state.db).await?;
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+    let views =
+        crate::api::handlers::series::views_of_teachers(&state.db, actor, &ids, &year_courses, now).await?;
+    let mut gaps = OverviewGaps::default();
+    let mut teachers = Vec::with_capacity(rows.len());
+    for r in rows {
+        let series: Vec<_> = views.iter().filter(|v| v.series.teacher_id == r.id).cloned().collect();
+        let mut confirmed: Vec<Uuid> = series
+            .iter()
+            .filter(|v| v.series.series_state == crate::courses::SERIES_CONFIRMED)
+            .map(|v| v.series.course_id)
+            .collect();
+        confirmed.sort();
+        confirmed.dedup();
+        for v in &series {
+            match v.series.approval.as_deref() {
+                Some(crate::courses::approval::PENDING) => gaps.pending += 1,
+                Some(crate::courses::approval::RETURNED) => gaps.returned += 1,
+                _ => {}
+            }
+        }
+        if confirmed.is_empty() {
+            gaps.no_series.push(r.id);
+        }
+        teachers.push(OverviewTeacher {
+            id: r.id,
+            name: r.name,
+            supervisor_name: r.supervisor_name,
+            courses_count: confirmed.len() as i64,
+            series,
+        });
+    }
+    Ok(Json(SeriesOverview {
+        year: Some(OverviewYear { id: year.id, name: year.name }),
+        courses: year_courses
+            .iter()
+            .map(|c| OverviewCourse {
+                id: c.id,
+                name_ar: c.name_ar.clone(),
+                state: crate::courses::course_state(c, now),
+            })
+            .collect(),
+        teachers,
+        gaps,
+    }))
+}
