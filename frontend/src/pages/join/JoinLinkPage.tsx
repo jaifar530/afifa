@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { LanguageSwitcher } from "../../components/ui/LanguageSwitcher";
 import { Button } from "../../components/ui/Button";
 import { apiErrorCode, fetchJoinStatus, openJoinLink } from "../../data/join";
+import { chooseSeriesHref, severalOpen, useOpenCourses } from "../../data/courses";
 import { StartNotices } from "../../components/session/StartNotices";
 import { saveStartNotice, startNoticeFrom, type StartNotice } from "../../lib/startNotices";
 import { useNowTick } from "../../data/google";
@@ -313,15 +314,31 @@ function RefusalView({
         </Button>
       ) : reason === "not_enrolled" && studentHome ? (
         // D6: her own series is on «اختاري حلقتك».
-        <Link to="/choose-series" className="font-semibold text-[var(--color-primary)] hover:underline">
-          {t("join.mySeries")}
-        </Link>
+        <MySeriesLink />
       ) : (
         <Link to="/" className="font-semibold text-[var(--color-primary)] hover:underline">
           {t("join.home")}
         </Link>
       )}
     </div>
+  );
+}
+
+/** D6 / AF-046 (build notes 1.8): «اختاري حلقتك», at the مقرر of her seat when
+ * more than one مقرر is open (the refusal itself names nothing, by design);
+ * with one مقرر, or no seat, the plain page as before. */
+function MySeriesLink() {
+  const { t } = useTranslation();
+  const open = useOpenCourses();
+  const several = severalOpen(open);
+  const mine = several?.find((c) => c.my_seat) ?? null;
+  return (
+    <Link
+      to={chooseSeriesHref(mine?.id, Boolean(several))}
+      className="font-semibold text-[var(--color-primary)] hover:underline"
+    >
+      {t("join.mySeries")}
+    </Link>
   );
 }
 

@@ -615,7 +615,9 @@ async fn t_switch_and_subscribe_race_for_the_last_seat() {
     let a = f.series(c, f.t1, 6, 20 * 60, false).await;
     f.capacity(a, 100, f.a).await;
     for round in 0..10 {
-        let b = f.series(c, f.t2, round % 7, 6 * 60 + round, false).await;
+        // AF-046 phase B2: an hour apart each round (rounds 7-9 reuse a
+        // weekday, and two of her series may not share an hour).
+        let b = f.series(c, f.t2, round % 7, 6 * 60 + round * 60, false).await;
         f.capacity(b, 1, f.a).await;
         let (x, y) = (f.student().await, f.student().await);
         assert_eq!(f.subscribe(a, x).await.status, StatusCode::CREATED);

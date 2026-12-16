@@ -3,7 +3,8 @@
 //! Certificate downloads (AF-018 plan 8.2 and 8.3): PDF, PNG (`?w=` 600 to 3508, default 2000)
 //! and a thumbnail, rendered from the certificate's snapshot. The student herself, the admin,
 //! the issuer and staff whose scope holds the certificate's halaqah may download; anyone else
-//! gets `404`. A revoked or replaced certificate is `410`. Answers carry an `ETag` (certificate,
+//! gets `404`. AF-047: the student only once it is handed over (`404` while held). A revoked or
+//! replaced certificate is `410`. Answers carry an `ETag` (certificate,
 //! status, render version, file) and `Cache-Control: private, max-age=3600`.
 
 use axum::{
@@ -44,6 +45,9 @@ pub(crate) struct Stored {
     pub render_version: i32,
     pub replaced_by_serial: Option<String>,
     pub snapshot: Value,
+    /// AF-047: handed over to the student (`released_at <= now()`, as the database's clock
+    /// tells it; see [`authz::is_released`]).
+    pub released: bool,
 }
 
 type StoredRow = (
@@ -56,6 +60,7 @@ type StoredRow = (
     i32,
     Option<String>,
     Value,
+    bool,
 );
 
 /// Loads a certificate the user may see (`404` otherwise, whether or not it exists).
@@ -65,7 +70,8 @@ pub(crate) async fn load_visible(
     id: Uuid,
 ) -> ApiResult<Stored> {
     let row: Option<StoredRow> = sqlx::query_as(
-        "SELECT c.id, c.serial, c.student_id, c.room_id, c.issued_by, c.status, c.render_version, rb.serial, c.snapshot \
+        "SELECT c.id, c.serial, c.student_id, c.room_id, c.issued_by, c.status, c.render_version, rb.serial, c.snapshot, \
+         (c.released_at IS NOT NULL AND c.released_at <= now()) \
          FROM certificates c LEFT JOIN certificates rb ON rb.id = c.replaced_by WHERE c.id = $1",
     )
     .bind(id)
@@ -81,6 +87,7 @@ pub(crate) async fn load_visible(
         render_version,
         replaced_by_serial,
         snapshot,
+        released,
     )) = row
     else {
         return Err(super::not_found());
@@ -95,6 +102,7 @@ pub(crate) async fn load_visible(
         render_version,
         replaced_by_serial,
         snapshot,
+        released,
     };
     let facts = facts(state, user, &s).await?;
     if !authz::sees_certificate(user.actor(), facts) {
@@ -122,18 +130,20 @@ pub(crate) async fn facts(
         student_id: s.student_id,
         issued_by: s.issued_by,
         room_in_scope,
+        released: s.released,
     })
 }
 
 /// Checks [`authz::manages_certificate`] (revoke, re-issue): `403` when she sees it but did
-/// not issue it (and is not the admin).
+/// not issue it (and is not the admin). AF-047: answers on what the right rests, so a change
+/// allowed only while the certificate is held re-checks that in its own statement.
 pub(crate) async fn check_manage(
     state: &AppState,
     user: &AuthenticatedUser,
     s: &Stored,
-) -> ApiResult<()> {
+) -> ApiResult<authz::ManageGround> {
     let f = facts(state, user, s).await?;
-    authz::manages_certificate(user.actor(), f).map_err(super::issue::denial)
+    authz::manages_certificate(user.actor(), f).map_err(super::denied)
 }
 
 /// `410` for a certificate no longer in force.

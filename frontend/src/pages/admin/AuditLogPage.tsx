@@ -39,8 +39,17 @@ function settingWord(t: TFunction, key: unknown): string {
   const af035 = AF035_SETTING_LABELS[key];
   if (af035) return t(af035);
   if ((ROLE_SWITCH_KEYS as readonly string[]).includes(key)) return t(`rolePermissions.switches.${key}.label`);
+  // AF-046: the three settings of «إعدادات المقررات».
+  const af046 = AF046_SETTING_LABELS[key];
+  if (af046) return t(af046);
   return key;
 }
+
+const AF046_SETTING_LABELS: Record<string, string> = {
+  "courses.parallel": "courses.settings.parallel",
+  "courses.teacher_course_limit": "courses.settings.limit",
+  "courses.series_approval": "courses.settings.approval",
+};
 
 const AF035_SETTING_LABELS: Record<string, string> = {
   meet_auto_mode: "adminGoogleSettings.meetAutoMode",
@@ -217,6 +226,26 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
       const code = typeof d.code === "string" ? d.code : e.target_label ?? "";
       return d.op === "created" || d.op === "updated" || d.op === "deleted" ? t(`auditLog.details.helpVideo_${d.op}`, { code }) : code;
     }
+    // AF-046: `{course_id, teacher_id, note}` (the series is the target).
+    case "series_approved":
+    case "series_returned":
+      return typeof d.note === "string" && d.note ? t("auditLog.details.approvalNote", { note: d.note }) : "";
+    // `{count}` (the setting is the target).
+    case "series_approved_all":
+      return t("auditLog.details.approvedAll", { n: typeof d.count === "number" ? d.count : 0 });
+    // `{source_year_id, weeks, courses, drafts}` (the new year is the target).
+    case "academic_year_copied":
+      return t("auditLog.details.yearCopied", {
+        courses: typeof d.courses === "number" ? d.courses : 0,
+        drafts: typeof d.drafts === "number" ? d.drafts : 0,
+        weeks: typeof d.weeks === "number" ? d.weeks : 0,
+      });
+    // `{from_id, from_name, courses}` (the year kept is the target).
+    case "academic_year_merged":
+      return t("auditLog.details.yearMerged", {
+        from: typeof d.from_name === "string" ? d.from_name : "",
+        courses: typeof d.courses === "number" ? d.courses : 0,
+      });
     // AF-035: names from the build brief, in case the server writes them.
     case "meet_space_created":
     case "meet_space_replaced":

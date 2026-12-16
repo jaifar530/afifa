@@ -5,7 +5,7 @@ import { useMemo, type CSSProperties } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../stores/authStore";
-import { can } from "../../lib/permissions";
+import { can, showsMyCertificates } from "../../lib/permissions";
 import { LanguageSwitcher } from "../ui/LanguageSwitcher";
 import { NotificationBell } from "../inbox/NotificationBell";
 import { cn } from "@/lib/utils";
@@ -65,7 +65,8 @@ export function AppLayout() {
   const showPendingDot = can(user, "enrollments_view") && (pendingTotal ?? 0) > 0;
 
   // AF-018: the «شهاداتي» badge (not for those who manage templates: their link is «الشهادات»).
-  const myCertificates = useMyCertificates(!!user && !can(user, "certificate_templates"));
+  // AF-047: only where «شهاداتي» is in the menu (a student, or staff who issue).
+  const myCertificates = useMyCertificates(showsMyCertificates(user));
   const certificatesUnseen = myCertificates.data?.unseen_count ?? 0;
 
   const liveActive = useMemo(() => location.pathname === "/live", [location.pathname]);

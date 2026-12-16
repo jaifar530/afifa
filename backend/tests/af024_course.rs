@@ -487,6 +487,9 @@ async fn t_series_add_lock_and_add_for_her() {
     // Her supervisor adds for her: confirmed at once, even asked as a draft.
     let mut for_her = draft_body.clone();
     for_her["teacher_id"] = json!(f.t1);
+    // AF-046 phase B2: another day than her draft (confirmed next), since
+    // two of her series may not share an hour.
+    for_her["weekday"] = json!(3);
     let r = f.add_series(c, S1, for_her.clone()).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
     assert_eq!(r.json["series_state"], json!("confirmed"));

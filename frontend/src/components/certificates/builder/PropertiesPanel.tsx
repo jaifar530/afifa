@@ -6,7 +6,8 @@
 // shrink and its minimum, opacity. For every element: position and size in
 // mm, «توسيط أفقي» and «بعرض الصفحة». With nothing selected: the page (preset,
 // custom size, background image and fit, colour, digits) and the template's
-// settings.
+// settings. AF-047: under «يمكن للأميرات الإصدار من هذا القالب», a hint
+// while the role switch «الأميرات يُصدرن الشهادات» is off.
 
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -372,12 +373,15 @@ function PageProps({
   doc,
   dispatch,
   teachersCanIssue,
+  teachersIssueOff,
   onTeachersCanIssue,
   onPickBackground,
 }: {
   doc: CertificateDoc;
   dispatch: Dispatch;
   teachersCanIssue: boolean;
+  /** AF-047: «الأميرات يُصدرن الشهادات» is off in «صلاحيات الأدوار»: this setting has no effect yet. */
+  teachersIssueOff?: boolean;
   onTeachersCanIssue: (v: boolean) => void;
   onPickBackground: () => void;
 }) {
@@ -487,6 +491,16 @@ function PageProps({
             <span className="block text-[var(--color-text-muted)]">{t("certificates.builder.props.teachersCanIssueHint")}</span>
           </span>
         </label>
+        {teachersIssueOff ? (
+          <p
+            className="flex items-start gap-1.5 text-xs text-amber-900"
+            role="note"
+            data-testid="teachers-issue-off-hint"
+          >
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            {t("certificates.builder.props.teachersIssueOff")}
+          </p>
+        ) : null}
         {!docIsVerifiable(doc) ? (
           <p className="flex items-start gap-1.5 text-xs text-amber-900" role="status">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -506,6 +520,7 @@ export function PropertiesPanel({
   fonts,
   dispatch,
   teachersCanIssue,
+  teachersIssueOff,
   onTeachersCanIssue,
   onPickBackground,
   onChangeImage,
@@ -517,6 +532,7 @@ export function PropertiesPanel({
   fonts: CertificateFont[];
   dispatch: Dispatch;
   teachersCanIssue: boolean;
+  teachersIssueOff?: boolean;
   onTeachersCanIssue: (v: boolean) => void;
   onPickBackground: () => void;
   onChangeImage: (el: ImageElement) => void;
@@ -551,6 +567,7 @@ export function PropertiesPanel({
           doc={doc}
           dispatch={dispatch}
           teachersCanIssue={teachersCanIssue}
+          teachersIssueOff={teachersIssueOff}
           onTeachersCanIssue={onTeachersCanIssue}
           onPickBackground={onPickBackground}
         />

@@ -60,12 +60,13 @@ use crate::courses::requests::{
     STATUS_PENDING, STATUS_REJECTED,
 };
 use crate::courses::schedule::Slot;
+use crate::courses::teaching;
 use crate::courses::{self, Course, SeriesFacts, CODE_COURSE_READ_ONLY, SERIES_CONFIRMED};
 use crate::in_app;
 use crate::notifications::course_jobs::{notice_target, NoticeTarget};
 
 const REQUEST_SELECT: &str = "SELECT q.id, q.room_id, r.name AS room_name, r.teacher_id, t.name AS teacher_name, \
-     r.timezone, r.course_id, q.session_id, s.sequence_no, s.title AS session_title, \
+     r.timezone, r.course_id, c.name_ar AS course_name, q.session_id, s.sequence_no, s.title AS session_title, \
      s.scheduled_at AS session_at, s.status::text AS session_status, q.scope, q.kind, q.proposed_date, \
      q.proposed_weekday, q.proposed_start_minute, q.proposed_at, q.original_at, q.original_weekday, \
      q.original_start_minute, q.reason, q.status, q.requested_by, q.decided_by, d.name AS decided_by_name, \
@@ -110,6 +111,8 @@ pub struct RequestRow {
     pub teacher_name: String,
     pub timezone: String,
     pub course_id: Option<Uuid>,
+    /// AF-046: the Arabic name of the مقرر.
+    pub course_name: String,
     pub session_id: Option<Uuid>,
     pub sequence_no: Option<i32>,
     pub session_title: Option<String>,
@@ -500,6 +503,9 @@ pub async fn create_for_series(
     if new_slot == old {
         return Err(err(StatusCode::BAD_REQUEST, rq::CODE_SAME_TIME));
     }
+    // AF-046 (1.4): not into an hour another confirmed series of hers holds
+    // (checked again, under her lock, when it is approved).
+    teaching::check_hour(&mut tx, facts.teacher_id, &course, new_slot, Some(room_id)).await?;
     let plan = rq::plan_series_move(&mut tx, room_id, &course, new_slot, now).await?;
     if plan.moves.is_empty() {
         return Err(err(StatusCode::BAD_REQUEST, rq::CODE_OUTSIDE_PERIOD));
@@ -862,6 +868,10 @@ async fn apply(
                 return Err(CodedError::server());
             };
             let new_slot = Slot { weekday, start_minute: minute, duration_minutes: old.duration_minutes };
+            // AF-046 (1.4): the series' new slot keeps her hour, whoever
+            // approves (her row locked after the room's, as a slot change).
+            teaching::lock_teacher(conn, facts.teacher_id).await?;
+            teaching::check_hour(conn, facts.teacher_id, course, new_slot, Some(room_id)).await?;
             let plan = rq::plan_series_move(conn, room_id, course, new_slot, now).await?;
             let Some(first) = plan.moves.first().map(|m| m.to) else {
                 return Err(conflict(rq::CODE_OUTSIDE_PERIOD));
@@ -1000,6 +1010,12 @@ pub async fn preview(
                         out.refusal = Some(rq::CODE_OUTSIDE_PERIOD);
                     } else if plan.collides {
                         out.refusal = Some(rq::CODE_COLLIDES);
+                    } else if teaching::time_clash(&mut tx, facts.teacher_id, &course, new_slot, Some(room_id))
+                        .await?
+                        .is_some()
+                    {
+                        // AF-046 (1.4): another series of hers holds that hour.
+                        out.refusal = Some(teaching::CODE_TEACHER_TIME_CLASH);
                     }
                 }
             }
@@ -1049,16 +1065,20 @@ pub async fn preview(
 }
 
 /// `GET /api/me/change-requests`: the أميرة's own requests, newest first.
+/// AF-046: `?course_id=` keeps one مقرر.
 pub async fn my_requests(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
+    Query(q): Query<ListQuery>,
 ) -> Result<Json<Vec<RequestView>>, CodedError> {
     no_students(&auth)?;
     let actor = auth.actor();
     let rows: Vec<RequestRow> = sqlx::query_as(&format!(
-        "{REQUEST_SELECT} AND r.teacher_id = $1 ORDER BY q.created_at DESC LIMIT 300"
+        "{REQUEST_SELECT} AND r.teacher_id = $1 AND ($2::uuid IS NULL OR r.course_id = $2) \
+         ORDER BY q.created_at DESC LIMIT 300"
     ))
     .bind(auth.id)
+    .bind(q.course_id)
     .fetch_all(&state.db)
     .await?;
     let switches = Switches::load(&state.db).await?;
@@ -1069,6 +1089,8 @@ pub async fn my_requests(
 #[derive(Deserialize, Default)]
 pub struct ListQuery {
     pub status: Option<String>,
+    /// AF-046: only the requests of one مقرر.
+    pub course_id: Option<Uuid>,
 }
 
 /// `GET /api/change-requests?status=pending|decided|all`: the requests the
@@ -1090,6 +1112,10 @@ pub async fn list_to_decide(
         }
         "all" => {}
         _ => return Err(err(StatusCode::BAD_REQUEST, "invalid_filter")),
+    }
+    if let Some(course_id) = q.course_id {
+        qb.push(" AND r.course_id = ");
+        qb.push_bind(course_id);
     }
     qb.push(" AND ");
     authz::push_teacher_in_scope(&mut qb, actor, "r.teacher_id");

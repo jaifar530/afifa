@@ -418,10 +418,16 @@ export function useEnrollStudent(
 /**
  * AF-024 phase C: the series a student already holds when a direct add is
  * refused `already_in_series` (the staff's pointer to «نقل»), else null.
+ * AF-046: also `already_in_other_course` (her seat in another مقرر of the
+ * year, `room_id` in the refusal).
  */
 export function seriesOfRefusal(err: unknown): string | null {
-  const data = (err as { response?: { data?: { code?: unknown; series_id?: unknown } } } | null)?.response?.data;
-  return data?.code === "already_in_series" && typeof data.series_id === "string" ? data.series_id : null;
+  const data = (
+    err as { response?: { data?: { code?: unknown; series_id?: unknown; room_id?: unknown } } } | null
+  )?.response?.data;
+  if (data?.code === "already_in_series" && typeof data.series_id === "string") return data.series_id;
+  if (data?.code === "already_in_other_course" && typeof data.room_id === "string") return data.room_id;
+  return null;
 }
 
 export function useRemoveEnrolledStudent(
@@ -450,6 +456,8 @@ export interface MovedEnrollment {
   student_id: string;
   student_name: string;
   enrolled_at: string;
+  /** AF-046: the move crossed into another مقرر of the year. */
+  course_changed?: boolean;
 }
 
 /**

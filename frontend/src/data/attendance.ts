@@ -168,6 +168,9 @@ export interface OpenAttendanceItem {
   reminder_sent_at: string | null;
   supervisor_told_at: string | null;
   notice_to?: NoticeTo;
+  /** AF-046: the series' مقرر (older servers omit them). */
+  course_id?: string | null;
+  course_name?: string | null;
 }
 
 export interface OverviewTeacher {
@@ -216,6 +219,9 @@ export interface UntitledItem {
   sequence_no: number | null;
   scheduled_at: string;
   timezone: string;
+  /** AF-046: the series' مقرر (older servers omit them). */
+  course_id?: string | null;
+  course_name?: string | null;
 }
 
 export interface TeachingReminders {

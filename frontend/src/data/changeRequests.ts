@@ -33,6 +33,8 @@ export interface ChangeRequest {
   /** The course zone: proposed and original times are read in it. */
   timezone: string;
   course_id: string | null;
+  /** AF-046: the مقرر's name (older servers omit it). */
+  course_name?: string | null;
   session_id: string | null;
   sequence_no: number | null;
   session_title: string | null;
@@ -136,6 +138,8 @@ export const CHANGE_REQUEST_ERROR_CODES = [
   "switch_off",
   "too_many_requests",
   "invalid_text",
+  // AF-046 (phase R): a series-wide move into an hour another series of hers holds.
+  "teacher_time_clash",
 ] as const;
 
 const CODES = new Set<string>(CHANGE_REQUEST_ERROR_CODES);

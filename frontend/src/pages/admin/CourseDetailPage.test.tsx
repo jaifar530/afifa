@@ -103,6 +103,14 @@ const get = vi.fn<(url: string, opts?: unknown) => Promise<unknown>>(async (url)
   if (url === "admin/courses/c1/teachers") return { data: teachers };
   if (url === "courses/c1/series") return { data: series };
   if (url === "places") return { data: { places: [], institutions: [], can_manage: true } };
+  // AF-046: the clone's year is picked from the list of academic years.
+  if (url === "admin/academic-years")
+    return {
+      data: [
+        { id: "y2", name: "1449", courses_count: 0, series_count: 0, enrolled_count: 0, created_at: "" },
+        { id: "y1", name: "1448", courses_count: 1, series_count: 3, enrolled_count: 4, created_at: "" },
+      ],
+    };
   return Promise.reject(new Error(`unexpected ${url}`));
 });
 const post = vi.fn<(url: string, body?: unknown) => Promise<unknown>>(async (url, body) => {
@@ -316,7 +324,9 @@ describe("CourseDetailPage", () => {
     const form = within(screen.getByTestId("clone-form")).getByTestId("course-form");
     expect((within(form).getByLabelText("courses.fields.nameAr") as HTMLInputElement).value).toBe("مقرر الربيع");
     expect((within(form).getByLabelText("courses.fields.year") as HTMLInputElement).value).toBe("");
-    fireEvent.change(within(form).getByLabelText("courses.fields.year"), { target: { value: "1449" } });
+    // AF-046: picked from the list (was typed).
+    await within(form).findByText("1449", { selector: "option" });
+    fireEvent.change(within(form).getByLabelText("courses.fields.year"), { target: { value: "y2" } });
     fireEvent.change(within(form).getByLabelText("courses.fields.registrationOpens"), { target: { value: "2028-01-20T08:00" } });
     fireEvent.change(within(form).getByLabelText("courses.fields.registrationCloses"), { target: { value: "2028-01-30T23:59" } });
     fireEvent.change(within(form).getByLabelText("courses.fields.teachingFrom"), { target: { value: "2028-02-06" } });

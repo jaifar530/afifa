@@ -908,6 +908,8 @@ async fn t_scope_me_lists_permissions() {
         "supervision_manage", "enrollment_move",
         // AF-018: certificates.
         "certificate_templates", "certificates_issue", "certificates_all",
+        // AF-047: handing a certificate over to its student.
+        "certificates_release",
         // AF-024: confirming a student's university e-mail by hand.
         "university_email_verify_manual",
         // AF-024 phase B: courses, series, places, titles.
@@ -926,8 +928,8 @@ async fn t_scope_me_lists_permissions() {
         "calendar_connect", "meet_connect", "room_create", "room_edit", "room_make_public", "room_archive",
         "enrollments_view", "enrollments_manage", "students_list", "invite", "sessions_manage",
         "session_instant", "session_auto_room", "attendance_edit", "session_run", "records_write",
-        // AF-018: in her own halaqat, from templates opened to teachers.
-        "certificates_issue",
+        // AF-018 issued in her own halaqat; AF-047: only behind
+        // `teacher_issue_certificates`, off by default.
         // AF-024 phase B: her own series, their titles and (switch on) place.
         "series_manage", "session_titles", "series_place_change",
         // AF-024 phase E: asking her مشرفة to move or cancel a حلقة.

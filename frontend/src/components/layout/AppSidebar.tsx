@@ -29,7 +29,7 @@ import {
   Clapperboard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { can, type Permission } from "../../lib/permissions";
+import { can, showsMyCertificates, type Permission } from "../../lib/permissions";
 import {
   Sidebar,
   SidebarContent,
@@ -160,7 +160,8 @@ export function AppSidebar({
             to: "/supervision/teachers",
             label: t("nav.myTeachers"),
             icon: UserRoundSearch,
-            active: navActive.myTeachers,
+            // AF-046: «حلقات الأميرات» lives under /supervision too.
+            active: navActive.myTeachers && !location.pathname.startsWith("/supervision/series"),
           },
         ]
       : [];
@@ -182,9 +183,17 @@ export function AppSidebar({
   ];
 
   // AF-024 phase D (D35): «حضور لم يؤخذ» for a مشرفة and the admin.
+  // AF-046 (1.7): «حلقات الأميرات» before it, for مشرفة الأميرات, مشرفة
+  // المنصة and the admin (the three roles with `supervision_view`).
   const attendanceItems: NavItem[] =
     user && can(user, "supervision_view")
       ? [
+          {
+            to: "/supervision/series",
+            label: t("courses.overview.nav"),
+            icon: ListChecks,
+            active: location.pathname.startsWith("/supervision/series"),
+          },
           {
             to: "/attendance/open",
             label: t("attendance.nav"),
@@ -239,8 +248,10 @@ export function AppSidebar({
       active: navActive.recitations,
     },
     // AF-018: «شهاداتي» for everyone who does not manage templates; they get
-    // «الشهادات» in the admin group instead.
-    ...(user && !can(user, "certificate_templates")
+    // «الشهادات» in the admin group instead. AF-047: and only for a student
+    // or someone who issues (staff never receive certificates, so without
+    // `certificates_issue` the page would be empty).
+    ...(showsMyCertificates(user)
       ? [
           {
             to: "/certificates",

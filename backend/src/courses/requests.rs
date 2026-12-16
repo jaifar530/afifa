@@ -793,6 +793,7 @@ mod tests {
             name_ar: "سورة مريم".into(),
             name_en: None,
             academic_year: "2026/2027".into(),
+            academic_year_id: Uuid::from_u128(99),
             timezone: "Asia/Muscat".into(),
             registration_opens_at: utc("2026-12-01T04:00:00Z"),
             registration_closes_at: utc("2026-12-20T04:00:00Z"),
@@ -809,6 +810,9 @@ mod tests {
             published_at: Some(utc("2026-11-01T00:00:00Z")),
             archived_at: None,
             cloned_from_id: None,
+            description_ar: None,
+            description_en: None,
+            sort_order: 0,
             created_at: utc("2026-11-01T00:00:00Z"),
             updated_at: utc("2026-11-01T00:00:00Z"),
         }

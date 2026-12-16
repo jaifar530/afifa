@@ -2,6 +2,7 @@
 
 // AF-018: status colours per HANDOVER section 12: green means valid/issued
 // (success), red revoked (error), amber replaced (warning), grey otherwise.
+// AF-047: a second badge says whether the student has it (handed over or held).
 
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,35 @@ export function CertificateStatusBadge({ status, className }: { status: Certific
   return (
     <span className={cn(base, CERT_CLASS[status] ?? CERT_CLASS.replaced, className)} data-status={status}>
       {t(`certificates.status.${status}`)}
+    </span>
+  );
+}
+
+/**
+ * AF-047: whether the student has it. Only for a certificate in force:
+ * «بانتظار التسليم» (amber) while held, «سُلِّمت للطالبة» once handed over.
+ */
+export function CertificateReleaseBadge({
+  status,
+  released,
+  className,
+}: {
+  status: CertificateStatus;
+  released: boolean;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  if (status !== "issued") return null;
+  return (
+    <span
+      className={cn(
+        base,
+        released ? "border-[#1B5E20]/20 bg-white text-[#1B5E20]" : "border-amber-300 bg-amber-50 text-amber-900",
+        className,
+      )}
+      data-release={released ? "released" : "held"}
+    >
+      {released ? t("certificates.release.handedOver") : t("certificates.release.held")}
     </span>
   );
 }

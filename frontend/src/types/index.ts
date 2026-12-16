@@ -204,6 +204,8 @@ export interface Room {
   capabilities?: string[];
   /** AF-024: the مقرر of a series (null for a free halaqah). */
   course_id?: string | null;
+  /** AF-046: the مقرر's name (room list and room answers). */
+  course_name?: string | null;
   /** AF-024: `in_person` = held at a place; no online join. */
   delivery_mode?: "online" | "in_person";
   series_state?: "draft" | "confirmed" | null;
@@ -329,6 +331,8 @@ export interface SessionPublic {
   delivery_mode?: "online" | "in_person";
   /** AF-024: the مقرر of the series, if any. */
   course_id?: string | null;
+  /** AF-046: the مقرر's name (session answers); a chip shows it only when the viewer has حلقات in more than one. */
+  course_name?: string | null;
   /** AF-024: where an in-person حلقة is held (its own place, else the series'). */
   place_name?: string | null;
   /**

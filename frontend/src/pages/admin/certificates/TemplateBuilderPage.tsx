@@ -34,6 +34,7 @@ import { useTemplateAutosave, type SaveState } from "../../../hooks/useTemplateA
 import { builderReducer, initialBuilderState } from "../../../lib/certificateBuilder";
 import { certificateErrorMessage } from "../../../lib/certificateErrors";
 import { certificateKeys } from "../../../lib/queryKeys";
+import { useRoleSettings } from "../../../data/roleSettings";
 import { kindLabel } from "../../../lib/certificateFormat";
 import {
   CERTIFICATE_KINDS,
@@ -133,6 +134,11 @@ function Builder({ id }: { id: string }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<CertificateKind>("completion");
   const [teachersCanIssue, setTeachersCanIssue] = useState(false);
+  // AF-047: while «الأميرات يُصدرن الشهادات» is off, «يمكن للأميرات الإصدار
+  // من هذا القالب» has no effect; the properties panel says so.
+  const roleSettings = useRoleSettings();
+  const teachersIssueOff =
+    roleSettings.data?.switches?.find((sw) => sw.key === "teacher_issue_certificates")?.enabled === false;
   const [status, setStatus] = useState<TemplateStatus>("draft");
   const [metaRevision, setMetaRevision] = useState(0);
   const [longName, setLongName] = useState(false);
@@ -487,6 +493,7 @@ function Builder({ id }: { id: string }) {
           fonts={fonts.data ?? []}
           dispatch={dispatch}
           teachersCanIssue={teachersCanIssue}
+          teachersIssueOff={teachersIssueOff}
           onTeachersCanIssue={(v) => meta(() => setTeachersCanIssue(v))}
           onPickBackground={() => setAssetPicker({ use: "background" })}
           onChangeImage={(el: ImageElement) => setAssetPicker({ use: "image", role: el.role, replace: el.id })}

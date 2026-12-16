@@ -76,8 +76,13 @@ pub const KIND_MEET_ATTENDANCE_LEFT: &str = "meet_attendance_left";
 /// `/sessions/{id}/attendance`.
 pub const KIND_MEET_ATTENDANCE_UNREGISTERED: &str = "meet_attendance_unregistered";
 
+/// AF-047 (plan 3.3): a certificate was handed over to her («التسليم»), to the student:
+/// `{certificate_id, kind, template_name}`, dedupe key `certificate_released:<id>`. Link
+/// `/certificates`. Written whether or not an e-mail goes with it.
+pub const KIND_CERTIFICATE_RELEASED: &str = "certificate_released";
+
 /// Every kind the website knows how to draw.
-pub const KINDS: [&str; 16] = [
+pub const KINDS: [&str; 19] = [
     KIND_TITLE_REMINDER,
     KIND_ATTENDANCE_DUE,
     KIND_ATTENDANCE_NOTICE,
@@ -94,6 +99,9 @@ pub const KINDS: [&str; 16] = [
     KIND_MEET_ATTENDANCE_AUTO_CONFIRMED,
     KIND_MEET_ATTENDANCE_LEFT,
     KIND_MEET_ATTENDANCE_UNREGISTERED,
+    KIND_CERTIFICATE_RELEASED,
+    crate::courses::approval::KIND_SERIES_PENDING_APPROVAL,
+    crate::courses::approval::KIND_SERIES_APPROVAL_DECIDED,
 ];
 
 /// Adds an entry for `user_id`. With a `dedupe_key` a second call for the

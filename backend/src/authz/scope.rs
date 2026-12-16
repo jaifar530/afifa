@@ -80,9 +80,12 @@ fn supervisor_right(p: Permission) -> SupervisorRight {
     match p {
         // AF-018: issuing a certificate to a student of her teacher's halaqah
         // (study 12.1) is not organising, so it is not behind the switch.
-        Permission::EnrollmentsView | Permission::LiveObserve | Permission::CertificatesIssue => {
-            SupervisorRight::View
-        }
+        // AF-047: nor is handing one over; both follow her own certificate
+        // switch (`allows` reads it).
+        Permission::EnrollmentsView
+        | Permission::LiveObserve
+        | Permission::CertificatesIssue
+        | Permission::CertificatesRelease => SupervisorRight::View,
         // AF-024 phase D (D34): taking and correcting her teachers'
         // attendance is behind its own switch (`allows` reads it), not
         // behind `supervisor_manage`.
@@ -1278,7 +1281,11 @@ mod tests {
         let theirs_t_off = RoomAccess::new(sup_teacher_off, OTHER, false, true, None, true);
         let outside = RoomAccess::new(sup, OTHER, true, true, None, false);
         for p in Permission::ALL {
-            let (on, off) = if p == EnrollmentsView || p == LiveObserve || p == CertificatesIssue {
+            let (on, off) = if p == EnrollmentsView
+                || p == LiveObserve
+                || p == CertificatesIssue
+                || p == CertificatesRelease
+            {
                 (Ok(()), Ok(()))
             } else if p == AttendanceSupervise {
                 // AF-024 phase D: not behind `supervisor_manage`.
@@ -1293,6 +1300,23 @@ mod tests {
             assert_eq!(theirs_off.check(p), off, "supervisor_manage off: {p:?}");
             assert_eq!(outside.check(p), Err(Denial::Hidden), "{p:?}");
         }
+        // AF-047: her own certificate switch binds her on her teachers'
+        // halaqat (and on her own); the teacher's never does.
+        let mut cert_off = RoleSettings::ALL_ON;
+        cert_off.supervisor_issue_certificates = false;
+        let sup_cert_off = Actor { settings: cert_off, ..sup };
+        let theirs_cert_off = RoomAccess::new(sup_cert_off, OTHER, false, true, None, true);
+        let own_cert_off = RoomAccess::new(sup_cert_off, sup.id, false, true, None, false);
+        for p in [CertificatesIssue, CertificatesRelease] {
+            assert_eq!(theirs_cert_off.check(p), Err(Denial::Disabled), "{p:?}");
+            assert_eq!(own_cert_off.check(p), Err(Denial::Disabled), "own: {p:?}");
+        }
+        let mut teacher_cert_off = RoleSettings::ALL_ON;
+        teacher_cert_off.teacher_issue_certificates = false;
+        let sup_t_cert_off = Actor { settings: teacher_cert_off, ..sup };
+        let own_t_cert_off = RoomAccess::new(sup_t_cert_off, sup.id, false, true, None, false);
+        assert_eq!(own_t_cert_off.check(CertificatesIssue), Ok(()));
+        assert_eq!(own_t_cert_off.check(CertificatesRelease), Ok(()));
         assert_eq!(
             theirs.capabilities(),
             vec![

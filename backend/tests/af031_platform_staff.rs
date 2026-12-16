@@ -1118,6 +1118,17 @@ fn matrix() -> Vec<Row> {
         ("POST", "/api/admin/courses/{id}/invitations", format!("/api/admin/courses/{}/invitations", id()), Some(json!({})), wants("yynnn")),
         ("POST", "/api/admin/courses/{id}/schedule-change/preview", format!("/api/admin/courses/{}/schedule-change/preview", id()), Some(sched.clone()), wants("yynnn")),
         ("POST", "/api/admin/courses/{id}/schedule-change/apply", format!("/api/admin/courses/{}/schedule-change/apply", id()), Some(sched), wants("yynnn")),
+        // AF-046: academic years and the course settings (bodies that write nothing).
+        ("GET", "/api/admin/academic-years", "/api/admin/academic-years".into(), None, wants("yynnn")),
+        ("POST", "/api/admin/academic-years", "/api/admin/academic-years".into(), Some(json!({})), wants("yynnn")),
+        ("PUT", "/api/admin/academic-years/{id}", format!("/api/admin/academic-years/{}", id()), Some(json!({})), wants("yynnn")),
+        // AF-046 phase B2: unknown years and empty bodies, so an allowed call
+        // writes nothing (404 or 400).
+        ("POST", "/api/admin/academic-years/{id}/copy", format!("/api/admin/academic-years/{}/copy", id()), Some(json!({})), wants("yynnn")),
+        ("POST", "/api/admin/academic-years/{id}/archive", format!("/api/admin/academic-years/{}/archive", id()), Some(json!({})), wants("yynnn")),
+        ("POST", "/api/admin/academic-years/{id}/merge", format!("/api/admin/academic-years/{}/merge", id()), Some(json!({})), wants("yynnn")),
+        ("GET", "/api/admin/course-settings", "/api/admin/course-settings".into(), None, wants("yynnn")),
+        ("PUT", "/api/admin/course-settings", "/api/admin/course-settings".into(), Some(json!({})), wants("yynnn")),
         ("GET", "/api/admin/recordings/usage", "/api/admin/recordings/usage".into(), None, wants("ynnnn")),
         ("GET", "/api/admin/google", "/api/admin/google".into(), None, wants("ynnnn")),
         ("POST", "/api/admin/google/jobs/{id}/retry", format!("/api/admin/google/jobs/{}/retry", id()), None, wants("ynnnn")),
@@ -1138,8 +1149,9 @@ fn matrix() -> Vec<Row> {
         ("POST", "/api/users/{id}/notifications/{notification_id}/resend", format!("/api/users/{}/notifications/{}/resend", id(), id()), None, wants("yynnn")),
         // ---- a حلقة for good
         ("DELETE", "/api/rooms/{id}/permanent", format!("/api/rooms/{}/permanent", id()), None, wants("ynnnn")),
-        // ---- certificate templates and their images
-        ("GET", "/api/certificate-templates", "/api/certificate-templates".into(), None, wants("yyyyn")),
+        // ---- certificate templates and their images (AF-047: a teacher only while
+        // «الأميرات يُصدرن الشهادات» is on; off by default)
+        ("GET", "/api/certificate-templates", "/api/certificate-templates".into(), None, wants("yyynn")),
         ("POST", "/api/certificate-templates", "/api/certificate-templates".into(), Some(json!({ "name": "x", "kind": "no_such_kind" })), wants("yynnn")),
         ("POST", "/api/certificate-templates/from-starter", "/api/certificate-templates/from-starter".into(), Some(json!({ "starter": "no_such", "name": "x", "kind": "completion" })), wants("yynnn")),
         ("POST", "/api/certificate-templates/preview", "/api/certificate-templates/preview".into(), Some(json!({ "doc": {} })), wants("yynnn")),
@@ -1150,7 +1162,7 @@ fn matrix() -> Vec<Row> {
         ("POST", "/api/certificate-templates/{id}/archive", format!("/api/certificate-templates/{}/archive", id()), None, wants("yynnn")),
         ("POST", "/api/certificate-templates/{id}/duplicate", format!("/api/certificate-templates/{}/duplicate", id()), None, wants("yynnn")),
         ("GET", "/api/certificate-templates/{id}/preview.pdf", format!("/api/certificate-templates/{}/preview.pdf", id()), None, wants("yynnn")),
-        ("GET", "/api/certificate-templates/{id}/thumb.png", format!("/api/certificate-templates/{}/thumb.png", id()), None, wants("yyyyn")),
+        ("GET", "/api/certificate-templates/{id}/thumb.png", format!("/api/certificate-templates/{}/thumb.png", id()), None, wants("yyynn")),
         ("GET", "/api/certificate-fonts", "/api/certificate-fonts".into(), None, wants("yynnn")),
         ("GET", "/api/certificate-assets", "/api/certificate-assets".into(), None, wants("yynnn")),
         ("GET", "/api/certificate-assets/{id}", format!("/api/certificate-assets/{}", id()), None, wants("yynnn")),

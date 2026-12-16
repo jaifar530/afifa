@@ -7,6 +7,7 @@
 //! - [`issue`]: issuing, candidates, lists, "my certificates", revoke, re-issue.
 //! - [`files`]: PDF, PNG and thumbnail downloads.
 //! - [`public`]: the public verification answer.
+//! - [`release`]: AF-047, «التسليم»: handing certificates over to their students.
 //!
 //! Who may do what is decided in `authz` (`authz::certificates` and the room relation for
 //! `CertificatesIssue`); no role is compared here. Errors are `{error, code, …}`
@@ -16,6 +17,7 @@ pub mod assets;
 pub mod files;
 pub mod issue;
 pub mod public;
+pub mod release;
 pub mod templates;
 
 use std::sync::Arc;
@@ -26,7 +28,7 @@ use chrono::NaiveDate;
 use crate::api::coded_error::CodedError;
 use crate::api::extractors::AuthenticatedUser;
 use crate::api::AppState;
-use crate::authz::Permission;
+use crate::authz::{self, Denial, Permission};
 use crate::certificates::doc::{CertificateDoc, DocError, Element, Values};
 use crate::certificates::render::{prepare, AssetMap, RenderError, RenderInput};
 use crate::certificates::runtime::LoadError;
@@ -46,12 +48,20 @@ pub(crate) fn bad_request(code: &'static str) -> CodedError {
     CodedError::new(StatusCode::BAD_REQUEST, code)
 }
 
-/// `403` unless the user's role has `p`.
+/// `403` unless the user's role has `p`. AF-047: when only a role switch refuses it (the
+/// certificate switches of «صلاحيات الأدوار»), `403 permission_disabled`.
 pub(crate) fn require(user: &AuthenticatedUser, p: Permission) -> ApiResult<()> {
-    if user.can(p) {
-        Ok(())
-    } else {
-        Err(forbidden())
+    authz::check(user.actor(), p).map_err(denied)
+}
+
+/// The answer to a refusal decided by `authz`: `404` hidden, `403 forbidden`, or `403
+/// permission_disabled` (with its message) when a role switch turned it off.
+pub(crate) fn denied(d: Denial) -> CodedError {
+    match d {
+        Denial::Hidden => not_found(),
+        Denial::Forbidden => forbidden(),
+        Denial::Disabled => CodedError::new(StatusCode::FORBIDDEN, authz::PERMISSION_DISABLED)
+            .with("message", authz::PERMISSION_DISABLED_MESSAGE),
     }
 }
 

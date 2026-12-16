@@ -227,6 +227,16 @@ describe("ChangeRequestsPage (deciders)", () => {
     expect(within(series).getByRole("button", { name: "changeRequests.reject" })).toBeEnabled();
   });
 
+  it("AF-046 phase R: a preview refused for the أميرة's hour says so and keeps «موافقة» disabled", async () => {
+    preview = { ...preview, refusal: "teacher_time_clash" };
+    renderWith(<ChangeRequestsPage />);
+    const series = (await screen.findAllByTestId("change-request"))[1];
+    expect(await within(series).findByTestId("preview-refusal")).toHaveTextContent(
+      "changeRequests.errors.teacher_time_clash",
+    );
+    expect(within(series).getByRole("button", { name: "changeRequests.approve" })).toBeDisabled();
+  });
+
   it("f07/f04: without can_approve only «رفض» shows, with the reason", async () => {
     toDecide = [request({ can_approve: false })];
     renderWith(<ChangeRequestsPage />);

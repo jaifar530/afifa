@@ -11,6 +11,8 @@ import { SessionBlock } from "./SessionBlock";
 interface AgendaViewProps {
   sessions: SessionPublic[];
   onSessionClick: (s: SessionPublic) => void;
+  /** AF-046: name the مقرر on each block. */
+  showCourse?: boolean;
 }
 
 function groupByDay(sessions: SessionPublic[]): Map<string, SessionPublic[]> {
@@ -33,7 +35,7 @@ function startOfDay(d: Date): Date {
   return x;
 }
 
-export function AgendaView({ sessions, onSessionClick }: AgendaViewProps) {
+export function AgendaView({ sessions, onSessionClick, showCourse = false }: AgendaViewProps) {
   const { t, i18n } = useTranslation();
   const locale = intlLocaleForAppLanguage(i18n.language);
   const today = useMemo(() => startOfDay(new Date()), []);
@@ -69,7 +71,7 @@ export function AgendaView({ sessions, onSessionClick }: AgendaViewProps) {
           <ul className="flex flex-col gap-2">
             {(byDay.get(key) ?? []).map((s) => (
               <li key={s.id} className="rounded-xl border border-gray-100 bg-[var(--color-surface)] p-2 shadow-sm">
-                <SessionBlock session={s} onClick={() => onSessionClick(s)} />
+                <SessionBlock session={s} showCourse={showCourse} onClick={() => onSessionClick(s)} />
               </li>
             ))}
           </ul>

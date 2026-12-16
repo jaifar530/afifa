@@ -5,6 +5,9 @@
 // empty), the progress totals, the launch e-mail (all, chosen, re-send to
 // those without series), «تغيير مواعيد التدريس» (preview, then apply), every
 // أميرة with her series and «إضافة سلسلة لأميرة», and every series.
+// AF-046 (build notes 1.8 W1): with several open مقررات the invitations start
+// on "choose" (the chosen ones first; «الكل» asks first), and the series
+// waiting for approval are counted when there are any.
 
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -20,7 +23,9 @@ import {
   courseDay,
   courseErrorKey,
   mayArchive,
+  severalOpen,
   useAdminCourse,
+  useOpenCourses,
   useCourseAction,
   useCourseSeries,
   useCourseTeachers,
@@ -82,8 +87,14 @@ function Totals({ course }: { course: Course }) {
           ],
         ];
   const tile = "rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-3 shadow-sm";
+  const pendingApproval = totals.series_pending_approval ?? 0;
   return (
     <div className="space-y-3">
+      {pendingApproval > 0 ? (
+        <p className="rounded-xl bg-amber-50 p-3 text-sm font-medium text-amber-900" role="note" data-testid="series-pending-approval">
+          {t("courses.totals.seriesPendingApproval")}: <span className="tabular-nums">{pendingApproval}</span>
+        </p>
+      ) : null}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" data-testid="course-totals">
         {items.map(([label, value]) => (
           <div key={label} className={tile}>
@@ -277,6 +288,8 @@ function Teachers({ course }: { course: Course }) {
   const [message, setMessage] = useState<Message | null>(null);
   const published = Boolean(course.published_at);
   const readOnly = course.state === "finished" || course.state === "archived";
+  // AF-046: several open مقررات → the panel starts on "choose".
+  const several = severalOpen(useOpenCourses()) !== null;
   const invite = useSendInvitations(
     course.id,
     (r) => {
@@ -308,7 +321,38 @@ function Teachers({ course }: { course: Course }) {
       <p className="mt-1 text-sm text-[var(--color-text-muted)]">
         {published ? t("courses.invite.hint") : t("courses.invite.publishFirst")}
       </p>
-      {published && !readOnly ? (
+      {published && !readOnly && several ? (
+        <div className="mt-3 space-y-2" data-testid="invite-choose-first">
+          <p className="text-sm text-[var(--color-text)]">{t("courses.invite.several")}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              disabled={invite.isPending || chosen.size === 0}
+              onClick={() => invite.mutate({ teacher_ids: [...chosen], only_without_series: false })}
+            >
+              {t("courses.invite.chosen", { n: chosen.size })}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={invite.isPending}
+              onClick={() => invite.mutate({ only_without_series: true })}
+            >
+              {t("courses.invite.withoutSeries")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={invite.isPending}
+              onClick={() => {
+                if (window.confirm(t("courses.invite.allConfirm"))) invite.mutate({ only_without_series: false });
+              }}
+            >
+              {t("courses.invite.all")}
+            </Button>
+          </div>
+        </div>
+      ) : published && !readOnly ? (
         <div className="mt-3 flex flex-wrap gap-2">
           <Button type="button" disabled={invite.isPending} onClick={() => invite.mutate({ only_without_series: false })}>
             {t("courses.invite.all")}

@@ -293,15 +293,19 @@ async fn t_sw_role_settings_api() {
             "teacher_change_place",
             // AF-024 phase D.
             "supervisor_edit_attendance",
+            // AF-047.
+            "supervisor_issue_certificates",
+            "teacher_issue_certificates",
         ];
         assert_eq!(
             keys.iter().map(|k| k.0.as_str()).collect::<Vec<_>>(),
             want.to_vec()
         );
-        // Each at its default; AF-024's series-time switch is the only one
-        // off by default.
+        // Each at its default; AF-024's series-time switch and AF-047's
+        // teacher issuing are the only ones off by default.
+        let off = ["teacher_change_series_time", "teacher_issue_certificates"];
         assert!(
-            keys.iter().all(|k| k.1 == k.2 && k.2 == (k.0 != "teacher_change_series_time")),
+            keys.iter().all(|k| k.1 == k.2 && k.2 == !off.contains(&k.0.as_str())),
             "defaults: {keys:?}"
         );
         assert!(

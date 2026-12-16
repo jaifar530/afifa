@@ -690,6 +690,28 @@ export interface Certificate {
   replaced_by_serial: string | null;
   created_at: string;
   seen_at: string | null;
+  /**
+   * AF-047: when the student was given it («التسليم»); `null` while it is
+   * held («بانتظار التسليم»): she does not see it at all until then.
+   */
+  released_at?: string | null;
+  released_by?: string | null;
+  released_by_name?: string | null;
+}
+
+/** AF-047: at most this many certificate e-mails may be waiting at once (the server's rule). */
+export const CERTIFICATE_EMAIL_LIMIT = 40;
+/** AF-047: at most this many ids in one hand-over by selection. */
+export const RELEASE_MAX_IDS = 200;
+
+/** AF-047: handed over to the student (her «شهاداتي» shows it). */
+export function isHandedOver(c: Pick<Certificate, "released_at">): boolean {
+  return !!c.released_at && new Date(c.released_at).getTime() <= Date.now();
+}
+
+/** AF-047: in force and not handed over yet: it may be handed over. */
+export function isHeld(c: Pick<Certificate, "status" | "released_at">): boolean {
+  return c.status === "issued" && !isHandedOver(c);
 }
 
 export interface CertificatePage {
@@ -697,6 +719,23 @@ export interface CertificatePage {
   total: number;
   page: number;
   per_page: number;
+  /** AF-047, for holders of `certificates_release`: certificate e-mails queued and not sent yet. */
+  certificate_emails_waiting?: number;
+  /** AF-047: the most certificate e-mails that may wait at once (40). */
+  certificate_email_limit?: number;
+}
+
+/** AF-047: `POST /certificates/release`, exactly one of `ids`, `room_id`, `course_id`. */
+export type ReleaseBody = (
+  | { ids: string[]; room_id?: never; course_id?: never }
+  | { room_id: string; ids?: never; course_id?: never }
+  | { course_id: string; ids?: never; room_id?: never }
+) & { send_email?: boolean };
+
+export interface ReleaseResult {
+  released: number;
+  skipped: number;
+  emails_queued: number;
 }
 
 export interface MyCertificates {
@@ -719,7 +758,10 @@ export interface IssueBody {
   grade?: string;
   students: IssueStudent[];
   force?: boolean;
+  /** Only with `release: true` (AF-047). */
   send_email?: boolean;
+  /** AF-047: hand the certificates over at once; default false (held until «تسليم»). */
+  release?: boolean;
 }
 
 export type VerificationStatus = "valid" | "revoked" | "replaced" | "unknown";

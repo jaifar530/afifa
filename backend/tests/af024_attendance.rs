@@ -180,12 +180,13 @@ impl Fx {
 
     /// Another published course with the same dates: a student holds one
     /// series per مقرر (C3), so a test that needs her in several kinds of
-    /// series puts each in its own مقرر.
+    /// series puts each in its own مقرر. AF-046: one seat per student per
+    /// academic year, so each such مقرر gets an academic year of its own.
     async fn series_in_another_course(&self, teacher: Who, mode: &str) -> Uuid {
         let course: Uuid = sqlx::query_scalar(
             "INSERT INTO courses (name_ar, academic_year, timezone, registration_opens_at, registration_closes_at, \
              teaching_starts_on, teaching_ends_on, published_at) \
-             VALUES ('مقرر آخر', '2029/2030', 'Asia/Muscat', '2029-12-01T04:00:00Z', '2029-12-20T04:00:00Z', \
+             VALUES ('مقرر آخر', '2029/2030 ' || left(md5(random()::text), 8), 'Asia/Muscat', '2029-12-01T04:00:00Z', '2029-12-20T04:00:00Z', \
              '2030-01-05', '2030-06-27', NOW()) RETURNING id",
         )
         .fetch_one(&self.pool)

@@ -25,6 +25,8 @@ interface DaySessionsSheetProps {
   onClose: () => void;
   onSessionClick: (s: SessionPublic) => void;
   onCreateSession: () => void;
+  /** AF-046: name the مقرر on each block. */
+  showCourse?: boolean;
 }
 
 /** AF-019: schedule sessions (`sessions_manage`). */
@@ -40,6 +42,7 @@ export function DaySessionsSheet({
   onClose,
   onSessionClick,
   onCreateSession,
+  showCourse = false,
 }: DaySessionsSheetProps) {
   const { t, i18n } = useTranslation();
   const locale = intlLocaleForAppLanguage(i18n.language);
@@ -88,7 +91,7 @@ export function DaySessionsSheet({
             <ul className="flex flex-col gap-2">
               {sessions.map((s) => (
                 <li key={s.id}>
-                  <SessionBlock session={s} onClick={() => onSessionClick(s)} />
+                  <SessionBlock session={s} showCourse={showCourse} onClick={() => onSessionClick(s)} />
                 </li>
               ))}
             </ul>

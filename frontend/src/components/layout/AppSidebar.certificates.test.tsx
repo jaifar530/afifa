@@ -2,7 +2,8 @@
 
 // AF-018: the sidebar shows «الشهادات» (to /admin/certificates) to those with
 // `certificate_templates`, and «شهاداتي» (to /certificates, with the unseen
-// count) to everyone else.
+// count) to everyone else. AF-047: «شهاداتي» only for a student or someone
+// who issues (`certificates_issue`).
 
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
@@ -92,5 +93,23 @@ describe("choose-your-series entry", () => {
     expect(screen.queryByRole("link", { name: "courses.nav.choose" })).toBeNull();
     renderSidebar(user("admin", ["users_manage", "courses_manage", "certificate_templates"]));
     expect(screen.queryByRole("link", { name: "courses.nav.choose" })).toBeNull();
+  });
+});
+
+// AF-047: staff never receive certificates, so «شهاداتي» needs `certificates_issue`.
+describe("«شهاداتي» and the issuing switches", () => {
+  it("hides «شهاداتي» from an أميرة who may not issue (the default)", () => {
+    renderSidebar(user("teacher", ["room_create", "sessions_manage"]));
+    expect(screen.queryByRole("link", { name: /nav\.myCertificates/ })).toBeNull();
+  });
+
+  it("hides «شهاداتي» from a مشرفة whose issuing switch is off", () => {
+    renderSidebar(user("supervisor", ["supervision_view", "room_create"]));
+    expect(screen.queryByRole("link", { name: /nav\.myCertificates/ })).toBeNull();
+  });
+
+  it("shows «شهاداتي» to a مشرفة who issues and hands over", () => {
+    renderSidebar(user("supervisor", ["supervision_view", "certificates_issue", "certificates_release"]));
+    expect(screen.getByRole("link", { name: /nav\.myCertificates/ })).toHaveAttribute("href", "/certificates");
   });
 });
