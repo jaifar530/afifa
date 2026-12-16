@@ -367,9 +367,9 @@
     "teacherEmptyTitle": "Create your first session",
     "teacherEmptyDescription": "Start a session — a halaqah is created for you automatically to hold roster, invites, and progress.",
     "teacherEmptyCta": "Create your first session",
-    "studentEmptyTitle": "Find your first halaqah",
-    "studentEmptyDescription": "Ask your teacher for an invite link, or browse public halaqat and join one to start your Quran journey.",
-    "studentEmptyCta": "Browse halaqat",
+    "studentEmptyTitle": "Choose your series to begin",
+    "studentEmptyDescription": "When registration opens you choose your series on the \"Choose your series\" page.",
+    "studentEmptyCta": "Choose your series",
     "gettingStartedTitle": "Let's start with simple steps",
     "gettingStartedStep1": "Create your first session",
     "gettingStartedStep1Hint": "A halaqah is created for you automatically",
@@ -1240,7 +1240,7 @@
     "emptyStudentTitle": "No recitations yet",
     "emptyStudentDescription": "Your recitations will appear here once your teacher grades them.",
     "emptyTeacherTitle": "No recitations logged yet",
-    "emptyTeacherDescription": "Log a recitation after a session to track student progress.",
+    "emptyTeacherDescription": "Log your students' recitations during or after the session to follow their progress.",
     "noMatchesTitle": "No recitations match your filters",
     "noMatchesDescription": "Try clearing some filters to broaden the results.",
     "progressEmptyTitle": "No progress yet",
@@ -4406,6 +4406,177 @@
         "published_requires_file": "A video without a file cannot be published.",
         "preview_needs_file": "Save the video with a file that is on the server first, then preview it."
       }
+    }
+  },
+  "guidance": {
+    "card": {
+      "title": "Start here",
+      "progress": "{{done}} of {{total}}",
+      "hide": "Hide the steps",
+      "show": "Show the steps",
+      "current": "Current step: {{step}}",
+      "waiting": "Nothing is needed from you now.",
+      "links": "Useful links",
+      "state": {
+        "done": "Done",
+        "next": "Next step",
+        "open": "Available now",
+        "locked": "Locked"
+      }
+    },
+    "steps": {
+      "account": {
+        "student": "You created your account and completed your profile",
+        "staff": "You signed in and completed your profile"
+      },
+      "student": {
+        "choose": {
+          "title": "Choose your series",
+          "noCourse": "This year's course is not open yet. It will show here when it opens.",
+          "preparing": "Registration opens on {{date}}.",
+          "open": "Registration is open until {{date}}.",
+          "pending": "Your request for \"{{series}}\" is waiting for approval.",
+          "closed": "Registration has closed. For late registration, contact a teachers' supervisor or the administration.",
+          "action": "Choose your series",
+          "browse": "Look at the series"
+        },
+        "attend": {
+          "title": "Attend your first session",
+          "locked": "After you choose your series.",
+          "next": "The time and place of your session are on your series page.",
+          "action": "Open your series"
+        }
+      },
+      "teacher": {
+        "series": {
+          "title": "Add your sessions",
+          "noCourse": "This year's course is not published yet. You will get an e-mail when it opens.",
+          "open": "Last day to add your sessions: {{date}}.",
+          "draft": "You have a series that is not confirmed yet.",
+          "closed": "Registration has started. A new series is now added through your supervisor.",
+          "action": "Add your sessions",
+          "confirm": "Confirm your series"
+        },
+        "approval": {
+          "title": "Your supervisor's approval",
+          "pending": "Your series is waiting for your supervisor's approval.",
+          "returned": "Your supervisor returned a series for changes.",
+          "action": "Edit the series"
+        },
+        "afterSeries": "After you add your sessions.",
+        "students": {
+          "title": "Your students register",
+          "preparing": "Registration opens for students on {{date}}.",
+          "open": "Registration is open until {{date}}. Your students appear on your series page.",
+          "closed": "Registration has closed and no student joined your series. Contact your supervisor.",
+          "view": "Open your series"
+        },
+        "first": {
+          "title": "Hold your first session",
+          "locked": "After your students register.",
+          "next": "Start the session at its time, then confirm attendance.",
+          "action": "My session times"
+        },
+        "demo": "Try the demo session"
+      },
+      "startsOn": "Sessions start on {{date}}.",
+      "supervisor": {
+        "teachers": {
+          "title": "Your teachers",
+          "none": "No teachers are assigned to you yet. Platform staff assign them on the Supervision page."
+        },
+        "series": {
+          "title": "Your teachers' series",
+          "locked": "After teachers are assigned to you.",
+          "pending": "Series waiting for your approval: {{n}}."
+        },
+        "follow": {
+          "title": "Follow attendance",
+          "locked": "After your teachers add their series.",
+          "none": "No session has ended yet."
+        },
+        "teachToo": "Teaching too? Add your sessions"
+      },
+      "noCourse": "This year's course is not published yet.",
+      "seriesAdded": "Teachers who added their series: {{with}} of {{all}}.",
+      "reviewSeries": "Review the series",
+      "staff": {
+        "year": {
+          "title": "Set up this year's course",
+          "create": "Set the registration and teaching dates, then publish it so the teachers can add their sessions.",
+          "draft": "The course is saved but not published. Teachers do not see it until it is published.",
+          "actionCreate": "Create this year's course",
+          "actionPublish": "Open the course and publish it"
+        },
+        "team": {
+          "title": "Invite the teachers' supervisors and the teachers",
+          "count": "Teachers: {{teachers}} · Teachers' supervisors: {{supervisors}}"
+        },
+        "assign": {
+          "title": "Assign the teachers to their supervisors",
+          "count": "Teachers without a supervisor: {{n}}",
+          "action": "Open the supervision board"
+        },
+        "afterCourse": "After the course is published.",
+        "afterTeam": "After the teachers are invited.",
+        "series": {
+          "title": "The teachers add their sessions",
+          "preparing": "Teachers who added their series: {{with}} of {{all}}. Last day to add: {{date}}.",
+          "pending": "Series waiting for approval: {{n}}.",
+          "late": "Registration has started and there is no approved series. Add a series for a teacher from the course page.",
+          "launch": "Launch e-mail to the teachers"
+        },
+        "reg": {
+          "title": "Registration opens for students",
+          "date": "It opens by itself on {{date}}. To change the date, edit the course."
+        }
+      }
+    },
+    "links": {
+      "templates": "Certificate templates",
+      "helpVideosEmpty": "Help videos are not imported yet",
+      "inviteStaff": "Invite platform staff"
+    },
+    "menu": {
+      "noTeachers": "No teachers yet",
+      "noSeries": "No series yet",
+      "afterFirstSession": "After the first session",
+      "noCourse": "No open course yet",
+      "noRequests": "No requests yet",
+      "afterSeries": "After you add your sessions",
+      "noSessions": "No sessions yet",
+      "noRecitations": "No recitations yet",
+      "noCertificates": "No certificates yet",
+      "afterStudents": "After students register",
+      "afterTeam": "After the team is invited",
+      "noTemplates": "No templates yet",
+      "noData": "No data yet"
+    },
+    "empty": {
+      "backHome": "Back to home",
+      "chooseNoCourse": "When this year's course opens you will find the series here to choose from. Nothing is needed from you now.",
+      "mySeriesNoneTitle": "You have not added a series yet",
+      "mySeriesNone": "Pick the day and the time; all the sessions of the course are made for you.",
+      "calendarStudent": "Your session times appear here after you choose your series.",
+      "calendarTeacher": "Your sessions appear here after you add your series in \"Add your sessions\".",
+      "calendarStaff": "Sessions appear here after the teachers add their series.",
+      "roomsStudentTitle": "You have not joined a series yet",
+      "roomsStudent": "You choose your series on the \"Choose your series\" page when registration opens.",
+      "roomsTeacher": "You add this year's series from \"Add your sessions\".",
+      "roomsStaff": "The series the teachers add after the course is published appear here.",
+      "certificatesStudent": "A certificate is issued after the course is completed and appears here when it is handed over to you.",
+      "helpManage": "Manage help videos",
+      "overviewNoCourseStaff": "Create this year's course from \"Courses\".",
+      "overviewNoCourseSupervisor": "Your teachers' series appear here when the course opens.",
+      "overviewNoTeachersStaff": "Invite the teachers from \"Users\".",
+      "overviewNoTeachersSupervisor": "Platform staff assign teachers to you on the Supervision page.",
+      "attendanceNothingYet": "Sessions that ended without confirmed attendance appear here. No session has been held yet.",
+      "changeRequestsHint": "When a teacher asks to move or cancel a session, her request reaches you here.",
+      "myChangeRequestsBefore": "You can ask to move or cancel a session after you add your sessions.",
+      "placesSupervisor": "Your teachers' institutions appear here after they are assigned to you.",
+      "coursesNoneTitle": "No courses yet",
+      "coursesNone": "Create this year's course: set the registration and teaching dates, then publish it so the teachers can add their sessions.",
+      "analyticsNothingYet": "The figures appear here after sessions start."
     }
   }
 }

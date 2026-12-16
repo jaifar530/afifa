@@ -367,9 +367,9 @@
     "teacherEmptyTitle": "Créez votre première حصة",
     "teacherEmptyDescription": "Démarrez une حصة — une halaqa est créée automatiquement pour le roster, les invitations et le progrès.",
     "teacherEmptyCta": "Créez votre première حصة",
-    "studentEmptyTitle": "Trouvez votre première halaqah",
-    "studentEmptyDescription": "Demandez le lien d'invitation à votre enseignant, ou parcourez les halaqat publiques et rejoignez-en une pour commencer votre parcours coranique.",
-    "studentEmptyCta": "Parcourir les halaqat",
+    "studentEmptyTitle": "Choisissez votre série pour commencer",
+    "studentEmptyDescription": "À l'ouverture des inscriptions, vous choisissez votre série sur la page « Choisissez votre série ».",
+    "studentEmptyCta": "Choisir ma série",
     "gettingStartedTitle": "Commençons par des étapes simples",
     "gettingStartedStep1": "Créez votre première حصة",
     "gettingStartedStep1Hint": "Une halaqa est créée automatiquement pour vous",
@@ -1240,7 +1240,7 @@
     "emptyStudentTitle": "Aucune récitation pour l'instant",
     "emptyStudentDescription": "Vos récitations apparaîtront ici une fois évaluées par votre enseignant.",
     "emptyTeacherTitle": "Aucune récitation enregistrée",
-    "emptyTeacherDescription": "Enregistrez une récitation après une séance pour suivre les progrès.",
+    "emptyTeacherDescription": "Notez les récitations de vos élèves pendant ou après la séance pour suivre leurs progrès.",
     "noMatchesTitle": "Aucune récitation ne correspond aux filtres",
     "noMatchesDescription": "Essayez d'effacer des filtres pour élargir les résultats.",
     "progressEmptyTitle": "Aucun progrès pour l'instant",
@@ -4406,6 +4406,177 @@
         "published_requires_file": "A video without a file cannot be published.",
         "preview_needs_file": "Save the video with a file that is on the server first, then preview it."
       }
+    }
+  },
+  "guidance": {
+    "card": {
+      "title": "Commencez ici",
+      "progress": "{{done}} sur {{total}}",
+      "hide": "Masquer les étapes",
+      "show": "Afficher les étapes",
+      "current": "Étape actuelle : {{step}}",
+      "waiting": "Rien n'est demandé pour le moment.",
+      "links": "Liens utiles",
+      "state": {
+        "done": "Terminée",
+        "next": "Étape suivante",
+        "open": "Disponible",
+        "locked": "Verrouillée"
+      }
+    },
+    "steps": {
+      "account": {
+        "student": "Vous avez créé votre compte et complété votre profil",
+        "staff": "Vous vous êtes connectée et avez complété votre profil"
+      },
+      "student": {
+        "choose": {
+          "title": "Choisissez votre série",
+          "noCourse": "Le cours de cette année n'est pas encore ouvert. Il apparaîtra ici à son ouverture.",
+          "preparing": "Les inscriptions ouvrent le {{date}}.",
+          "open": "Les inscriptions sont ouvertes jusqu'au {{date}}.",
+          "pending": "Votre demande pour « {{series}} » attend une validation.",
+          "closed": "Les inscriptions sont closes. Pour une inscription tardive, contactez une superviseure ou l'administration.",
+          "action": "Choisir ma série",
+          "browse": "Voir les séries"
+        },
+        "attend": {
+          "title": "Assistez à votre première séance",
+          "locked": "Après le choix de votre série.",
+          "next": "L'heure et le lieu de votre séance sont sur la page de votre série.",
+          "action": "Ouvrir ma série"
+        }
+      },
+      "teacher": {
+        "series": {
+          "title": "Ajoutez vos séances",
+          "noCourse": "Le cours de cette année n'est pas encore publié. Vous recevrez un e-mail à son ouverture.",
+          "open": "Dernier jour pour ajouter vos séances : {{date}}.",
+          "draft": "Vous avez une série non encore confirmée.",
+          "closed": "Les inscriptions ont commencé. Une nouvelle série passe désormais par votre superviseure.",
+          "action": "Ajouter mes séances",
+          "confirm": "Confirmer ma série"
+        },
+        "approval": {
+          "title": "Validation de votre superviseure",
+          "pending": "Votre série attend la validation de votre superviseure.",
+          "returned": "Votre superviseure a renvoyé une série à modifier.",
+          "action": "Modifier la série"
+        },
+        "afterSeries": "Après l'ajout de vos séances.",
+        "students": {
+          "title": "Vos élèves s'inscrivent",
+          "preparing": "Les inscriptions des élèves ouvrent le {{date}}.",
+          "open": "Les inscriptions sont ouvertes jusqu'au {{date}}. Vos élèves apparaissent sur la page de votre série.",
+          "closed": "Les inscriptions sont closes et aucune élève n'a rejoint vos séries. Contactez votre superviseure.",
+          "view": "Ouvrir mes séries"
+        },
+        "first": {
+          "title": "Tenez votre première séance",
+          "locked": "Après l'inscription de vos élèves.",
+          "next": "Commencez la séance à l'heure, puis validez les présences.",
+          "action": "Mes horaires"
+        },
+        "demo": "Essayer la séance de démonstration"
+      },
+      "startsOn": "Les séances commencent le {{date}}.",
+      "supervisor": {
+        "teachers": {
+          "title": "Vos enseignantes",
+          "none": "Aucune enseignante ne vous est encore attribuée. L'équipe de la plateforme les attribue depuis la page Supervision."
+        },
+        "series": {
+          "title": "Les séries de vos enseignantes",
+          "locked": "Après l'attribution de vos enseignantes.",
+          "pending": "Séries en attente de votre validation : {{n}}."
+        },
+        "follow": {
+          "title": "Suivez les présences",
+          "locked": "Après l'ajout des séries par vos enseignantes.",
+          "none": "Aucune séance n'est encore terminée."
+        },
+        "teachToo": "Vous enseignez aussi ? Ajoutez vos séances"
+      },
+      "noCourse": "Le cours de cette année n'est pas encore publié.",
+      "seriesAdded": "Enseignantes ayant ajouté leur série : {{with}} sur {{all}}.",
+      "reviewSeries": "Examiner les séries",
+      "staff": {
+        "year": {
+          "title": "Préparez le cours de l'année",
+          "create": "Fixez les dates d'inscription et d'enseignement, puis publiez-le pour que les enseignantes ajoutent leurs séances.",
+          "draft": "Le cours est enregistré mais pas publié. Les enseignantes ne le voient qu'après publication.",
+          "actionCreate": "Créer le cours de l'année",
+          "actionPublish": "Ouvrir le cours et le publier"
+        },
+        "team": {
+          "title": "Invitez les superviseures et les enseignantes",
+          "count": "Enseignantes : {{teachers}} · Superviseures : {{supervisors}}"
+        },
+        "assign": {
+          "title": "Attribuez les enseignantes à leurs superviseures",
+          "count": "Enseignantes sans superviseure : {{n}}",
+          "action": "Ouvrir le tableau de supervision"
+        },
+        "afterCourse": "Après la publication du cours.",
+        "afterTeam": "Après l'invitation des enseignantes.",
+        "series": {
+          "title": "Les enseignantes ajoutent leurs séances",
+          "preparing": "Enseignantes ayant ajouté leur série : {{with}} sur {{all}}. Dernier jour : {{date}}.",
+          "pending": "Séries en attente de validation : {{n}}.",
+          "late": "Les inscriptions ont commencé sans série validée. Ajoutez une série pour une enseignante depuis la page du cours.",
+          "launch": "E-mail de lancement aux enseignantes"
+        },
+        "reg": {
+          "title": "Les inscriptions des élèves ouvrent",
+          "date": "Elles ouvrent automatiquement le {{date}}. Pour changer la date, modifiez le cours."
+        }
+      }
+    },
+    "links": {
+      "templates": "Modèles de certificats",
+      "helpVideosEmpty": "Les vidéos d'aide ne sont pas encore importées",
+      "inviteStaff": "Inviter une membre de l'équipe"
+    },
+    "menu": {
+      "noTeachers": "Pas encore d'enseignantes",
+      "noSeries": "Pas encore de séries",
+      "afterFirstSession": "Après la première séance",
+      "noCourse": "Pas encore de cours ouvert",
+      "noRequests": "Pas encore de demandes",
+      "afterSeries": "Après l'ajout de vos séances",
+      "noSessions": "Pas encore de séances",
+      "noRecitations": "Pas encore de récitations",
+      "noCertificates": "Pas encore de certificats",
+      "afterStudents": "Après l'inscription des élèves",
+      "afterTeam": "Après l'invitation de l'équipe",
+      "noTemplates": "Pas encore de modèles",
+      "noData": "Pas encore de données"
+    },
+    "empty": {
+      "backHome": "Retour à l'accueil",
+      "chooseNoCourse": "À l'ouverture du cours de l'année, vous trouverez ici les séries à choisir. Rien n'est demandé pour le moment.",
+      "mySeriesNoneTitle": "Vous n'avez pas encore ajouté de série",
+      "mySeriesNone": "Choisissez le jour et l'heure ; toutes les séances du cours sont créées pour vous.",
+      "calendarStudent": "Vos horaires apparaissent ici après le choix de votre série.",
+      "calendarTeacher": "Vos séances apparaissent ici après l'ajout de votre série dans « Ajoutez vos séances ».",
+      "calendarStaff": "Les séances apparaissent ici après l'ajout des séries par les enseignantes.",
+      "roomsStudentTitle": "Vous n'avez pas encore rejoint de série",
+      "roomsStudent": "Vous choisissez votre série sur la page « Choisissez votre série » à l'ouverture des inscriptions.",
+      "roomsTeacher": "Vous ajoutez les séries de l'année depuis « Ajoutez vos séances ».",
+      "roomsStaff": "Les séries ajoutées par les enseignantes après la publication du cours apparaissent ici.",
+      "certificatesStudent": "Un certificat est délivré à la fin du cours et apparaît ici quand il vous est remis.",
+      "helpManage": "Gérer les vidéos d'aide",
+      "overviewNoCourseStaff": "Créez le cours de l'année depuis « Cours ».",
+      "overviewNoCourseSupervisor": "Les séries de vos enseignantes apparaissent ici à l'ouverture du cours.",
+      "overviewNoTeachersStaff": "Invitez les enseignantes depuis « Utilisateurs ».",
+      "overviewNoTeachersSupervisor": "L'équipe de la plateforme vous attribue des enseignantes depuis la page Supervision.",
+      "attendanceNothingYet": "Les séances terminées sans présences validées apparaissent ici. Aucune séance n'a encore eu lieu.",
+      "changeRequestsHint": "Quand une enseignante demande de déplacer ou d'annuler une séance, sa demande arrive ici.",
+      "myChangeRequestsBefore": "Vous pourrez demander de déplacer ou d'annuler une séance après l'ajout de vos séances.",
+      "placesSupervisor": "Les établissements de vos enseignantes apparaissent ici après leur attribution.",
+      "coursesNoneTitle": "Pas encore de cours",
+      "coursesNone": "Créez le cours de l'année : fixez les dates d'inscription et d'enseignement, puis publiez-le pour que les enseignantes ajoutent leurs séances.",
+      "analyticsNothingYet": "Les chiffres apparaissent ici après le début des séances."
     }
   }
 }
