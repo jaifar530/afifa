@@ -3,6 +3,9 @@
 // AF-024 phase B: one سلسلة حلقات of a مقرر. The buttons follow the flags the
 // server computed (can_confirm, can_delete, can_edit_capacity, ...), so the
 // lock after registration opens and the course read-only rule show here too.
+// AF-046 (W2): the approval badge (only on a series ever under approval), the
+// returned note, approve / return for staff (`can_approve`), and the refusals
+// `teacher_time_clash` / `teacher_course_limit` in words.
 
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -10,10 +13,11 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { SeriesChangeRequest, seriesRequestApplies } from "../changeRequests/SeriesChangeRequest";
+import { ApprovalBadge, SeriesApprovalActions } from "./SeriesApproval";
 import {
   clockToMinute,
-  courseErrorKey,
   minuteToClock,
+  seriesErrorText,
   useSeriesAction,
   useUpdateSeriesCapacity,
   useUpdateSeriesSlot,
@@ -35,10 +39,9 @@ export function SeriesCard({ series, showTeacher = false }: { series: Series; sh
   const [error, setError] = useState<string | null>(null);
   const [capacity, setCapacity] = useState<string>(String(series.max_students));
   const [editingCapacity, setEditingCapacity] = useState(false);
-  const onError = (message: string, err: unknown) => {
-    const key = courseErrorKey(err);
-    setError(key ? t(key) : message);
-  };
+  // AF-046: the clash and the limit name what holds them; «سلسلتكِ» when it is hers.
+  const own = Boolean(user && user.id === series.teacher_id);
+  const onError = (message: string, err: unknown) => setError(seriesErrorText(t, err, message, own));
   const action = useSeriesAction(() => setError(null), onError);
   const saveCapacity = useUpdateSeriesCapacity(() => {
     setEditingCapacity(false);
@@ -69,13 +72,27 @@ export function SeriesCard({ series, showTeacher = false }: { series: Series; sh
           <p className="break-words font-semibold text-[var(--color-text)]">{series.name}</p>
           {showTeacher ? <p className="text-sm text-[var(--color-text-muted)]">{series.teacher_name}</p> : null}
         </div>
-        <Badge
-          variant="outline"
-          className={draft ? "border-amber-200 bg-amber-50 text-amber-900" : "border-[#1B5E20]/30 bg-[#E8F5E9] text-[#1B5E20]"}
-        >
-          {draft ? t("courses.series.stateDraft") : t("courses.series.stateConfirmed")}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge
+            variant="outline"
+            className={draft ? "border-amber-200 bg-amber-50 text-amber-900" : "border-[#1B5E20]/30 bg-[#E8F5E9] text-[#1B5E20]"}
+          >
+            {draft ? t("courses.series.stateDraft") : t("courses.series.stateConfirmed")}
+          </Badge>
+          {/* AF-046: a draft is not submitted; its approval state shows once confirmed. */}
+          {!draft ? <ApprovalBadge approval={series.approval} /> : null}
+        </div>
       </div>
+      {!draft && series.approval === "returned" && series.approval_note ? (
+        <p className="mt-2 break-words rounded-xl bg-red-50 p-2 text-sm text-red-800" data-testid="approval-note">
+          {t("courses.approval.note", { note: series.approval_note })}
+        </p>
+      ) : null}
+      {!draft && own && (series.approval === "pending" || series.approval === "returned") ? (
+        <p className="mt-2 text-xs text-[var(--color-text-muted)]" data-testid="approval-own-hint">
+          {t(series.approval === "pending" ? "courses.approval.ownPending" : "courses.approval.ownReturned")}
+        </p>
+      ) : null}
       <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
         <div className="flex gap-2">
           <dt className="text-[var(--color-text-muted)]">{t("courses.series.when")}</dt>
@@ -258,6 +275,7 @@ export function SeriesCard({ series, showTeacher = false }: { series: Series; sh
           </Button>
         ) : null}
       </div>
+      {series.can_approve && series.approval === "pending" ? <SeriesApprovalActions seriesId={series.id} /> : null}
       {seriesRequestApplies(series, user) ? <SeriesChangeRequest series={series} /> : null}
     </li>
   );

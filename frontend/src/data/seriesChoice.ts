@@ -4,6 +4,9 @@
 // `GET /api/courses/current/series-choice` filters on the server and answers
 // her own state in the same reply. `POST /api/series/{id}/subscribe|switch|
 // leave` take, move or free her one seat (C3, D12, D16).
+// AF-046: one seat per academic year. With several مقررات open the page reads
+// `GET /api/courses/{id}/series-choice` (same shape, plus `other_seat` and
+// `can_move_here`); `switch` also moves her across مقررات of one year.
 
 import axios from "axios";
 import { useQuery } from "@tanstack/react-query";
@@ -75,6 +78,18 @@ export interface SeriesChoice {
   total: number;
   institutions: { code: string; name_ar: string; name_en: string | null }[];
   now: string;
+  /** AF-046: her seat in another مقرر of the same year (per-مقرر address only). */
+  other_seat?: OtherSeat | null;
+  /** AF-046: both windows are open and she may move here herself. */
+  can_move_here?: boolean;
+}
+
+export interface OtherSeat {
+  course_id: string;
+  course_name: string;
+  room_id: string;
+  room_name: string;
+  status: "pending" | "approved";
 }
 
 export interface ChoiceFilters {
@@ -122,12 +137,14 @@ export function hasFilters(f: ChoiceFilters): boolean {
   return Object.keys(choiceParams(f)).length > 0;
 }
 
-export function useSeriesChoice(filters: ChoiceFilters, enabled = true) {
+/** `courseId` null: the current مقرر (`courses/current/series-choice`, the
+ * one-مقرر page as before); else that مقرر (`courses/{id}/series-choice`). */
+export function useSeriesChoice(filters: ChoiceFilters, enabled = true, courseId: string | null = null) {
   const params = choiceParams(filters);
+  const url = courseId ? `courses/${encodeURIComponent(courseId)}/series-choice` : "courses/current/series-choice";
   return useQuery({
-    queryKey: courseKeys.choice(params),
-    queryFn: async ({ signal }) =>
-      (await api.get<SeriesChoice>("courses/current/series-choice", { params, signal })).data,
+    queryKey: courseKeys.choice(params, courseId),
+    queryFn: async ({ signal }) => (await api.get<SeriesChoice>(url, { params, signal })).data,
     enabled,
     placeholderData: (prev) => prev,
     staleTime: 15_000,
@@ -148,6 +165,8 @@ export const SEAT_ERROR_CODES = [
   "students_only",
   // Fix pass 1 (finding 2): six seat changes a Muscat day.
   "too_many_seat_changes",
+  // AF-046: her seat is in another مقرر of this year.
+  "already_in_other_course",
 ] as const;
 
 export function seatErrorKey(err: unknown): string | null {
@@ -156,6 +175,26 @@ export function seatErrorKey(err: unknown): string | null {
   const code = typeof data?.code === "string" ? data.code : null;
   if (code && (SEAT_ERROR_CODES as readonly string[]).includes(code)) return `courses.choose.errors.${code}`;
   return null;
+}
+
+/** A seat refusal in words. `already_in_other_course` names the seat she holds
+ * (`{room_name, course_name}` of the refusal). */
+export function seatErrorText(
+  t: (key: string, opts?: Record<string, unknown>) => string,
+  err: unknown,
+  fallback: string,
+): string {
+  const key = seatErrorKey(err);
+  if (!key) return fallback;
+  if (!key.endsWith(".already_in_other_course")) return t(key);
+  const data = (axios.isAxiosError(err) ? err.response?.data : null) as
+    | { room_name?: unknown; course_name?: unknown }
+    | null
+    | undefined;
+  return t(key, {
+    series: typeof data?.room_name === "string" ? data.room_name : "—",
+    course: typeof data?.course_name === "string" ? data.course_name : "—",
+  });
 }
 
 type OnError = (message: string, err: unknown) => void;

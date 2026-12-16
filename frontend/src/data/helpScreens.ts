@@ -62,6 +62,8 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
   { key: "certificate-template", route: "/admin/certificates/templates/:id", ar: "قالب شهادة", en: "Certificate template", roles: STAFF },
   { key: "supervision-teachers", route: "/supervision/teachers", ar: "أميراتي", en: "My Amirat", roles: SUPERVISING },
   { key: "supervision-teacher", route: "/supervision/teachers/:id", ar: "صفحة الأميرة", en: "An Amira's page", roles: SUPERVISING },
+  // AF-046 (1.7).
+  { key: "series-overview", route: "/supervision/series", ar: "حلقات الأميرات", en: "Amirat's series", roles: SUPERVISING },
   { key: "courses", route: "/admin/courses", ar: "المقررات", en: "Courses", roles: STAFF },
   { key: "course", route: "/admin/courses/:id", ar: "صفحة المقرر", en: "Course page", roles: STAFF },
   { key: "choose-series", route: "/choose-series", ar: "اختاري حلقتك", en: "Choose your series", roles: ["student"] },

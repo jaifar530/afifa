@@ -9,21 +9,41 @@
 // has none), each behind a confirmation. Before the window the list is
 // read-only with the opening date; after it only her series is shown. A full
 // series is greyed «مكتملة» (D14). Built for 390 px, RTL first.
+//
+// AF-046 (build notes 1.8 W1): with more than one open مقرر the page has two
+// steps. Step one: a card per open مقرر (`?course=` absent), hers first marked
+// «مقرركِ», the others saying where she is registered this year. Step two
+// (`?course=<id>`): the list above for that مقرر, with a back row «‹ المقررات ·
+// <name>»; a series of another مقرر while she holds a seat this year offers
+// «الانتقال إلى هذا المقرر» (both windows open, `can_move_here`) behind a
+// confirmation naming both, else a line that her مشرفة moves her. With one open
+// مقرر (or an answer without a list) the page is today's, unchanged.
 
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { CalendarClock, MapPin, Monitor, Search, Users } from "lucide-react";
+import { CalendarClock, ChevronLeft, MapPin, Monitor, Search, Users } from "lucide-react";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Modal } from "../../components/ui/Modal";
-import { WEEKDAY_KEYS, WEEKDAY_ORDER } from "../../data/courses";
+import { BackLink } from "../../components/navigation/BackLink";
+import {
+  WEEKDAY_KEYS,
+  WEEKDAY_ORDER,
+  chooseSeriesHref,
+  courseDay,
+  courseDescription,
+  courseName,
+  severalOpen,
+  useOpenCourses,
+  type OpenCourse,
+} from "../../data/courses";
 import {
   EMPTY_FILTERS,
   hasFilters,
-  seatErrorKey,
+  seatErrorText,
   useLeaveSeries,
   useSeriesChoice,
   useSubscribeSeries,
@@ -33,13 +53,14 @@ import {
   type SeriesChoice,
   type TimeBand,
 } from "../../data/seriesChoice";
-import { formatSessionTime } from "../../lib/sessionTime";
+import { DEFAULT_TIMEZONE, formatSessionTime } from "../../lib/sessionTime";
+import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { seriesSlotText } from "../../lib/seriesSlot";
 import { useAuthStore } from "../../stores/authStore";
 import { CopyJoinLinkButton } from "../../components/join/JoinLinkCard";
 import { joinUrl } from "../../lib/joinLink";
 
-type Pending = { kind: "subscribe" | "switch" | "leave"; row: ChoiceSeries };
+type Pending = { kind: "subscribe" | "switch" | "leave" | "move"; row: ChoiceSeries };
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -51,6 +72,133 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 export function ChooseSeriesPage() {
+  const { t } = useTranslation();
+  const open = useOpenCourses();
+  const [params] = useSearchParams();
+  const several = severalOpen(open);
+  const wanted = params.get("course");
+
+  if (open.isPending) {
+    return (
+      <PageShell helpScreen="choose-series" title={t("courses.choose.title")} description={t("courses.choose.description")}>
+        <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
+      </PageShell>
+    );
+  }
+  // One open مقرر (or no list): today's page, from `courses/current/series-choice`.
+  if (!several) return <ChoiceList courseId={null} />;
+  const picked = wanted ? several.find((c) => c.id === wanted) : undefined;
+  if (picked) return <ChoiceList key={picked.id} courseId={picked.id} picked={picked} />;
+  return (
+    <PageShell helpScreen="choose-series" title={t("courses.choose.title")} description={t("courses.choose.description")}>
+      {wanted ? (
+        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="note" data-testid="course-not-open">
+          {t("courses.choose.courseNotOpen")}
+        </p>
+      ) : null}
+      <CoursePicker courses={several} />
+    </PageShell>
+  );
+}
+
+/** Step one: a card per open مقرر; hers first, marked «مقرركِ». */
+function CoursePicker({ courses }: { courses: OpenCourse[] }) {
+  const { t, i18n } = useTranslation();
+  const user = useAuthStore((s) => s.user);
+  const { medium } = useLocaleDate();
+  const locale = i18n.language || "ar";
+  const ordered = useMemo(
+    () => [...courses.filter((c) => c.my_seat), ...courses.filter((c) => !c.my_seat)],
+    [courses],
+  );
+  const when = (iso: string) => formatSessionTime(iso, DEFAULT_TIMEZONE, user?.timezone, locale).primary;
+  const stateLine = (c: OpenCourse) =>
+    c.state === "registration"
+      ? t("courses.choose.state.registration", { date: when(c.registration_closes_at) })
+      : c.state === "preparing"
+        ? t("courses.choose.state.preparing", { date: when(c.registration_opens_at) })
+        : t("courses.choose.state.closed");
+  return (
+    <section aria-labelledby="pick-course-title" className="space-y-3" data-testid="course-picker">
+      <div>
+        <h2 id="pick-course-title" className="text-base font-semibold text-[var(--color-text)]">
+          {t("courses.choose.pickCourse")}
+        </h2>
+        <p className="mt-1 text-sm text-[var(--color-text-muted)]">{t("courses.choose.pickCourseHint")}</p>
+      </div>
+      <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        {ordered.map((c) => {
+          const description = courseDescription(c, locale);
+          const open = c.state === "registration";
+          return (
+            <li key={c.id} className="min-w-0">
+              <Link
+                to={chooseSeriesHref(c.id, true)}
+                className={`flex h-full min-w-0 flex-col gap-2 rounded-2xl border p-4 hover:border-[var(--color-primary)]/60 ${
+                  c.my_seat ? "border-[var(--color-primary)] bg-[var(--color-primary)]/5" : "border-gray-100 bg-white"
+                }`}
+                data-testid="course-card"
+                data-mine={c.my_seat ? "true" : "false"}
+              >
+                <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                  <p className="min-w-0 break-words font-semibold text-[var(--color-text)]">{courseName(c, locale)}</p>
+                  {c.my_seat ? (
+                    <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
+                      {t("courses.choose.yourCourse")}
+                    </span>
+                  ) : null}
+                </div>
+                {description ? <p className="break-words text-sm text-[var(--color-text-muted)]">{description}</p> : null}
+                <p className="flex items-start gap-2 text-sm text-[var(--color-text)]">
+                  <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-primary)]" aria-hidden />
+                  <span className="min-w-0 break-words">
+                    {t("courses.choose.courseTeaching", {
+                      from: medium(courseDay(c.teaching_starts_on)),
+                      to: medium(courseDay(c.teaching_ends_on)),
+                    })}
+                  </span>
+                </p>
+                <p>
+                  <span
+                    className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      open ? "bg-[var(--color-primary)]/10 text-[var(--color-primary)]" : "bg-gray-100 text-gray-700"
+                    }`}
+                    data-testid="course-state"
+                  >
+                    {stateLine(c)}
+                  </span>
+                </p>
+                <p className="flex items-center gap-2 text-sm text-[var(--color-text)]">
+                  <Users className="h-4 w-4 shrink-0 text-[var(--color-primary)]" aria-hidden />
+                  <span>{t("courses.choose.courseCounts", { series: c.series_count, free: c.seats_free })}</span>
+                </p>
+                {c.my_seat ? (
+                  <p className="break-words text-sm text-[var(--color-text)]" data-testid="course-my-seat">
+                    {t("courses.choose.mine")}: <bdi>{c.my_seat.room_name}</bdi>
+                  </p>
+                ) : c.year_seat ? (
+                  <p className="break-words text-sm text-amber-900" data-testid="course-year-seat">
+                    {t("courses.choose.inOtherCourse", { course: c.year_seat.course_name })}
+                  </p>
+                ) : null}
+                <span className="mt-auto inline-flex items-center gap-1 pt-1 text-sm font-semibold text-[var(--color-primary)]">
+                  {t("courses.choose.openCourse")}
+                  <ChevronLeft className="h-4 w-4 ltr:rotate-180" aria-hidden />
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * The series of one مقرر: today's page. `courseId` null reads the current
+ * مقرر (one open مقرر); otherwise that مقرر (step two, `picked` is its card).
+ */
+function ChoiceList({ courseId, picked }: { courseId: string | null; picked?: OpenCourse }) {
   const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const locale = i18n.language || "ar";
@@ -58,14 +206,16 @@ export function ChooseSeriesPage() {
   const [timeMode, setTimeMode] = useState<"" | TimeBand | "range">("");
   const debouncedQ = useDebounced(filters.q, 300);
   const sent = useMemo(() => ({ ...filters, q: debouncedQ }), [filters, debouncedQ]);
-  const choice = useSeriesChoice(sent);
+  const choice = useSeriesChoice(sent, true, courseId);
   const data = choice.data;
   const [pending, setPending] = useState<Pending | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  // AF-046: her seat is in another مقرر of this year (step two only).
+  const otherSeat = data && !data.mine ? (data.other_seat ?? null) : null;
+  const pickedName = picked ? courseName(picked, locale) : "";
 
   const onError = (message: string, err: unknown) => {
-    const key = seatErrorKey(err);
-    setNotice({ ok: false, text: key ? t(key) : message });
+    setNotice({ ok: false, text: seatErrorText(t, err, message) });
     setPending(null);
   };
   const done = (key: string) => () => {
@@ -73,7 +223,10 @@ export function ChooseSeriesPage() {
     setPending(null);
   };
   const subscribe = useSubscribeSeries(done("courses.choose.done.subscribed"), onError);
-  const switchTo = useSwitchSeries(done("courses.choose.done.switched"), onError);
+  const switchTo = useSwitchSeries(
+    () => done(pending?.kind === "move" ? "courses.choose.done.movedCourse" : "courses.choose.done.switched")(),
+    onError,
+  );
   const leave = useLeaveSeries(done("courses.choose.done.left"), onError);
   const busy = subscribe.isPending || switchTo.isPending || leave.isPending;
 
@@ -81,7 +234,8 @@ export function ChooseSeriesPage() {
     if (!pending) return;
     setNotice(null);
     if (pending.kind === "subscribe") subscribe.mutate(pending.row.id);
-    else if (pending.kind === "switch") switchTo.mutate(pending.row.id);
+    // AF-046: the move across مقررات of one year is the same switch.
+    else if (pending.kind === "switch" || pending.kind === "move") switchTo.mutate(pending.row.id);
     else leave.mutate(pending.row.id);
   };
 
@@ -102,6 +256,13 @@ export function ChooseSeriesPage() {
   return (
     <PageShell
       helpScreen="choose-series" title={t("courses.choose.title")} description={t("courses.choose.description")}>
+      {picked ? (
+        <BackLink to="/choose-series" className="w-fit" data-testid="choose-back">
+          <span className="min-w-0 break-words">
+            {t("courses.choose.back")} · <bdi>{pickedName}</bdi>
+          </span>
+        </BackLink>
+      ) : null}
       {choice.isPending ? (
         <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
       ) : choice.isError || !data ? (
@@ -182,8 +343,29 @@ export function ChooseSeriesPage() {
             </section>
           ) : null}
 
+          {otherSeat ? (
+            <section aria-labelledby="other-seat-title" data-testid="other-seat">
+              <div className="rounded-2xl border border-[var(--color-primary)] bg-[var(--color-primary)]/5 p-4">
+                <h2 id="other-seat-title" className="text-base font-semibold text-[var(--color-text)]">
+                  {t("courses.choose.otherSeat.title")}
+                </h2>
+                <p className="mt-1 break-words text-sm text-[var(--color-text)]">
+                  {t("courses.choose.otherSeat.body", { series: otherSeat.room_name, course: otherSeat.course_name })}
+                </p>
+                <Button asChild variant="secondary" size="sm" className="mt-3">
+                  <Link to={chooseSeriesHref(otherSeat.course_id, true)}>{t("courses.choose.otherSeat.open")}</Link>
+                </Button>
+              </div>
+              {data.can_move_here ? null : (
+                <p className="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="note" data-testid="move-by-staff">
+                  {t("courses.choose.moveByStaff")}
+                </p>
+              )}
+            </section>
+          ) : null}
+
           {data.window === "closed" ? (
-            data.mine ? null : (
+            data.mine || otherSeat ? null : (
               <EmptyState
                 title={t("courses.choose.closedNoSeries")}
                 description={t("courses.choose.closedNoSeriesHint")}
@@ -356,7 +538,19 @@ export function ChooseSeriesPage() {
                         userTz={user?.timezone}
                         locale={locale}
                         action={
-                          row.full ? null : data.can_subscribe ? (
+                          row.full ? null : otherSeat ? (
+                            data.can_move_here ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                disabled={busy}
+                                onClick={() => setPending({ kind: "move", row })}
+                              >
+                                {t("courses.choose.moveCourse")}
+                              </Button>
+                            ) : null
+                          ) : data.can_subscribe ? (
                             <Button
                               type="button"
                               size="sm"
@@ -392,7 +586,9 @@ export function ChooseSeriesPage() {
                 ? t("courses.choose.confirm.subscribeTitle")
                 : pending?.kind === "switch"
                   ? t("courses.choose.confirm.switchTitle")
-                  : t("courses.choose.confirm.leaveTitle")
+                  : pending?.kind === "move"
+                    ? t("courses.choose.confirm.moveCourseTitle")
+                    : t("courses.choose.confirm.leaveTitle")
             }
             onClose={() => (busy ? undefined : setPending(null))}
           >
@@ -410,7 +606,15 @@ export function ChooseSeriesPage() {
                           series: pending.row.name,
                           teacher: pending.row.teacher_name,
                         })
-                      : t("courses.choose.confirm.leaveBody", { series: pending.row.name })}
+                      : pending.kind === "move"
+                        ? t("courses.choose.confirm.moveCourseBody", {
+                            from: otherSeat?.room_name ?? "",
+                            fromCourse: otherSeat?.course_name ?? "",
+                            series: pending.row.name,
+                            teacher: pending.row.teacher_name,
+                            course: pickedName || data.course?.name_ar || "",
+                          })
+                        : t("courses.choose.confirm.leaveBody", { series: pending.row.name })}
                 </p>
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button type="button" variant="ghost" disabled={busy} onClick={() => setPending(null)}>
@@ -425,7 +629,7 @@ export function ChooseSeriesPage() {
                   >
                     {pending.kind === "subscribe"
                       ? t("courses.choose.subscribe")
-                      : pending.kind === "switch"
+                      : pending.kind === "switch" || pending.kind === "move"
                         ? t("courses.choose.confirm.switchYes")
                         : t("courses.choose.leave")}
                   </Button>

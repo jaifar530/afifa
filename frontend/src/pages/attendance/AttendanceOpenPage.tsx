@@ -4,7 +4,11 @@
 // admin (everyone). The open حلقات grouped by أميرة with their age, then the
 // current مقرر's overview: per أميرة on time / late / open / «لم تُعقد», the
 // attendance rate of each series, and students absent three times in a row.
+// AF-046 (build notes 1.8 W2): with more than one open مقرر, a row of chips
+// (one per open مقرر) above the summary picks the مقرر it reads, and each open
+// حلقة names its مقرر. With one, the page is today's.
 
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { PageShell } from "../../components/layout/PageShell";
@@ -12,6 +16,9 @@ import { PageCard } from "../../components/layout/PageCard";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ClipboardCheck } from "lucide-react";
 import { groupByTeacher, useAttendanceOverview, useOpenAttendance } from "../../data/attendance";
+import { courseName, severalOpen, useOpenCourses } from "../../data/courses";
+import { CourseChip } from "../../components/courses/CourseChip";
+import { cn } from "@/lib/utils";
 import { formatAgeMinutes, formatDayTime } from "../../components/attendance/format";
 import { sheetLabel } from "../../components/attendance/AttendanceSheetPanel";
 
@@ -19,7 +26,10 @@ export function AttendanceOpenPage() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "ar";
   const open = useOpenAttendance();
-  const overview = useAttendanceOverview(null);
+  const several = severalOpen(useOpenCourses());
+  // null: the server's default (the current مقرر), as today.
+  const [courseId, setCourseId] = useState<string | null>(null);
+  const overview = useAttendanceOverview(several ? courseId : null);
   const groups = groupByTeacher(open.data ?? []);
   const ov = overview.data;
 
@@ -54,6 +64,7 @@ export function AttendanceOpenPage() {
                       <Link className="font-medium text-primary underline-offset-2 hover:underline" to={`/sessions/${s.session_id}/attendance`}>
                         <bdi>{s.room_name}</bdi> · <bdi>{sheetLabel(t, s.title, s.sequence_no)}</bdi>
                       </Link>
+                      {several ? <CourseChip name={s.course_name} /> : null}
                       <span className="text-xs text-[var(--color-text-muted)]">
                         {formatDayTime(s.scheduled_at, s.timezone, lang)}
                       </span>
@@ -79,6 +90,28 @@ export function AttendanceOpenPage() {
           </div>
         )}
       </PageCard>
+
+      {several ? (
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t("attendance.open.courseChips")} data-testid="course-chips">
+          {several.map((c) => {
+            const on = (courseId ?? ov?.course?.id) === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={on}
+                className={cn(
+                  "h-9 max-w-full truncate rounded-full border px-4 text-sm",
+                  on ? "border-primary bg-primary text-primary-foreground" : "border-gray-200 bg-white text-[var(--color-text)]",
+                )}
+                onClick={() => setCourseId(c.id)}
+              >
+                <bdi>{courseName(c, lang)}</bdi>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       {ov?.course ? (
         <>

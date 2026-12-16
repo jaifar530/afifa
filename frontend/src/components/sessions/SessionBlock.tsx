@@ -14,6 +14,8 @@ interface SessionBlockProps {
   session: SessionPublic;
   compact?: boolean;
   onClick?: () => void;
+  /** AF-046: name the مقرر (the viewer's حلقات span more than one). */
+  showCourse?: boolean;
 }
 
 function statusClasses(status: SessionPublic["status"]): string {
@@ -31,7 +33,7 @@ function statusClasses(status: SessionPublic["status"]): string {
   }
 }
 
-export function SessionBlock({ session, compact, onClick }: SessionBlockProps) {
+export function SessionBlock({ session, compact, onClick, showCourse = false }: SessionBlockProps) {
   const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const f = formatSessionTime(session.scheduled_at, session.room_timezone, user?.timezone, i18n.language);
@@ -42,7 +44,8 @@ export function SessionBlock({ session, compact, onClick }: SessionBlockProps) {
   const timeTooltip = f.secondaryTime
     ? `${f.primary} · ${t("tz.yourTime", { time: f.secondaryTime })}`
     : f.primary;
-  const tooltip = `${title} — ${session.room_name} — ${timeTooltip}${isLive ? ` — ${t("sessions.inProgress")}` : ""}${listens ? ` — ${t("liveSession.listen")}` : ""}`;
+  const course = showCourse ? session.course_name?.trim() || null : null;
+  const tooltip = `${title} — ${session.room_name}${course ? ` — ${course}` : ""} — ${timeTooltip}${isLive ? ` — ${t("sessions.inProgress")}` : ""}${listens ? ` — ${t("liveSession.listen")}` : ""}`;
   const repeatIconClass = "text-white/80";
 
   return (
@@ -93,6 +96,11 @@ export function SessionBlock({ session, compact, onClick }: SessionBlockProps) {
             ) : null}
           </div>
           <div className="truncate text-[0.7rem] opacity-90">{session.room_name}</div>
+          {course ? (
+            <div className="truncate text-[0.65rem] opacity-80" data-testid="session-course">
+              <bdi>{course}</bdi>
+            </div>
+          ) : null}
         </div>
       ) : (
         <div className="flex flex-col gap-0.5">

@@ -33,6 +33,7 @@ import { StudentEmptyHero } from "../components/home/StudentEmptyHero";
 import { ChooseSeriesHomeCard } from "../components/home/ChooseSeriesHomeCard";
 import { TeacherActionCard } from "../components/home/TeacherActionCard";
 import { StudentNextSessionCard } from "../components/home/StudentNextSessionCard";
+import { spansCourses } from "../lib/courseChips";
 import { StudentReviewCard } from "../components/home/StudentReviewCard";
 import { InstantHalaqahPickerModal } from "../components/sessions/InstantHalaqahPickerModal";
 import { TeachingRemindersBanner } from "../components/attendance/TeachingRemindersBanner";
@@ -525,7 +526,11 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
   const actionZone = (
     <>
       <ChooseSeriesHomeCard />
-      <StudentNextSessionCard liveSession={liveSession} nextSession={nextSession} />
+      <StudentNextSessionCard
+        liveSession={liveSession}
+        nextSession={nextSession}
+        showCourse={spansCourses([...rooms, ...upcoming])}
+      />
       <StudentReviewCard
         count={openAnnotations.length}
         latestSurah={latestOpenSurah}

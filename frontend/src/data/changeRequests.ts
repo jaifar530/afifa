@@ -33,6 +33,8 @@ export interface ChangeRequest {
   /** The course zone: proposed and original times are read in it. */
   timezone: string;
   course_id: string | null;
+  /** AF-046: the مقرر's name (older servers omit it). */
+  course_name?: string | null;
   session_id: string | null;
   sequence_no: number | null;
   session_title: string | null;
