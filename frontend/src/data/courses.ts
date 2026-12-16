@@ -382,6 +382,11 @@ const ERROR_CODES = new Set([
   "teacher_time_clash",
   "teacher_course_limit",
   "series_not_pending",
+  // Phase R: the other refusals of the years, descriptions and approval.
+  "invalid_note",
+  "invalid_description",
+  "same_year",
+  "year_not_found",
 ]);
 
 /** The code of an API refusal (`{"error": code, "code": code, …}`), else null. */
@@ -739,8 +744,8 @@ export interface OpenCourseYearSeat extends OpenCourseSeat {
   course_name: string;
 }
 
-/** One entry of `GET /api/courses/open` (contract 1.3). No `timezone`: the
- * website shows its times in the default zone (Muscat). */
+/** One entry of `GET /api/courses/open` (contract 1.3). Registration times on
+ * the cards are shown in the default zone (Muscat). */
 export interface OpenCourse {
   id: string;
   name_ar: string;
@@ -763,6 +768,16 @@ export interface OpenCourse {
   year_seat?: OpenCourseYearSeat | null;
   /** A teaching account only. */
   my_series_count?: number;
+  /** The course zone and a series' default length (B1; absent from an older
+   * server). */
+  timezone?: string;
+  default_duration_minutes?: number;
+  /** Phase R, a teaching account: a new confirmed series of hers here would be
+   * refused `teacher_course_limit` now (the server's own count). */
+  limit_reached?: boolean;
+  /** Phase R (plan M8a), a student: the earlier year she studied the مقرر this
+   * one was copied from, else null. */
+  earlier_year?: string | null;
 }
 
 export interface OpenCourses {
@@ -895,7 +910,8 @@ export interface YearCopyInput {
 
 export interface YearCopyResult {
   year: { id: string; name: string };
-  courses: Course[];
+  /** One clone answer per course copied. */
+  courses: CloneResult[];
 }
 
 export function useCopyYear(onSuccess?: (r: YearCopyResult) => void, onError?: OnError) {

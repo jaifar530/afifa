@@ -8,7 +8,7 @@
 // many series it approved (`approved_now`). Without `operations_settings` the
 // card is read-only. Hidden when the endpoint does not answer (older server).
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PageCard } from "../layout/PageCard";
 import { Button } from "../ui/Button";
@@ -53,13 +53,16 @@ function SettingsForm({
   const [parallel, setParallel] = useState(stored.parallel_courses);
   const [limit, setLimit] = useState(String(stored.teacher_course_limit));
   const [approval, setApproval] = useState(stored.series_approval);
+  // Phase R: the server answers `approved_now` on every save (0 unless approval
+  // was turned off); the count is told only when this save turned it off.
+  const turningOff = useRef(false);
   const save = useSaveCourseSettings(
     (r) =>
       setMessage({
         ok: true,
-        // Present when approval was turned off: always give the count, 0 included.
+        // Approval turned off: always give the count, 0 included.
         text:
-          typeof r.approved_now === "number"
+          turningOff.current && typeof r.approved_now === "number"
             ? t("courses.settings.approvedNow", { n: r.approved_now })
             : t("courses.settings.saved"),
       }),
@@ -83,6 +86,7 @@ function SettingsForm({
       return;
     }
     if (body.series_approval === false && !window.confirm(t("courses.settings.approvalOffConfirm"))) return;
+    turningOff.current = body.series_approval === false;
     save.mutate(body);
   }
 

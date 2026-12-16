@@ -127,6 +127,11 @@ describe("SeriesCard (AF-046 approval)", () => {
     expect(screen.getByTestId("approval-own-hint")).toHaveTextContent("courses.approval.ownReturned");
   });
 
+  it("tells her to ask her مشرفة when a returned series can no longer be edited (phase R)", () => {
+    renderCard({ ...base, approval: "returned", approval_note: "غيّري الوقت", can_edit: false });
+    expect(screen.getByTestId("approval-own-hint")).toHaveTextContent("courses.approval.ownReturnedLocked");
+  });
+
   it("shows «معتمدة» on an approved series and nothing on a draft", () => {
     renderCard({ ...base, id: "a", approval: "approved" });
     expect(screen.getByTestId("approval-badge")).toHaveTextContent("courses.approval.approved");

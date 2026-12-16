@@ -59,7 +59,9 @@ export function TeacherSeriesSection({ teacherId, teacherName, institutionCode, 
             formCourse={
               full && full.id === c.id
                 ? { id: full.id, timezone: full.timezone, default_duration_minutes: full.default_duration_minutes }
-                : null
+                : c.timezone
+                  ? { id: c.id, timezone: c.timezone, default_duration_minutes: c.default_duration_minutes ?? null }
+                  : null
             }
           />
         ))}
@@ -97,7 +99,7 @@ function CourseSection({
   courseId: string;
   courseLabel: string;
   state: CourseState;
-  /** Null: a مقرر from the open list (no zone or default length known). */
+  /** Null: a مقرر from an older server's open list (no zone or default length). */
   formCourse: SeriesFormCourse | null;
 }) {
   const { t } = useTranslation();

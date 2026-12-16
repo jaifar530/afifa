@@ -26,7 +26,7 @@ import { ChangeRequestSummary } from "../../components/changeRequests/ChangeRequ
 import { CourseFilterChips } from "../../components/courses/CourseFilterChips";
 import { distinctCourses } from "../../lib/courseChips";
 import { formatDayTime } from "../../components/attendance/format";
-import { sessionDisplayTitle } from "../../data/courses";
+import { apiCode, sessionDisplayTitle, seriesErrorText } from "../../data/courses";
 import { can } from "../../lib/permissions";
 import { useAuthStore } from "../../stores/authStore";
 import {
@@ -117,6 +117,8 @@ function DecideBox({ request }: { request: ChangeRequest }) {
   const decide = useDecideChangeRequest(
     () => setError(null),
     (m, err) => {
+      // AF-046 (phase R): another series of hers holds the new hour, named.
+      if (apiCode(err) === "teacher_time_clash") return setError(seriesErrorText(t, err, m, false));
       const key = changeRequestErrorKey(err);
       setError(key ? t(key) : m);
     },

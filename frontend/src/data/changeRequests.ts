@@ -138,6 +138,8 @@ export const CHANGE_REQUEST_ERROR_CODES = [
   "switch_off",
   "too_many_requests",
   "invalid_text",
+  // AF-046 (phase R): a series-wide move into an hour another series of hers holds.
+  "teacher_time_clash",
 ] as const;
 
 const CODES = new Set<string>(CHANGE_REQUEST_ERROR_CODES);

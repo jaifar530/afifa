@@ -234,7 +234,11 @@ function SeveralCourses({
           key={c.id}
           course={c}
           full={current && current.id === c.id ? current : null}
-          reached={bound && !confirmedIn.has(c.id) && otherCoursesTaught(c, courses, confirmedIn) >= limit}
+          reached={
+            // Phase R: the server's own answer when it gives one (it counts every
+            // non-archived مقرر of the year, active series only).
+            c.limit_reached ?? (bound && !confirmedIn.has(c.id) && otherCoursesTaught(c, courses, confirmedIn) >= limit)
+          }
           limit={limit}
           highlighted={target === c.id}
         />
@@ -267,11 +271,16 @@ function CourseBlock({
   const readOnly = course.state === "finished" || course.state === "archived";
   const description = courseDescription(course, lang);
   const items = series.data ?? [];
-  // The open list has no zone or default length: her series' zone, else
-  // Muscat; the length is the server's until she changes it.
+  // The zone and default length from the open list (phase R); from an older
+  // server without them: her series' zone, else Muscat, and the server's
+  // length until she changes it.
   const formCourse: SeriesFormCourse = full
     ? { id: full.id, timezone: full.timezone, default_duration_minutes: full.default_duration_minutes }
-    : { id: course.id, timezone: items[0]?.timezone ?? DEFAULT_TIMEZONE, default_duration_minutes: null };
+    : {
+        id: course.id,
+        timezone: course.timezone ?? items[0]?.timezone ?? DEFAULT_TIMEZONE,
+        default_duration_minutes: course.default_duration_minutes ?? null,
+      };
 
   return (
     <PageCard

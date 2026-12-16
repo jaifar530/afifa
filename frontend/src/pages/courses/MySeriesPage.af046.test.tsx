@@ -282,6 +282,38 @@ describe("MySeriesPage (AF-046 several مقررات)", () => {
     expect(within(form).getByLabelText("courses.series.duration")).toHaveValue(45);
   });
 
+  it("takes another مقرر's default length from the open list and sends it (phase R)", async () => {
+    openList = list([openCourse("maryam"), openCourse("hajj", { timezone: "Asia/Muscat", default_duration_minutes: 90 })], {
+      teacher_course_limit: 2,
+    });
+    renderPage();
+    fireEvent.click(await screen.findByTestId("add-series-hajj"));
+    const form = within(screen.getByTestId("course-block-hajj")).getByTestId("series-form");
+    expect(within(form).getByLabelText("courses.series.duration")).toHaveValue(90);
+    fireEvent.click(within(form).getByRole("button", { name: "courses.series.add" }));
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    expect(post.mock.calls[0]![1]).toEqual(expect.objectContaining({ duration_minutes: 90 }));
+  });
+
+  it("follows the server's limit_reached over its own count (phase R)", async () => {
+    // She teaches in a finished مقرر of the year (not on the open list): the
+    // server says reached in maryam; in hajj, where the lists alone would
+    // count maryam's confirmed series, the server says it is not.
+    openList = list([
+      openCourse("maryam", { limit_reached: true }),
+      openCourse("hajj", { my_series_count: 1, limit_reached: false }),
+      openCourse("anbiya", { limit_reached: false }),
+    ]);
+    seriesBy = { hajj: [series("r1", "hajj")], anbiya: [] };
+    renderPage();
+    const maryam = await screen.findByTestId("course-block-maryam");
+    expect(within(maryam).getByTestId("limit-reached-maryam")).toHaveTextContent("courses.mySeries.limitReached");
+    expect(within(maryam).queryByTestId("add-series-maryam")).toBeNull();
+    await within(screen.getByTestId("course-block-hajj")).findByText("سلسلة r1");
+    expect(screen.queryByTestId("limit-reached-anbiya")).toBeNull();
+    expect(screen.getByTestId("add-series-anbiya")).toBeInTheDocument();
+  });
+
   it("names the series and the مقرر holding her hour", async () => {
     openList = list([openCourse("maryam", { my_series_count: 1 }), openCourse("hajj")], { teacher_course_limit: 2 });
     createAnswer = async () =>

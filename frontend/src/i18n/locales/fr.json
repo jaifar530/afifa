@@ -2191,7 +2191,12 @@
       "google_connected": "Google connecté",
       "google_disconnected": "Google déconnecté",
       "session_auto_started": "Séance démarrée automatiquement",
-      "help_video_changed": "Vidéos d'aide modifiées"
+      "help_video_changed": "Vidéos d'aide modifiées",
+      "series_approved": "Série approuvée",
+      "series_returned": "Série renvoyée pour modification",
+      "series_approved_all": "Toutes les séries en attente approuvées",
+      "academic_year_copied": "Année scolaire copiée",
+      "academic_year_merged": "Années scolaires fusionnées"
     },
     "details": {
       "venueChanged": "De {{from}} à {{to}}",
@@ -2237,7 +2242,11 @@
       "helpVideo_created": "Vidéo {{code}} ajoutée",
       "helpVideo_updated": "Vidéo {{code}} modifiée",
       "helpVideo_deleted": "Vidéo {{code}} supprimée",
-      "helpVideosImported": "Import : nouvelles {{created}} · modifiées {{updated}}"
+      "helpVideosImported": "Import : nouvelles {{created}} · modifiées {{updated}}",
+      "approvalNote": "Motif : {{note}}",
+      "approvedAll": "Approuvées : {{n}}",
+      "yearCopied": "Cours : {{courses}} · brouillons : {{drafts}} · {{weeks}} semaines plus tard",
+      "yearMerged": "Depuis « {{from}} » · cours déplacés : {{courses}}"
     },
     "system": "Afifa (automatiquement)"
   },
@@ -3197,7 +3206,11 @@
       "invalid_setting": "Valeur de réglage invalide.",
       "teacher_time_clash": "Cet horaire chevauche une autre série de la même enseignante.",
       "teacher_course_limit": "L'enseignante a atteint le nombre de cours autorisé pour cette année.",
-      "series_not_pending": "Cette série n'attend pas d'approbation actuellement."
+      "series_not_pending": "Cette série n'attend pas d'approbation actuellement.",
+      "invalid_note": "Un motif est requis, 500 caractères au plus.",
+      "invalid_description": "La description dépasse 300 caractères.",
+      "same_year": "Choisissez une autre année que celle-ci.",
+      "year_not_found": "Année introuvable. Rechargez la page puis réessayez."
     },
     "inPerson": {
       "at": "Séance en présentiel : {{place}}",
@@ -3292,7 +3305,8 @@
         "students_only": "L'inscription est réservée aux étudiantes.",
         "too_many_seat_changes": "Vous avez changé de série 6 fois aujourd'hui ; vous pourrez changer à nouveau demain.",
         "institution_required": "Choisissez d'abord votre établissement dans votre profil.",
-        "already_in_other_course": "Vous êtes dans « {{series}} » du cursus « {{course}} » cette année, et une étudiante n'a qu'un cursus par année. Changez depuis la page de ce cursus tant que les deux inscriptions sont ouvertes, ou demandez à votre superviseure."
+        "already_in_other_course": "Vous êtes dans « {{series}} » du cursus « {{course}} » cette année, et une étudiante n'a qu'un cursus par année. Changez depuis la page de ce cursus tant que les deux inscriptions sont ouvertes, ou demandez à votre superviseure.",
+        "already_in_other_course_plain": "Vous êtes inscrite dans un autre cours cette année, et chaque étudiante a un cours par an."
       },
       "home": {
         "title": "Choisir ma série",
@@ -3327,7 +3341,8 @@
         "open": "Aller à mon cursus"
       },
       "moveCourse": "Passer à ce cursus",
-      "moveByStaff": "Vous ne pouvez pas passer à ce cursus vous-même maintenant ; votre superviseure ou l'administration vous y transfère."
+      "moveByStaff": "Vous ne pouvez pas passer à ce cursus vous-même maintenant ; votre superviseure ou l'administration vous y transfère.",
+      "earlierYear": "Vous avez suivi ce cours en {{year}}"
     },
     "clone": {
       "action": "Copier vers une nouvelle année",
@@ -3425,7 +3440,7 @@
       "approved": "Approuvée",
       "note": "Motif : {{note}}",
       "ownPending": "Les étudiantes ne la voient pas avant l'approbation de votre superviseure.",
-      "ownReturned": "Modifiez le jour, l'heure ou le mode, et elle repart à votre superviseure pour approbation.",
+      "ownReturned": "Modifiez son horaire ou son lieu, et elle repart à votre superviseure pour approbation.",
       "overdue": "L'enseignement a commencé et elle n'est pas approuvée",
       "approve": "Approuver",
       "return": "Renvoyer pour modification",
@@ -3434,7 +3449,8 @@
       "noteRequired": "Écrivez le motif du renvoi.",
       "noteTooLong": "Le motif dépasse {{max}} caractères.",
       "approvedDone": "La série est approuvée.",
-      "returnedDone": "La série a été renvoyée à l'enseignante."
+      "returnedDone": "La série a été renvoyée à l'enseignante.",
+      "ownReturnedLocked": "Les inscriptions sont ouvertes : vous ne pouvez plus la modifier vous-même. Demandez à votre superviseure de la modifier ou de l'approuver."
     },
     "overview": {
       "nav": "Séries des enseignantes",
@@ -3646,7 +3662,11 @@
       "meet_space_for_session": "Pour la séance du {{when}}",
       "review": "Vérifier",
       "newLinkAction": "Créer un nouveau lien",
-      "openSeries": "Déroulement de la séance"
+      "openSeries": "Déroulement de la séance",
+      "series_pending_approval": "Des séries attendent votre approbation dans le cours « {{course}} »",
+      "series_pending_approval_detail": "En attente : {{n}} · dernière « {{room}} » de {{teacher}}",
+      "series_approval_approved": "Votre série « {{room}} » du cours « {{course}} » est approuvée",
+      "series_approval_returned": "Votre série « {{room}} » du cours « {{course}} » a été renvoyée pour modification"
     }
   },
   "changeRequests": {
@@ -3737,7 +3757,8 @@
       "proposed_collides": "L’horaire proposé tombe sur une autre séance de la série.",
       "switch_off": "L’administration a désactivé le déplacement des séries entières : cette demande ne peut pas être acceptée ; elle peut être refusée ou retirée.",
       "too_many_requests": "Vous avez envoyé 10 demandes aujourd’hui ; vous pourrez en faire une autre demain.",
-      "invalid_text": "Le texte contient des caractères non autorisés (caractères de contrôle ou de direction). Retirez-les puis réessayez."
+      "invalid_text": "Le texte contient des caractères non autorisés (caractères de contrôle ou de direction). Retirez-les puis réessayez.",
+      "teacher_time_clash": "L'enseignante a une autre série à ce moment ; la série ne peut pas y être déplacée."
     },
     "expiredNote": "La demande a expiré {{at}} : la séance a commencé ou le cours s’est terminé avant une décision.",
     "approveClosed": "Elle ne peut pas être acceptée maintenant : le cours est terminé, ou l’administration a désactivé le déplacement des séries entières. Vous pouvez toujours la refuser avec une raison.",

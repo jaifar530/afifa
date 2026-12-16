@@ -318,6 +318,19 @@ describe("«إعدادات المقررات» (AF-046)", () => {
     expect(await screen.findByTestId("settings-message")).toHaveTextContent("courses.settings.approvedNow 0");
   });
 
+  it("a save that does not turn approval off says only saved (the server answers approved_now: 0)", async () => {
+    settings = { parallel_courses: false, teacher_course_limit: 1, series_approval: false, can_change_parallel: false };
+    useAuthStore.setState({ user: staff });
+    put.mockResolvedValueOnce({ data: { ...settings, teacher_course_limit: 2, approved_now: 0 } });
+    renderPage();
+    const card = await screen.findByTestId("course-settings");
+    fireEvent.change(within(card).getByTestId("setting-limit"), { target: { value: "2" } });
+    fireEvent.click(within(card).getByTestId("settings-save"));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("admin/course-settings", { teacher_course_limit: 2 }));
+    expect(await screen.findByTestId("settings-message")).toHaveTextContent("courses.settings.saved");
+    expect(screen.getByTestId("settings-message")).not.toHaveTextContent("approvedNow");
+  });
+
   it("without operations_settings the card is read-only with no save button", async () => {
     settings = { parallel_courses: false, teacher_course_limit: 1, series_approval: false, can_change_parallel: false };
     useAuthStore.setState({ user: { id: "x", role: "supervisor", permissions: ["courses_manage"] } as unknown as User });

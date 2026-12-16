@@ -17,7 +17,15 @@ import {
   useMyChangeRequests,
   useWithdrawChangeRequest,
 } from "../../data/changeRequests";
-import { clockToMinute, minuteToClock, WEEKDAY_KEYS, WEEKDAY_ORDER, type Series } from "../../data/courses";
+import {
+  apiCode,
+  clockToMinute,
+  minuteToClock,
+  seriesErrorText,
+  WEEKDAY_KEYS,
+  WEEKDAY_ORDER,
+  type Series,
+} from "../../data/courses";
 import { can } from "../../lib/permissions";
 import { tzCityLabel } from "../../lib/sessionTime";
 import type { User } from "../../types";
@@ -50,6 +58,8 @@ export function SeriesChangeRequest({ series }: { series: Series }) {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const onError = (m: string, err: unknown) => {
+    // AF-046 (phase R): the hour of another series of hers, named.
+    if (apiCode(err) === "teacher_time_clash") return setError(seriesErrorText(t, err, m, true));
     const key = changeRequestErrorKey(err);
     setError(key ? t(key) : m);
   };

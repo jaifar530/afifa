@@ -90,7 +90,14 @@ export function SeriesCard({ series, showTeacher = false }: { series: Series; sh
       ) : null}
       {!draft && own && (series.approval === "pending" || series.approval === "returned") ? (
         <p className="mt-2 text-xs text-[var(--color-text-muted)]" data-testid="approval-own-hint">
-          {t(series.approval === "pending" ? "courses.approval.ownPending" : "courses.approval.ownReturned")}
+          {t(
+            series.approval === "pending"
+              ? "courses.approval.ownPending"
+              : // Phase R: once her slot is locked she cannot send it back herself.
+                series.can_edit
+                ? "courses.approval.ownReturned"
+                : "courses.approval.ownReturnedLocked",
+          )}
         </p>
       ) : null}
       <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
