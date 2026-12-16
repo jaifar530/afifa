@@ -917,7 +917,11 @@
       "none": "Aucune autre halaqah vers laquelle la déplacer.",
       "loading": "Chargement des halaqat…",
       "confirm": "Déplacer",
-      "done": "{{name}} a été déplacée vers {{room}}."
+      "done": "{{name}} a été déplacée vers {{room}}.",
+      "courseChanged": "Cette série appartient à un autre cursus. Son taux de présence repart de zéro dans la nouvelle série.",
+      "courseGroup": "Cursus {{course}}",
+      "courseGroupCurrent": "Cursus {{course}} (son cursus actuel)",
+      "noCourse": "Séries hors cursus"
     },
     "openHerSeries": "Ouvrir sa série actuelle pour la déplacer"
   },
@@ -986,7 +990,7 @@
     "join_session_first": "Rejoignez d'abord la séance",
     "university_required": "Choisissez votre lieu d'études",
     "university_email_required": "Terminez d'abord la vérification de votre e-mail universitaire",
-    "already_in_series": "Déjà inscrite dans une autre série de ce cursus ; une seule série par étudiante.",
+    "already_in_series": "Déjà inscrite dans une autre série de ce cursus ; une seule série par étudiante et par année.",
     "series_full": "La série est complète.",
     "registration_not_open": "Les inscriptions au cursus ne sont pas encore ouvertes.",
     "registration_closed": "Les inscriptions au cursus sont closes.",
@@ -1000,7 +1004,10 @@
     "use_supervisor": "Après l'ouverture des inscriptions, seule l'administration ou la superviseure des enseignantes peut retirer des étudiantes de la série.",
     "use_series_capacity": "La capacité d'une série de cursus se modifie sur la page de la série.",
     "course_read_only": "Le cursus est terminé ou archivé : lecture seule.",
-    "series_has_history": "Une série ne peut pas être supprimée dès qu'une de ses séances a commencé ou que sa présence a été validée."
+    "series_has_history": "Une série ne peut pas être supprimée dès qu'une de ses séances a commencé ou que sa présence a été validée.",
+    "already_in_other_course": "L'étudiante a une place dans un autre cursus de cette année ; un seul cursus par année.",
+    "series_not_approved": "Cette série n'est pas encore validée.",
+    "two_seats_in_year": "Impossible : une étudiante aurait deux places la même année."
   },
   "placeholder": {
     "calendar": "Calendrier"
@@ -2980,7 +2987,11 @@
       "defaults": "Par défaut",
       "defaultsValue": "{{capacity}} places, {{minutes}} minutes par séance",
       "timesInZone": "Heures dans le fuseau {{zone}}.",
-      "datesUseScheduleChange": "Les dates d'enseignement et les vacances se modifient via « Changer les dates » ci-dessous."
+      "datesUseScheduleChange": "Les dates d'enseignement et les vacances se modifient via « Changer les dates » ci-dessous.",
+      "descriptionAr": "Description en arabe (une ligne pour l'étudiante)",
+      "descriptionEn": "Description en anglais (facultatif)",
+      "sortOrder": "Ordre d'affichage",
+      "sortOrderHelp": "Le plus petit en premier dans la liste de l'étudiante."
     },
     "admin": {
       "description": "Un cursus fixe les dates d'inscription, d'enseignement et les vacances ; les séries s'y rattachent.",
@@ -3008,7 +3019,8 @@
       "attendanceRate": "Taux de présence",
       "attendanceOpen": "Présences non saisies",
       "requests": "Demandes de changement",
-      "requestsValue": "{{pending}} en attente sur {{total}}"
+      "requestsValue": "{{pending}} en attente sur {{total}}",
+      "seriesPendingApproval": "Séries en attente de validation"
     },
     "schedule": {
       "title": "Changer les dates d'enseignement",
@@ -3031,7 +3043,9 @@
       "lastSent": "Dernier envoi : {{when}} (fois : {{n}})",
       "notSent": "Pas encore envoyé",
       "seriesCounts": "Confirmées {{confirmed}} · Brouillons {{draft}}",
-      "noTeachers": "Aucune enseignante."
+      "noTeachers": "Aucune enseignante.",
+      "several": "Plusieurs cursus sont ouverts : choisissez les enseignantes à inviter à ce cursus.",
+      "allConfirm": "Plusieurs cursus sont ouverts. Envoyer l'invitation pour ce cursus à toutes les enseignantes ?"
     },
     "series": {
       "weekday": "Jour",
@@ -3123,7 +3137,7 @@
       "noneYet": "Aucun lieu."
     },
     "errors": {
-      "course_overlap": "Ces dates chevauchent un autre cursus.",
+      "course_overlap": "Ces dates chevauchent un autre cursus. Pour plusieurs cursus en même temps, l'administratrice principale active « Cursus parallèles » dans « Réglages des cursus ».",
       "course_read_only": "Le cursus est terminé ou archivé : lecture seule.",
       "registration_order": "Les inscriptions doivent fermer après leur ouverture.",
       "teaching_order": "L'enseignement doit finir après son début.",
@@ -3167,7 +3181,14 @@
       "not_a_series": "Ce n'est pas une série de cursus.",
       "too_many_titles": "Trop de titres dans une requête.",
       "course_not_finished": "Un cours n'est archivé qu'une fois terminé.",
-      "invalid_text": "Le texte contient des caractères interdits (caractères de contrôle ou de direction). Supprimez-les puis réessayez."
+      "invalid_text": "Le texte contient des caractères interdits (caractères de contrôle ou de direction). Supprimez-les puis réessayez.",
+      "already_in_other_course": "L'étudiante a une place dans un autre cursus de cette année. Transférez-la depuis sa série au lieu d'ajouter une deuxième place.",
+      "year_exists": "Une année de ce nom (ou écrite autrement) existe.",
+      "year_required": "Choisissez l'année.",
+      "two_seats_in_year": "Impossible : une étudiante aurait deux places la même année.",
+      "series_not_approved": "Cette série n'est pas encore validée ; aucune étudiante ne peut y être ajoutée.",
+      "app_settings_required": "Seule l'administratrice principale modifie les cursus parallèles.",
+      "invalid_setting": "Valeur de réglage invalide."
     },
     "inPerson": {
       "at": "Séance en présentiel : {{place}}",
@@ -3179,8 +3200,8 @@
     },
     "choose": {
       "title": "Choisir ma série",
-      "description": "Choisissez la série qui vous convient parmi celles du cursus en cours.",
-      "noCourse": "Aucun cursus en cours",
+      "description": "Choisissez la série qui vous convient parmi celles des cursus ouverts.",
+      "noCourse": "Aucun cursus ouvert",
       "noCourseHint": "Les séries apparaîtront ici une fois le cursus publié.",
       "mine": "Votre série",
       "others": "Autres séries",
@@ -3206,7 +3227,7 @@
       "noMatchHint": "Modifiez ou effacez les filtres pour tout voir.",
       "closedNoSeries": "Les inscriptions sont closes",
       "closedNoSeriesHint": "Vous n'avez pas de série. Pour une inscription tardive, contactez l'administration ou une superviseure des enseignantes.",
-      "oneSeries": "Chaque étudiante a une seule série par cursus. Vous pouvez changer de série ou la quitter tant que les inscriptions sont ouvertes.",
+      "oneSeries": "Chaque étudiante a une seule série dans un seul cursus par année. Vous pouvez changer de série ou la quitter tant que les inscriptions sont ouvertes.",
       "emailRequired": "Vous ne pouvez pas vous inscrire avant d'avoir vérifié votre e-mail universitaire.",
       "emailRequiredLink": "Terminer la vérification",
       "institutionRequired": "Choisissez votre établissement dans votre profil avant de rejoindre une série.",
@@ -3235,17 +3256,20 @@
       },
       "confirm": {
         "subscribeTitle": "Confirmer l'inscription",
-        "subscribeBody": "Vous allez vous inscrire à « {{series}} » avec {{teacher}}. Une seule série par cursus.",
+        "subscribeBody": "Vous allez vous inscrire à « {{series}} » avec {{teacher}}. Une seule série par année.",
         "switchTitle": "Changer de série",
         "switchBody": "Vous passerez de « {{from}} » à « {{series}} » avec {{teacher}} ; votre place dans la série précédente est libérée.",
         "switchYes": "Confirmer le changement",
         "leaveTitle": "Quitter la série",
-        "leaveBody": "Vous quitterez « {{series}} » et votre place est libérée. Vous pourrez vous inscrire ailleurs tant que les inscriptions sont ouvertes."
+        "leaveBody": "Vous quitterez « {{series}} » et votre place est libérée. Vous pourrez vous inscrire ailleurs tant que les inscriptions sont ouvertes.",
+        "moveCourseTitle": "Changer de cursus",
+        "moveCourseBody": "Vous allez passer de « {{from}} » du cursus « {{fromCourse}} » à « {{series}} » avec {{teacher}} du cursus « {{course}} » ; votre place précédente est libérée."
       },
       "done": {
         "subscribed": "Inscription confirmée. Un e-mail de confirmation arrive.",
         "switched": "Vous avez changé de série.",
-        "left": "Vous avez quitté la série."
+        "left": "Vous avez quitté la série.",
+        "movedCourse": "Vous avez changé de cursus."
       },
       "errors": {
         "already_in_series": "Vous êtes dans une autre série de ce cursus. Utilisez « Passer à cette série ».",
@@ -3258,21 +3282,48 @@
         "not_found": "Cette série n'est plus disponible.",
         "students_only": "L'inscription est réservée aux étudiantes.",
         "too_many_seat_changes": "Vous avez changé de série 6 fois aujourd'hui ; vous pourrez changer à nouveau demain.",
-        "institution_required": "Choisissez d'abord votre établissement dans votre profil."
+        "institution_required": "Choisissez d'abord votre établissement dans votre profil.",
+        "already_in_other_course": "Vous êtes dans « {{series}} » du cursus « {{course}} » cette année, et une étudiante n'a qu'un cursus par année. Changez depuis la page de ce cursus tant que les deux inscriptions sont ouvertes, ou demandez à votre superviseure."
       },
       "home": {
         "title": "Choisir ma série",
         "open": "Les inscriptions au cursus « {{course}} » sont ouvertes. Choisissez votre série.",
         "notOpen": "Les inscriptions au cursus « {{course}} » ouvrent bientôt. Consultez les séries.",
-        "cta": "Choisir ma série"
+        "cta": "Choisir ma série",
+        "pickTitle": "Choisissez votre cursus et votre série",
+        "mineTitle": "Votre cursus et votre série",
+        "mine": "« {{course}} » · « {{series}} »",
+        "line": "{{course}} : {{state}}",
+        "openMine": "Ouvrir mon cursus"
       },
       "fromRoom": "Pour changer de série ou la quitter pendant les inscriptions, utilisez « Choisir ma série ».",
-      "whereLabel": "Lieu"
+      "whereLabel": "Lieu",
+      "pickCourse": "Choisissez un cursus",
+      "pickCourseHint": "Vous avez un cursus et une série par année. Ouvrez un cursus pour voir ses séries.",
+      "back": "Cursus",
+      "yourCourse": "Votre cursus",
+      "inOtherCourse": "Vous êtes inscrite au cursus « {{course}} »",
+      "courseTeaching": "Enseignement : {{from}} – {{to}}",
+      "courseCounts": "Séries : {{series}} · Places libres : {{free}}",
+      "state": {
+        "registration": "Inscriptions ouvertes jusqu'au {{date}}",
+        "preparing": "Les inscriptions ouvrent le {{date}}",
+        "closed": "Inscriptions closes"
+      },
+      "openCourse": "Voir les séries",
+      "courseNotOpen": "Ce cursus n'est pas ouvert. Choisissez-en un dans la liste.",
+      "otherSeat": {
+        "title": "Votre place cette année",
+        "body": "Vous êtes dans « {{series}} » du cursus « {{course}} ». Un seul cursus par année.",
+        "open": "Aller à mon cursus"
+      },
+      "moveCourse": "Passer à ce cursus",
+      "moveByStaff": "Vous ne pouvez pas passer à ce cursus vous-même maintenant ; votre superviseure ou l'administration vous y transfère."
     },
     "clone": {
       "action": "Copier vers une nouvelle année",
       "title": "Un nouveau cours à partir de celui-ci",
-      "hint": "Les séries confirmées sont copiées en brouillons pour leurs enseignantes, mêmes jour, heure et lieu. Saisissez l'année, les dates et les pauses du nouveau cours.",
+      "hint": "Les séries confirmées sont copiées en brouillons pour leurs enseignantes, mêmes jour, heure et lieu. Choisissez l'année du nouveau cours et saisissez ses dates et ses pauses.",
       "submit": "Créer le nouveau cours",
       "done": "« {{name}} » ({{year}}) créé avec {{drafts}} séries en brouillon.",
       "skipped": "Non copiées ({{n}}) : l'enseignante n'enseigne plus.",
@@ -3280,6 +3331,73 @@
       "next": "Publiez le cours pour que chaque enseignante revoie et confirme ses brouillons dans « Ajoutez vos séances ».",
       "open": "Ouvrir le nouveau cours",
       "institutionChanged": "L’établissement de l’enseignante a changé depuis l’an dernier ({{n}}) : copiée avec son établissement actuel ; vérifiez le lieu avant de confirmer."
+    },
+    "years": {
+      "heading": "Année {{name}}",
+      "totals": "Cursus : {{courses}} · Séries : {{series}} · Places prises : {{enrolled}}",
+      "noYear": "Sans année",
+      "actions": "Actions de l'année",
+      "copy": "Copier l'année vers une nouvelle année",
+      "copyTitle": "Copier les cursus de {{name}}",
+      "copyHint": "Chaque cursus non archivé de l'année est copié avec ses dates, pauses et valeurs, décalé du nombre de semaines ; les séries confirmées sont copiées en brouillons pour leurs enseignantes, sans étudiantes.",
+      "copyTarget": "Année cible",
+      "copyNew": "Une nouvelle année",
+      "copyName": "Nom de la nouvelle année",
+      "copyWeeks": "Décaler les dates de (semaines)",
+      "copyWeeksHint": "De 1 à 104 ; 52 semaines = l'année suivante, mêmes jours.",
+      "copySubmit": "Copier l'année",
+      "copyDone": "Cursus copiés vers {{name}} : {{n}}.",
+      "weeksInvalid": "Saisissez de 1 à 104 semaines.",
+      "nameRequired": "Saisissez le nom de l'année.",
+      "archive": "Archiver les cursus terminés",
+      "archiveConfirm": "Archiver tous les cursus terminés de {{name}} ? Les cursus non terminés restent inchangés.",
+      "archiveDone": "Archivés : {{archived}} · Non terminés, laissés : {{skipped}}",
+      "rename": "Renommer",
+      "renameLabel": "Nom de l'année",
+      "renameDone": "L'année a été renommée dans tous ses cursus.",
+      "merge": "Fusionner dans une autre année",
+      "mergeInto": "Année qui reçoit les cursus",
+      "mergeConfirm": "Tous les cursus de {{from}} passent à {{into}} et {{from}} est supprimée. Continuer ?",
+      "mergeDone": "L'année a été fusionnée.",
+      "mergeNone": "Aucune autre année pour fusionner.",
+      "twoSeatsCount": "Étudiantes : {{n}}.",
+      "choose": "Choisissez l'année",
+      "new": "Nouvelle année",
+      "newTitle": "Créer une nouvelle année",
+      "existing": "Années existantes : {{list}}",
+      "existingNone": "Aucune année pour l'instant.",
+      "newName": "Nom de la nouvelle année",
+      "newNext": "Continuer",
+      "newConfirm": "L'année « {{name}} » va être créée. Vérifiez qu'il ne s'agit pas d'une année existante écrite autrement.",
+      "newCreate": "Créer l'année",
+      "exists": "L'année « {{name}} » existe ; elle est sélectionnée.",
+      "created": "L'année « {{name}} » a été créée et sélectionnée.",
+      "differs": "Les dates ou l'heure d'avis de présence de ce cursus diffèrent de « {{name}} » de la même année. C'est permis ; vérifiez que c'est voulu.",
+      "loadError": "Impossible de charger les années."
+    },
+    "cloneInYear": {
+      "action": "Copier dans l'année",
+      "title": "Copier « {{name}} » dans l'année",
+      "hint": "Dates, pauses et valeurs sont copiées dans la même année sous un nouveau nom, sans séries.",
+      "submit": "Copier",
+      "done": "« {{name}} » a été créé."
+    },
+    "settings": {
+      "title": "Réglages des cursus",
+      "hint": "Ils s'appliquent à tous les cursus.",
+      "parallel": "Cursus parallèles",
+      "parallelHelp": "Permet plusieurs cursus sur la même période. Désactivé, un cursus qui en chevauche un autre est refusé.",
+      "parallelReadOnly": "Seule l'administratrice principale la modifie.",
+      "limit": "Cursus par enseignante et par année",
+      "limitHelp": "De 1 à 10. Le baisser ne supprime rien ; il refuse seulement les nouvelles confirmations.",
+      "limitInvalid": "Saisissez un nombre de 1 à 10.",
+      "approval": "Validation des séries par la superviseure",
+      "approvalHelp": "Activée, une série n'est proposée aux étudiantes qu'après validation par la superviseure.",
+      "approvalOffConfirm": "Désactiver la validation valide toutes les séries en attente ou renvoyées. Continuer ?",
+      "readOnly": "L'administratrice principale et l'équipe de la plateforme modifient ces réglages.",
+      "save": "Enregistrer",
+      "saved": "Réglages enregistrés.",
+      "approvedNow": "Enregistré. Séries validées maintenant : {{n}}."
     }
   },
   "attendance": {
