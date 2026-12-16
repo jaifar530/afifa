@@ -36,7 +36,13 @@ export type InboxKind =
   // unknown participants were recorded «غير مسجّلة» at the automatic close.
   | "meet_attendance_auto_confirmed"
   | "meet_attendance_left"
-  | "meet_attendance_unregistered";
+  | "meet_attendance_unregistered"
+  // AF-046 (approval of an أميرة's series): to her مشرفة, series of her
+  // أميرات wait in a مقرر `{course_id, course_name, count, teacher_name,
+  // room_name}` (one line per مقرر, the latest); to the أميرة, the decision
+  // `{room_id, room_name, course_id, course_name, decision, note}`.
+  | "series_pending_approval"
+  | "series_approval_decided";
 
 export interface InboxSession {
   session_id: string;
@@ -199,6 +205,13 @@ export function entryLink(entry: InboxEntry): string {
     case "meet_attendance_left":
     case "meet_attendance_unregistered":
       return sheetOf(entry);
+    // AF-046: «حلقات الأميرات» for her مشرفة; her own «أضيفي حلقاتكِ» at that مقرر.
+    case "series_pending_approval":
+      return "/supervision/series";
+    case "series_approval_decided":
+      return typeof entry.payload.course_id === "string"
+        ? `/my-series?course=${encodeURIComponent(entry.payload.course_id)}`
+        : "/my-series";
     default:
       return "/";
   }

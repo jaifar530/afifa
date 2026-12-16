@@ -191,10 +191,10 @@ export function seatErrorText(
     | { room_name?: unknown; course_name?: unknown }
     | null
     | undefined;
-  return t(key, {
-    series: typeof data?.room_name === "string" ? data.room_name : "—",
-    course: typeof data?.course_name === "string" ? data.course_name : "—",
-  });
+  // Phase R: the unique-index backstop and the share link answer the code
+  // without her seat; then the sentence names none.
+  if (typeof data?.room_name !== "string" || typeof data?.course_name !== "string") return t(`${key}_plain`);
+  return t(key, { series: data.room_name, course: data.course_name });
 }
 
 type OnError = (message: string, err: unknown) => void;

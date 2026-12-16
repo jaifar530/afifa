@@ -287,6 +287,29 @@ describe("ChooseSeriesPage with several مقررات (AF-046)", () => {
     );
   });
 
+  it("phase R: without her seat in the refusal (the index backstop), the plain sentence", async () => {
+    openList = list([openCourse("maryam"), openCourse("hajj")]);
+    choices["courses/hajj/series-choice"] = choice("hajj");
+    post.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 409, data: { error: "already_in_other_course", code: "already_in_other_course" } },
+    });
+    renderPage("/choose-series?course=hajj");
+    fireEvent.click(within((await screen.findAllByTestId("series-row"))[0]!).getByRole("button", { name: "courses.choose.subscribe" }));
+    fireEvent.click(await screen.findByTestId("choose-confirm-yes"));
+    const notice = await screen.findByTestId("choose-notice");
+    expect(notice).toHaveTextContent("courses.choose.errors.already_in_other_course_plain");
+    expect(notice).not.toHaveTextContent("—");
+  });
+
+  it("phase R (plan M8a): a card says the earlier year she studied that مقرر", async () => {
+    openList = list([openCourse("maryam", { earlier_year: "١٤٤٧هـ" }), openCourse("hajj", { earlier_year: null })]);
+    renderPage();
+    const cards = await screen.findAllByTestId("course-card");
+    expect(within(cards[0]!).getByTestId("course-earlier-year")).toHaveTextContent("courses.choose.earlierYear ١٤٤٧هـ");
+    expect(within(cards[1]!).queryByTestId("course-earlier-year")).toBeNull();
+  });
+
   it("a مقرر that is not open: the cards and a note", async () => {
     openList = list([openCourse("maryam"), openCourse("hajj")]);
     renderPage("/choose-series?course=قديم");

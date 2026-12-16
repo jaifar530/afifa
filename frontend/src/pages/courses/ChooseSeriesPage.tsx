@@ -181,6 +181,12 @@ function CoursePicker({ courses }: { courses: OpenCourse[] }) {
                     {t("courses.choose.inOtherCourse", { course: c.year_seat.course_name })}
                   </p>
                 ) : null}
+                {/* Phase R (plan M8a): information only. */}
+                {c.earlier_year ? (
+                  <p className="break-words text-sm text-[var(--color-text-muted)]" data-testid="course-earlier-year">
+                    {t("courses.choose.earlierYear", { year: c.earlier_year })}
+                  </p>
+                ) : null}
                 <span className="mt-auto inline-flex items-center gap-1 pt-1 text-sm font-semibold text-[var(--color-primary)]">
                   {t("courses.choose.openCourse")}
                   <ChevronLeft className="h-4 w-4 ltr:rotate-180" aria-hidden />

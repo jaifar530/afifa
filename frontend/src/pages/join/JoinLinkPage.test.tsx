@@ -17,6 +17,13 @@ vi.mock("../../data/join", async (importOriginal) => ({
   fetchJoinStatus: (...args: unknown[]) => fetchJoinStatus(...args),
 }));
 
+// AF-046 (phase R): the «حلقتي» link reads the open مقررات; here one مقرر
+// (an unknown answer counts as one), so it stays as it was.
+vi.mock("../../data/courses", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../data/courses")>()),
+  useOpenCourses: () => ({ data: undefined, isError: true }),
+}));
+
 import { JoinLinkPage, JOIN_POLL_MS, MEET_AUTO_MOVE_MS, meetNavigation } from "./JoinLinkPage";
 
 const MEET = "https://meet.google.com/abc-defg-hij";

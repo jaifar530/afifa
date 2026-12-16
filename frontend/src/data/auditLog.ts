@@ -50,6 +50,14 @@ export const AUDIT_ACTIONS = [
   "session_auto_started",
   // AF-042: a help video created, changed or deleted, or the catalogue imported.
   "help_video_changed",
+  // AF-046: an أميرة's series approved or returned by her مشرفة (or the
+  // admin, مشرفة المنصة); every waiting series approved when approval was
+  // turned off; an academic year copied into another, or merged into another.
+  "series_approved",
+  "series_returned",
+  "series_approved_all",
+  "academic_year_copied",
+  "academic_year_merged",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
