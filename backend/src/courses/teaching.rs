@@ -148,32 +148,47 @@ pub async fn other_courses_in_year(
     .await
 }
 
-/// `Err(409 teacher_course_limit {limit, courses: [{id, name_ar}]})` when an
-/// account with role `teacher` already holds confirmed series in `limit`
-/// other courses of the year. Other roles pass.
-pub async fn check_limit(
+/// The limit's refusal (`409 teacher_course_limit {limit, courses: [{id,
+/// name_ar}]}`) for a new confirmed series of `teacher_id` in `course`, when
+/// an account with role `teacher` already holds confirmed series in `limit`
+/// other courses of the year; `None` otherwise (other roles always). Phase R:
+/// also answers `limit_reached` on `GET /api/courses/open`, so the website
+/// shows exactly what the server will refuse.
+pub async fn limit_refusal(
     conn: &mut PgConnection,
     teacher_id: Uuid,
     course: &Course,
-) -> Result<(), CodedError> {
+) -> Result<Option<CodedError>, sqlx::Error> {
     let bound: Option<bool> =
         sqlx::query_scalar("SELECT role = 'teacher' FROM users WHERE id = $1")
             .bind(teacher_id)
             .fetch_optional(&mut *conn)
             .await?;
     if bound != Some(true) {
-        return Ok(());
+        return Ok(None);
     }
     let limit = super::settings::teacher_course_limit(&mut *conn).await?;
     let others = other_courses_in_year(conn, teacher_id, course).await?;
     if (others.len() as i64) >= limit {
-        return Err(
+        return Ok(Some(
             CodedError::new(StatusCode::CONFLICT, CODE_TEACHER_COURSE_LIMIT)
                 .with("limit", limit)
                 .with("courses", json!(others)),
-        );
+        ));
     }
-    Ok(())
+    Ok(None)
+}
+
+/// `Err(409 teacher_course_limit)` when [`limit_refusal`] finds one.
+pub async fn check_limit(
+    conn: &mut PgConnection,
+    teacher_id: Uuid,
+    course: &Course,
+) -> Result<(), CodedError> {
+    match limit_refusal(conn, teacher_id, course).await? {
+        Some(e) => Err(e),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]

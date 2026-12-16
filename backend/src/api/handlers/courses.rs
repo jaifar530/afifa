@@ -1435,6 +1435,11 @@ pub struct OpenCourse {
     /// A teaching account: her active series in this course.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub my_series_count: Option<i64>,
+    /// Phase R, a teaching account: a new confirmed series of hers in this
+    /// course would be refused `teacher_course_limit` now (always `false` for
+    /// a مشرفة, who is not bound). The website hides the add button on it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_reached: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -1497,6 +1502,11 @@ pub async fn open_courses(
         } else {
             None
         };
+        let limit_reached = if teaching {
+            Some(courses::teaching::limit_refusal(&mut conn, auth.id, &c).await?.is_some())
+        } else {
+            None
+        };
         out.push(OpenCourse {
             id: c.id,
             name_ar: c.name_ar.clone(),
@@ -1519,6 +1529,7 @@ pub async fn open_courses(
             my_seat,
             year_seat,
             my_series_count,
+            limit_reached,
         });
     }
     Ok(Json(OpenCourses {

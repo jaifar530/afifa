@@ -793,6 +793,25 @@ async fn t_course_limit() {
         let r = f.add(p2, by, f.t2, 3, 9 * 60, false).await;
         assert_limit(&r, 1, &[p1]);
     }
+    // Phase R: the open list says so (`limit_reached`), for her only; a
+    // مشرفة is never bound; staff get no key.
+    let reached = |r: &Reply, course: Uuid| -> Value {
+        r.json["courses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == json!(course))
+            .unwrap_or_else(|| panic!("{course} not open: {}", r.text))["limit_reached"]
+            .clone()
+    };
+    let r = f.get("/api/courses/open", f.t2).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(reached(&r, p1), json!(false));
+    assert_eq!(reached(&r, p2), json!(true));
+    let r = f.get("/api/courses/open", f.s1).await;
+    assert_eq!(reached(&r, p2), json!(false));
+    let r = f.get("/api/courses/open", f.a).await;
+    assert_eq!(reached(&r, p2), Value::Null);
     // More series in the course she already teaches: allowed.
     f.series(p1, f.t2, f.t2, 4, 9 * 60, false).await;
     // Limit 2 (set by مشرفة المنصة through the settings).
