@@ -253,7 +253,7 @@ fn not_approved() -> SeatRefusal {
     SeatRefusal::new(
         StatusCode::CONFLICT,
         super::approval::CODE_SERIES_NOT_APPROVED,
-        "السلسلة بانتظار موافقة المشرفة أو أُعيدت للتعديل",
+        "السلسلة بانتظار الموافقة عليها أو أُعيدت للتعديل",
     )
 }
 
