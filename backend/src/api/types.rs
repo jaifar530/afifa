@@ -215,6 +215,9 @@ pub struct RoomPublic {
     /// `in_person`, `draft` | `confirmed`, and the place of a حضوري series.
     #[sqlx(default)]
     pub course_id: Option<Uuid>,
+    /// AF-046: the Arabic name of that مقرر.
+    #[sqlx(default)]
+    pub course_name: Option<String>,
     #[sqlx(default)]
     pub delivery_mode: Option<String>,
     #[sqlx(default)]
@@ -335,6 +338,9 @@ pub struct SessionPublic {
     pub delivery_mode: Option<String>,
     #[sqlx(default)]
     pub course_id: Option<Uuid>,
+    /// AF-046: the Arabic name of that مقرر.
+    #[sqlx(default)]
+    pub course_name: Option<String>,
     #[sqlx(default)]
     pub place_name: Option<String>,
     /// AF-030: the حلقة or its series has a pasted Meet link (the link itself

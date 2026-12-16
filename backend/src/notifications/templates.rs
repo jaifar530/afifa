@@ -1046,25 +1046,40 @@ fn render_arm(template_key: &str, locale: &str, vars: &TemplateVars) -> Rendered
         // AF-024 phase B: the launch e-mail of a مقرر to an أميرة (R2, D21,
         // D26), and a changed place of a حضوري حلقة to its students (R5, D5).
         "course_launch" => {
+            // AF-046 (build notes 1.3): the sentence about last year only for
+            // a مقرر copied from an earlier one (`cloned` set).
+            let cloned = vars.values.get("cloned").is_some_and(|v| !v.is_empty());
             let (subject, heading, p1, p2, cta_label) = match locale {
                 "ar" => (
                     "مقرر «{{course_name}}»: أضيفي حلقاتك",
                     "السلام عليكم {{name}}",
-                    "بدأ الإعداد لمقرر «{{course_name}}» ({{academic_year}}). نرجو أن تضيفي سلاسل حلقاتك الأسبوعية: اليوم والوقت، عن بُعد أو حضوري ومكانه، أو أن تراجعي ما نُسخ لكِ من العام السابق وتؤكديه.",
+                    if cloned {
+                        "بدأ الإعداد لمقرر «{{course_name}}» ({{academic_year}}). نرجو أن تضيفي سلاسل حلقاتك الأسبوعية: اليوم والوقت، عن بُعد أو حضوري ومكانه، أو أن تراجعي ما نُسخ لكِ من العام السابق وتؤكديه."
+                    } else {
+                        "بدأ الإعداد لمقرر «{{course_name}}» ({{academic_year}}). نرجو أن تضيفي سلاسل حلقاتك الأسبوعية: اليوم والوقت، عن بُعد أو حضوري ومكانه."
+                    },
                     "آخر يوم لإضافة سلاسلك بنفسك: {{last_day}}. بعد بدء التسجيل تُضاف السلسلة الجديدة عن طريق مشرفتك.",
                     "أضيفي حلقاتك",
                 ),
                 "fr" => (
                     "Cours « {{course_name}} » : ajoutez vos séries",
                     "Assalamou alaykoum {{name}}",
-                    "La préparation du cours « {{course_name}} » ({{academic_year}}) commence. Merci d'ajouter vos séries hebdomadaires (jour et heure, en ligne ou en présentiel avec le lieu), ou de vérifier et confirmer celles copiées de l'année précédente.",
+                    if cloned {
+                        "La préparation du cours « {{course_name}} » ({{academic_year}}) commence. Merci d'ajouter vos séries hebdomadaires (jour et heure, en ligne ou en présentiel avec le lieu), ou de vérifier et confirmer celles copiées de l'année précédente."
+                    } else {
+                        "La préparation du cours « {{course_name}} » ({{academic_year}}) commence. Merci d'ajouter vos séries hebdomadaires (jour et heure, en ligne ou en présentiel avec le lieu)."
+                    },
                     "Dernier jour pour ajouter vos séries vous-même : {{last_day}}. Après l'ouverture des inscriptions, une nouvelle série est ajoutée par votre superviseure.",
                     "Ajouter mes séries",
                 ),
                 _ => (
                     "Course \"{{course_name}}\": add your series",
                     "Assalamu alaykum {{name}}",
-                    "Preparation of the course \"{{course_name}}\" ({{academic_year}}) has started. Please add your weekly series (day and time, online or in person with its place), or review and confirm the ones copied from last year.",
+                    if cloned {
+                        "Preparation of the course \"{{course_name}}\" ({{academic_year}}) has started. Please add your weekly series (day and time, online or in person with its place), or review and confirm the ones copied from last year."
+                    } else {
+                        "Preparation of the course \"{{course_name}}\" ({{academic_year}}) has started. Please add your weekly series (day and time, online or in person with its place)."
+                    },
                     "Last day to add your series yourself: {{last_day}}. After registration opens, a new series is added by your supervisor.",
                     "Add my series",
                 ),

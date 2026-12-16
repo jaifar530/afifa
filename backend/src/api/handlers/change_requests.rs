@@ -65,7 +65,7 @@ use crate::in_app;
 use crate::notifications::course_jobs::{notice_target, NoticeTarget};
 
 const REQUEST_SELECT: &str = "SELECT q.id, q.room_id, r.name AS room_name, r.teacher_id, t.name AS teacher_name, \
-     r.timezone, r.course_id, q.session_id, s.sequence_no, s.title AS session_title, \
+     r.timezone, r.course_id, c.name_ar AS course_name, q.session_id, s.sequence_no, s.title AS session_title, \
      s.scheduled_at AS session_at, s.status::text AS session_status, q.scope, q.kind, q.proposed_date, \
      q.proposed_weekday, q.proposed_start_minute, q.proposed_at, q.original_at, q.original_weekday, \
      q.original_start_minute, q.reason, q.status, q.requested_by, q.decided_by, d.name AS decided_by_name, \
@@ -110,6 +110,8 @@ pub struct RequestRow {
     pub teacher_name: String,
     pub timezone: String,
     pub course_id: Option<Uuid>,
+    /// AF-046: the Arabic name of the مقرر.
+    pub course_name: String,
     pub session_id: Option<Uuid>,
     pub sequence_no: Option<i32>,
     pub session_title: Option<String>,
@@ -1049,16 +1051,20 @@ pub async fn preview(
 }
 
 /// `GET /api/me/change-requests`: the أميرة's own requests, newest first.
+/// AF-046: `?course_id=` keeps one مقرر.
 pub async fn my_requests(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
+    Query(q): Query<ListQuery>,
 ) -> Result<Json<Vec<RequestView>>, CodedError> {
     no_students(&auth)?;
     let actor = auth.actor();
     let rows: Vec<RequestRow> = sqlx::query_as(&format!(
-        "{REQUEST_SELECT} AND r.teacher_id = $1 ORDER BY q.created_at DESC LIMIT 300"
+        "{REQUEST_SELECT} AND r.teacher_id = $1 AND ($2::uuid IS NULL OR r.course_id = $2) \
+         ORDER BY q.created_at DESC LIMIT 300"
     ))
     .bind(auth.id)
+    .bind(q.course_id)
     .fetch_all(&state.db)
     .await?;
     let switches = Switches::load(&state.db).await?;
@@ -1069,6 +1075,8 @@ pub async fn my_requests(
 #[derive(Deserialize, Default)]
 pub struct ListQuery {
     pub status: Option<String>,
+    /// AF-046: only the requests of one مقرر.
+    pub course_id: Option<Uuid>,
 }
 
 /// `GET /api/change-requests?status=pending|decided|all`: the requests the
@@ -1090,6 +1098,10 @@ pub async fn list_to_decide(
         }
         "all" => {}
         _ => return Err(err(StatusCode::BAD_REQUEST, "invalid_filter")),
+    }
+    if let Some(course_id) = q.course_id {
+        qb.push(" AND r.course_id = ");
+        qb.push_bind(course_id);
     }
     qb.push(" AND ");
     authz::push_teacher_in_scope(&mut qb, actor, "r.teacher_id");
