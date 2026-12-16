@@ -1770,6 +1770,9 @@ async fn t_course_on_rows_and_filters() {
     let y = year_text();
     let a = f.open_course("سورة الأنبياء", &y).await;
     let b = f.open_course("سورة الحج", &y).await;
+    // AF-046 phase B2: T1 teaches in both courses of the year, so the limit
+    // of مقررات (default 1) is raised for this test.
+    f.set_setting("courses.teacher_course_limit", json!(2)).await;
     let ra = f.series(a, f.t1, 6, 20 * 60).await;
     let rb = f.series(b, f.t1, 1, 18 * 60).await;
 
