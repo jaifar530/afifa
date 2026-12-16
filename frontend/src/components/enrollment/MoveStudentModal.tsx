@@ -5,6 +5,9 @@
 // the admin's `supervisor_manage` switch is on. The list holds only the
 // halaqat where the server says she may (`enrollment_move` in a halaqah's
 // `capabilities`), the same teacher's first.
+// AF-046 (build notes 1.8 W1): when the targets span more than one مقرر they
+// are grouped by مقرر (hers first), and choosing a series of another مقرر shows
+// the warning that her attendance share starts again there.
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,6 +26,38 @@ export function moveTargets(rooms: Room[], from: Pick<Room, "id" | "teacher_id">
     sameTeacher: allowed.filter((r) => r.teacher_id === from.teacher_id),
     others: allowed.filter((r) => r.teacher_id !== from.teacher_id),
   };
+}
+
+export interface MoveGroup {
+  courseId: string | null;
+  courseName: string | null;
+  current: boolean;
+  rooms: Room[];
+}
+
+/** AF-046: the targets by مقرر (hers first, free halaqat last), each keeping
+ * the same teacher's first; null when every target is in her مقرر. */
+export function moveGroups(
+  rooms: Room[],
+  from: Pick<Room, "id" | "teacher_id" | "course_id">,
+  user: User | null,
+): MoveGroup[] | null {
+  const { sameTeacher, others } = moveTargets(rooms, from, user);
+  const all = [...sameTeacher, ...others];
+  const here = from.course_id ?? null;
+  if (all.every((r) => (r.course_id ?? null) === here)) return null;
+  const groups = new Map<string | null, MoveGroup>();
+  groups.set(here, { courseId: here, courseName: null, current: true, rooms: [] });
+  for (const r of all) {
+    const id = r.course_id ?? null;
+    const g = groups.get(id) ?? { courseId: id, courseName: null, current: false, rooms: [] };
+    g.courseName = g.courseName ?? r.course_name ?? null;
+    g.rooms.push(r);
+    groups.set(id, g);
+  }
+  const list = [...groups.values()].filter((g) => g.rooms.length > 0);
+  const order = (g: MoveGroup) => (g.current ? 0 : g.courseId === null ? 2 : 1);
+  return list.sort((a, b) => order(a) - order(b));
 }
 
 interface MoveStudentModalProps {
@@ -44,6 +79,9 @@ export function MoveStudentModal({ open, room, user, enrollment, onClose, onMove
     [roomsQuery.data, room, user],
   );
   const byId = useMemo(() => new Map([...sameTeacher, ...others].map((r) => [r.id, r])), [sameTeacher, others]);
+  const groups = useMemo(() => moveGroups(roomsQuery.data ?? [], room, user), [roomsQuery.data, room, user]);
+  const chosen = target ? byId.get(target) : undefined;
+  const courseChanged = !!chosen && (chosen.course_id ?? null) !== (room.course_id ?? null);
 
   const move = useMoveEnrollment(
     room.id,
@@ -100,15 +138,39 @@ export function MoveStudentModal({ open, room, user, enrollment, onClose, onMove
             data-testid="move-target"
           >
             <option value="">{t("enrollment.move.choose")}</option>
-            {sameTeacher.length > 0 ? (
-              <optgroup label={t("enrollment.move.sameTeacher")}>{sameTeacher.map(option)}</optgroup>
-            ) : null}
-            {others.length > 0 ? (
-              <optgroup label={t("enrollment.move.otherTeachers")}>{others.map(option)}</optgroup>
-            ) : null}
+            {groups ? (
+              groups.map((g) => (
+                <optgroup
+                  key={g.courseId ?? "none"}
+                  label={
+                    g.courseId === null
+                      ? t("enrollment.move.noCourse")
+                      : t(g.current ? "enrollment.move.courseGroupCurrent" : "enrollment.move.courseGroup", {
+                          course: g.courseName ?? room.course_name ?? "—",
+                        })
+                  }
+                >
+                  {g.rooms.map(option)}
+                </optgroup>
+              ))
+            ) : (
+              <>
+                {sameTeacher.length > 0 ? (
+                  <optgroup label={t("enrollment.move.sameTeacher")}>{sameTeacher.map(option)}</optgroup>
+                ) : null}
+                {others.length > 0 ? (
+                  <optgroup label={t("enrollment.move.otherTeachers")}>{others.map(option)}</optgroup>
+                ) : null}
+              </>
+            )}
           </select>
         </label>
       )}
+      {courseChanged ? (
+        <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="note" data-testid="move-course-changed">
+          {t("enrollment.move.courseChanged")}
+        </p>
+      ) : null}
       {error ? (
         <p className="mb-4 text-center text-sm text-red-600" role="alert">
           {error}

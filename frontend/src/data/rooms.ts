@@ -450,6 +450,8 @@ export interface MovedEnrollment {
   student_id: string;
   student_name: string;
   enrolled_at: string;
+  /** AF-046: the move crossed into another مقرر of the year. */
+  course_changed?: boolean;
 }
 
 /**
