@@ -2046,3 +2046,69 @@ async fn t_course_totals() {
     );
     clean(&f.pool).await;
 }
+
+/// Phase R (plan M8a): a student's open course carries `earlier_year`, the
+/// latest earlier year in which she held an approved seat in a course it was
+/// copied from (followed back through `cloned_from_id`); null when she did
+/// not, or for a course not copied; absent for staff.
+#[tokio::test]
+async fn t_open_courses_earlier_year() {
+    let Some(f) = Fx::new().await else { return };
+    let _g = lock().lock().await;
+    clean(&f.pool).await;
+    let (y_old, y_mid, y_new) = (year_text(), year_text(), year_text());
+    // Last-but-one year: her seat in «سورة مريم».
+    let old = f.open_course("سورة مريم", &y_old).await;
+    let room = f.series(old, f.a, f.t1, 0, 600, false).await;
+    let st = f.student().await;
+    let r = f
+        .post(&format!("/api/series/{room}/subscribe"), json!({}), st)
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    // Then the course and its copy of last year end; this year's copies it.
+    let mid = f.open_course("سورة مريم", &y_mid).await;
+    let now = Utc::now();
+    for (c, years) in [(old, 2), (mid, 1)] {
+        sqlx::query(
+            "UPDATE courses SET registration_opens_at = $2, registration_closes_at = $3, \
+             teaching_starts_on = $4, teaching_ends_on = $5 WHERE id = $1",
+        )
+        .bind(c)
+        .bind(now - Duration::days(365 * years + 30))
+        .bind(now - Duration::days(365 * years + 20))
+        .bind(today() - Duration::days(365 * years + 10))
+        .bind(today() - Duration::days(365 * years - 50))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+    let new = f.open_course("سورة مريم", &y_new).await;
+    let fresh = f.open_course("سورة يس", &y_new).await;
+    for (c, from) in [(mid, old), (new, mid)] {
+        sqlx::query("UPDATE courses SET cloned_from_id = $2 WHERE id = $1")
+            .bind(c)
+            .bind(from)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    let entry = |r: &Reply, course: Uuid| -> Value {
+        r.json["courses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == json!(course))
+            .unwrap_or_else(|| panic!("{course} not open: {}", r.text))
+            .clone()
+    };
+    let r = f.get("/api/courses/open", st).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(entry(&r, new)["earlier_year"], json!(y_old), "{}", r.text);
+    assert_eq!(entry(&r, fresh)["earlier_year"], Value::Null);
+    let other = f.student().await;
+    let r = f.get("/api/courses/open", other).await;
+    assert_eq!(entry(&r, new)["earlier_year"], Value::Null);
+    let r = f.get("/api/courses/open", f.a).await;
+    assert!(entry(&r, new).get("earlier_year").is_none(), "{}", r.text);
+    clean(&f.pool).await;
+}

@@ -1432,6 +1432,11 @@ pub struct OpenCourse {
     /// A student: her seat in another course of the same year, or null.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub year_seat: Option<Option<courses::registration::OtherSeat>>,
+    /// Phase R (plan M8a), a student: the name of the latest earlier year in
+    /// which she held an approved seat in a course this one was copied from
+    /// (`cloned_from_id`, followed back), or null. Information only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub earlier_year: Option<Option<String>>,
     /// A teaching account: her active series in this course.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub my_series_count: Option<i64>,
@@ -1440,6 +1445,20 @@ pub struct OpenCourse {
     /// a مشرفة, who is not bound). The website hides the add button on it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit_reached: Option<bool>,
+}
+
+/// Phase R (plan M8a): the latest earlier year (not `course`'s) in which the
+/// student held an approved seat in a course that `course` was copied from,
+/// following `cloned_from_id` back (at most 20 steps).
+async fn earlier_year_of(conn: &mut PgConnection, student_id: Uuid, course: &Course) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "WITH RECURSIVE back(id, depth) AS (            SELECT c.cloned_from_id, 1 FROM courses c WHERE c.id = $1 AND c.cloned_from_id IS NOT NULL            UNION ALL            SELECT c.cloned_from_id, b.depth + 1 FROM courses c JOIN back b ON c.id = b.id            WHERE c.cloned_from_id IS NOT NULL AND b.depth < 20)          SELECT y.name FROM back b JOIN courses c ON c.id = b.id JOIN academic_years y ON y.id = c.academic_year_id          WHERE c.academic_year_id <> $3 AND EXISTS (SELECT 1 FROM enrollments e JOIN rooms r ON r.id = e.room_id            WHERE r.course_id = c.id AND e.student_id = $2 AND e.status = 'approved')          ORDER BY b.depth LIMIT 1",
+    )
+    .bind(course.id)
+    .bind(student_id)
+    .bind(course.academic_year_id)
+    .fetch_optional(&mut *conn)
+    .await
 }
 
 #[derive(Serialize)]
@@ -1489,6 +1508,7 @@ pub async fn open_courses(
         } else {
             (None, None)
         };
+        let earlier_year = if is_student { Some(earlier_year_of(&mut conn, auth.id, &c).await?) } else { None };
         let my_series_count = if teaching {
             Some(
                 sqlx::query_scalar::<_, i64>(
@@ -1530,6 +1550,7 @@ pub async fn open_courses(
             year_seat,
             my_series_count,
             limit_reached,
+            earlier_year,
         });
     }
     Ok(Json(OpenCourses {
