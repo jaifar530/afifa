@@ -4,27 +4,80 @@
 // current مقرر, the last day she can add, her series and the add form. After
 // registration opens the add form closes for her and her supervisor adds for
 // her (the message says so).
+//
+// AF-046 (build notes 1.8 W2): with more than one open مقرر, one block per
+// مقرر (name, description, teaching dates, last day to add, the lock note, her
+// series and its own add button); blocks she has series in come first;
+// `?course=<id>` scrolls to that block (the launch e-mail's link). An أميرة
+// (role teacher) who already teaches in `teacher_course_limit` مقررات of the
+// year sees «بلغتِ الحدّ…» in the other blocks instead of the add button (a
+// مشرفة who teaches is not bound). With one open مقرر the page is today's.
 
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { SeriesCard } from "../../components/courses/SeriesCard";
-import { SeriesForm } from "../../components/courses/SeriesForm";
-import { courseDay, useCourseSeries, useCurrentCourse } from "../../data/courses";
+import { SeriesForm, type SeriesFormCourse } from "../../components/courses/SeriesForm";
+import {
+  courseDay,
+  courseDescription,
+  courseName,
+  severalOpen,
+  useCourseSeries,
+  useCurrentCourse,
+  useOpenCourses,
+  type Course,
+  type OpenCourse,
+} from "../../data/courses";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { can } from "../../lib/permissions";
+import { DEFAULT_TIMEZONE } from "../../lib/sessionTime";
+import { cn } from "@/lib/utils";
 import { useAuthStore } from "../../stores/authStore";
 import { VideoGuideButton } from "../../components/help/VideoGuideButton";
 
 export function MySeriesPage() {
   const { t } = useTranslation();
+  const open = useOpenCourses();
+  const current = useCurrentCourse();
+  const several = severalOpen(open);
+
+  if (open.isPending) {
+    return (
+      <PageShell helpScreen="my-series" title={t("courses.mySeries.title")} description={t("courses.mySeries.description")}>
+        <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
+      </PageShell>
+    );
+  }
+  if (several && open.data) {
+    return (
+      <PageShell
+        helpScreen="my-series"
+        title={t("courses.mySeries.title")}
+        description={t("courses.mySeries.severalDescription")}
+        contentClassName="space-y-6"
+      >
+        <SeveralCourses
+          courses={several}
+          limit={open.data.teacher_course_limit}
+          approval={open.data.series_approval}
+          current={current.data?.course ?? null}
+        />
+      </PageShell>
+    );
+  }
+  return <OneCourse current={current} />;
+}
+
+/** Today's page: the current مقرر. */
+function OneCourse({ current }: { current: ReturnType<typeof useCurrentCourse> }) {
+  const { t } = useTranslation();
   const { medium } = useLocaleDate();
   const user = useAuthStore((s) => s.user);
-  const current = useCurrentCourse();
   const course = current.data?.course ?? null;
   const series = useCourseSeries(course?.id, user?.id);
   const [adding, setAdding] = useState(false);
@@ -58,20 +111,7 @@ export function MySeriesPage() {
                 <dd className="font-semibold">{medium(courseDay(course.last_day_to_add))}</dd>
               </div>
             </dl>
-            {closed ? (
-              <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="note" data-testid="add-closed">
-                {t("courses.mySeries.closed")}
-                {can(user, "change_request_create") ? (
-                  <>
-                    {" "}
-                    {t("courses.mySeries.closedRequests")}{" "}
-                    <Link className="font-semibold underline underline-offset-2" to="/my-change-requests">
-                      {t("changeRequests.nav.mine")}
-                    </Link>
-                  </>
-                ) : null}
-              </p>
-            ) : null}
+            {closed ? <ClosedNote /> : null}
           </PageCard>
 
           <section>
@@ -107,5 +147,175 @@ export function MySeriesPage() {
         </>
       )}
     </PageShell>
+  );
+}
+
+/** «إضافة سلسلة جديدة بعد بدء التسجيل تتم عن طريق مشرفتكِ» (+ the requests link). */
+function ClosedNote() {
+  const { t } = useTranslation();
+  const user = useAuthStore((s) => s.user);
+  return (
+    <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="note" data-testid="add-closed">
+      {t("courses.mySeries.closed")}
+      {can(user, "change_request_create") ? (
+        <>
+          {" "}
+          {t("courses.mySeries.closedRequests")}{" "}
+          <Link className="font-semibold underline underline-offset-2" to="/my-change-requests">
+            {t("changeRequests.nav.mine")}
+          </Link>
+        </>
+      ) : null}
+    </p>
+  );
+}
+
+/** How many open مقررات of `course`'s year she teaches in, this one left out. */
+function otherCoursesTaught(course: OpenCourse, all: OpenCourse[]): number {
+  return all.filter(
+    (c) => c.id !== course.id && c.academic_year_id === course.academic_year_id && (c.my_series_count ?? 0) > 0,
+  ).length;
+}
+
+function SeveralCourses({
+  courses,
+  limit,
+  approval,
+  current,
+}: {
+  courses: OpenCourse[];
+  limit: number;
+  approval: boolean;
+  current: Course | null;
+}) {
+  const { t } = useTranslation();
+  const user = useAuthStore((s) => s.user);
+  const [params] = useSearchParams();
+  const target = params.get("course");
+  // Blocks with her series first; otherwise the server's order.
+  const ordered = useMemo(
+    () =>
+      courses
+        .map((c, i) => ({ c, i }))
+        .sort((a, b) => Number((b.c.my_series_count ?? 0) > 0) - Number((a.c.my_series_count ?? 0) > 0) || a.i - b.i)
+        .map((x) => x.c),
+    [courses],
+  );
+  // The limit binds the role «الأميرة» only.
+  const bound = user?.role === "teacher";
+
+  useEffect(() => {
+    if (!target) return;
+    const el = document.getElementById(`course-block-${target}`);
+    if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [target]);
+
+  return (
+    <>
+      {approval && bound ? (
+        <p className="rounded-xl bg-sky-50 p-3 text-sm text-sky-950" role="note" data-testid="approval-on">
+          {t("courses.mySeries.approvalOn")}
+        </p>
+      ) : null}
+      {ordered.map((c) => (
+        <CourseBlock
+          key={c.id}
+          course={c}
+          full={current && current.id === c.id ? current : null}
+          reached={bound && (c.my_series_count ?? 0) === 0 && otherCoursesTaught(c, courses) >= limit}
+          limit={limit}
+          highlighted={target === c.id}
+        />
+      ))}
+    </>
+  );
+}
+
+function CourseBlock({
+  course,
+  full,
+  reached,
+  limit,
+  highlighted,
+}: {
+  course: OpenCourse;
+  /** The same مقرر from `courses/current` (zone and default length), when it is that one. */
+  full: Course | null;
+  reached: boolean;
+  limit: number;
+  highlighted: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language || "ar";
+  const { medium } = useLocaleDate();
+  const user = useAuthStore((s) => s.user);
+  const series = useCourseSeries(course.id, user?.id);
+  const [adding, setAdding] = useState(false);
+  const closed = course.teacher_add_closed && user?.role === "teacher";
+  const readOnly = course.state === "finished" || course.state === "archived";
+  const description = courseDescription(course, lang);
+  const items = series.data ?? [];
+  // The open list has no zone or default length: her series' zone, else
+  // Muscat; the length is the server's until she changes it.
+  const formCourse: SeriesFormCourse = full
+    ? { id: full.id, timezone: full.timezone, default_duration_minutes: full.default_duration_minutes }
+    : { id: course.id, timezone: items[0]?.timezone ?? DEFAULT_TIMEZONE, default_duration_minutes: null };
+
+  return (
+    <PageCard
+      id={`course-block-${course.id}`}
+      data-testid={`course-block-${course.id}`}
+      className={cn("scroll-mt-20", highlighted && "ring-2 ring-[var(--color-primary)]/40")}
+    >
+      <h2 className="break-words text-lg font-semibold text-[var(--color-text)]">{courseName(course, lang)}</h2>
+      {description ? <p className="mt-1 break-words text-sm text-[var(--color-text-muted)]">{description}</p> : null}
+      <dl className="mt-2 grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
+        <div className="flex flex-wrap gap-2">
+          <dt className="text-[var(--color-text-muted)]">{t("courses.fields.teaching")}</dt>
+          <dd>
+            {medium(courseDay(course.teaching_starts_on))} – {medium(courseDay(course.teaching_ends_on))}
+          </dd>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <dt className="text-[var(--color-text-muted)]">{t("courses.mySeries.lastDay")}</dt>
+          <dd className="font-semibold">{medium(courseDay(course.last_day_to_add))}</dd>
+        </div>
+      </dl>
+      {closed ? <ClosedNote /> : null}
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-base font-semibold text-[var(--color-text)]">{t("courses.mySeries.blockMine")}</h3>
+        {!closed && !readOnly && !adding && !reached ? (
+          <Button type="button" onClick={() => setAdding(true)} data-testid={`add-series-${course.id}`}>
+            {t("courses.series.addNew")}
+          </Button>
+        ) : null}
+      </div>
+      {!closed && !readOnly && reached ? (
+        <div className="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="note" data-testid={`limit-reached-${course.id}`}>
+          <p className="font-medium">{t("courses.mySeries.limitReached")}</p>
+          <p className="mt-1 text-xs">{t("courses.mySeries.limitHint", { limit })}</p>
+        </div>
+      ) : null}
+      {adding ? (
+        <div className="mt-3 rounded-xl border border-gray-100 p-3">
+          <div className="mb-2 flex justify-end">
+            <VideoGuideButton screen="my-series#form" compact />
+          </div>
+          <SeriesForm course={formCourse} onDone={() => setAdding(false)} onCancel={() => setAdding(false)} />
+        </div>
+      ) : null}
+      {series.isPending ? (
+        <p className="mt-3 text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
+      ) : items.length === 0 ? (
+        <p className="mt-3 text-sm text-[var(--color-text-muted)]">{t("courses.mySeries.none")}</p>
+      ) : (
+        <ul className="mt-3 space-y-3">
+          {items.map((s) => (
+            <SeriesCard key={s.id} series={s} />
+          ))}
+        </ul>
+      )}
+    </PageCard>
   );
 }
