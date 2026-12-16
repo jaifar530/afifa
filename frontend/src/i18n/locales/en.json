@@ -4514,7 +4514,7 @@
         },
         "assign": {
           "title": "Assign the teachers to their supervisors",
-          "count": "Teachers without a supervisor: {{n}}",
+          "count": "Teachers not assigned yet: {{n}}",
           "action": "Open the supervision board"
         },
         "afterCourse": "After the course is published.",
@@ -4555,7 +4555,6 @@
     "empty": {
       "backHome": "Back to home",
       "chooseNoCourse": "When this year's course opens you will find the series here to choose from. Nothing is needed from you now.",
-      "mySeriesNoneTitle": "You have not added a series yet",
       "mySeriesNone": "Pick the day and the time; all the sessions of the course are made for you.",
       "calendarStudent": "Your session times appear here after you choose your series.",
       "calendarTeacher": "Your sessions appear here after you add your series in \"Add your sessions\".",

@@ -274,4 +274,11 @@ describe("ChooseSeriesPage", () => {
     renderPage();
     expect(await screen.findByText("courses.choose.noCourse")).toBeInTheDocument();
   });
+
+  it("AF-050: no current course: nothing is asked of her now, and a way back home", async () => {
+    answer = base({ course: null, window: null, series: [], total: 0 });
+    renderPage();
+    expect(await screen.findByText("guidance.empty.chooseNoCourse")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "guidance.empty.backHome" })).toHaveAttribute("href", "/");
+  });
 });

@@ -21,11 +21,13 @@ import { CourseChip } from "../../components/courses/CourseChip";
 import { cn } from "@/lib/utils";
 import { formatAgeMinutes, formatDayTime } from "../../components/attendance/format";
 import { sheetLabel } from "../../components/attendance/AttendanceSheetPanel";
+import { useGuidance } from "../../data/guidance";
 
 export function AttendanceOpenPage() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "ar";
   const open = useOpenAttendance();
+  const guidance = useGuidance();
   const several = severalOpen(useOpenCourses());
   // null: the server's default (the current مقرر), as today.
   const [courseId, setCourseId] = useState<string | null>(null);
@@ -33,6 +35,8 @@ export function AttendanceOpenPage() {
   const groups = groupByTeacher(open.data ?? []);
   const ov = overview.data;
 
+  const facts = guidance.data ?? null;
+  const nothingHeldYet = !!facts?.scope && facts.scope.sessions_completed === 0;
   return (
     <PageShell
       helpScreen="attendance-open" title={t("attendance.open.title")} description={t("attendance.open.subtitle")} contentClassName="space-y-6">
@@ -49,6 +53,8 @@ export function AttendanceOpenPage() {
             className="mt-2 border-0 bg-transparent py-8"
             icon={<ClipboardCheck className="h-10 w-10" />}
             title={t("attendance.open.empty")}
+            // AF-050 (plan 4.6): before any حلقة has ended, "nothing open" is not "all done".
+            description={nothingHeldYet ? t("guidance.empty.attendanceNothingYet") : undefined}
           />
         ) : (
           <div className="mt-3 space-y-4" data-testid="open-groups">

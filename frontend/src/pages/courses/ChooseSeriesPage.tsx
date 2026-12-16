@@ -276,7 +276,12 @@ function ChoiceList({ courseId, picked }: { courseId: string | null; picked?: Op
           {t("courses.loadError")}
         </p>
       ) : !data.course ? (
-        <EmptyState title={t("courses.choose.noCourse")} description={t("courses.choose.noCourseHint")} />
+        // AF-050 (plan 4.6): what she does meanwhile (nothing), and a way back.
+        <EmptyState
+          title={t("courses.choose.noCourse")}
+          description={t("guidance.empty.chooseNoCourse")}
+          primaryAction={{ label: t("guidance.empty.backHome"), to: "/" }}
+        />
       ) : (
         <>
           <WindowCard data={data} userTz={user?.timezone} locale={locale} />

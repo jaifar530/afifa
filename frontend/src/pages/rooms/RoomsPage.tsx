@@ -9,6 +9,7 @@ import { userFacingApiError } from "../../lib/api";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import type { HalaqahType, Room, User } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
+import { useGuidance } from "../../data/guidance";
 import { can, roomCan } from "../../lib/permissions";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -37,6 +38,9 @@ export function RoomsPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const user = useAuthStore((s) => s.user);
+  // AF-050 (plan 4.6): a student without a seat takes it in «اختاري حلقتكِ», not here.
+  const guidance = useGuidance().data ?? null;
+  const studentWithoutSeat = !!guidance?.student && guidance.student.rooms === 0;
   // AF-019: every halaqah in scope (archive links); joins halaqat (status tabs).
   const seesAllRooms = can(user, "scope_all");
   const joinsRooms = can(user, "room_join");
@@ -200,6 +204,17 @@ export function RoomsPage() {
       );
     }
 
+    if (joinsRooms && myStatusFilter === "approved" && rooms.length === 0 && studentWithoutSeat) {
+      return (
+        <EmptyState
+          icon={<DoorOpen className="h-12 w-12" />}
+          title={t("guidance.empty.roomsStudentTitle")}
+          description={t("guidance.empty.roomsStudent")}
+          primaryAction={{ label: t("courses.nav.choose"), to: "/choose-series" }}
+        />
+      );
+    }
+
     if (joinsRooms && myStatusFilter === "approved" && rooms.length === 0) {
       return (
         <EmptyState
@@ -288,7 +303,8 @@ export function RoomsPage() {
             size="large"
             icon={<DoorOpen className="h-16 w-16" />}
             title={t("rooms.emptyAdminTitle")}
-            description={t("rooms.emptyAdminDescription")}
+            description={guidance ? t("guidance.empty.roomsStaff") : t("rooms.emptyAdminDescription")}
+            primaryAction={guidance ? { label: t("courses.nav.courses"), to: "/admin/courses" } : undefined}
           />
         );
       }
@@ -299,11 +315,13 @@ export function RoomsPage() {
             size="large"
             icon={<DoorOpen className="h-16 w-16" />}
             title={t("rooms.emptyTeacherTitle")}
-            description={t("rooms.emptyTeacherDescription")}
-            primaryAction={{
-              label: t("rooms.addRoom"),
-              onClick: openCreate,
-            }}
+            description={guidance ? t("guidance.empty.roomsTeacher") : t("rooms.emptyTeacherDescription")}
+            primaryAction={
+              guidance
+                ? { label: t("guidance.steps.teacher.series.action"), to: "/my-series" }
+                : { label: t("rooms.addRoom"), onClick: openCreate }
+            }
+            secondaryAction={guidance ? { label: t("rooms.addRoom"), onClick: openCreate } : undefined}
           />
         );
       }
@@ -312,8 +330,9 @@ export function RoomsPage() {
         <EmptyState
           size="large"
           icon={<DoorOpen className="h-16 w-16" />}
-          title={t("rooms.emptyStudentTitle")}
-          description={t("rooms.emptyStudentDescription")}
+          title={studentWithoutSeat ? t("guidance.empty.roomsStudentTitle") : t("rooms.emptyStudentTitle")}
+          description={studentWithoutSeat ? t("guidance.empty.roomsStudent") : t("rooms.emptyStudentDescription")}
+          primaryAction={studentWithoutSeat ? { label: t("courses.nav.choose"), to: "/choose-series" } : undefined}
         />
       );
     }

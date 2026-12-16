@@ -105,7 +105,8 @@ function MyCertificatesList() {
       <EmptyState
         icon={<Award className="text-[var(--color-gold)]" />}
         title={t("certificates.mine.empty")}
-        description={t("certificates.mine.emptyHint")}
+        // AF-050 (plan 4.6): since AF-047 she sees it when it is handed over, not when issued.
+        description={t("guidance.empty.certificatesStudent")}
       />
     );
   }

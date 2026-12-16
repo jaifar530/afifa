@@ -11,6 +11,7 @@ import type {
   RecitationPublic,
 } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
+import { useGuidance } from "../../data/guidance";
 import { can, canWriteRecord } from "../../lib/permissions";
 import { Button } from "../../components/ui/Button";
 import { FormSelect } from "../../components/ui/select";
@@ -43,6 +44,10 @@ export function RecitationsPage() {
   const { t, i18n } = useTranslation();
   const { medium } = useLocaleDate();
   const user = useAuthStore((s) => s.user);
+  // AF-050 (plan 4.6): «إضافة تلاوة» on the empty page only once she has students.
+  const guidance = useGuidance().data ?? null;
+  const hasStudentsToRecord =
+    !guidance || Math.max(guidance.teaching?.students ?? 0, guidance.scope?.students ?? 0) > 0;
   const loc = i18n.language === "ar" ? "ar" : i18n.language === "fr" ? "fr" : "en";
 
   const [surahFilter, setSurahFilter] = useState<number | "">("");
@@ -454,7 +459,9 @@ export function RecitationsPage() {
           title={ownRecordsOnly ? t("recitations.emptyStudentTitle") : t("recitations.emptyTeacherTitle")}
           description={ownRecordsOnly ? t("recitations.emptyStudentDescription") : t("recitations.emptyTeacherDescription")}
           primaryAction={
-            canAdd ? { label: t("recitations.addRecitation"), onClick: () => setFormOpen(true) } : undefined
+            canAdd && hasStudentsToRecord
+              ? { label: t("recitations.addRecitation"), onClick: () => setFormOpen(true) }
+              : undefined
           }
         />
       ) : rows.length === 0 && hasAnyFilter ? (

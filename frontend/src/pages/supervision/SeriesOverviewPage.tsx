@@ -200,6 +200,19 @@ export function SeriesOverviewPage() {
                 className="border-0 bg-transparent py-8"
                 icon={<ClipboardList className="h-10 w-10" />}
                 title={data.year ? t("courses.overview.empty") : t("courses.overview.noYear")}
+                // AF-050 (plan 4.6): what comes next, and for staff where to do it.
+                description={
+                  data.year
+                    ? t(canPickYear ? "guidance.empty.overviewNoTeachersStaff" : "guidance.empty.overviewNoTeachersSupervisor")
+                    : t(canPickYear ? "guidance.empty.overviewNoCourseStaff" : "guidance.empty.overviewNoCourseSupervisor")
+                }
+                primaryAction={
+                  canPickYear
+                    ? data.year
+                      ? { label: t("users.staffInvite.open"), to: "/users?invite=1" }
+                      : { label: t("courses.nav.courses"), to: "/admin/courses" }
+                    : undefined
+                }
               />
             </PageCard>
           ) : teachers.length === 0 ? (

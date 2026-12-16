@@ -4514,7 +4514,7 @@
         },
         "assign": {
           "title": "Attribuez les enseignantes à leurs superviseures",
-          "count": "Enseignantes sans superviseure : {{n}}",
+          "count": "Enseignantes pas encore attribuées : {{n}}",
           "action": "Ouvrir le tableau de supervision"
         },
         "afterCourse": "Après la publication du cours.",
@@ -4555,7 +4555,6 @@
     "empty": {
       "backHome": "Retour à l'accueil",
       "chooseNoCourse": "À l'ouverture du cours de l'année, vous trouverez ici les séries à choisir. Rien n'est demandé pour le moment.",
-      "mySeriesNoneTitle": "Vous n'avez pas encore ajouté de série",
       "mySeriesNone": "Choisissez le jour et l'heure ; toutes les séances du cours sont créées pour vous.",
       "calendarStudent": "Vos horaires apparaissent ici après le choix de votre série.",
       "calendarTeacher": "Vos séances apparaissent ici après l'ajout de votre série dans « Ajoutez vos séances ».",

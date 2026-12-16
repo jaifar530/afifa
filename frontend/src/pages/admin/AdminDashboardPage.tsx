@@ -23,6 +23,7 @@ import {
 import { getCountryName } from "../../data/countries";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 import { getSurahName } from "../../lib/quranService";
+import { useGuidance } from "../../data/guidance";
 
 function flagEmoji(code: string): string {
   if (!code || code === "unknown" || code.length !== 2) return "";
@@ -44,6 +45,10 @@ const loginColorMap: Record<string, string> = {
 
 export function AdminDashboardPage() {
   const { t, i18n } = useTranslation();
+  // AF-050: no حلقة and no student yet (facts of GET /api/me/guidance).
+  const guidanceFacts = useGuidance().data ?? null;
+  const analyticsEmpty =
+    !!guidanceFacts && (guidanceFacts.scope?.sessions ?? 0) === 0 && (guidanceFacts.platform?.students ?? 0) === 0;
   const [days, setDays] = useState<DashboardRangeDays>(0);
   const locale = intlLocaleForAppLanguage(i18n.language);
   const isRtl = i18n.dir() === "rtl";
@@ -242,6 +247,12 @@ export function AdminDashboardPage() {
       }
       contentClassName="flex flex-col gap-6"
     >
+      {/* AF-050 (plan 4.6): on an empty platform, say why the charts are empty. */}
+      {analyticsEmpty ? (
+        <p className="rounded-xl bg-[var(--color-primary)]/[0.06] p-3 text-sm text-[var(--color-text)]" role="note">
+          {t("guidance.empty.analyticsNothingYet")}
+        </p>
+      ) : null}
       {/* Two rows of KPI cards, then chart sections */}
       {loading ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

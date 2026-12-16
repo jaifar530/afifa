@@ -12,6 +12,8 @@ import { PageCard } from "../layout/PageCard";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { courseErrorKey, usePlaces, useSavePlace, type Place } from "../../data/courses";
+import { can } from "../../lib/permissions";
+import { useAuthStore } from "../../stores/authStore";
 
 const inputClass =
   "w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-base text-[var(--color-text)] md:text-sm";
@@ -111,6 +113,7 @@ function PlaceRow({ place, canManage, onMessage }: { place: Place; canManage: bo
 }
 
 export function PlacesCard() {
+  const forSupervisor = !can(useAuthStore((s) => s.user), "operations_settings");
   const { t } = useTranslation();
   const places = usePlaces();
   const [institution, setInstitution] = useState("");
@@ -200,7 +203,11 @@ export function PlacesCard() {
           ) : null}
 
           {groups.length === 0 ? (
-            <p className="mt-4 text-sm text-[var(--color-text-muted)]">{t("courses.places.empty")}</p>
+            <p className="mt-4 text-sm text-[var(--color-text-muted)]">
+              {t("courses.places.empty")}
+              {/* AF-050 (plan 4.6): a مشرفة's institutions come with her أميرات. */}
+              {forSupervisor ? <> {t("guidance.empty.placesSupervisor")}</> : null}
+            </p>
           ) : (
             <div className="mt-4 space-y-4">
               {groups.map(([code, g]) => (
