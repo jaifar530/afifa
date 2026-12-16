@@ -157,6 +157,7 @@ export function LiveSessionsPage() {
 
   return (
     <PageShell
+      helpScreen="live-sessions"
       title={t("nav.live")}
       description={t("livePage.subtitle")}
       contentClassName="space-y-6"

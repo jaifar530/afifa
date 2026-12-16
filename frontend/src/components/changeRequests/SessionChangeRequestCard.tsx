@@ -25,6 +25,7 @@ import { clockToMinute, minuteToClock } from "../../data/courses";
 import { can } from "../../lib/permissions";
 import { tzCityLabel } from "../../lib/sessionTime";
 import { useAuthStore } from "../../stores/authStore";
+import { VideoGuideButton } from "../help/VideoGuideButton";
 
 export interface ChangeRequestSession {
   id: string;
@@ -96,7 +97,11 @@ export function SessionChangeRequestCard({ session, now = new Date() }: { sessio
   return (
     <PageCard data-testid="session-change-request">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold text-[var(--color-text)]">{t("changeRequests.askTitle")}</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg font-semibold text-[var(--color-text)]">{t("changeRequests.askTitle")}</h2>
+          {/* AF-042 */}
+          <VideoGuideButton screen="session#change-request" compact />
+        </div>
         <Link className="text-sm text-primary underline-offset-2 hover:underline" to="/my-change-requests">
           {t("changeRequests.nav.mine")}
         </Link>

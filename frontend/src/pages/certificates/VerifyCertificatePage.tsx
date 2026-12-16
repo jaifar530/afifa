@@ -18,6 +18,7 @@ import { apiErrorStatus } from "../../lib/certificateErrors";
 import { formatHijriFor, formatIssuedOn, kindLabel, ltr } from "../../lib/certificateFormat";
 import { normalizeSerial, type PublicVerification } from "../../lib/certificates";
 import { certificateKeys } from "../../lib/queryKeys";
+import { VideoGuideButton } from "../../components/help/VideoGuideButton";
 
 /** `<meta name="robots" content="noindex">` while the page is open. */
 function useNoIndex() {
@@ -206,9 +207,12 @@ export function VerifyCertificatePage() {
 
       <main className="mx-auto w-full max-w-2xl space-y-5 px-4 py-6 sm:py-10">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--color-text)] sm:text-3xl" style={{ fontFamily: "var(--font-quran)" }}>
-            {t("certificates.verify.title")}
-          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-bold text-[var(--color-text)] sm:text-3xl" style={{ fontFamily: "var(--font-quran)" }}>
+              {t("certificates.verify.title")}
+            </h1>
+            <VideoGuideButton screen="certificate-verify" />
+          </div>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">{t("certificates.verify.subtitle")}</p>
         </div>
 

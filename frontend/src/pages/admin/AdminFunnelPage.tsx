@@ -83,6 +83,7 @@ export function AdminFunnelPage() {
   if (query.isError && !data) {
     return (
       <PageShell
+        helpScreen="admin-funnel"
         breadcrumb={[{ label: t("adminFunnel.title") }]}
         title={t("adminFunnel.title")}
       >
@@ -96,6 +97,7 @@ export function AdminFunnelPage() {
 
   return (
     <PageShell
+      helpScreen="admin-funnel"
       breadcrumb={[{ label: t("adminFunnel.title") }]}
       title={t("adminFunnel.title")}
       actions={

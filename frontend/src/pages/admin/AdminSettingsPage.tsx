@@ -28,6 +28,7 @@ import { useAuthStore } from "../../stores/authStore";
 import { SwitchRow } from "../../components/admin/SettingSwitchRow";
 import { AdminGoogleSettingsCard } from "../../components/admin/AdminGoogleSettingsCard";
 import { AdminRemindersCard } from "../../components/admin/AdminRemindersCard";
+import { VideoGuideButton } from "../../components/help/VideoGuideButton";
 
 export function AdminSettingsPage() {
   const { t } = useTranslation();
@@ -56,6 +57,7 @@ export function AdminSettingsPage() {
 
   return (
     <PageShell
+      helpScreen="admin-settings"
       breadcrumb={[{ label: t("adminSettings.title") }]}
       title={t("adminSettings.title")}
       description={t("adminSettings.subtitle")}
@@ -177,9 +179,13 @@ function SupportContactCard({ settings }: { settings: AdminSettings }) {
       <form onSubmit={save} noValidate>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="support-switch-label" className="text-base font-semibold text-[var(--color-text)]">
-              {t("adminSettings.supportTitle")}
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 id="support-switch-label" className="text-base font-semibold text-[var(--color-text)]">
+                {t("adminSettings.supportTitle")}
+              </h2>
+              {/* AF-042 */}
+              <VideoGuideButton screen="admin-settings#support" compact />
+            </div>
             <p className="mt-1 text-sm text-[var(--color-text-muted)]">{t("adminSettings.supportHelp")}</p>
           </div>
           <button

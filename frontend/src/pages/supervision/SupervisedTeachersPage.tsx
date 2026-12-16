@@ -28,6 +28,7 @@ export function SupervisedTeachersPage() {
 
   return (
     <PageShell
+      helpScreen="supervision-teachers"
       breadcrumb={[{ label: t("nav.home"), to: "/" }, { label: title }]}
       title={title}
       description={t("supervision.teachers.subtitle")}

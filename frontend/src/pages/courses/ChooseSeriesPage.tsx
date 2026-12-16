@@ -100,7 +100,8 @@ export function ChooseSeriesPage() {
     setFilters((f) => ({ ...f, days: f.days.includes(d) ? f.days.filter((x) => x !== d) : [...f.days, d] }));
 
   return (
-    <PageShell title={t("courses.choose.title")} description={t("courses.choose.description")}>
+    <PageShell
+      helpScreen="choose-series" title={t("courses.choose.title")} description={t("courses.choose.description")}>
       {choice.isPending ? (
         <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
       ) : choice.isError || !data ? (

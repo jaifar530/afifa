@@ -25,6 +25,8 @@ import {
   CalendarClock,
   GraduationCap,
   ListChecks,
+  CirclePlay,
+  Clapperboard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { can, type Permission } from "../../lib/permissions";
@@ -143,6 +145,8 @@ export function AppSidebar({
       places: p.startsWith("/supervision/places"),
       attendanceOpen: p.startsWith("/attendance"),
       changeRequests: p.startsWith("/change-requests"),
+      help: p === "/help",
+      helpAdmin: p.startsWith("/admin/help-videos"),
       myChangeRequests: p.startsWith("/my-change-requests"),
     };
   }, [location.pathname]);
@@ -248,6 +252,8 @@ export function AppSidebar({
           } satisfies NavItem,
         ]
       : []),
+    // AF-042: «فيديوهات الشرح» for every signed-in role, below «شهاداتي».
+    { to: "/help", label: t("help.nav"), icon: CirclePlay, active: navActive.help },
   ];
 
   // AF-019: each admin link shows with the permission its page needs (App.tsx).
@@ -313,6 +319,16 @@ export function AppSidebar({
           label: t("adminSettings.nav"),
           icon: Settings,
           active: navActive.settings,
+        },
+      },
+      {
+        // AF-042: the help videos catalogue.
+        need: "operations_settings",
+        item: {
+          to: "/admin/help-videos",
+          label: t("help.admin.nav"),
+          icon: Clapperboard,
+          active: navActive.helpAdmin,
         },
       },
       {

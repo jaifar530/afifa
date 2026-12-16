@@ -105,6 +105,7 @@ function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
 
   return (
     <PageShell
+      helpScreen="home"
       title={t("common.appName")}
       description={homeGreeting}
       meta={t("home.dashboardSubtitle")}
@@ -311,6 +312,7 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
 
   return (
     <PageShell
+      helpScreen="home"
       titleSize="hero"
       title={homeGreeting}
       meta={dateLine}
@@ -562,6 +564,7 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
   if (rooms.length === 0) {
     return (
       <PageShell
+        helpScreen="home"
         titleSize="hero"
         title={homeGreeting}
         meta={dateLine}
@@ -578,6 +581,7 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
   if (rooms.length > 0 && hasNoRecitations) {
     return (
       <PageShell
+        helpScreen="home"
         titleSize="hero"
         title={homeGreeting}
         meta={dateLine}
@@ -646,6 +650,7 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
 
   return (
     <PageShell
+      helpScreen="home"
       titleSize="hero"
       title={homeGreeting}
       meta={dateLine}

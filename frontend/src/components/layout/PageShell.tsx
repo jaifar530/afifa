@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BackLink } from "../navigation/BackLink";
+import { VideoGuideButton } from "../help/VideoGuideButton";
 
 export type PageBreadcrumbItem = { label: string; to?: string };
 
@@ -30,6 +31,12 @@ export interface PageShellProps {
   contentClassName?: string;
   /** Title size: home/dashboard uses `hero`. */
   titleSize?: "default" | "hero";
+  /**
+   * AF-042: this page's key in `data/helpScreens.ts`. The «شرح بالفيديو»
+   * button then sits in the title row, after the title and its badges, when
+   * a video for her explains the page.
+   */
+  helpScreen?: string;
 }
 
 function PageBreadcrumb({ items }: { items: PageBreadcrumbItem[] }) {
@@ -68,6 +75,7 @@ export function PageShell({
   className,
   contentClassName,
   titleSize = "default",
+  helpScreen,
 }: PageShellProps) {
   const titleClasses =
     titleSize === "hero"
@@ -91,6 +99,7 @@ export function PageShell({
               {title}
             </h1>
             {titleAside}
+            {helpScreen ? <VideoGuideButton screen={helpScreen} /> : null}
           </div>
           {description ? (
             <p className="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)]">{description}</p>

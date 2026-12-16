@@ -14,6 +14,7 @@ Time4VPS, AWS, DigitalOcean or any Ubuntu/Debian machine with a public IP.
 | `garage.toml` | Garage (S3 storage for recordings) settings (no secrets) |
 | `.env.example` | Template for `/opt/afifa/.env` |
 | `deploy.sh` | Build on your machine and ship to a server |
+| `help-videos/prepare.sh` | Makes the web copies of the help videos (`.mp4` + `.vtt`) for `deploy.sh videos` |
 | `scripts/backup.sh` | Database dump, 14 days kept (daily cron) |
 | `scripts/make-bundle.sh` | One file with database, settings, frontend, recordings and backend image |
 | `scripts/restore-bundle.sh` | Restores that file on another server |
@@ -72,7 +73,14 @@ ssh afifa 'cd /opt/afifa && docker compose logs --tail 100 afifa-backend'
 deploy/afifa/deploy.sh afifa config       # after editing compose / Caddyfile / livekit.yaml / scripts / monitoring
 AFIFA_ALLOW_APP_DEPLOY=yes deploy/afifa/deploy.sh afifa frontend   # publish a frontend change
 AFIFA_ALLOW_APP_DEPLOY=yes deploy/afifa/deploy.sh afifa backend    # publish a backend change (backup first, rolls back if unhealthy)
+deploy/afifa/deploy.sh afifa videos <web-dir>   # publish help videos (.mp4 + .vtt) to /opt/afifa/help-videos; restarts nothing
 ```
+
+Help videos («فيديوهات الشرح», AF-042) are served by the backend from `/opt/afifa/help-videos`,
+mounted read-only. Prepare them with `help-videos/prepare.sh <source-dir> <web-dir>` (web
+re-encode and `.srt` to `.vtt`), then publish with `deploy.sh <host> videos <web-dir>`. The folder
+is not in the bundle that `make-bundle.sh` writes: after moving to a new server, run the `videos`
+step again against it.
 
 `frontend` and `backend` replace the running application with a build of this source tree, so
 they refuse to run without `AFIFA_ALLOW_APP_DEPLOY=yes`. Only use them once the server is meant

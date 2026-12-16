@@ -570,6 +570,7 @@ export function SessionDetailPage() {
 
   return (
     <PageShell
+      helpScreen="session"
       breadcrumb={[
         { label: t("nav.home"), to: "/" },
         { label: t("sessions.calendar"), to: "/calendar" },

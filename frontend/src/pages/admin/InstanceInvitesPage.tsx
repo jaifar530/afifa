@@ -109,7 +109,8 @@ export function InstanceInvitesPage() {
   }
 
   return (
-    <PageShell title={t("instanceInvite.title")} description={t("instanceInvite.subtitle")}>
+    <PageShell
+      helpScreen="invites" title={t("instanceInvite.title")} description={t("instanceInvite.subtitle")}>
       <PageCard className="mb-6">
         <div className="flex flex-wrap items-center gap-3">
           <Button

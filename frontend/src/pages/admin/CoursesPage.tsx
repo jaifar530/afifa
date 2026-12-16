@@ -23,6 +23,7 @@ export function CoursesPage() {
 
   return (
     <PageShell
+      helpScreen="courses"
       title={t("courses.nav.courses")}
       description={t("courses.admin.description")}
       actions={

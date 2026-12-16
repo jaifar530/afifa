@@ -12,6 +12,8 @@ interface ModalProps {
   onClose: () => void;
   children: ReactNode;
   contentClassName?: string;
+  /** AF-042: shown after the title in its row (the «شرح بالفيديو» icon). */
+  titleAside?: ReactNode;
 }
 
 /**
@@ -19,7 +21,7 @@ interface ModalProps {
  * the title and close button stay put and the body scrolls inside the dialog,
  * while the page behind stays locked by the Radix dialog.
  */
-export function Modal({ open, title, onClose, children, contentClassName }: ModalProps) {
+export function Modal({ open, title, onClose, children, contentClassName, titleAside }: ModalProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
@@ -29,8 +31,31 @@ export function Modal({ open, title, onClose, children, contentClassName }: Moda
           contentClassName,
         )}
         style={{ fontFamily: "var(--font-ui)" }}
+        // AF-042: the «شرح بالفيديو» icon in the title row must not take the
+        // first focus (it would open its tooltip by itself): focus the body's
+        // first field, as before the icon existed.
+        onOpenAutoFocus={
+          titleAside
+            ? (e) => {
+                const body = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>(
+                  '[data-slot="modal-body"] input:not([type=hidden]):not([disabled]), [data-slot="modal-body"] select, [data-slot="modal-body"] textarea, [data-slot="modal-body"] button:not([disabled])',
+                );
+                if (body) {
+                  e.preventDefault();
+                  body.focus();
+                }
+              }
+            : undefined
+        }
       >
-        <DialogTitle className="mb-4 shrink-0 pe-8 text-lg font-bold text-[var(--color-text)]">{title}</DialogTitle>
+        {titleAside ? (
+          <div className="mb-4 flex shrink-0 items-center gap-2 pe-8">
+            <DialogTitle className="text-lg font-bold text-[var(--color-text)]">{title}</DialogTitle>
+            {titleAside}
+          </div>
+        ) : (
+          <DialogTitle className="mb-4 shrink-0 pe-8 text-lg font-bold text-[var(--color-text)]">{title}</DialogTitle>
+        )}
         <div
           data-slot="modal-body"
           className="-m-1 grid min-h-0 flex-1 content-start overflow-y-auto overscroll-contain p-1"

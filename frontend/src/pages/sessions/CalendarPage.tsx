@@ -223,6 +223,7 @@ export function CalendarPage() {
 
   return (
     <PageShell
+      helpScreen="calendar"
       breadcrumb={[
         { label: t("nav.home"), to: "/" },
         { label: t("sessions.calendar") },

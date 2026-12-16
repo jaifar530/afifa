@@ -856,3 +856,38 @@ describe("AF-035 W3 strings (follow-ups after B2 and B3)", () => {
     );
   });
 });
+
+describe("AF-042 help videos strings", () => {
+  function leaves(node: unknown, prefix: string): string[] {
+    if (node && typeof node === "object") {
+      return Object.entries(node as Record<string, unknown>).flatMap(([k, v]) => leaves(v, prefix ? `${prefix}.${k}` : k));
+    }
+    return [prefix];
+  }
+
+  it("has every help.* key, and the audit line, in Arabic, English and French", () => {
+    const keys = [
+      ...leaves((ar as unknown as { help: unknown }).help, "help"),
+      "auditLog.actions.help_video_changed",
+      "auditLog.details.helpVideo_created",
+      "auditLog.details.helpVideo_updated",
+      "auditLog.details.helpVideo_deleted",
+      "auditLog.details.helpVideosImported",
+    ];
+    expect(keys.length).toBeGreaterThan(100);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it("uses the owner's words: the label and the screen-reader name", () => {
+    expect(lookup(ar, "help.guide.label")).toBe("شرح بالفيديو");
+    expect(lookup(ar, "help.guide.aria")).toBe("فيديو عن هذه الصفحة: {{title}}");
+    expect(lookup(en, "help.guide.label")).toBe("Video guide");
+    expect(lookup(ar, "help.nav")).toBe("فيديوهات الشرح");
+    expect(lookup(ar, "help.startHere")).toBe("ابدئي من هنا");
+  });
+});

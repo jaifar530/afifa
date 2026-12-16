@@ -24,7 +24,8 @@ export function AttendanceOpenPage() {
   const ov = overview.data;
 
   return (
-    <PageShell title={t("attendance.open.title")} description={t("attendance.open.subtitle")} contentClassName="space-y-6">
+    <PageShell
+      helpScreen="attendance-open" title={t("attendance.open.title")} description={t("attendance.open.subtitle")} contentClassName="space-y-6">
       <PageCard>
         <h2 className="text-lg font-semibold">{t("attendance.open.listTitle", { count: open.data?.length ?? 0 })}</h2>
         {open.isPending ? (

@@ -2183,7 +2183,8 @@
       "meet_space_retired": "Meet room retired",
       "google_connected": "Google connected",
       "google_disconnected": "Google disconnected",
-      "session_auto_started": "Session started automatically"
+      "session_auto_started": "Session started automatically",
+      "help_video_changed": "Help videos changed"
     },
     "details": {
       "venueChanged": "From {{from}} to {{to}}",
@@ -2225,7 +2226,11 @@
       "autoStartedIdentity": "The circle leader was in Google Meet with an account she confirmed as hers (\"This is me\")",
       "autoStartedInMeet": "The circle leader was in Google Meet",
       "meetSpaceLost": "The Meet room was replaced because Google no longer finds it",
-      "meetSpaceTeacherChanged": "A Meet room was made for the new circle leader"
+      "meetSpaceTeacherChanged": "A Meet room was made for the new circle leader",
+      "helpVideo_created": "Video {{code}} added",
+      "helpVideo_updated": "Video {{code}} changed",
+      "helpVideo_deleted": "Video {{code}} deleted",
+      "helpVideosImported": "Import: new {{created}} · updated {{updated}}"
     },
     "system": "Afifa (automatically)"
   },
@@ -3975,5 +3980,168 @@
   "course": {
     "minPresence": "Minimum stay in Google Meet to count as attended (% of the session's length)",
     "minPresenceInvalid": "Enter a whole number from 0 to 100."
+  },
+  "help": {
+    "nav": "Help videos",
+    "title": "Help videos",
+    "description": "Short videos that walk you through each step of the platform. Pick what you need and watch it here.",
+    "search": "Search the videos",
+    "searchPlaceholder": "Search: attendance, certificates, microphone…",
+    "tabsLabel": "Whose videos",
+    "tabs": {
+      "own": "For you",
+      "public": "For everyone",
+      "student": "What students see",
+      "teacher": "What Amirat see",
+      "supervisor": "What Amirat supervisors see",
+      "staff": "What platform supervisors see"
+    },
+    "audience": {
+      "public": "Everyone",
+      "student": "Students",
+      "teacher": "Amirat",
+      "supervisor": "Amirat supervisors",
+      "staff": "Platform supervisors"
+    },
+    "startHere": "Start here",
+    "groups": {
+      "start": "Getting started",
+      "series": "Sessions and series",
+      "live": "The live session",
+      "attendance": "Attendance",
+      "changes": "Changing times",
+      "progress": "Follow-up and progress",
+      "people": "Students and registration",
+      "certificates": "Certificates",
+      "supervision": "Supervision and roles",
+      "setup": "Platform and course setup",
+      "support": "Notifications and support",
+      "other": "Other videos"
+    },
+    "results": "Results: {{count}}",
+    "noResults": "No video matches these words. Try another word.",
+    "empty": "No help videos yet",
+    "emptyHint": "They appear here once the administration adds them.",
+    "loadError": "The video list could not be loaded.",
+    "watchedMark": "Watched",
+    "length": "Length",
+    "arabicOnly": "Arabic narration · Arabic subtitles",
+    "guide": {
+      "label": "Video guide",
+      "aria": "Video about this page: {{title}}",
+      "ariaMany": "Video about this page: {{title}} ({{count}} videos)"
+    },
+    "player": {
+      "frameTitle": "Help video: {{title}}",
+      "unavailable": "This video is not available right now.",
+      "fixInAdmin": "Check its file on the admin «Help videos» page.",
+      "retry": "Try again",
+      "next": "Next:",
+      "playNext": "Watch next",
+      "replay": "Replay",
+      "startsAt": "Starts at {{time}}",
+      "fromStart": "From the beginning",
+      "englishNote": "Narration and subtitles are in Arabic.",
+      "watched": "I watched it",
+      "allVideos": "All help videos",
+      "moreForScreen": "Videos about this page",
+      "failed": "The video could not play. Check the connection and try again.",
+      "loading": "Loading the video…",
+      "tapToPlay": "Play the video"
+    },
+    "admin": {
+      "nav": "Help videos",
+      "title": "Help videos",
+      "description": "The help videos, who sees each one and which screens it explains. The videos are files on the platform's server; a video without a file, or whose file is not on the server, is shown to no one.",
+      "add": "Add a video",
+      "edit": "Edit {{code}}",
+      "counts": "Videos: {{total}} · Shown to users: {{published}} · File missing: {{missing}} · No file: {{noFile}}",
+      "emptyList": "No videos yet. Use «Import» to add the whole list.",
+      "screensCount": "Pages: {{count}}",
+      "watchedCount": "Watched by: {{count}}",
+      "changed": "Last changed {{date}} · {{name}}",
+      "confirmDelete": "Delete video {{code}} from the list? Its watched marks go with it.",
+      "tabs": {
+        "videos": "Videos",
+        "coverage": "Page coverage"
+      },
+      "status": {
+        "published": "Published",
+        "hidden": "Hidden",
+        "noFile": "No file",
+        "fileMissing": "File missing"
+      },
+      "form": {
+        "code": "Code",
+        "audience": "For",
+        "group": "Group",
+        "titleAr": "Arabic title",
+        "titleEn": "English title",
+        "summaryAr": "One-line summary (Arabic)",
+        "summaryEn": "One-line summary (English, optional)",
+        "preview": "Preview",
+        "order": "Order",
+        "duration": "Length (minutes:seconds)",
+        "orientation": "Picture",
+        "landscape": "Landscape",
+        "portrait": "Portrait (phone)",
+        "status": "Status",
+        "startHere": "In «Start here»",
+        "keywords": "Search words (comma-separated)",
+        "screens": "Pages it explains",
+        "screen": "Page",
+        "start": "Starts at",
+        "addScreen": "Add a page",
+        "removeScreen": "Remove the page",
+        "staffNote": "Note for staff",
+        "fileKey": "Video file",
+        "fileKeyHint": "The folder, then the file name without .mp4, as published on the server. The subtitles are the .vtt file of the same name.",
+        "fileOnServer": "The file and its subtitles are on the server.",
+        "fileOnServerNoCaptions": "The file is on the server, without subtitles.",
+        "fileNotOnServer": "This file is not on the server, so the video is shown to no one."
+      },
+      "import": {
+        "open": "Import",
+        "title": "Import the video list",
+        "hint": "Choose help-videos.json or paste its content. Each video is added or updated by its code; a video without a file is imported hidden.",
+        "paste": "File content",
+        "run": "Import",
+        "badJson": "This is not valid JSON.",
+        "done": "Done: new {{created}} · updated {{updated}} · unchanged {{unchanged}} · no file {{noFile}} · file not on the server {{missing}}"
+      },
+      "coverage": {
+        "bare": "Pages without a video ({{count}})",
+        "bareHint": "For each page: the roles that reach it and get no «Video guide» button.",
+        "pending": "Not published: {{codes}}",
+        "orphans": "Pages that no longer exist ({{count}})",
+        "orphanTag": "no longer exists",
+        "unmapped": "Videos explaining no page ({{count}})",
+        "notShown": "Videos mapped to pages but not shown ({{count}})",
+        "notShownHint": "Hidden, without a file, or with its file not on the server, so their button does not show on their screens.",
+        "none": "None."
+      },
+      "errors": {
+        "invalid_code": "The code is one to three capital letters and two or three digits (like ST03).",
+        "invalid_audience": "Choose who the video is for.",
+        "invalid_group": "Choose the group.",
+        "invalid_title": "The Arabic title is 2 to 160 characters.",
+        "invalid_text": "One of the texts is too long.",
+        "invalid_orientation": "Choose the picture's orientation.",
+        "invalid_duration": "Write the length as minutes:seconds, like 1:28.",
+        "invalid_status": "Choose the status.",
+        "invalid_order": "The order is a whole number.",
+        "invalid_screen": "Choose the page on each row.",
+        "invalid_start": "The start time must be inside the video.",
+        "duplicate_screen": "The page is listed twice.",
+        "too_many_screens": "Too many pages (40 at most).",
+        "duplicate_code": "A video with this code exists.",
+        "public_requires_admin": "Public videos (for everyone) are changed by the super admin only.",
+        "invalid_import": "The file holds no video list.",
+        "not_found": "This video no longer exists.",
+        "invalid_file_key": "File name: the folder in capital letters, then /, then the name in letters, digits, - and _ (like ST/AF-033-ST05-join).",
+        "published_requires_file": "A video without a file cannot be published.",
+        "preview_needs_file": "Save the video with a file that is on the server first, then preview it."
+      }
+    }
   }
 }

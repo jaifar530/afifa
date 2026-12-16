@@ -442,14 +442,16 @@ export function CourseDetailPage() {
 
   if (query.isPending) {
     return (
-      <PageShell backTo={backTo} title={t("courses.nav.courses")}>
+      <PageShell
+      helpScreen="course" backTo={backTo} title={t("courses.nav.courses")}>
         <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
       </PageShell>
     );
   }
   if (query.isError || !query.data) {
     return (
-      <PageShell backTo={backTo} title={t("courses.loadError")}>
+      <PageShell
+      helpScreen="course" backTo={backTo} title={t("courses.loadError")}>
         <p className="text-sm text-red-600" role="alert">
           {t("courses.loadError")}
         </p>
@@ -463,6 +465,7 @@ export function CourseDetailPage() {
 
   return (
     <PageShell
+      helpScreen="course"
       backTo={backTo}
       title={`${course.name_ar} · ${course.academic_year}`}
       titleAside={<CourseStateBadge state={course.state} />}

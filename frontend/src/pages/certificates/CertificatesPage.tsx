@@ -127,6 +127,7 @@ export function CertificatesPage() {
 
   return (
     <PageShell
+      helpScreen="certificates"
       title={t("certificates.mine.title")}
       description={issues ? t("certificates.mine.staffDescription") : t("certificates.mine.description")}
       actions={

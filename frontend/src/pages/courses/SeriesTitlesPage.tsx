@@ -24,6 +24,7 @@ import {
 import { formatSessionTime } from "../../lib/sessionTime";
 import { can } from "../../lib/permissions";
 import { useAuthStore } from "../../stores/authStore";
+import { VideoGuideButton } from "../../components/help/VideoGuideButton";
 
 const inputClass =
   "h-10 w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 text-base text-[var(--color-text)] md:text-sm";
@@ -111,6 +112,7 @@ export function SeriesTitlesPage() {
 
   return (
     <PageShell
+      helpScreen="series-titles"
       title={data ? t("courses.titles.titleOf", { name: data.name }) : t("courses.titles.title")}
       description={t("courses.titles.description")}
       backTo={backTo(location.state, can(user, "courses_manage"), t)}
@@ -125,7 +127,11 @@ export function SeriesTitlesPage() {
         <>
           {inPerson && data.can_change_place ? (
             <PageCard data-testid="place-all">
-              <h2 className="text-base font-semibold text-[var(--color-text)]">{t("courses.titles.placeAll")}</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-semibold text-[var(--color-text)]">{t("courses.titles.placeAll")}</h2>
+                {/* AF-042 */}
+                <VideoGuideButton screen="my-series#place" compact />
+              </div>
               <p className="mt-1 text-sm text-[var(--color-text-muted)]">{t("courses.titles.placeAllHint")}</p>
               <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                 <select className={inputClass} value={allPlace} onChange={(e) => setAllPlace(e.target.value)}>

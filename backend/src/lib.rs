@@ -35,6 +35,7 @@ pub mod fonts;
 pub mod name_parts;
 pub mod entitlements;
 pub mod google;
+pub mod help_videos;
 pub mod in_app;
 pub mod invite_quota;
 pub mod institutions;

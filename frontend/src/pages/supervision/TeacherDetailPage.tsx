@@ -282,7 +282,8 @@ export function TeacherDetailPage() {
     const missing = axios.isAxiosError(query.error) && query.error.response?.status === 404;
     const message = missing ? t("supervision.teacher.notFound") : t("supervision.teacher.loadError");
     return (
-      <PageShell backTo={{ to: listCrumb.to, label: listCrumb.label }} title={message}>
+      <PageShell
+      helpScreen="supervision-teacher" backTo={{ to: listCrumb.to, label: listCrumb.label }} title={message}>
         <PageCard className="text-center">
           <p className="text-[var(--color-text-muted)]">{message}</p>
         </PageCard>
@@ -294,6 +295,7 @@ export function TeacherDetailPage() {
   const name = teacher.full_name || teacher.name;
   return (
     <PageShell
+      helpScreen="supervision-teacher"
       backTo={{ to: listCrumb.to, label: listCrumb.label }}
       breadcrumb={[{ label: t("nav.home"), to: "/" }, listCrumb, { label: name }]}
       title={name}

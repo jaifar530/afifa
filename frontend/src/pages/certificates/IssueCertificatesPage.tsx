@@ -363,7 +363,8 @@ export function IssueCertificatesPage() {
 
   if (issued) {
     return (
-      <PageShell title={t("certificates.issue.title")}>
+      <PageShell
+      helpScreen="certificates-issue" title={t("certificates.issue.title")}>
         <section
           className="space-y-4 rounded-2xl border border-[#1B5E20]/25 bg-[#E8F5E9] p-5 text-[#1B5E20]"
           role="status"
@@ -402,7 +403,8 @@ export function IssueCertificatesPage() {
   }
 
   return (
-    <PageShell title={t("certificates.issue.title")} description={t("certificates.issue.description")}>
+    <PageShell
+      helpScreen="certificates-issue" title={t("certificates.issue.title")} description={t("certificates.issue.description")}>
       <Stepper step={step} />
 
       <section className="space-y-4 rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-4 shadow-sm sm:p-6">

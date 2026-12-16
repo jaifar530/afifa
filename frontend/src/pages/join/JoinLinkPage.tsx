@@ -28,6 +28,7 @@ import { sessionKeys } from "../../lib/queryKeys";
 import { useAuthStore } from "../../stores/authStore";
 import type { JoinAnswer, JoinMode } from "../../types";
 import { formatJoinWhen, formatRemaining } from "./joinFormat";
+import { VideoGuideButton } from "../../components/help/VideoGuideButton";
 
 /** Status checks while waiting (plan 6.1). */
 export const JOIN_POLL_MS = 15_000;
@@ -265,7 +266,11 @@ function JoinShell({ children }: { children: ReactNode }) {
           >
             {t("common.appName")}
           </Link>
-          <LanguageSwitcher compact />
+          <div className="flex items-center gap-2">
+            {/* AF-042 */}
+            <VideoGuideButton screen="join" />
+            <LanguageSwitcher compact />
+          </div>
         </header>
         <main className="min-w-0 space-y-4 rounded-2xl bg-[var(--color-surface)] p-5 text-center shadow-md sm:p-6">
           <h1 className="sr-only">{t("join.pageTitle")}</h1>

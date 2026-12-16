@@ -253,6 +253,7 @@ export function RecitationsPage() {
 
   return (
     <PageShell
+      helpScreen="recitations"
       breadcrumb={[
         { label: t("nav.home"), to: "/" },
         { label: t("recitations.title") },

@@ -175,6 +175,7 @@ export function SupervisionBoardPage() {
 
   return (
     <PageShell
+      helpScreen="supervision-board"
       breadcrumb={[{ label: t("nav.home"), to: "/" }, { label: t("supervision.board.title") }]}
       title={t("supervision.board.title")}
       description={t("supervision.board.intro")}

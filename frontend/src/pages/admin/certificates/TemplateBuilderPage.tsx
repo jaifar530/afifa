@@ -52,6 +52,7 @@ import {
   type ImageRole,
   type TemplateStatus,
 } from "../../../lib/certificates";
+import { VideoGuideButton } from "../../../components/help/VideoGuideButton";
 
 export const BUILDER_MIN_WIDTH = 1024;
 
@@ -323,6 +324,8 @@ function Builder({ id }: { id: string }) {
             <ArrowRight className="ltr:rotate-180" aria-hidden />
           </Link>
         </Button>
+        {/* AF-042 */}
+        <VideoGuideButton screen="certificate-template" />
         <input
           className={cn(INPUT, "w-56 font-semibold")}
           value={name}
