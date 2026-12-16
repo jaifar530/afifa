@@ -231,7 +231,8 @@ export function IssueCertificatesPage() {
       ? needsFromPlaceholders(template.placeholders)
       : null;
 
-  const rooms = useRoomsList(user?.role ?? "", { active: true, limit: 200 });
+  // Its own cache key: the Rooms page keeps `{stats, rooms}` under the plain role key.
+  const rooms = useRoomsList(`certificates-issue-rooms:${user?.role ?? ""}`, { active: true, limit: 200 });
   const room = (rooms.data ?? []).find((r) => r.id === roomId) ?? null;
   const candidatesQuery = useIssueCandidates(templateId, roomId, mode === "room" && step !== "template");
   const candidates: Pickable[] = useMemo(

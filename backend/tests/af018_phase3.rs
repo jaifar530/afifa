@@ -233,7 +233,7 @@ async fn snapshot_survives_template_edits() {
     assert_eq!(png_before, png_after, "the file is drawn from the snapshot");
     // The kind stays the one issued; the name in the answer follows the template.
     let mine = f.get("/api/certificates/mine", StX).await;
-    assert_eq!(mine.json["items"][0]["kind"], json!("memorization"));
+    assert_eq!(mine.json["items"][0]["kind"], json!("memorization"), "{} {}", mine.status, mine.text);
     assert_eq!(mine.json["items"][0]["template_name"], json!("اسم آخر"));
 }
 

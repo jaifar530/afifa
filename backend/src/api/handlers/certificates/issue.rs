@@ -963,7 +963,7 @@ pub struct ListQuery {
     pub q: Option<String>,
     pub page: Option<i64>,
     pub per_page: Option<i64>,
-    /// AF-047: `true` handed over, `false` held (`released_at` NULL).
+    /// AF-047: `true` handed over, `false` held (in force and not handed over yet).
     pub released: Option<String>,
     /// AF-047: the مقرر of the certificate's halaqah (`rooms.course_id`).
     pub course_id: Option<Uuid>,
@@ -995,10 +995,12 @@ fn push_list_filters(
     match q.released.as_deref().filter(|s| !s.is_empty()) {
         None => {}
         Some("true") => {
-            qb.push(" AND c.released_at IS NOT NULL");
+            qb.push(" AND c.released_at IS NOT NULL AND c.released_at <= now()");
         }
+        // Held: in force and not handed over yet (what a hand-over would take), so a revoked or
+        // replaced certificate that was never handed over is not counted as waiting.
         Some("false") => {
-            qb.push(" AND c.released_at IS NULL");
+            qb.push(" AND c.status = 'issued' AND (c.released_at IS NULL OR c.released_at > now())");
         }
         Some(_) => return Err(bad_request("invalid_released").with("field", "released")),
     }

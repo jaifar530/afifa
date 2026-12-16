@@ -11,6 +11,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { useAuthStore } from "../../stores/authStore";
+import { roomKeys } from "../../lib/queryKeys";
 import type { User } from "../../types";
 
 function cert(id: string, extra: Record<string, unknown>) {
@@ -92,9 +93,12 @@ vi.mock("react-i18next", () => ({
 
 import { IssuedCertificatesList } from "./IssuedCertificatesList";
 
-function renderAs(user: Partial<User>, mode: "all" | "mine" = "all") {
+function renderAs(
+  user: Partial<User>,
+  mode: "all" | "mine" = "all",
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   useAuthStore.setState({ user: { id: "u-1", name: "X", email: "x@example.com", ...user } as User });
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
@@ -227,6 +231,20 @@ describe("IssuedCertificatesList: hand-over (AF-047)", () => {
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("certificates/release", { course_id: "c-1", send_email: true }, expect.anything()),
     );
+  });
+
+  it("does not read the Rooms page's cached {stats, rooms} as its series list", async () => {
+    // The Rooms page with «الكل» caches `{stats, rooms}` under this key; the list used to read it as
+    // an array and crash («find is not a function»).
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(roomKeys.list({ search: "", active: "all", myStatus: undefined, role: "admin" }), {
+      stats: { total: 1 },
+      rooms: [{ id: "r-9", name: "Other" }],
+    });
+    renderAs(ADMIN, "all", qc);
+    expect(await screen.findByTestId("issued-row-held1")).toBeInTheDocument();
+    const options = within(await screen.findByTestId("filter-room")).getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["certificates.issued.filterAll", "Series one"]);
   });
 
   it("an أميرة sees whether the student has it, and nothing to hand over", async () => {

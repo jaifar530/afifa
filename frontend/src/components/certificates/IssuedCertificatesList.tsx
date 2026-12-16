@@ -81,7 +81,8 @@ export function IssuedCertificatesList({
   const emailLimit = list.data?.certificate_email_limit;
 
   // The series of her scope (the server's `/rooms` list) and, for the platform team, the مقررات.
-  const rooms = useRoomsList(user?.role ?? "", { limit: 200 });
+  // Its own cache key: the Rooms page keeps `{stats, rooms}` under the plain role key.
+  const rooms = useRoomsList(`certificates-room-filter:${user?.role ?? ""}`, { limit: 200 });
   const courses = useAdminCourses(seesCourses);
   const room = (rooms.data ?? []).find((r) => r.id === roomId) ?? null;
   const course = (courses.data ?? []).find((c) => c.id === courseId) ?? null;

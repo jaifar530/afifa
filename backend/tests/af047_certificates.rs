@@ -861,6 +861,13 @@ async fn t11_revoked_certificates_are_skipped() {
         let r = release(&f, json!({ "ids": [keep, gone] }), A).await;
         assert_eq!(r.json, json!({ "released": 0, "skipped": 2, "emails_queued": 0 }), "{}", r.text);
         assert_eq!(hand_over_state(&f, gone).await, (false, None));
+        // «بانتظار التسليم» lists what a hand-over would take: not the revoked one.
+        let uri = |v: &str| format!("/api/certificates?room_id={}&released={v}", f.r1);
+        let held = f.get(&uri("false"), S1).await;
+        assert_eq!(held.json["total"], json!(0), "{}", held.text);
+        let given = f.get(&uri("true"), S1).await;
+        assert_eq!(given.json["total"], json!(1), "{}", given.text);
+        assert_eq!(given.json["items"][0]["id"], json!(keep));
     })
     .await;
 }
