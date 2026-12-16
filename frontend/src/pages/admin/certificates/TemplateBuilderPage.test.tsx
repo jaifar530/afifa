@@ -42,7 +42,13 @@ const DOC: CertificateDoc = {
   ],
 };
 
+// AF-047: «الأميرات يُصدرن الشهادات» in «صلاحيات الأدوار» (undefined: no answer).
+let teacherSwitch: boolean | undefined;
+
 const get = vi.fn<(url: string) => Promise<{ data: unknown }>>(async (url) => {
+  if (url === "admin/role-settings" && teacherSwitch !== undefined) {
+    return { data: { switches: [{ key: "teacher_issue_certificates", enabled: teacherSwitch, default: false }] } };
+  }
   if (url === "certificate-templates/tpl-1") {
     return {
       data: {
@@ -127,6 +133,24 @@ describe("TemplateBuilderPage", () => {
   });
   afterEach(() => {
     wide = true;
+    teacherSwitch = undefined;
+  });
+
+  it("says under «يمكن للأميرات الإصدار» that the role switch is off (AF-047)", async () => {
+    teacherSwitch = false;
+    renderBuilder();
+    await screen.findByTestId("builder-box-t1");
+    expect(await screen.findByTestId("teachers-issue-off-hint")).toHaveTextContent(
+      "certificates.builder.props.teachersIssueOff",
+    );
+  });
+
+  it("has no such note while أميرات may issue (AF-047)", async () => {
+    teacherSwitch = true;
+    renderBuilder();
+    await screen.findByTestId("builder-box-t1");
+    await waitFor(() => expect(get).toHaveBeenCalledWith("admin/role-settings"));
+    expect(screen.queryByTestId("teachers-issue-off-hint")).toBeNull();
   });
 
   it("below 1024 px says the designer works on a computer, with a link back", () => {

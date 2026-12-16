@@ -25,6 +25,10 @@ export const ROLE_SWITCH_KEYS = [
   "teacher_change_place",
   // AF-024 phase D: a مشرفة takes and changes her teachers' attendance (on).
   "supervisor_edit_attendance",
+  // AF-047: who issues certificates. مشرفات الأميرات (on): issue and hand
+  // over in their scope; الأميرات (off): prepare from opened templates only.
+  "supervisor_issue_certificates",
+  "teacher_issue_certificates",
 ] as const;
 
 export type RoleSwitchKey = (typeof ROLE_SWITCH_KEYS)[number];
@@ -42,13 +46,14 @@ export interface RoleSettingsResponse {
   switches: RoleSwitchState[];
 }
 
-export function useRoleSettings() {
+export function useRoleSettings(enabled = true) {
   return useQuery({
     queryKey: adminKeys.roleSettings(),
     queryFn: async ({ signal }) => {
       const { data } = await api.get<RoleSettingsResponse>("admin/role-settings", { signal });
       return data;
     },
+    enabled,
   });
 }
 

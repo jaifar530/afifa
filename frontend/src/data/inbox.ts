@@ -36,7 +36,10 @@ export type InboxKind =
   // unknown participants were recorded «غير مسجّلة» at the automatic close.
   | "meet_attendance_auto_confirmed"
   | "meet_attendance_left"
-  | "meet_attendance_unregistered";
+  | "meet_attendance_unregistered"
+  // AF-047, to the student: a certificate was handed over to her
+  // (`{certificate_id, kind, template_name}`); opens «شهاداتي».
+  | "certificate_released";
 
 export interface InboxSession {
   session_id: string;
@@ -199,6 +202,8 @@ export function entryLink(entry: InboxEntry): string {
     case "meet_attendance_left":
     case "meet_attendance_unregistered":
       return sheetOf(entry);
+    case "certificate_released":
+      return "/certificates";
     default:
       return "/";
   }

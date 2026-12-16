@@ -1294,8 +1294,10 @@ async fn t_scope4_me_permissions_and_supervisor() {
         "enroll_direct",
         "enrollment_move",
         "live_observe",
-        // AF-018: issuing in her scope.
+        // AF-018: issuing in her scope; AF-047: handing over (both while
+        // «مشرفات الأميرات يُصدرن الشهادات» is on, the default).
         "certificates_issue",
+        "certificates_release",
         // AF-024 phase B: her own series and titles, adding for her أميرات,
         // their capacity and place, and places.
         "series_manage",

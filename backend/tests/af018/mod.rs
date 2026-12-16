@@ -10,9 +10,13 @@
 //! Each fixture makes its own users and halaqat, so tests run in parallel on one database.
 #![allow(dead_code)]
 
+use std::future::Future;
 use std::io::Cursor;
+use std::panic::AssertUnwindSafe;
+use std::sync::OnceLock;
 
 use axum::http::{Method, StatusCode};
+use futures_util::FutureExt;
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -20,6 +24,60 @@ use uuid::Uuid;
 use super::common::*;
 
 pub const PW: &str = "long-enough-password";
+
+/// AF-047: the role switches are rows of `app_settings`, one set for the whole database, while
+/// the tests of a binary run in parallel. A test that needs a switch away from its default
+/// holds this lock (see [`with_switches`]).
+pub fn switch_lock() -> &'static tokio::sync::Mutex<()> {
+    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+/// Every role switch back to its default.
+pub async fn reset_switches(pool: &PgPool) {
+    sqlx::query("DELETE FROM app_settings WHERE key LIKE 'role.%'")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// One role switch (its key without `role.`).
+pub async fn set_switch(pool: &PgPool, key: &str, on: bool) {
+    sqlx::query(
+        "INSERT INTO app_settings (key, value) VALUES ($1, $2) \
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
+    )
+    .bind(format!("role.{key}"))
+    .bind(Value::Bool(on))
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Runs `body` holding [`switch_lock`] with the given switches set and every other one at its
+/// default; all of them are back at their defaults after, also when `body` panics.
+pub async fn with_switches<T>(
+    pool: &PgPool,
+    switches: &[(&str, bool)],
+    body: impl Future<Output = T>,
+) -> T {
+    let _guard = switch_lock().lock().await;
+    reset_switches(pool).await;
+    for (key, on) in switches {
+        set_switch(pool, key, *on).await;
+    }
+    let outcome = AssertUnwindSafe(body).catch_unwind().await;
+    reset_switches(pool).await;
+    match outcome {
+        Ok(v) => v,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+/// Runs `body` with «الأميرات يُصدرن الشهادات» on: since AF-047 a teacher issues only then.
+pub async fn teachers_issue<T>(pool: &PgPool, body: impl Future<Output = T>) -> T {
+    with_switches(pool, &[("teacher_issue_certificates", true)], body).await
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Who {

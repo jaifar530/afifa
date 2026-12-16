@@ -362,13 +362,14 @@ export function useCurrentCourse(enabled = true) {
   });
 }
 
-export function useAdminCourses() {
+export function useAdminCourses(enabled = true) {
   return useQuery({
     queryKey: courseKeys.adminList(),
     queryFn: async ({ signal }) => {
       const { data } = await api.get<Course[]>("admin/courses", { signal });
       return Array.isArray(data) ? data : [];
     },
+    enabled,
   });
 }
 

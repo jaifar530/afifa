@@ -52,6 +52,10 @@ export const PERMISSIONS = [
   "certificate_templates",
   "certificates_issue",
   "certificates_all",
+  // AF-047: hand a certificate over to the student (admin, platform staff,
+  // and a مشرفة الأميرات behind `supervisor_issue_certificates`; never an
+  // أميرة). `certificates_issue` follows the two certificate switches.
+  "certificates_release",
   // AF-024: confirm a student's university e-mail by hand (admin).
   "university_email_verify_manual",
   // AF-024 phase B: المقررات (admin), series (her own; for an أميرة by her
@@ -186,4 +190,16 @@ export function roomCan(user: Actor, permission: Permission, room: RoomLike): bo
 export function canWriteRecord(user: Actor, graderId: string | null | undefined): boolean {
   if (!user || !can(user, "records_write")) return false;
   return can(user, "scope_all") || (!!graderId && user.id === graderId);
+}
+
+/**
+ * AF-047: «شهاداتي» in the menu: not for holders of `certificate_templates`
+ * (they have «الشهادات» under «الإدارة»); for a student, or for staff who
+ * issue certificates (`certificates_issue`).
+ */
+export function showsMyCertificates(
+  user: { role?: string | null; permissions?: readonly string[] | null } | null | undefined,
+): boolean {
+  if (!user || can(user, "certificate_templates")) return false;
+  return user.role === "student" || can(user, "certificates_issue");
 }

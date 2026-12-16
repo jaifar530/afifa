@@ -8,6 +8,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   AlarmClock,
+  Award,
   BellOff,
   CalendarClock,
   ClipboardCheck,
@@ -32,6 +33,7 @@ import { useAuthStore } from "../../stores/authStore";
 import { formatAgeSince, formatDayTime } from "../../components/attendance/format";
 import { sheetLabel } from "../../components/attendance/AttendanceSheetPanel";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
+import { kindLabel } from "../../lib/certificateFormat";
 
 const ICONS = {
   title_reminder: PenLine,
@@ -50,6 +52,8 @@ const ICONS = {
   meet_attendance_auto_confirmed: ClipboardCheck,
   meet_attendance_left: ClipboardList,
   meet_attendance_unregistered: UserRoundX,
+  // AF-047: a certificate was handed over to her.
+  certificate_released: Award,
 } as const;
 
 const num = (v: unknown): number => (typeof v === "number" ? v : 0);
@@ -283,6 +287,15 @@ function EntryText({ entry, lang }: { entry: InboxEntry; lang: string }) {
       return <p className="font-medium">{t("att.meet.reminderLeft", { count: num(entry.payload.left) })}</p>;
     case "meet_attendance_unregistered":
       return <p className="font-medium">{t("att.meet.notRegisteredNote")}</p>;
+    // AF-047: `{certificate_id, kind, template_name}`; the title is the template's name, else the kind.
+    case "certificate_released": {
+      const p = entry.payload;
+      const title =
+        typeof p.template_name === "string" && p.template_name.trim()
+          ? p.template_name
+          : kindLabel(t, typeof p.kind === "string" ? p.kind : undefined);
+      return <p className="font-medium">{t("inbox.kinds.certificate_released", { title })}</p>;
+    }
     default:
       return <p className="font-medium">{t("inbox.kinds.other")}</p>;
   }

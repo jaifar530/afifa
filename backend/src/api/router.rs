@@ -583,6 +583,11 @@ pub fn build_router(state: AppState) -> Router {
             "/api/certificates/mine/seen",
             post(handlers::certificates::issue::mark_mine_seen),
         )
+        // AF-047: «التسليم», handing certificates over to their students.
+        .route(
+            "/api/certificates/release",
+            post(handlers::certificates::release::release_certificates),
+        )
         .route(
             "/api/certificates/{id}/file.pdf",
             get(handlers::certificates::files::certificate_pdf),

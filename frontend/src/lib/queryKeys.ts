@@ -248,6 +248,10 @@ export const certificateKeys = {
     roomId?: string;
     q?: string;
     scope?: string;
+    /** AF-047: "true" handed over, "false" held. */
+    released?: string;
+    courseId?: string;
+    perPage?: number;
   }) => ["certificates", "list", filters] as const,
   mine: () => ["certificates", "mine"] as const,
   verify: (serial: string) => ["certificates", "verify", serial] as const,

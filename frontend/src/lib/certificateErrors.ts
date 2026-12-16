@@ -25,6 +25,11 @@ export const CERTIFICATE_ERROR_CODES = [
   // AF-024 phase D (D36): an attendance certificate of a course series.
   "attendance_open",
   "attendance_below_required",
+  // AF-047: the hand-over («التسليم») and the switches of «صلاحيات الأدوار».
+  "certificate_release_too_many_emails",
+  "certificate_release_selector",
+  "certificate_release_ids_limit",
+  "permission_disabled",
 ] as const;
 
 /** Generic fallbacks, also under `certificates.errors.*`. */
@@ -39,7 +44,15 @@ export const CERTIFICATE_GENERIC_ERRORS = [
   "too_large",
 ] as const;
 
-type ErrorBody = { error?: unknown; code?: unknown; path?: unknown; students?: unknown; sessions?: unknown };
+type ErrorBody = {
+  error?: unknown;
+  code?: unknown;
+  path?: unknown;
+  students?: unknown;
+  sessions?: unknown;
+  max?: unknown;
+  waiting?: unknown;
+};
 
 function bodyOf(err: unknown): ErrorBody | null {
   if (!axios.isAxiosError(err)) return null;
@@ -81,6 +94,10 @@ export function certificateErrorKey(err: unknown): { key: string; values?: Recor
       const list = Array.isArray(body?.students) ? (body.students as { required?: unknown }[]) : [];
       const required = typeof list[0]?.required === "number" ? String(list[0].required) : "";
       return { key: `certificates.errors.${code}`, values: { count: String(list.length), required } };
+    }
+    if (code === "certificate_release_too_many_emails" || code === "certificate_release_ids_limit") {
+      const num = (v: unknown) => (typeof v === "number" ? String(v) : "");
+      return { key: `certificates.errors.${code}`, values: { max: num(body?.max), waiting: num(body?.waiting) } };
     }
     const path = body?.path;
     return { key: `certificates.errors.${code}`, values: { path: typeof path === "string" ? path : "" } };

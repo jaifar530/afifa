@@ -236,9 +236,10 @@ fn decode_qr(png: &[u8]) -> Vec<String> {
 async fn downloaded_qr_leads_to_a_valid_answer() {
     let Some(f) = Fx::new().await else { return };
     let t = f.published_template(false).await;
-    let c = f
-        .post("/api/certificates", body(t, Some(f.r1), f.id(St1), None), A)
-        .await;
+    // AF-047: handed over at once, so the student can download it.
+    let mut b = body(t, Some(f.r1), f.id(St1), None);
+    b["release"] = json!(true);
+    let c = f.post("/api/certificates", b, A).await;
     assert_eq!(c.status, StatusCode::CREATED, "{}", c.text);
     let id = c.json[0]["id"].as_str().unwrap().to_string();
     let serial = c.json[0]["serial"].as_str().unwrap().to_string();
