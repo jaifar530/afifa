@@ -5,6 +5,7 @@
 // whole series to another day), the reason, the state and the decision.
 // Times are shown in the course zone. Fix pass 2 (finding 7): a request
 // nobody could act on any more is shown «انتهت صلاحية الطلب».
+// AF-046: `showCourse` adds the مقرر's chip (lists spanning several مقررات).
 
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -15,6 +16,7 @@ import { formatDayTime } from "../attendance/format";
 import { minuteToClock, sessionDisplayTitle, WEEKDAY_KEYS } from "../../data/courses";
 import type { ChangeRequest, ChangeRequestStatus } from "../../data/changeRequests";
 import { tzCityLabel } from "../../lib/sessionTime";
+import { CourseChip } from "../courses/CourseChip";
 
 const STATUS_CLASS: Record<ChangeRequestStatus, string> = {
   pending: "border-amber-200 bg-amber-50 text-amber-900",
@@ -59,10 +61,13 @@ export function requestWhat(
 export function ChangeRequestSummary({
   request: r,
   showTeacher = false,
+  showCourse = false,
   actions,
 }: {
   request: ChangeRequest;
   showTeacher?: boolean;
+  /** AF-046: name the مقرر (the list spans more than one). */
+  showCourse?: boolean;
   actions?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
@@ -93,6 +98,7 @@ export function ChangeRequestSummary({
               {t("changeRequests.fromTeacher", { name: r.teacher_name })}
             </p>
           ) : null}
+          {showCourse ? <CourseChip name={r.course_name} className="mt-1" /> : null}
         </div>
         <RequestStatusBadge status={r.status} />
       </div>

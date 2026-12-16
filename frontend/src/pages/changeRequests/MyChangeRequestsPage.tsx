@@ -3,10 +3,11 @@
 // AF-024 phase E: «طلباتي» — the أميرة's own change requests with their
 // state (بانتظار القرار، مقبول، مرفوض، مسحوب، and since fix pass 2 «انتهت
 // صلاحية الطلب»), who decides, the decision and its note. A pending one can be
-// withdrawn. New requests start on the حلقة
+// withdrawn. AF-046: when her requests span more than one مقرر, each names
+// its مقرر and chips filter by مقرر. New requests start on the حلقة
 // page («طلب تغيير») or, with the switch on, on her series card.
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { CalendarClock } from "lucide-react";
@@ -15,6 +16,8 @@ import { PageCard } from "../../components/layout/PageCard";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ChangeRequestSummary } from "../../components/changeRequests/ChangeRequestSummary";
+import { CourseFilterChips } from "../../components/courses/CourseFilterChips";
+import { distinctCourses } from "../../lib/courseChips";
 import { changeRequestErrorKey, useMyChangeRequests, useWithdrawChangeRequest } from "../../data/changeRequests";
 
 export function MyChangeRequestsPage() {
@@ -28,7 +31,11 @@ export function MyChangeRequestsPage() {
       setError(key ? t(key) : m);
     },
   );
-  const items = list.data ?? [];
+  const all = list.data ?? [];
+  const courses = useMemo(() => distinctCourses(all), [all]);
+  const [courseId, setCourseId] = useState<string | null>(null);
+  const several = courses.length > 1;
+  const items = several && courseId ? all.filter((r) => r.course_id === courseId) : all;
 
   return (
     <PageShell
@@ -37,6 +44,15 @@ export function MyChangeRequestsPage() {
         <p className="text-sm text-red-600" role="alert">
           {error}
         </p>
+      ) : null}
+      {several ? (
+        <CourseFilterChips
+          courses={courses}
+          value={courseId}
+          onChange={setCourseId}
+          label={t("changeRequests.courseFilter")}
+          allLabel={t("changeRequests.allCourses")}
+        />
       ) : null}
       {list.isPending ? (
         <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
@@ -64,6 +80,7 @@ export function MyChangeRequestsPage() {
             <li key={r.id}>
               <ChangeRequestSummary
                 request={r}
+                showCourse={several}
                 actions={
                   r.can_withdraw ? (
                     <Button

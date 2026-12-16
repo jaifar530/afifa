@@ -11,8 +11,10 @@
 // series move while the admin's switch is off; finding 7, 4); a مشرفة whose
 // organising the admin turned off sees her أميرات' requests read-only, with a
 // note that the administration decides them (finding 4).
+// AF-046 (build notes 1.8 W2): when the requests span more than one مقرر,
+// each names its مقرر and chips filter by مقرر.
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CalendarClock } from "lucide-react";
 import { PageShell } from "../../components/layout/PageShell";
@@ -21,6 +23,8 @@ import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { cn } from "@/lib/utils";
 import { ChangeRequestSummary } from "../../components/changeRequests/ChangeRequestSummary";
+import { CourseFilterChips } from "../../components/courses/CourseFilterChips";
+import { distinctCourses } from "../../lib/courseChips";
 import { formatDayTime } from "../../components/attendance/format";
 import { sessionDisplayTitle } from "../../data/courses";
 import { can } from "../../lib/permissions";
@@ -181,7 +185,12 @@ export function ChangeRequestsPage() {
   const { t } = useTranslation();
   const [filter, setFilter] = useState<DecideFilter>("pending");
   const list = useChangeRequestsToDecide(filter);
-  const items = list.data ?? [];
+  const all = list.data ?? [];
+  // AF-046: the مقرر level only when the rows span more than one.
+  const courses = useMemo(() => distinctCourses(all), [all]);
+  const [courseId, setCourseId] = useState<string | null>(null);
+  const several = courses.length > 1;
+  const items = several && courseId ? all.filter((r) => r.course_id === courseId) : all;
   const user = useAuthStore((s) => s.user);
   // Fix pass 2 (finding 4): organising off, the administration decides.
   const readOnly = user?.role === "supervisor" && !can(user, "supervision_manage");
@@ -217,6 +226,15 @@ export function ChangeRequestsPage() {
           </button>
         ))}
       </div>
+      {several ? (
+        <CourseFilterChips
+          courses={courses}
+          value={courseId}
+          onChange={setCourseId}
+          label={t("changeRequests.courseFilter")}
+          allLabel={t("changeRequests.allCourses")}
+        />
+      ) : null}
       {list.isPending ? (
         <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
       ) : list.isError ? (
@@ -238,6 +256,7 @@ export function ChangeRequestsPage() {
               <ChangeRequestSummary
                 request={r}
                 showTeacher
+                showCourse={several}
                 actions={r.status === "pending" && r.can_decide ? <DecideBox request={r} /> : undefined}
               />
             </li>
