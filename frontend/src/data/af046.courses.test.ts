@@ -26,6 +26,7 @@ import {
   type OpenCourses,
 } from "./courses";
 import { SEAT_ERROR_CODES, seatErrorKey, seatErrorText } from "./seriesChoice";
+import { seriesOfRefusal } from "./rooms";
 
 const t = (key: string, opts?: Record<string, unknown>) => (opts ? `${key} ${JSON.stringify(opts)}` : key);
 const refusal = (code: string, extra: Record<string, unknown> = {}) => ({
@@ -199,6 +200,12 @@ describe("AF-046 refusal codes of the contract", () => {
     );
     expect(courseErrorText(t, refusal("year_exists", { id: "y1" }), "x")).toBe("courses.errors.year_exists");
     expect(courseErrorText(t, refusal("something_else"), "fallback")).toBe("fallback");
+  });
+
+  it("points staff to her series when a direct add is refused already_in_other_course", () => {
+    expect(seriesOfRefusal(refusal("already_in_other_course", { room_id: "r9", course_id: "c2" }))).toBe("r9");
+    expect(seriesOfRefusal(refusal("already_in_series", { series_id: "r1" }))).toBe("r1");
+    expect(seriesOfRefusal(refusal("already_in_other_course"))).toBeNull();
   });
 
   it("explains a seat in another مقرر of the year to the student, naming it", () => {

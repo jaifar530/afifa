@@ -140,6 +140,19 @@ describe("CourseForm year and AF-046 fields", () => {
     expect(screen.getByLabelText("courses.fields.year")).toHaveValue("y3");
   });
 
+  it("Enter in the new year's name goes to the confirm step and never sends the مقرر", async () => {
+    renderForm();
+    await screen.findByText("1448", { selector: "option" });
+    fillDates();
+    fireEvent.change(screen.getByLabelText("courses.fields.year"), { target: { value: "y2" } });
+    fireEvent.click(screen.getByTestId("new-year-open"));
+    const input = screen.getByTestId("new-year-name");
+    fireEvent.change(input, { target: { value: "1449" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByTestId("new-year-confirm")).toHaveTextContent("courses.years.newConfirm 1449");
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it("a name of an existing year by another spelling picks that year without asking the server", async () => {
     renderForm();
     await screen.findByText("1448", { selector: "option" });

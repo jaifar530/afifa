@@ -507,6 +507,13 @@ function NewYearStep({
               maxLength={40}
               placeholder="1449"
               onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                // Inside the course form: Enter goes to the confirm step, never submits the مقرر.
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  next();
+                }
+              }}
               data-testid="new-year-name"
             />
           </label>

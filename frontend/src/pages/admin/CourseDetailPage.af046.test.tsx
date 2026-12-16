@@ -214,6 +214,12 @@ describe("MoveStudentModal grouped by مقرر (AF-046)", () => {
     expect(moveGroups([from, room("x", "t-2", "maryam", "سورة مريم")], from, supervisor)).toBeNull();
   });
 
+  it("one مقرر plus free halaqat is today's list (a free halaqah is not a مقرر)", () => {
+    const one = [from, room("maryam-other", "t-2", "maryam", "سورة مريم"), room("free", "t-4", null, null)];
+    expect(moveGroups(one, from, supervisor)).toBeNull();
+    expect(moveGroups(one, room("free-from", "t-9", null, null), supervisor)).toBeNull();
+  });
+
   it("groups by مقرر: hers first (same teacher first), the others, free halaqat last", () => {
     const groups = moveGroups(rooms, from, supervisor)!;
     expect(groups.map((g) => [g.courseId, g.current, g.rooms.map((r) => r.id)])).toEqual([
@@ -245,6 +251,8 @@ describe("MoveStudentModal grouped by مقرر (AF-046)", () => {
       "enrollment.move.noCourse",
     ]);
     fireEvent.change(select, { target: { value: "maryam-other" } });
+    expect(screen.queryByTestId("move-course-changed")).toBeNull();
+    fireEvent.change(select, { target: { value: "free" } });
     expect(screen.queryByTestId("move-course-changed")).toBeNull();
     fireEvent.change(select, { target: { value: "hajj-1" } });
     expect(screen.getByTestId("move-course-changed")).toHaveTextContent("enrollment.move.courseChanged");

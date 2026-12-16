@@ -36,7 +36,8 @@ export interface MoveGroup {
 }
 
 /** AF-046: the targets by مقرر (hers first, free halaqat last), each keeping
- * the same teacher's first; null when every target is in her مقرر. */
+ * the same teacher's first; null unless the targets span two مقررات or more
+ * (free halaqat do not count as a مقرر). */
 export function moveGroups(
   rooms: Room[],
   from: Pick<Room, "id" | "teacher_id" | "course_id">,
@@ -45,7 +46,9 @@ export function moveGroups(
   const { sameTeacher, others } = moveTargets(rooms, from, user);
   const all = [...sameTeacher, ...others];
   const here = from.course_id ?? null;
-  if (all.every((r) => (r.course_id ?? null) === here)) return null;
+  // Only distinct مقررات count: one مقرر plus free halaqat keeps today's list.
+  const courses = new Set([here, ...all.map((r) => r.course_id ?? null)].filter((id): id is string => id !== null));
+  if (courses.size < 2) return null;
   const groups = new Map<string | null, MoveGroup>();
   groups.set(here, { courseId: here, courseName: null, current: true, rooms: [] });
   for (const r of all) {
@@ -81,7 +84,7 @@ export function MoveStudentModal({ open, room, user, enrollment, onClose, onMove
   const byId = useMemo(() => new Map([...sameTeacher, ...others].map((r) => [r.id, r])), [sameTeacher, others]);
   const groups = useMemo(() => moveGroups(roomsQuery.data ?? [], room, user), [roomsQuery.data, room, user]);
   const chosen = target ? byId.get(target) : undefined;
-  const courseChanged = !!chosen && (chosen.course_id ?? null) !== (room.course_id ?? null);
+  const courseChanged = !!chosen?.course_id && !!room.course_id && chosen.course_id !== room.course_id;
 
   const move = useMoveEnrollment(
     room.id,

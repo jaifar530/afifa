@@ -57,7 +57,11 @@ function SettingsForm({
     (r) =>
       setMessage({
         ok: true,
-        text: r.approved_now ? t("courses.settings.approvedNow", { n: r.approved_now }) : t("courses.settings.saved"),
+        // Present when approval was turned off: always give the count, 0 included.
+        text:
+          typeof r.approved_now === "number"
+            ? t("courses.settings.approvedNow", { n: r.approved_now })
+            : t("courses.settings.saved"),
       }),
     (m, err) => setMessage({ ok: false, text: courseErrorText(t, err, m) }),
   );
