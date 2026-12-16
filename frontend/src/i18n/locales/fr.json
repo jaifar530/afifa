@@ -2245,8 +2245,8 @@
       "helpVideosImported": "Import : nouvelles {{created}} · modifiées {{updated}}",
       "approvalNote": "Motif : {{note}}",
       "approvedAll": "Approuvées : {{n}}",
-      "yearCopied": "Cours : {{courses}} · brouillons : {{drafts}} · {{weeks}} semaines plus tard",
-      "yearMerged": "Depuis « {{from}} » · cours déplacés : {{courses}}"
+      "yearCopied": "Cursus : {{courses}} · brouillons : {{drafts}} · dates décalées de {{weeks}} semaines",
+      "yearMerged": "Depuis « {{from}} » · cursus déplacés : {{courses}}"
     },
     "system": "Afifa (automatiquement)"
   },
@@ -3305,8 +3305,8 @@
         "students_only": "L'inscription est réservée aux étudiantes.",
         "too_many_seat_changes": "Vous avez changé de série 6 fois aujourd'hui ; vous pourrez changer à nouveau demain.",
         "institution_required": "Choisissez d'abord votre établissement dans votre profil.",
-        "already_in_other_course": "Vous êtes dans « {{series}} » du cursus « {{course}} » cette année, et une étudiante n'a qu'un cursus par année. Changez depuis la page de ce cursus tant que les deux inscriptions sont ouvertes, ou demandez à votre superviseure.",
-        "already_in_other_course_plain": "Vous êtes inscrite dans un autre cours cette année, et chaque étudiante a un cours par an."
+        "already_in_other_course": "Vous êtes dans « {{series}} » du cursus « {{course}} » cette année, et une étudiante n'a qu'un cursus par année. Changez depuis la page de ce cursus tant que les deux inscriptions sont ouvertes, ou demandez à une superviseure des enseignantes ou à l'administration.",
+        "already_in_other_course_plain": "Vous êtes inscrite dans un autre cursus cette année, et une étudiante n'a qu'un cursus par année."
       },
       "home": {
         "title": "Choisir ma série",
@@ -3341,8 +3341,8 @@
         "open": "Aller à mon cursus"
       },
       "moveCourse": "Passer à ce cursus",
-      "moveByStaff": "Vous ne pouvez pas passer à ce cursus vous-même maintenant ; votre superviseure ou l'administration vous y transfère.",
-      "earlierYear": "Vous avez suivi ce cours en {{year}}"
+      "moveByStaff": "Vous ne pouvez pas passer à ce cursus vous-même maintenant ; une superviseure des enseignantes ou l'administration vous y transfère.",
+      "earlierYear": "Vous avez suivi ce cursus en {{year}}"
     },
     "clone": {
       "action": "Copier vers une nouvelle année",
@@ -3663,10 +3663,10 @@
       "review": "Vérifier",
       "newLinkAction": "Créer un nouveau lien",
       "openSeries": "Déroulement de la séance",
-      "series_pending_approval": "Des séries attendent votre approbation dans le cours « {{course}} »",
+      "series_pending_approval": "Des séries attendent votre approbation dans le cursus « {{course}} »",
       "series_pending_approval_detail": "En attente : {{n}} · dernière « {{room}} » de {{teacher}}",
-      "series_approval_approved": "Votre série « {{room}} » du cours « {{course}} » est approuvée",
-      "series_approval_returned": "Votre série « {{room}} » du cours « {{course}} » a été renvoyée pour modification"
+      "series_approval_approved": "Votre série « {{room}} » du cursus « {{course}} » est approuvée",
+      "series_approval_returned": "Votre série « {{room}} » du cursus « {{course}} » a été renvoyée pour modification"
     }
   },
   "changeRequests": {

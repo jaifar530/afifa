@@ -2245,7 +2245,7 @@
       "helpVideosImported": "Import: new {{created}} · updated {{updated}}",
       "approvalNote": "Reason: {{note}}",
       "approvedAll": "Approved: {{n}}",
-      "yearCopied": "Courses: {{courses}} · drafts: {{drafts}} · {{weeks}} weeks later",
+      "yearCopied": "Courses: {{courses}} · drafts: {{drafts}} · dates moved by {{weeks}} weeks",
       "yearMerged": "From “{{from}}” · courses moved: {{courses}}"
     },
     "system": "Afifa (automatically)"
@@ -3305,7 +3305,7 @@
         "students_only": "Subscribing is for students only.",
         "too_many_seat_changes": "You changed your series 6 times today; you can change it again tomorrow.",
         "institution_required": "Choose your institution in your profile first.",
-        "already_in_other_course": "You are in \"{{series}}\" of \"{{course}}\" this year, and each student has one course per year. Move from this course's page while registration is open in both, or ask your supervisor.",
+        "already_in_other_course": "You are in \"{{series}}\" of \"{{course}}\" this year, and each student has one course per year. Move from this course's page while registration is open in both, or ask a teachers' supervisor or the administration.",
         "already_in_other_course_plain": "You are registered in another course this year, and each student has one course per year."
       },
       "home": {
@@ -3341,7 +3341,7 @@
         "open": "Go to my course"
       },
       "moveCourse": "Move to this course",
-      "moveByStaff": "You cannot move to this course yourself now; your supervisor or the administration moves you.",
+      "moveByStaff": "You cannot move to this course yourself now; a teachers' supervisor or the administration moves you.",
       "earlierYear": "You took this course in {{year}}"
     },
     "clone": {
