@@ -159,7 +159,7 @@ describe("أميرة", () => {
   });
 
   it("a later step can be ticked while an earlier one is open (D9)", () => {
-    const teaching = { ...zeroTeaching(), series_confirmed: 1, series_offered: 1, course_sessions_completed: 1 };
+    const teaching = { ...zeroTeaching(), series_confirmed: 1, series_offered: 1, course_sessions_held: 1 };
     const r = steps("teacher", emptyFacts("teacher", { open_courses: 1, course: course({ state: "registration" }), teaching }));
     expect(byId(r, "first").state).toBe("done");
     expect(byId(r, "students").state).toBe("locked");

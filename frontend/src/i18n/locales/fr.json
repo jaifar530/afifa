@@ -4538,6 +4538,7 @@
       "inviteStaff": "Inviter une membre de l'équipe"
     },
     "menu": {
+      "separator": ", ",
       "noTeachers": "Pas encore d'enseignantes",
       "noSeries": "Pas encore de séries",
       "afterFirstSession": "Après la première séance",

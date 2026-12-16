@@ -111,7 +111,7 @@ pub struct TeachingFacts {
     pub series_returned: i64,
     pub series_offered: i64,
     pub course_students: i64,
-    pub course_sessions_completed: i64,
+    pub course_sessions_held: i64,
     pub ever_series: bool,
     pub rooms: i64,
     pub students: i64,
@@ -126,13 +126,13 @@ pub struct ScopeFacts {
     pub teachers_with_series: i64,
     pub series_offered: i64,
     pub series_pending: i64,
-    pub course_sessions_completed: i64,
+    pub course_sessions_held: i64,
     pub ever_series: bool,
     pub teachers: i64,
     pub rooms: i64,
     pub students: i64,
     pub sessions: i64,
-    pub sessions_completed: i64,
+    pub sessions_held: i64,
     pub recitations: i64,
     pub change_requests: i64,
 }
@@ -147,6 +147,13 @@ pub struct PlatformFacts {
     pub teachers_unassigned: i64,
     pub certificate_templates: i64,
 }
+
+/// A حلقة counts as held once its time is over and it was not cancelled, as
+/// `GET /api/attendance/open` lists it: a حلقة in person, on Meet or never
+/// started in Afifa keeps the status `scheduled`, so `completed` alone would
+/// never tick «أقيمي حلقتكِ الأولى» for her. `$3` is the request's instant.
+const HELD_SQL: &str =
+    "s.status <> 'cancelled' AND s.scheduled_at + make_interval(mins => s.duration_minutes) <= $3";
 
 fn failed(e: sqlx::Error) -> StatusCode {
     tracing::error!(error = %e, "guidance facts query failed");
@@ -166,7 +173,7 @@ pub async fn my_guidance(
 
     let (student, seat_course) = student_facts(&mut conn, &auth, &open_ids).await?;
     let (teaching, series_course) = teaching_facts(&mut conn, &auth, &open_ids, now).await?;
-    let scope = scope_facts(&mut conn, &auth, &open_ids).await?;
+    let scope = scope_facts(&mut conn, &auth, &open_ids, now).await?;
     let platform = platform_facts(&mut conn, &auth).await?;
     drop(conn);
 
@@ -300,7 +307,7 @@ struct TeachingRow {
     series_returned: i64,
     series_offered: i64,
     course_students: i64,
-    course_sessions_completed: i64,
+    course_sessions_held: i64,
     ever_series: bool,
     rooms: i64,
     students: i64,
@@ -338,8 +345,8 @@ async fn teaching_facts(
             (SELECT COUNT(*) FROM enrollments e JOIN rooms r ON r.id = e.room_id \
              WHERE r.teacher_id = $1 AND r.course_id = ANY($2) AND e.status = 'approved') AS course_students, \
             (SELECT COUNT(*) FROM sessions s JOIN rooms r ON r.id = s.room_id \
-             WHERE r.teacher_id = $1 AND r.course_id = ANY($2) AND s.status = 'completed') \
-               AS course_sessions_completed, \
+             WHERE r.teacher_id = $1 AND r.course_id = ANY($2) AND {held}) \
+               AS course_sessions_held, \
             EXISTS (SELECT 1 FROM rooms r WHERE r.teacher_id = $1 AND r.course_id IS NOT NULL \
                     AND r.series_state = 'confirmed') AS ever_series, \
             (SELECT COUNT(*) FROM rooms r WHERE r.teacher_id = $1 AND r.is_active) AS rooms, \
@@ -355,6 +362,7 @@ async fn teaching_facts(
             (SELECT r.course_id FROM rooms r WHERE r.teacher_id = $1 AND r.is_active AND r.course_id = ANY($2) \
              ORDER BY array_position($2, r.course_id) LIMIT 1) AS focus_course_id",
         offered = courses::approval::OFFERED_SQL,
+        held = HELD_SQL,
     ))
     .bind(auth.id)
     .bind(open_ids)
@@ -370,7 +378,7 @@ async fn teaching_facts(
             series_returned: row.series_returned,
             series_offered: row.series_offered,
             course_students: row.course_students,
-            course_sessions_completed: row.course_sessions_completed,
+            course_sessions_held: row.course_sessions_held,
             ever_series: row.ever_series,
             rooms: row.rooms,
             students: row.students,
@@ -393,6 +401,7 @@ async fn scope_facts(
     conn: &mut PgConnection,
     auth: &AuthenticatedUser,
     open_ids: &[Uuid],
+    now: DateTime<Utc>,
 ) -> Result<Option<ScopeFacts>, StatusCode> {
     if !auth.can(Permission::SupervisionView) {
         return Ok(None);
@@ -412,7 +421,7 @@ async fn scope_facts(
             (SELECT COUNT(*) FROM rooms r WHERE r.course_id = ANY($2) AND r.is_active \
                AND r.series_approval = 'pending' AND {in_scope}) AS series_pending, \
             (SELECT COUNT(*) FROM sessions s JOIN rooms r ON r.id = s.room_id \
-             WHERE r.course_id = ANY($2) AND s.status = 'completed' AND {in_scope}) AS course_sessions_completed, \
+             WHERE r.course_id = ANY($2) AND {held4} AND {in_scope}) AS course_sessions_held, \
             EXISTS (SELECT 1 FROM rooms r WHERE r.course_id IS NOT NULL AND r.series_state = 'confirmed' \
                     AND {in_scope}) AS ever_series, \
             (CASE WHEN $1::uuid IS NULL THEN (SELECT COUNT(*) FROM users WHERE role = 'teacher') \
@@ -423,17 +432,19 @@ async fn scope_facts(
             (SELECT COUNT(*) FROM sessions s JOIN rooms r ON r.id = s.room_id \
              WHERE r.is_active AND s.status <> 'cancelled' AND {in_scope}) AS sessions, \
             (SELECT COUNT(*) FROM sessions s JOIN rooms r ON r.id = s.room_id \
-             WHERE r.is_active AND s.status = 'completed' AND {in_scope}) AS sessions_completed, \
+             WHERE r.is_active AND {held4} AND {in_scope}) AS sessions_held, \
             (SELECT COUNT(*) FROM recitations rc WHERE {records}) AS recitations, \
             (SELECT COUNT(*) FROM session_change_requests q JOIN rooms r ON r.id = q.room_id \
              WHERE $3 AND r.course_id IS NOT NULL \
                AND ($1::uuid IS NULL OR (r.teacher_id <> $1 AND {in_scope}))) AS change_requests",
         offered = courses::approval::OFFERED_SQL,
         records = authz::record_scope_sql(actor, "rc.", "$1"),
+        held4 = HELD_SQL.replace("$3", "$4"),
     ))
     .bind(authz::record_scope_param(actor))
     .bind(open_ids)
     .bind(auth.can(Permission::ChangeRequestDecide))
+    .bind(now)
     .fetch_one(&mut *conn)
     .await
     .map_err(failed)?;

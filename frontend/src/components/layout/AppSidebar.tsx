@@ -73,6 +73,7 @@ function NavMenuItems({
   items: NavItem[];
   onNavigate: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <SidebarMenu>
       {items.map((item) => (
@@ -100,7 +101,7 @@ function NavMenuItems({
               {item.reason ? (
                 <span className="flex min-w-0 flex-col text-start leading-tight">
                   <span className="truncate">{item.label}</span>
-                  <span className="sr-only">، </span>
+                  <span className="sr-only">{t("guidance.menu.separator")}</span>
                   <span className="truncate text-xs font-normal group-data-[collapsible=icon]:hidden">
                     {item.reason}
                   </span>

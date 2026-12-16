@@ -55,7 +55,8 @@ export function useStartHere(): StartHereState {
 
   const fmt = useMemo<DateFormat>(
     () => ({
-      day: (ymd) => dates.medium(`${ymd}T12:00:00Z`),
+      // Same look as `instant` (weekday, day, month name), not «03/01/2027».
+      day: (ymd) => dates.weekdayDate(`${ymd}T12:00:00Z`),
       instant: (iso) => formatSessionTime(iso, DEFAULT_TIMEZONE, user?.timezone, i18n.language || "ar").primary,
     }),
     [dates, user?.timezone, i18n.language],

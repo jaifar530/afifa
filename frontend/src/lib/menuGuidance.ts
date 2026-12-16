@@ -72,7 +72,7 @@ export function menuState(
       return X.series_offered + X.series_pending > 0 ? SHOWN : muted("noSeries");
     case "attendanceOpen":
       if (!X) return SHOWN;
-      return X.sessions_completed > 0 ? SHOWN : muted("afterFirstSession");
+      return X.sessions_held > 0 ? SHOWN : muted("afterFirstSession");
     case "chooseSeries":
     case "mySeries":
       return facts.course ? SHOWN : muted("noCourse");

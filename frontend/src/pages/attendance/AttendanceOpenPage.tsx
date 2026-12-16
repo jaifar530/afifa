@@ -36,7 +36,7 @@ export function AttendanceOpenPage() {
   const ov = overview.data;
 
   const facts = guidance.data ?? null;
-  const nothingHeldYet = !!facts?.scope && facts.scope.sessions_completed === 0;
+  const nothingHeldYet = !!facts?.scope && facts.scope.sessions_held === 0;
   return (
     <PageShell
       helpScreen="attendance-open" title={t("attendance.open.title")} description={t("attendance.open.subtitle")} contentClassName="space-y-6">

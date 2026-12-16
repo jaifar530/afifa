@@ -229,7 +229,7 @@ function teacherSteps(f: GuidanceFacts, fmt: DateFormat, yearKey: string): First
 
   const tFirst = "guidance.steps.teacher.first.title";
   let first: Draft;
-  if (T.course_sessions_completed > 0) first = done("first", tFirst);
+  if (T.course_sessions_held > 0) first = done("first", tFirst);
   else if (T.course_students === 0) first = locked("first", tFirst, "guidance.steps.teacher.first.locked");
   else if (C && beforeDay(f.now, C.teaching_starts_on))
     first = locked("first", tFirst, "guidance.steps.startsOn", {
@@ -285,7 +285,7 @@ function supervisorSteps(user: User, f: GuidanceFacts, fmt: DateFormat, yearKey:
 
   const tFollow = "guidance.steps.supervisor.follow.title";
   let follow: Draft;
-  if (X.course_sessions_completed > 0) follow = done("follow", tFollow);
+  if (X.course_sessions_held > 0) follow = done("follow", tFollow);
   else if (X.series_offered === 0) follow = locked("follow", tFollow, "guidance.steps.supervisor.follow.locked");
   else if (C && beforeDay(f.now, C.teaching_starts_on))
     follow = locked("follow", tFollow, "guidance.steps.startsOn", { noteParams: { date: fmt.day(C.teaching_starts_on!) } });

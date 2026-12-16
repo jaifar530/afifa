@@ -4634,6 +4634,7 @@
       "inviteStaff": "دعوة مشرفة المنصة"
     },
     "menu": {
+      "separator": "، ",
       "noTeachers": "لا أميرات بعد",
       "noSeries": "لا سلاسل بعد",
       "afterFirstSession": "بعد أول حلقة",

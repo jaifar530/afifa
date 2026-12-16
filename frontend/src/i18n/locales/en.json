@@ -4538,6 +4538,7 @@
       "inviteStaff": "Invite platform staff"
     },
     "menu": {
+      "separator": ", ",
       "noTeachers": "No teachers yet",
       "noSeries": "No series yet",
       "afterFirstSession": "After the first session",

@@ -70,7 +70,7 @@ const TEACHING: [&str; 14] = [
     "series_returned",
     "series_offered",
     "course_students",
-    "course_sessions_completed",
+    "course_sessions_held",
     "ever_series",
     "rooms",
     "students",
@@ -83,13 +83,13 @@ const SCOPE: [&str; 12] = [
     "teachers_with_series",
     "series_offered",
     "series_pending",
-    "course_sessions_completed",
+    "course_sessions_held",
     "ever_series",
     "teachers",
     "rooms",
     "students",
     "sessions",
-    "sessions_completed",
+    "sessions_held",
     "recitations",
     "change_requests",
 ];
@@ -111,12 +111,12 @@ const TEACHING_YEAR: [&str; 7] = [
     "series_returned",
     "series_offered",
     "course_students",
-    "course_sessions_completed",
+    "course_sessions_held",
 ];
 const TEACHING_ALL_TIME: [&str; 6] = ["rooms", "students", "sessions", "sessions_upcoming", "recitations", "change_requests"];
-const SCOPE_YEAR: [&str; 4] = ["teachers_with_series", "series_offered", "series_pending", "course_sessions_completed"];
+const SCOPE_YEAR: [&str; 4] = ["teachers_with_series", "series_offered", "series_pending", "course_sessions_held"];
 const SCOPE_ALL_TIME: [&str; 7] =
-    ["teachers", "rooms", "students", "sessions", "sessions_completed", "recitations", "change_requests"];
+    ["teachers", "rooms", "students", "sessions", "sessions_held", "recitations", "change_requests"];
 
 fn sorted(list: &[&str]) -> Vec<String> {
     let mut v: Vec<String> = list.iter().map(|s| s.to_string()).collect();
@@ -780,6 +780,12 @@ async fn t_teacher_series_counts_and_isolation() {
     let done = f.session(offered, "completed", Utc::now() - Duration::hours(2)).await;
     f.session(offered, "scheduled", Utc::now() + Duration::days(2)).await;
     f.session(offered, "cancelled", Utc::now() + Duration::days(3)).await;
+    // Held means "its time is over, not cancelled" (as GET /api/attendance/open):
+    // one never started in Afifa (in person, on Meet) still counts; one still
+    // within its hour, or a cancelled one, does not.
+    f.session(offered, "scheduled", Utc::now() - Duration::days(1)).await;
+    f.session(offered, "in_progress", Utc::now() - Duration::minutes(20)).await;
+    f.session(offered, "cancelled", Utc::now() - Duration::days(2)).await;
     f.attend(done, student, true).await;
     f.recitation(Some(offered), student, a).await;
     f.change_request(offered, a, "pending").await;
@@ -790,9 +796,9 @@ async fn t_teacher_series_counts_and_isolation() {
         &v,
         &[
             ("/teaching/course_students", 1),
-            ("/teaching/course_sessions_completed", 1),
+            ("/teaching/course_sessions_held", 2),
             ("/teaching/students", 1),
-            ("/teaching/sessions", 2),
+            ("/teaching/sessions", 4),
             ("/teaching/sessions_upcoming", 1),
             ("/teaching/recitations", 1),
             ("/teaching/change_requests", 2),
@@ -861,11 +867,11 @@ async fn t_supervisor_scope() {
             ("/scope/teachers_with_series", 1),
             ("/scope/series_offered", 2),
             ("/scope/series_pending", 1),
-            ("/scope/course_sessions_completed", 1),
+            ("/scope/course_sessions_held", 1),
             ("/scope/rooms", 3),
             ("/scope/students", 2),
             ("/scope/sessions", 2),
-            ("/scope/sessions_completed", 1),
+            ("/scope/sessions_held", 1),
             ("/scope/recitations", 1),
             ("/scope/change_requests", 1),
             // Her own series only.
@@ -907,11 +913,11 @@ async fn t_supervisor_scope() {
                 ("/scope/teachers_with_series", 3),
                 ("/scope/series_offered", 4),
                 ("/scope/series_pending", 1),
-                ("/scope/course_sessions_completed", 2),
+                ("/scope/course_sessions_held", 2),
                 ("/scope/rooms", 5),
                 ("/scope/students", 3),
                 ("/scope/sessions", 3),
-                ("/scope/sessions_completed", 2),
+                ("/scope/sessions_held", 2),
                 ("/scope/recitations", 2),
                 // Every request on a course series, the مشرفة's own too.
                 ("/scope/change_requests", 4),
@@ -1146,7 +1152,7 @@ async fn t_free_halaqa_year_counts_zero() {
                 ("/scope/rooms", 1),
                 ("/scope/students", 1),
                 ("/scope/sessions", 2),
-                ("/scope/sessions_completed", 1),
+                ("/scope/sessions_held", 1),
                 ("/scope/recitations", 2),
             ],
         );
@@ -1183,7 +1189,7 @@ async fn t_year_over() {
     expect(
         "running",
         &before_a,
-        &[("/teaching/series_offered", 1), ("/teaching/course_students", 1), ("/teaching/course_sessions_completed", 1)],
+        &[("/teaching/series_offered", 1), ("/teaching/course_students", 1), ("/teaching/course_sessions_held", 1)],
     );
     expect("running", &before_x, &[("/student/attended", 1)]);
     assert!(!before_x["student"]["seat"].is_null());

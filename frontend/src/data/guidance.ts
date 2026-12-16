@@ -52,7 +52,8 @@ export interface GuidanceTeaching {
   series_returned: number;
   series_offered: number;
   course_students: number;
-  course_sessions_completed: number;
+  /** حلقات of the open مقررات whose time is over and that were not cancelled (as the attendance page counts them). */
+  course_sessions_held: number;
   ever_series: boolean;
   rooms: number;
   students: number;
@@ -66,13 +67,13 @@ export interface GuidanceScope {
   teachers_with_series: number;
   series_offered: number;
   series_pending: number;
-  course_sessions_completed: number;
+  course_sessions_held: number;
   ever_series: boolean;
   teachers: number;
   rooms: number;
   students: number;
   sessions: number;
-  sessions_completed: number;
+  sessions_held: number;
   recitations: number;
   change_requests: number;
 }

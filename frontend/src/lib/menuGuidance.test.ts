@@ -65,7 +65,7 @@ describe("menuState", () => {
     expect(reason(menuState("changeRequests", u, f))).toBe("noRequests");
     expect(reason(menuState("places", u, f))).toBe("shown");
     expect(reason(menuState("myCertificates", u, f))).toBe("afterStudents");
-    const scope = { ...zeroScope(), teachers: 2, series_pending: 1, sessions_completed: 1, change_requests: 1, students: 5 };
+    const scope = { ...zeroScope(), teachers: 2, series_pending: 1, sessions_held: 1, change_requests: 1, students: 5 };
     const g = emptyFacts("supervisor", { scope });
     for (const id of ["myTeachers", "seriesOverview", "attendanceOpen", "changeRequests", "myCertificates"] as const)
       expect(reason(menuState(id, u, g))).toBe("shown");
