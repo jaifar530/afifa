@@ -152,6 +152,9 @@ pub struct PlatformFacts {
 /// `GET /api/attendance/open` lists it: a حلقة in person, on Meet or never
 /// started in Afifa keeps the status `scheduled`, so `completed` alone would
 /// never tick «أقيمي حلقتكِ الأولى» for her. `$3` is the request's instant.
+/// The step counts (`course_sessions_held`) also leave out a حلقة the أميرة
+/// marked as not held (`not_held_reason`); `sessions_held` keeps it, since the
+/// attendance page still lists it.
 const HELD_SQL: &str =
     "s.status <> 'cancelled' AND s.scheduled_at + make_interval(mins => s.duration_minutes) <= $3";
 
@@ -345,7 +348,7 @@ async fn teaching_facts(
             (SELECT COUNT(*) FROM enrollments e JOIN rooms r ON r.id = e.room_id \
              WHERE r.teacher_id = $1 AND r.course_id = ANY($2) AND e.status = 'approved') AS course_students, \
             (SELECT COUNT(*) FROM sessions s JOIN rooms r ON r.id = s.room_id \
-             WHERE r.teacher_id = $1 AND r.course_id = ANY($2) AND {held}) \
+             WHERE r.teacher_id = $1 AND r.course_id = ANY($2) AND {held} AND s.not_held_reason IS NULL) \
                AS course_sessions_held, \
             EXISTS (SELECT 1 FROM rooms r WHERE r.teacher_id = $1 AND r.course_id IS NOT NULL \
                     AND r.series_state = 'confirmed') AS ever_series, \
@@ -421,7 +424,8 @@ async fn scope_facts(
             (SELECT COUNT(*) FROM rooms r WHERE r.course_id = ANY($2) AND r.is_active \
                AND r.series_approval = 'pending' AND {in_scope}) AS series_pending, \
             (SELECT COUNT(*) FROM sessions s JOIN rooms r ON r.id = s.room_id \
-             WHERE r.course_id = ANY($2) AND {held4} AND {in_scope}) AS course_sessions_held, \
+             WHERE r.course_id = ANY($2) AND {held4} AND s.not_held_reason IS NULL AND {in_scope}) \
+               AS course_sessions_held, \
             EXISTS (SELECT 1 FROM rooms r WHERE r.course_id IS NOT NULL AND r.series_state = 'confirmed' \
                     AND {in_scope}) AS ever_series, \
             (CASE WHEN $1::uuid IS NULL THEN (SELECT COUNT(*) FROM users WHERE role = 'teacher') \

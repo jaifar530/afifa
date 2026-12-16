@@ -786,6 +786,13 @@ async fn t_teacher_series_counts_and_isolation() {
     f.session(offered, "scheduled", Utc::now() - Duration::days(1)).await;
     f.session(offered, "in_progress", Utc::now() - Duration::minutes(20)).await;
     f.session(offered, "cancelled", Utc::now() - Duration::days(2)).await;
+    // Marked by her as not held: not a held حلقة for her steps.
+    let missed = f.session(offered, "scheduled", Utc::now() - Duration::days(4)).await;
+    sqlx::query("UPDATE sessions SET not_held_reason = 'teacher_absent' WHERE id = $1")
+        .bind(missed)
+        .execute(&f.pool)
+        .await
+        .unwrap();
     f.attend(done, student, true).await;
     f.recitation(Some(offered), student, a).await;
     f.change_request(offered, a, "pending").await;
@@ -798,7 +805,7 @@ async fn t_teacher_series_counts_and_isolation() {
             ("/teaching/course_students", 1),
             ("/teaching/course_sessions_held", 2),
             ("/teaching/students", 1),
-            ("/teaching/sessions", 4),
+            ("/teaching/sessions", 5),
             ("/teaching/sessions_upcoming", 1),
             ("/teaching/recitations", 1),
             ("/teaching/change_requests", 2),
