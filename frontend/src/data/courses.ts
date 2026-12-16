@@ -165,6 +165,10 @@ export interface ScheduleChangeResult extends SyncCounts {
 
 export type DeliveryMode = "online" | "in_person";
 
+/** AF-046 (B2, build notes 1.6): a series under the مشرفة's approval. `null` or
+ * absent = never under approval (counts as approved; no badge). */
+export type SeriesApproval = "pending" | "approved" | "returned";
+
 export interface Series {
   id: string;
   name: string;
@@ -197,6 +201,14 @@ export interface Series {
   can_edit_titles: boolean;
   /** AF-030: the series' join link code (`k7m2-p9xd`), for its staff only. */
   join_code?: string | null;
+  /** AF-046 (B2): the مقرر's name and the approval state (older servers omit them). */
+  course_name?: string | null;
+  approval?: SeriesApproval | null;
+  /** The note of a return («أُعيدت للتعديل»). */
+  approval_note?: string | null;
+  submitted_at?: string | null;
+  /** Staff only: the caller may approve or return it now. */
+  can_approve?: boolean;
 }
 
 export interface SeriesInput {
@@ -366,6 +378,10 @@ const ERROR_CODES = new Set([
   "series_not_approved",
   "app_settings_required",
   "invalid_setting",
+  // AF-046 (B2): the أميرة's hour, the limit of مقررات, the approval.
+  "teacher_time_clash",
+  "teacher_course_limit",
+  "series_not_pending",
 ]);
 
 /** The code of an API refusal (`{"error": code, "code": code, …}`), else null. */
@@ -399,10 +415,45 @@ export function courseErrorText(
 ): string {
   const key = courseErrorKey(err);
   if (!key) return fallback;
-  const count = apiErrorData(err).count;
+  const data = apiErrorData(err);
+  const count = data.count;
   if (key.endsWith(".two_seats_in_year") && typeof count === "number")
     return `${t(key)} ${t("courses.years.twoSeatsCount", { n: count })}`;
   return t(key);
+}
+
+/**
+ * A series refusal in words (create, slot change, confirm). AF-046 (B2):
+ * `teacher_time_clash` names the series and the مقرر holding that hour;
+ * `teacher_course_limit` names the limit and her مقررات. `own`: the أميرة
+ * acting for herself («سلسلتكِ», «بلغتِ»); otherwise staff acting for her.
+ */
+export function seriesErrorText(
+  t: (key: string, opts?: Record<string, unknown>) => string,
+  err: unknown,
+  fallback: string,
+  own: boolean,
+): string {
+  const code = apiCode(err);
+  const data = apiErrorData(err);
+  const who = own ? "Own" : "Her";
+  if (code === "teacher_time_clash" && typeof data.series_name === "string" && data.series_name) {
+    const course = typeof data.course_name === "string" ? data.course_name : "";
+    return course
+      ? t(`courses.refusal.timeClash${who}`, { series: data.series_name, course })
+      : t(`courses.refusal.timeClash${who}NoCourse`, { series: data.series_name });
+  }
+  if (code === "teacher_course_limit") {
+    const names = Array.isArray(data.courses)
+      ? (data.courses as unknown[])
+          .map((c) => (c && typeof c === "object" ? (c as { name_ar?: unknown }).name_ar : null))
+          .filter((n): n is string => typeof n === "string" && n.length > 0)
+      : [];
+    const limit = typeof data.limit === "number" ? data.limit : null;
+    if (limit !== null)
+      return t(`courses.refusal.courseLimit${who}`, { limit, courses: names.length > 0 ? names.join("، ") : "—" });
+  }
+  return courseErrorText(t, err, fallback);
 }
 
 type OnError = (message: string, err: unknown) => void;
@@ -590,6 +641,19 @@ export function useUpdateSeriesCapacity(onSuccess?: () => void, onError?: OnErro
     onError: (m, e) => onError?.(m, e),
   });
 }
+
+/** AF-046 (B2, 1.6): approve or return a series under approval (the admin,
+ * مشرفة المنصة, her مشرفة). A return needs a note (1..500 characters). */
+export function useSeriesApproval(onSuccess?: (s: Series, decision: "approve" | "return") => void, onError?: OnError) {
+  return useApiMutation<Series, { id: string; decision: "approve" | "return"; note?: string }>({
+    mutationFn: async ({ id, ...body }) => (await api.post<Series>(`series/${id}/approval`, body)).data,
+    invalidates: [courseKeys.all, roomKeys.all, supervisionKeys.all],
+    onSuccess: (s, v) => onSuccess?.(s, v.decision),
+    onError: (m, e) => onError?.(m, e),
+  });
+}
+
+export const APPROVAL_NOTE_MAX = 500;
 
 export function useSeriesSessions(roomId: string | undefined) {
   return useQuery({

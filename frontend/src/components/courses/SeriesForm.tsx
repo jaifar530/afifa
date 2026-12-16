@@ -6,6 +6,11 @@
 // preview lists the weeks the server would create. With `teacherId` the
 // series is added for that أميرة (her supervisor or the admin): confirmed at
 // once, no draft box.
+// AF-046 (W2): opened from a مقرر's block, so the مقرر may come from the open
+// list, which has no zone or default length: then the length is not sent until
+// she changes it (the server uses the مقرر's default and the preview shows it),
+// and the zone is the one given (her series' zone, else Muscat). The refusals
+// `teacher_time_clash` and `teacher_course_limit` are worded.
 
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,7 +18,7 @@ import { Button } from "../ui/Button";
 import { cn } from "@/lib/utils";
 import {
   clockToMinute,
-  courseErrorKey,
+  seriesErrorText,
   useCreateSeries,
   usePlaces,
   usePreviewSeries,
@@ -25,8 +30,15 @@ import {
 } from "../../data/courses";
 import { formatSessionTime, tzCityLabel } from "../../lib/sessionTime";
 
+/** What the form needs of a مقرر. AF-046: `default_duration_minutes` null =
+ * not known (a مقرر from the open list). */
+export type SeriesFormCourse = Pick<Course, "id" | "timezone"> & { default_duration_minutes: number | null };
+
+/** The length the form starts with when the مقرر's default is not known (the database default). */
+const FALLBACK_DURATION = 60;
+
 export interface SeriesFormProps {
-  course: Course;
+  course: SeriesFormCourse;
   /** Adding for this أميرة (supervisor, admin); absent: her own. */
   teacherId?: string;
   /** Her institution, for the places of a حضوري series (null: unknown). */
@@ -39,7 +51,9 @@ export function SeriesForm({ course, teacherId, institutionCode, onDone, onCance
   const { t, i18n } = useTranslation();
   const [weekday, setWeekday] = useState<number>(6);
   const [time, setTime] = useState("20:00");
-  const [duration, setDuration] = useState<number>(course.default_duration_minutes);
+  const [duration, setDuration] = useState<number>(course.default_duration_minutes ?? FALLBACK_DURATION);
+  // AF-046: with no known default the length is sent only once she changed it.
+  const [durationTouched, setDurationTouched] = useState(course.default_duration_minutes !== null);
   const [mode, setMode] = useState<DeliveryMode>("online");
   const [placeId, setPlaceId] = useState("");
   const [name, setName] = useState("");
@@ -59,11 +73,16 @@ export function SeriesForm({ course, teacherId, institutionCode, onDone, onCance
     [places.data, forTeacher, institutionCode],
   );
 
-  const onError = (message: string, err: unknown) => {
-    const key = courseErrorKey(err);
-    setError(key ? t(key) : message);
-  };
-  const previewMutation = usePreviewSeries(course.id, (p) => setPreview(p), onError);
+  const onError = (message: string, err: unknown) => setError(seriesErrorText(t, err, message, !forTeacher));
+  const previewMutation = usePreviewSeries(
+    course.id,
+    (p) => {
+      setPreview(p);
+      // The server's default length, shown once known.
+      if (!durationTouched && typeof p.duration_minutes === "number") setDuration(p.duration_minutes);
+    },
+    onError,
+  );
   const create = useCreateSeries(
     course.id,
     () => {
@@ -79,7 +98,11 @@ export function SeriesForm({ course, teacherId, institutionCode, onDone, onCance
     startMinute !== null && duration >= 10 && duration <= 300 && (mode === "online" || Boolean(placeId));
 
   function slot() {
-    return { weekday, start_minute: startMinute ?? 0, duration_minutes: duration };
+    return {
+      weekday,
+      start_minute: startMinute ?? 0,
+      ...(durationTouched ? { duration_minutes: duration } : {}),
+    };
   }
 
   function onPreview() {
@@ -147,7 +170,10 @@ export function SeriesForm({ course, teacherId, institutionCode, onDone, onCance
             step={5}
             className={cn(fieldClass, "mt-1")}
             value={duration}
-            onChange={(e) => setDuration(Number(e.target.value))}
+            onChange={(e) => {
+              setDuration(Number(e.target.value));
+              setDurationTouched(true);
+            }}
           />
         </label>
       </div>

@@ -3091,14 +3091,20 @@
       "mine": "Mes séries",
       "none": "Vous n'avez pas encore ajouté de série.",
       "closed": "Après l'ouverture des inscriptions, une nouvelle série s'ajoute via votre superviseure",
-      "closedRequests": "Pour changer l'horaire d'une séance, demandez-le depuis sa page et suivez vos demandes dans"
+      "closedRequests": "Pour changer l'horaire d'une séance, demandez-le depuis sa page et suivez vos demandes dans",
+      "severalDescription": "Les cours ouverts maintenant, chacun avec ses séries. Choisissez le jour et l'heure ; une séance est créée chaque semaine du début à la fin de l'enseignement.",
+      "blockMine": "Mes séries dans ce cours",
+      "limitReached": "Vous avez atteint le nombre de cours autorisé pour cette année",
+      "limitHint": "Limite par enseignante : {{limit}} par an. Le super administrateur ou l'équipe de la plateforme peuvent la relever.",
+      "approvalOn": "Votre superviseure examine chaque nouvelle série avant que les étudiantes la voient."
     },
     "teacherSeries": {
       "title": "Séries de {{course}}",
       "hint": "Les séries de {{name}} dans le cursus.",
       "addFor": "Ajouter une série pour {{name}}",
       "add": "Ajouter une série",
-      "none": "Aucune série pour elle dans ce cursus."
+      "none": "Aucune série pour elle dans ce cursus.",
+      "severalTitle": "Les séries de {{name}} dans les cours ouverts"
     },
     "titles": {
       "title": "Titres des séances",
@@ -3188,7 +3194,10 @@
       "two_seats_in_year": "Impossible : une étudiante aurait deux places la même année.",
       "series_not_approved": "Cette série n'est pas encore validée ; aucune étudiante ne peut y être ajoutée.",
       "app_settings_required": "Seule l'administratrice principale modifie les cursus parallèles.",
-      "invalid_setting": "Valeur de réglage invalide."
+      "invalid_setting": "Valeur de réglage invalide.",
+      "teacher_time_clash": "Cet horaire chevauche une autre série de la même enseignante.",
+      "teacher_course_limit": "L'enseignante a atteint le nombre de cours autorisé pour cette année.",
+      "series_not_pending": "Cette série n'attend pas d'approbation actuellement."
     },
     "inPerson": {
       "at": "Séance en présentiel : {{place}}",
@@ -3398,6 +3407,59 @@
       "save": "Enregistrer",
       "saved": "Réglages enregistrés.",
       "approvedNow": "Enregistré. Séries validées maintenant : {{n}}."
+    },
+    "refusal": {
+      "timeClashOwn": "Cet horaire chevauche votre série « {{series}} » du cours {{course}}.",
+      "timeClashOwnNoCourse": "Cet horaire chevauche votre série « {{series}} ».",
+      "timeClashHer": "Cet horaire chevauche sa série « {{series}} » du cours {{course}}.",
+      "timeClashHerNoCourse": "Cet horaire chevauche sa série « {{series}} ».",
+      "courseLimitOwn": "Vous avez atteint le nombre de cours autorisé pour cette année ({{limit}}) : {{courses}}.",
+      "courseLimitHer": "L'enseignante a atteint le nombre de cours autorisé pour cette année ({{limit}}) : {{courses}}. Le super administrateur ou l'équipe de la plateforme relèvent la limite dans « Paramètres des cours »."
+    },
+    "chip": {
+      "title": "Cours : {{name}}"
+    },
+    "approval": {
+      "pending": "En attente de l'approbation de la superviseure",
+      "returned": "Renvoyée pour modification",
+      "approved": "Approuvée",
+      "note": "Motif : {{note}}",
+      "ownPending": "Les étudiantes ne la voient pas avant l'approbation de votre superviseure.",
+      "ownReturned": "Modifiez le jour, l'heure ou le mode, et elle repart à votre superviseure pour approbation.",
+      "overdue": "L'enseignement a commencé et elle n'est pas approuvée",
+      "approve": "Approuver",
+      "return": "Renvoyer pour modification",
+      "returnNote": "Motif du renvoi (envoyé à l'enseignante)",
+      "returnSend": "Renvoyer",
+      "noteRequired": "Écrivez le motif du renvoi.",
+      "noteTooLong": "Le motif dépasse {{max}} caractères.",
+      "approvedDone": "La série est approuvée.",
+      "returnedDone": "La série a été renvoyée à l'enseignante."
+    },
+    "overview": {
+      "nav": "Séries des enseignantes",
+      "title": "Séries des enseignantes",
+      "subtitle": "Les séries des enseignantes pour l'année universitaire : cours, horaire, places et état d'approbation.",
+      "year": "Année universitaire {{name}}",
+      "yearLabel": "Année universitaire",
+      "noYear": "Aucune année universitaire avec des cours ouverts actuellement.",
+      "filterLabel": "Filtrer les séries des enseignantes",
+      "allCourses": "Tous les cours",
+      "pendingOnly": "En attente d'approbation",
+      "gapsTitle": "À suivre",
+      "noSeries": "Enseignantes sans série cette année : {{count}}",
+      "noSeriesNone": "Chaque enseignante a une série cette année.",
+      "pendingCount": "En attente d'approbation : {{count}}",
+      "returnedCount": "Renvoyées pour modification : {{count}}",
+      "coursesCount": "Cours : {{count}}",
+      "supervisor": "Superviseure : {{name}}",
+      "noSupervisor": "Sans superviseure",
+      "teacherNone": "Aucune série cette année.",
+      "empty": "Aucune enseignante dans votre périmètre pour l'instant.",
+      "emptyFiltered": "Aucune série ne correspond au filtre.",
+      "loadError": "Impossible de charger les séries des enseignantes.",
+      "openTeacher": "Page de l'enseignante",
+      "teachersTitle": "Enseignantes ({{count}})"
     }
   },
   "attendance": {
@@ -3507,14 +3569,15 @@
     },
     "open": {
       "title": "Présences non prises",
-      "subtitle": "Les séances terminées sans présences validées, et le résumé du cursus en cours.",
+      "subtitle": "Les séances terminées dont la présence n'est pas confirmée, et le résumé de présence du cours.",
       "listTitle": "Séances ouvertes ({{count}})",
       "empty": "Aucune séance n'attend ses présences.",
       "age": "terminée {{age}}",
       "students": "Étudiantes : {{count}}",
       "reminded": "Rappel envoyé",
       "told": "Superviseure des enseignantes prévenue",
-      "toldAdmins": "Administration prévenue"
+      "toldAdmins": "Administration prévenue",
+      "courseChips": "Résumé du cours"
     },
     "overview": {
       "teachersTitle": "Enseignantes",
@@ -3696,7 +3759,9 @@
         "placed_by_request": "déplacée ou gardée par une demande antérieure",
         "collides": "une autre séance occupe son nouvel horaire"
       }
-    }
+    },
+    "courseFilter": "Cours",
+    "allCourses": "Tous les cours"
   },
   "recording": {
     "start": "Enregistrer",

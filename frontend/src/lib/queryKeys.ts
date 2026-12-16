@@ -183,6 +183,9 @@ export const supervisionKeys = {
   teachers: (supervisorId?: string) => ["supervision", "teachers", supervisorId ?? null] as const,
   teacher: (id: string) => ["supervision", "teacher", id] as const,
   teacherStudents: (id: string) => ["supervision", "teacher", id, "students"] as const,
+  /** AF-046 (1.7): «حلقات الأميرات», per year (null = the server's default) and مشرفة. */
+  seriesOverview: (yearId: string | null, supervisorId: string | null = null) =>
+    ["supervision", "series-overview", yearId, supervisorId] as const,
 };
 
 // ─── Institutions (AF-023) ──────────────────────────────────────────────

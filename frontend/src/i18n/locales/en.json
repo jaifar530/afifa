@@ -3091,14 +3091,20 @@
       "mine": "My series",
       "none": "You have not added a series yet.",
       "closed": "After registration opens, a new series is added through your supervisor",
-      "closedRequests": "To change a session's time, ask from its page and follow your requests in"
+      "closedRequests": "To change a session's time, ask from its page and follow your requests in",
+      "severalDescription": "The courses open now, each with its own series. Choose the day and time, and a session is created every week from the start of teaching to its end.",
+      "blockMine": "My series in this course",
+      "limitReached": "You have reached the number of courses allowed for this year",
+      "limitHint": "The limit per teacher: {{limit}} a year. The super admin or platform staff can raise it.",
+      "approvalOn": "Your supervisor reviews each new series before students see it."
     },
     "teacherSeries": {
       "title": "Series in {{course}}",
       "hint": "{{name}}'s series in the course.",
       "addFor": "Add a series for {{name}}",
       "add": "Add series",
-      "none": "She has no series in this course."
+      "none": "She has no series in this course.",
+      "severalTitle": "{{name}}'s series in the open courses"
     },
     "titles": {
       "title": "Session titles",
@@ -3188,7 +3194,10 @@
       "two_seats_in_year": "Not possible: a student would hold two seats in the same year.",
       "series_not_approved": "This series is not approved yet, so no student can be added.",
       "app_settings_required": "Only the super admin changes parallel courses.",
-      "invalid_setting": "Invalid setting value."
+      "invalid_setting": "Invalid setting value.",
+      "teacher_time_clash": "This time clashes with another series of the same teacher.",
+      "teacher_course_limit": "The teacher has reached the number of courses allowed for this year.",
+      "series_not_pending": "This series is not waiting for approval now."
     },
     "inPerson": {
       "at": "In-person session at: {{place}}",
@@ -3398,6 +3407,59 @@
       "save": "Save settings",
       "saved": "Settings saved.",
       "approvedNow": "Saved. Series approved now: {{n}}."
+    },
+    "refusal": {
+      "timeClashOwn": "This time clashes with your series “{{series}}” in the course {{course}}.",
+      "timeClashOwnNoCourse": "This time clashes with your series “{{series}}”.",
+      "timeClashHer": "This time clashes with her series “{{series}}” in the course {{course}}.",
+      "timeClashHerNoCourse": "This time clashes with her series “{{series}}”.",
+      "courseLimitOwn": "You have reached the number of courses allowed for this year ({{limit}}): {{courses}}.",
+      "courseLimitHer": "The teacher has reached the number of courses allowed for this year ({{limit}}): {{courses}}. The super admin or platform staff raise the limit in “Course settings”."
+    },
+    "chip": {
+      "title": "Course: {{name}}"
+    },
+    "approval": {
+      "pending": "Waiting for the supervisor's approval",
+      "returned": "Returned for changes",
+      "approved": "Approved",
+      "note": "Reason: {{note}}",
+      "ownPending": "Students do not see it until your supervisor approves it.",
+      "ownReturned": "Change the day, time or delivery mode and it goes back to your supervisor for approval.",
+      "overdue": "Teaching has started and it is not approved",
+      "approve": "Approve",
+      "return": "Return for changes",
+      "returnNote": "Reason for returning (sent to the teacher)",
+      "returnSend": "Send back",
+      "noteRequired": "Write the reason for returning it.",
+      "noteTooLong": "The reason is longer than {{max}} characters.",
+      "approvedDone": "The series is approved.",
+      "returnedDone": "The series was returned to the teacher."
+    },
+    "overview": {
+      "nav": "Teachers' series",
+      "title": "Teachers' series",
+      "subtitle": "The teachers' series in the academic year: course, time, seats and approval state.",
+      "year": "Academic year {{name}}",
+      "yearLabel": "Academic year",
+      "noYear": "No academic year with open courses now.",
+      "filterLabel": "Filter the teachers' series",
+      "allCourses": "All courses",
+      "pendingOnly": "Waiting for approval",
+      "gapsTitle": "Needs attention",
+      "noSeries": "Teachers without a series this year: {{count}}",
+      "noSeriesNone": "Every teacher has a series this year.",
+      "pendingCount": "Waiting for approval: {{count}}",
+      "returnedCount": "Returned for changes: {{count}}",
+      "coursesCount": "Courses: {{count}}",
+      "supervisor": "Supervisor: {{name}}",
+      "noSupervisor": "No supervisor",
+      "teacherNone": "No series this year.",
+      "empty": "No teachers in your scope yet.",
+      "emptyFiltered": "No series match the filter.",
+      "loadError": "Could not load the teachers' series.",
+      "openTeacher": "Teacher's page",
+      "teachersTitle": "Teachers ({{count}})"
     }
   },
   "attendance": {
@@ -3507,14 +3569,15 @@
     },
     "open": {
       "title": "Attendance not taken",
-      "subtitle": "Sessions that ended without confirmed attendance, and a summary of the current course.",
+      "subtitle": "Sessions that ended without confirmed attendance, and the course's attendance summary.",
       "listTitle": "Open sessions ({{count}})",
       "empty": "No session is waiting for attendance.",
       "age": "ended {{age}}",
       "students": "Students: {{count}}",
       "reminded": "Reminder sent",
       "told": "Teachers' supervisor told",
-      "toldAdmins": "Admins told"
+      "toldAdmins": "Admins told",
+      "courseChips": "Course summary"
     },
     "overview": {
       "teachersTitle": "Teachers",
@@ -3696,7 +3759,9 @@
         "placed_by_request": "moved or kept by an earlier request",
         "collides": "another session takes its new time"
       }
-    }
+    },
+    "courseFilter": "Course",
+    "allCourses": "All courses"
   },
   "recording": {
     "start": "Record",
