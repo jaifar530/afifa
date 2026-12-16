@@ -1450,9 +1450,21 @@ pub struct OpenCourse {
 /// Phase R (plan M8a): the latest earlier year (not `course`'s) in which the
 /// student held an approved seat in a course that `course` was copied from,
 /// following `cloned_from_id` back (at most 20 steps).
-async fn earlier_year_of(conn: &mut PgConnection, student_id: Uuid, course: &Course) -> Result<Option<String>, sqlx::Error> {
+async fn earlier_year_of(
+    conn: &mut PgConnection,
+    student_id: Uuid,
+    course: &Course,
+) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar(
-        "WITH RECURSIVE back(id, depth) AS (            SELECT c.cloned_from_id, 1 FROM courses c WHERE c.id = $1 AND c.cloned_from_id IS NOT NULL            UNION ALL            SELECT c.cloned_from_id, b.depth + 1 FROM courses c JOIN back b ON c.id = b.id            WHERE c.cloned_from_id IS NOT NULL AND b.depth < 20)          SELECT y.name FROM back b JOIN courses c ON c.id = b.id JOIN academic_years y ON y.id = c.academic_year_id          WHERE c.academic_year_id <> $3 AND EXISTS (SELECT 1 FROM enrollments e JOIN rooms r ON r.id = e.room_id            WHERE r.course_id = c.id AND e.student_id = $2 AND e.status = 'approved')          ORDER BY b.depth LIMIT 1",
+        "WITH RECURSIVE back(id, depth) AS ( \
+           SELECT c.cloned_from_id, 1 FROM courses c WHERE c.id = $1 AND c.cloned_from_id IS NOT NULL \
+           UNION ALL \
+           SELECT c.cloned_from_id, b.depth + 1 FROM courses c JOIN back b ON c.id = b.id \
+           WHERE c.cloned_from_id IS NOT NULL AND b.depth < 20) \
+         SELECT y.name FROM back b JOIN courses c ON c.id = b.id JOIN academic_years y ON y.id = c.academic_year_id \
+         WHERE c.academic_year_id <> $3 AND EXISTS (SELECT 1 FROM enrollments e JOIN rooms r ON r.id = e.room_id \
+           WHERE r.course_id = c.id AND e.student_id = $2 AND e.status = 'approved') \
+         ORDER BY b.depth LIMIT 1",
     )
     .bind(course.id)
     .bind(student_id)
