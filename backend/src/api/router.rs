@@ -457,6 +457,12 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/courses/{course_id}/series-choice", get(handlers::registration::course_series_choice))
         .route("/api/admin/academic-years", get(handlers::courses::list_years).post(handlers::courses::create_year))
         .route("/api/admin/academic-years/{id}", put(handlers::courses::rename_year))
+        .route("/api/admin/academic-years/{id}/copy", post(handlers::courses::copy_year))
+        .route("/api/admin/academic-years/{id}/archive", post(handlers::courses::archive_year))
+        .route("/api/admin/academic-years/{id}/merge", post(handlers::courses::merge_year))
+        .route("/api/series/approvals", get(handlers::series::list_approvals))
+        .route("/api/series/{id}/approval", post(handlers::series::decide_approval))
+        .route("/api/supervision/series-overview", get(handlers::supervision::series_overview))
         .route(
             "/api/admin/course-settings",
             get(handlers::course_settings::get_course_settings).put(handlers::course_settings::put_course_settings),

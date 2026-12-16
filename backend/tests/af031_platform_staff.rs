@@ -1122,6 +1122,11 @@ fn matrix() -> Vec<Row> {
         ("GET", "/api/admin/academic-years", "/api/admin/academic-years".into(), None, wants("yynnn")),
         ("POST", "/api/admin/academic-years", "/api/admin/academic-years".into(), Some(json!({})), wants("yynnn")),
         ("PUT", "/api/admin/academic-years/{id}", format!("/api/admin/academic-years/{}", id()), Some(json!({})), wants("yynnn")),
+        // AF-046 phase B2: unknown years and empty bodies, so an allowed call
+        // writes nothing (404 or 400).
+        ("POST", "/api/admin/academic-years/{id}/copy", format!("/api/admin/academic-years/{}/copy", id()), Some(json!({})), wants("yynnn")),
+        ("POST", "/api/admin/academic-years/{id}/archive", format!("/api/admin/academic-years/{}/archive", id()), Some(json!({})), wants("yynnn")),
+        ("POST", "/api/admin/academic-years/{id}/merge", format!("/api/admin/academic-years/{}/merge", id()), Some(json!({})), wants("yynnn")),
         ("GET", "/api/admin/course-settings", "/api/admin/course-settings".into(), None, wants("yynnn")),
         ("PUT", "/api/admin/course-settings", "/api/admin/course-settings".into(), Some(json!({})), wants("yynnn")),
         ("GET", "/api/admin/recordings/usage", "/api/admin/recordings/usage".into(), None, wants("ynnnn")),
