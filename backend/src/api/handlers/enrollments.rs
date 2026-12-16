@@ -710,6 +710,9 @@ pub struct MovedEnrollment {
     pub student_id: Uuid,
     pub student_name: String,
     pub enrolled_at: DateTime<Utc>,
+    /// AF-046: the move went from a series of one مقرر to a series of
+    /// another (the dialog warns that her attendance share starts again).
+    pub course_changed: bool,
 }
 
 fn move_error(status: StatusCode, code: &'static str, message: &'static str) -> EnrollError {
@@ -793,6 +796,7 @@ pub async fn move_enrollment(
     };
     let max_students = to_room.max_students;
     let target_active = to_room.is_active;
+    let course_changed = matches!((from_room.course_id, to_room.course_id), (Some(a), Some(b)) if a != b);
     let enrolment: Option<(Uuid, String, String, String)> = sqlx::query_as(
         "SELECT e.student_id, e.status, u.name, u.email FROM enrollments e \
          INNER JOIN users u ON u.id = e.student_id \
@@ -918,6 +922,7 @@ pub async fn move_enrollment(
         student_id,
         student_name,
         enrolled_at,
+        course_changed,
     }))
 }
 

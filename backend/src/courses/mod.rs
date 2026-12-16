@@ -19,6 +19,8 @@ pub mod registration;
 pub mod requests;
 pub mod schedule;
 pub mod series;
+pub mod settings;
+pub mod years;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
@@ -36,6 +38,8 @@ pub struct Course {
     pub name_ar: String,
     pub name_en: Option<String>,
     pub academic_year: String,
+    /// AF-046: the year record (migration 098); `academic_year` is its name.
+    pub academic_year_id: Uuid,
     pub timezone: String,
     pub registration_opens_at: DateTime<Utc>,
     pub registration_closes_at: DateTime<Utc>,
@@ -59,7 +63,7 @@ pub struct Course {
 }
 
 /// Columns of [`Course`] for `SELECT {COURSE_COLUMNS} FROM courses c`.
-pub const COURSE_COLUMNS: &str = "c.id, c.name_ar, c.name_en, c.academic_year, c.timezone, \
+pub const COURSE_COLUMNS: &str = "c.id, c.name_ar, c.name_en, c.academic_year, c.academic_year_id, c.timezone, \
      c.registration_opens_at, c.registration_closes_at, c.teaching_starts_on, c.teaching_ends_on, \
      c.default_capacity, c.default_duration_minutes, c.late_after_minutes, \
      c.attendance_reminder_after_minutes, c.attendance_notice_hour, c.teacher_attendance_edit_days, \
@@ -235,23 +239,35 @@ pub async fn breaks<'e, E: PgExecutor<'e>>(db: E, course_id: Uuid) -> Result<Vec
         .collect())
 }
 
-/// The course the website treats as current (study 4.1): published, not
-/// archived, not finished; the one whose registration opens first (so a
-/// running course comes before next year's, published early).
-pub async fn current_course<'e, E: PgExecutor<'e>>(
-    db: E,
-    now: DateTime<Utc>,
-) -> Result<Option<Course>, sqlx::Error> {
+/// The order of the open courses (AF-046 build notes 1.3): registration
+/// opening, then the Arabic name, then the id, so two opening at the same
+/// instant always come in one order. (Phase B2 puts `sort_order` first.)
+pub const OPEN_ORDER: &str = "c.registration_opens_at ASC, c.name_ar ASC, c.id ASC";
+
+/// AF-046: every open course: published, not archived, not finished (the
+/// state from the dates), in [`OPEN_ORDER`].
+pub async fn open_courses<'e, E: PgExecutor<'e>>(db: E, now: DateTime<Utc>) -> Result<Vec<Course>, sqlx::Error> {
     let candidates: Vec<Course> = sqlx::query_as::<_, Course>(&format!(
         "SELECT {COURSE_COLUMNS} FROM courses c \
          WHERE c.published_at IS NOT NULL AND c.archived_at IS NULL \
          AND c.teaching_ends_on >= ($1::timestamptz - interval '2 days')::date \
-         ORDER BY c.registration_opens_at ASC"
+         ORDER BY {OPEN_ORDER}"
     ))
     .bind(now)
     .fetch_all(db)
     .await?;
-    Ok(candidates.into_iter().find(|c| course_state(c, now) != CourseState::Finished))
+    Ok(candidates.into_iter().filter(|c| course_state(c, now) != CourseState::Finished).collect())
+}
+
+/// The course the website treats as current (study 4.1): published, not
+/// archived, not finished; the one whose registration opens first (so a
+/// running course comes before next year's, published early). AF-046: the
+/// first of [`open_courses`] (deterministic tie-break).
+pub async fn current_course<'e, E: PgExecutor<'e>>(
+    db: E,
+    now: DateTime<Utc>,
+) -> Result<Option<Course>, sqlx::Error> {
+    Ok(open_courses(db, now).await?.into_iter().next())
 }
 
 /// What a room is as a series (null `course` for a free halaqah).
@@ -526,6 +542,7 @@ mod tests {
             name_ar: "سورة مريم".into(),
             name_en: None,
             academic_year: "2026/2027".into(),
+            academic_year_id: Uuid::from_u128(99),
             timezone: "Asia/Muscat".into(),
             registration_opens_at: utc("2027-01-10T04:00:00Z"),
             registration_closes_at: utc("2027-01-20T04:00:00Z"),
