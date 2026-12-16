@@ -36,7 +36,13 @@ fn body(template: Uuid, room: Option<Uuid>, students: &[Uuid]) -> Value {
     })
 }
 
-const CERT_KEYS: [&str; 22] = [
+/// AF-047: the body of a certificate handed over at once (by the admin or a supervisor).
+fn released(mut b: Value) -> Value {
+    b["release"] = json!(true);
+    b
+}
+
+const CERT_KEYS: [&str; 25] = [
     "id",
     "serial",
     "template_id",
@@ -59,6 +65,9 @@ const CERT_KEYS: [&str; 22] = [
     "replaced_by_serial",
     "created_at",
     "seen_at",
+    "released_at",
+    "released_by",
+    "released_by_name",
 ];
 
 fn assert_cert_shape(c: &Value) {
@@ -163,7 +172,7 @@ async fn snapshot_survives_template_edits() {
     let Some(f) = Fx::new().await else { return };
     let t = f.template_with_doc(simple_doc(), true, false).await;
     let r = f
-        .post("/api/certificates", body(t, None, &[f.id(StX)]), A)
+        .post("/api/certificates", released(body(t, None, &[f.id(StX)])), A)
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
     let id = uuid(&r.json[0]["id"]);
@@ -437,127 +446,133 @@ async fn duplicate_guard_and_force() {
 #[tokio::test]
 async fn teacher_needs_an_open_template_and_her_room() {
     let Some(f) = Fx::new().await else { return };
-    let closed = f.published_template(false).await;
-    let open = f.published_template(true).await;
-    let r = f
-        .post(
-            "/api/certificates",
-            body(closed, Some(f.r1), &[f.id(St1)]),
-            T1,
-        )
-        .await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
-    let r = f
-        .post(
-            "/api/certificates",
-            body(open, Some(f.r2), &[f.id(St3)]),
-            T1,
-        )
-        .await;
-    assert_eq!(
-        r.status,
-        StatusCode::FORBIDDEN,
-        "another teacher's halaqah: {}",
-        r.text
-    );
-    let r = f
-        .post("/api/certificates", body(open, None, &[f.id(St1)]), T1)
-        .await;
-    assert_eq!(
-        (r.status, r.error()),
-        (StatusCode::BAD_REQUEST, "room_required")
-    );
-    let r = f
-        .post(
-            "/api/certificates",
-            body(open, Some(f.r1), &[f.id(St1)]),
-            T1,
-        )
-        .await;
-    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
-    assert_eq!(r.json[0]["issued_by"], json!(f.id(T1)));
-    let r = f
-        .post(
-            "/api/certificates",
-            body(open, Some(f.r1), &[f.id(St1)]),
-            St1,
-        )
-        .await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    teachers_issue(&f.pool, async {
+        let closed = f.published_template(false).await;
+        let open = f.published_template(true).await;
+        let r = f
+            .post(
+                "/api/certificates",
+                body(closed, Some(f.r1), &[f.id(St1)]),
+                T1,
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
+        let r = f
+            .post(
+                "/api/certificates",
+                body(open, Some(f.r2), &[f.id(St3)]),
+                T1,
+            )
+            .await;
+        assert_eq!(
+            r.status,
+            StatusCode::FORBIDDEN,
+            "another teacher's halaqah: {}",
+            r.text
+        );
+        let r = f
+            .post("/api/certificates", body(open, None, &[f.id(St1)]), T1)
+            .await;
+        assert_eq!(
+            (r.status, r.error()),
+            (StatusCode::BAD_REQUEST, "room_required")
+        );
+        let r = f
+            .post(
+                "/api/certificates",
+                body(open, Some(f.r1), &[f.id(St1)]),
+                T1,
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+        assert_eq!(r.json[0]["issued_by"], json!(f.id(T1)));
+        let r = f
+            .post(
+                "/api/certificates",
+                body(open, Some(f.r1), &[f.id(St1)]),
+                St1,
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN);
+    })
+    .await;
 }
 
 /// The candidates of a halaqah, and the admin's search without one.
 #[tokio::test]
 async fn issue_candidates() {
     let Some(f) = Fx::new().await else { return };
-    let t = f.published_template(true).await;
-    f.post("/api/certificates", body(t, Some(f.r1), &[f.id(St1)]), A)
-        .await;
-    let uri = format!(
-        "/api/certificates/issue-candidates?template_id={t}&room_id={}",
-        f.r1
-    );
-    let r = f.get(&uri, A).await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    let list = r.json.as_array().unwrap();
-    let ids: Vec<Value> = list.iter().map(|c| c["id"].clone()).collect();
-    assert_eq!(ids.len(), 2, "approved only: {ids:?}");
-    assert!(ids.contains(&json!(f.id(St1))) && ids.contains(&json!(f.id(St2))));
-    let st1 = list.iter().find(|c| c["id"] == json!(f.id(St1))).unwrap();
-    let st2 = list.iter().find(|c| c["id"] == json!(f.id(St2))).unwrap();
-    assert_eq!(st1["name_parts_pending"], json!(false));
-    assert_eq!(st2["name_parts_pending"], json!(true));
-    assert!(st1["email"].as_str().unwrap().contains('@'));
-    assert_eq!(st1["existing"].as_array().unwrap().len(), 1);
-    assert_eq!(st1["existing"][0]["status"], json!("issued"));
-    for k in ["id", "serial", "issued_on", "status"] {
-        assert!(st1["existing"][0].get(k).is_some(), "{k}");
-    }
-    assert!(st1["full_name"].as_str().unwrap().ends_with(&f.tag));
-    assert!(st1["short_name"].as_str().is_some());
-    // The teacher: no e-mail addresses.
-    let r = f.get(&uri, T1).await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert!(r.json[0].get("email").is_none(), "{}", r.json);
-    // Another teacher's halaqah, no halaqah, a student.
-    assert_eq!(
-        f.get(
-            &format!("/api/certificates/issue-candidates?room_id={}", f.r2),
-            T1
-        )
-        .await
-        .status,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        f.get("/api/certificates/issue-candidates", T1)
+    teachers_issue(&f.pool, async {
+        let t = f.published_template(true).await;
+        f.post("/api/certificates", body(t, Some(f.r1), &[f.id(St1)]), A)
+            .await;
+        let uri = format!(
+            "/api/certificates/issue-candidates?template_id={t}&room_id={}",
+            f.r1
+        );
+        let r = f.get(&uri, A).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+        let list = r.json.as_array().unwrap();
+        let ids: Vec<Value> = list.iter().map(|c| c["id"].clone()).collect();
+        assert_eq!(ids.len(), 2, "approved only: {ids:?}");
+        assert!(ids.contains(&json!(f.id(St1))) && ids.contains(&json!(f.id(St2))));
+        let st1 = list.iter().find(|c| c["id"] == json!(f.id(St1))).unwrap();
+        let st2 = list.iter().find(|c| c["id"] == json!(f.id(St2))).unwrap();
+        assert_eq!(st1["name_parts_pending"], json!(false));
+        assert_eq!(st2["name_parts_pending"], json!(true));
+        assert!(st1["email"].as_str().unwrap().contains('@'));
+        assert_eq!(st1["existing"].as_array().unwrap().len(), 1);
+        assert_eq!(st1["existing"][0]["status"], json!("issued"));
+        for k in ["id", "serial", "issued_on", "status"] {
+            assert!(st1["existing"][0].get(k).is_some(), "{k}");
+        }
+        assert!(st1["full_name"].as_str().unwrap().ends_with(&f.tag));
+        assert!(st1["short_name"].as_str().is_some());
+        // The teacher: no e-mail addresses.
+        let r = f.get(&uri, T1).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+        assert!(r.json[0].get("email").is_none(), "{}", r.json);
+        // Another teacher's halaqah, no halaqah, a student.
+        assert_eq!(
+            f.get(
+                &format!("/api/certificates/issue-candidates?room_id={}", f.r2),
+                T1
+            )
             .await
-            .error(),
-        "room_required"
-    );
-    assert_eq!(f.get(&uri, St1).await.status, StatusCode::FORBIDDEN);
-    // The admin's search by name.
-    let r = f
-        .get(
-            &format!("/api/certificates/issue-candidates?q={}", urlencode(&f.tag)),
-            A,
-        )
-        .await;
-    let found: Vec<Value> = r
-        .json
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| c["id"].clone())
-        .collect();
-    assert!(found.contains(&json!(f.id(StX))), "{}", r.text);
-    assert!(!found.contains(&json!(f.id(T1))), "students only");
-    assert_eq!(
-        f.get("/api/certificates/issue-candidates?q=a", A)
-            .await
-            .json,
-        json!([])
-    );
+            .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            f.get("/api/certificates/issue-candidates", T1)
+                .await
+                .error(),
+            "room_required"
+        );
+        assert_eq!(f.get(&uri, St1).await.status, StatusCode::FORBIDDEN);
+        // The admin's search by name.
+        let r = f
+            .get(
+                &format!("/api/certificates/issue-candidates?q={}", urlencode(&f.tag)),
+                A,
+            )
+            .await;
+        let found: Vec<Value> = r
+            .json
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["id"].clone())
+            .collect();
+        assert!(found.contains(&json!(f.id(StX))), "{}", r.text);
+        assert!(!found.contains(&json!(f.id(T1))), "students only");
+        assert_eq!(
+            f.get("/api/certificates/issue-candidates?q=a", A)
+                .await
+                .json,
+            json!([])
+        );
+    })
+    .await;
 }
 
 fn urlencode(s: &str) -> String {
@@ -573,69 +588,72 @@ fn urlencode(s: &str) -> String {
 #[tokio::test]
 async fn staff_list_paging_filters_and_scope() {
     let Some(f) = Fx::new().await else { return };
-    let t = f.published_template(true).await;
-    f.post("/api/certificates", body(t, Some(f.r1), &[f.id(St1)]), A)
-        .await;
-    f.post("/api/certificates", body(t, Some(f.r2), &[f.id(St3)]), A)
-        .await;
-    f.post("/api/certificates", body(t, Some(f.r4), &[f.id(St6)]), A)
-        .await;
-    let all = f
-        .get(
-            &format!("/api/certificates?template_id={t}&per_page=2&page=1"),
-            A,
-        )
-        .await;
-    assert_eq!(all.status, StatusCode::OK, "{}", all.text);
-    assert_eq!(all.json["total"], json!(3));
-    assert_eq!(all.json["page"], json!(1));
-    assert_eq!(all.json["per_page"], json!(2));
-    assert_eq!(all.json["items"].as_array().unwrap().len(), 2);
-    assert_cert_shape(&all.json["items"][0]);
-    let p2 = f
-        .get(
-            &format!("/api/certificates?template_id={t}&per_page=2&page=2"),
-            A,
-        )
-        .await;
-    assert_eq!(p2.json["items"].as_array().unwrap().len(), 1);
-    // Filters.
-    let by_room = f
-        .get(
-            &format!("/api/certificates?template_id={t}&room_id={}", f.r2),
-            A,
-        )
-        .await;
-    assert_eq!(by_room.json["total"], json!(1));
-    let serial = all.json["items"][0]["serial"]
-        .as_str()
-        .unwrap()
-        .to_lowercase()
-        .replace('-', "");
-    let by_serial = f.get(&format!("/api/certificates?q={serial}"), A).await;
-    assert_eq!(by_serial.json["total"], json!(1));
-    assert_eq!(
-        f.get("/api/certificates?status=lost", A).await.error(),
-        "invalid_status"
-    );
-    // T1 sees R1's (her halaqah); S1 sees R1's and R2's (her teachers'); T4 only R4's.
-    let count = |who| {
-        let f = &f;
-        async move {
-            f.get(&format!("/api/certificates?template_id={t}"), who)
-                .await
-                .json["total"]
-                .clone()
-        }
-    };
-    assert_eq!(count(T1).await, json!(1));
-    assert_eq!(count(S1).await, json!(2));
-    assert_eq!(count(S2).await, json!(0));
-    assert_eq!(count(T4).await, json!(1));
-    assert_eq!(
-        f.get("/api/certificates", St1).await.status,
-        StatusCode::FORBIDDEN
-    );
+    teachers_issue(&f.pool, async {
+        let t = f.published_template(true).await;
+        f.post("/api/certificates", body(t, Some(f.r1), &[f.id(St1)]), A)
+            .await;
+        f.post("/api/certificates", body(t, Some(f.r2), &[f.id(St3)]), A)
+            .await;
+        f.post("/api/certificates", body(t, Some(f.r4), &[f.id(St6)]), A)
+            .await;
+        let all = f
+            .get(
+                &format!("/api/certificates?template_id={t}&per_page=2&page=1"),
+                A,
+            )
+            .await;
+        assert_eq!(all.status, StatusCode::OK, "{}", all.text);
+        assert_eq!(all.json["total"], json!(3));
+        assert_eq!(all.json["page"], json!(1));
+        assert_eq!(all.json["per_page"], json!(2));
+        assert_eq!(all.json["items"].as_array().unwrap().len(), 2);
+        assert_cert_shape(&all.json["items"][0]);
+        let p2 = f
+            .get(
+                &format!("/api/certificates?template_id={t}&per_page=2&page=2"),
+                A,
+            )
+            .await;
+        assert_eq!(p2.json["items"].as_array().unwrap().len(), 1);
+        // Filters.
+        let by_room = f
+            .get(
+                &format!("/api/certificates?template_id={t}&room_id={}", f.r2),
+                A,
+            )
+            .await;
+        assert_eq!(by_room.json["total"], json!(1));
+        let serial = all.json["items"][0]["serial"]
+            .as_str()
+            .unwrap()
+            .to_lowercase()
+            .replace('-', "");
+        let by_serial = f.get(&format!("/api/certificates?q={serial}"), A).await;
+        assert_eq!(by_serial.json["total"], json!(1));
+        assert_eq!(
+            f.get("/api/certificates?status=lost", A).await.error(),
+            "invalid_status"
+        );
+        // T1 sees R1's (her halaqah); S1 sees R1's and R2's (her teachers'); T4 only R4's.
+        let count = |who| {
+            let f = &f;
+            async move {
+                f.get(&format!("/api/certificates?template_id={t}"), who)
+                    .await
+                    .json["total"]
+                    .clone()
+            }
+        };
+        assert_eq!(count(T1).await, json!(1));
+        assert_eq!(count(S1).await, json!(2));
+        assert_eq!(count(S2).await, json!(0));
+        assert_eq!(count(T4).await, json!(1));
+        assert_eq!(
+            f.get("/api/certificates", St1).await.status,
+            StatusCode::FORBIDDEN
+        );
+    })
+    .await;
 }
 
 /// "My certificates": in-force ones only, the unseen count, and marking them seen.
@@ -644,9 +662,13 @@ async fn my_certificates_and_seen() {
     let Some(f) = Fx::new().await else { return };
     let t = f.published_template(false).await;
     let a = f
-        .post("/api/certificates", body(t, Some(f.r1), &[f.id(St1)]), A)
+        .post(
+            "/api/certificates",
+            released(body(t, Some(f.r1), &[f.id(St1)])),
+            A,
+        )
         .await;
-    let mut b2 = body(t, Some(f.r1), &[f.id(St1)]);
+    let mut b2 = released(body(t, Some(f.r1), &[f.id(St1)]));
     b2["achievement"] = json!("حفظ جزء تبارك");
     f.post("/api/certificates", b2, A).await;
     let r = f.get("/api/certificates/mine", St1).await;
@@ -688,95 +710,114 @@ async fn my_certificates_and_seen() {
 #[tokio::test]
 async fn downloads() {
     let Some(f) = Fx::new().await else { return };
-    let t = f.published_template(true).await;
-    let r = f
-        .post("/api/certificates", body(t, Some(f.r1), &[f.id(St1)]), T1)
-        .await;
-    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
-    let id = uuid(&r.json[0]["id"]);
-    let serial = r.json[0]["serial"].as_str().unwrap().to_string();
-    let get = |uri: String, who: Who| {
-        let f = &f;
-        async move { f.raw(Method::GET, &uri, vec![], "", Some(who), &[]).await }
-    };
-    let pdf_uri = format!("/api/certificates/{id}/file.pdf");
-    let (s, h, pdf) = get(pdf_uri.clone(), St1).await;
-    assert_eq!(s, StatusCode::OK);
-    assert_eq!(h["content-type"], "application/pdf");
-    assert_eq!(h["cache-control"], "private, max-age=3600");
-    assert_eq!(
-        h["content-disposition"].to_str().unwrap(),
-        format!("attachment; filename=\"certificate-{serial}.pdf\"")
-    );
-    assert!(pdf.starts_with(b"%PDF"));
-    let etag = h["etag"].to_str().unwrap().to_string();
-    let (s, _, _) = f
-        .raw(
-            Method::GET,
-            &pdf_uri,
-            vec![],
-            "",
-            Some(St1),
-            &[("if-none-match", &etag)],
-        )
-        .await;
-    assert_eq!(s, StatusCode::NOT_MODIFIED);
-
-    for (w, want) in [
-        (None, 2000),
-        (Some(1000), 1000),
-        (Some(100), 600),
-        (Some(9000), 3508),
-    ] {
-        let uri = match w {
-            Some(w) => format!("/api/certificates/{id}/file.png?w={w}"),
-            None => format!("/api/certificates/{id}/file.png"),
+    teachers_issue(&f.pool, async {
+        let t = f.published_template(true).await;
+        let r = f
+            .post("/api/certificates", body(t, Some(f.r1), &[f.id(St1)]), T1)
+            .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+        let id = uuid(&r.json[0]["id"]);
+        let serial = r.json[0]["serial"].as_str().unwrap().to_string();
+        // AF-047: a teacher cannot hand over; until the admin does, the student does not see it.
+        let (s, _, _) = f
+            .raw(
+                Method::GET,
+                &format!("/api/certificates/{id}/thumb.png"),
+                vec![],
+                "",
+                Some(St1),
+                &[],
+            )
+            .await;
+        assert_eq!(s, StatusCode::NOT_FOUND, "held");
+        let h = f
+            .post("/api/certificates/release", json!({ "ids": [id] }), A)
+            .await;
+        assert_eq!(h.status, StatusCode::OK, "{}", h.text);
+        let get = |uri: String, who: Who| {
+            let f = &f;
+            async move { f.raw(Method::GET, &uri, vec![], "", Some(who), &[]).await }
         };
-        let (s, h, png) = get(uri, St1).await;
+        let pdf_uri = format!("/api/certificates/{id}/file.pdf");
+        let (s, h, pdf) = get(pdf_uri.clone(), St1).await;
         assert_eq!(s, StatusCode::OK);
-        assert_eq!(h["content-type"], "image/png");
+        assert_eq!(h["content-type"], "application/pdf");
+        assert_eq!(h["cache-control"], "private, max-age=3600");
         assert_eq!(
-            image::load_from_memory(&png).unwrap().width(),
-            want,
-            "w={w:?}"
+            h["content-disposition"].to_str().unwrap(),
+            format!("attachment; filename=\"certificate-{serial}.pdf\"")
         );
-    }
-    let (s, _, thumb) = get(format!("/api/certificates/{id}/thumb.png"), St1).await;
-    assert_eq!(s, StatusCode::OK);
-    assert_eq!(image::load_from_memory(&thumb).unwrap().width(), 480);
+        assert!(pdf.starts_with(b"%PDF"));
+        let etag = h["etag"].to_str().unwrap().to_string();
+        let (s, _, _) = f
+            .raw(
+                Method::GET,
+                &pdf_uri,
+                vec![],
+                "",
+                Some(St1),
+                &[("if-none-match", &etag)],
+            )
+            .await;
+        assert_eq!(s, StatusCode::NOT_MODIFIED);
 
-    // Who: the student, the admin, the issuer, her supervisor (scope); nobody else (404).
-    for (who, want) in [
-        (St1, StatusCode::OK),
-        (A, StatusCode::OK),
-        (T1, StatusCode::OK),
-        (S1, StatusCode::OK),
-        (St3, StatusCode::NOT_FOUND),
-        (T2, StatusCode::NOT_FOUND),
-        (S2, StatusCode::NOT_FOUND),
-    ] {
-        let (s, _, _) = get(format!("/api/certificates/{id}/thumb.png"), who).await;
-        assert_eq!(s, want, "{who:?}");
-    }
-    let (s, _, _) = get(format!("/api/certificates/{}/file.pdf", Uuid::new_v4()), A).await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
+        for (w, want) in [
+            (None, 2000),
+            (Some(1000), 1000),
+            (Some(100), 600),
+            (Some(9000), 3508),
+        ] {
+            let uri = match w {
+                Some(w) => format!("/api/certificates/{id}/file.png?w={w}"),
+                None => format!("/api/certificates/{id}/file.png"),
+            };
+            let (s, h, png) = get(uri, St1).await;
+            assert_eq!(s, StatusCode::OK);
+            assert_eq!(h["content-type"], "image/png");
+            assert_eq!(
+                image::load_from_memory(&png).unwrap().width(),
+                want,
+                "w={w:?}"
+            );
+        }
+        let (s, _, thumb) = get(format!("/api/certificates/{id}/thumb.png"), St1).await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(image::load_from_memory(&thumb).unwrap().width(), 480);
 
-    // Revoked: 410 for those who may see it, still 404 for the others.
-    sqlx::query("UPDATE certificates SET status = 'revoked', revoked_at = now() WHERE id = $1")
-        .bind(id)
-        .execute(&f.pool)
-        .await
-        .unwrap();
-    let (s, _, body) = get(pdf_uri.clone(), St1).await;
-    assert_eq!(s, StatusCode::GONE);
-    assert_eq!(
-        serde_json::from_slice::<Value>(&body).unwrap()["error"],
-        json!("certificate_revoked")
-    );
-    let (s, _, _) = get(format!("/api/certificates/{id}/file.png"), A).await;
-    assert_eq!(s, StatusCode::GONE);
-    let (s, _, _) = get(pdf_uri, St3).await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
+        // Who: the student, the admin, the issuer, her supervisor (scope); nobody else (404).
+        for (who, want) in [
+            (St1, StatusCode::OK),
+            (A, StatusCode::OK),
+            (T1, StatusCode::OK),
+            (S1, StatusCode::OK),
+            (St3, StatusCode::NOT_FOUND),
+            (T2, StatusCode::NOT_FOUND),
+            (S2, StatusCode::NOT_FOUND),
+        ] {
+            let (s, _, _) = get(format!("/api/certificates/{id}/thumb.png"), who).await;
+            assert_eq!(s, want, "{who:?}");
+        }
+        let (s, _, _) = get(format!("/api/certificates/{}/file.pdf", Uuid::new_v4()), A).await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+
+        // Revoked: 410 for those who may see it, still 404 for the others.
+        sqlx::query("UPDATE certificates SET status = 'revoked', revoked_at = now() WHERE id = $1")
+            .bind(id)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        let (s, _, body) = get(pdf_uri.clone(), St1).await;
+        assert_eq!(s, StatusCode::GONE);
+        assert_eq!(
+            serde_json::from_slice::<Value>(&body).unwrap()["error"],
+            json!("certificate_revoked")
+        );
+        let (s, _, _) = get(format!("/api/certificates/{id}/file.png"), A).await;
+        assert_eq!(s, StatusCode::GONE);
+        let (s, _, _) = get(pdf_uri, St3).await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+    })
+    .await;
 }
 
 /// A student's certificates go with her account (ON DELETE CASCADE).
@@ -829,41 +870,44 @@ async fn name_changed_flag() {
 #[tokio::test]
 async fn issue_preview() {
     let Some(f) = Fx::new().await else { return };
-    let t = f.published_template(true).await;
-    let r = f
-        .post(
-            "/api/certificates/preview",
-            body(t, Some(f.r1), &[f.id(St1)]),
-            T1,
-        )
-        .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert_eq!(r.json["width_px"], json!(1400));
-    assert!(r.json["png_base64"].as_str().unwrap().len() > 1000);
-    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM certificates WHERE student_id = $1")
-        .bind(f.id(St1))
-        .fetch_one(&f.pool)
-        .await
-        .unwrap();
-    assert_eq!(n, 0, "nothing stored");
-    assert_eq!(
-        f.post(
-            "/api/certificates/preview",
-            body(t, Some(f.r2), &[f.id(St3)]),
-            T1
-        )
-        .await
-        .status,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        f.post(
-            "/api/certificates/preview",
-            body(t, Some(f.r1), &[f.id(St2)]),
-            T1
-        )
-        .await
-        .error(),
-        "certificate_name_incomplete"
-    );
+    teachers_issue(&f.pool, async {
+        let t = f.published_template(true).await;
+        let r = f
+            .post(
+                "/api/certificates/preview",
+                body(t, Some(f.r1), &[f.id(St1)]),
+                T1,
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+        assert_eq!(r.json["width_px"], json!(1400));
+        assert!(r.json["png_base64"].as_str().unwrap().len() > 1000);
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM certificates WHERE student_id = $1")
+            .bind(f.id(St1))
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 0, "nothing stored");
+        assert_eq!(
+            f.post(
+                "/api/certificates/preview",
+                body(t, Some(f.r2), &[f.id(St3)]),
+                T1
+            )
+            .await
+            .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            f.post(
+                "/api/certificates/preview",
+                body(t, Some(f.r1), &[f.id(St2)]),
+                T1
+            )
+            .await
+            .error(),
+            "certificate_name_incomplete"
+        );
+    })
+    .await;
 }

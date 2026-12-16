@@ -19,98 +19,101 @@ use serde_json::{json, Value};
 #[tokio::test]
 async fn staff_endpoints_are_admin_only() {
     let Some(f) = Fx::new().await else { return };
-    let tid = f.template_with_doc(simple_doc(), false, false).await;
-    let (_, up) = f.upload(png(20, 20, [1, 2, 3]), "image", A).await;
-    let aid = uuid(&up["id"]);
-    let cases: Vec<(Method, String, Option<Value>)> = vec![
-        (Method::GET, "/api/certificate-fonts".into(), None),
-        (Method::GET, "/api/certificate-assets".into(), None),
-        (Method::GET, format!("/api/certificate-assets/{aid}"), None),
-        (
-            Method::DELETE,
-            format!("/api/certificate-assets/{aid}"),
-            None,
-        ),
-        (
-            Method::POST,
-            "/api/certificate-templates".into(),
-            Some(json!({"name": "x", "kind": "completion"})),
-        ),
-        (
-            Method::GET,
-            format!("/api/certificate-templates/{tid}"),
-            None,
-        ),
-        (
-            Method::PUT,
-            format!("/api/certificate-templates/{tid}"),
-            Some(
-                json!({"name": "x", "kind": "completion", "teachers_can_issue": false, "doc": simple_doc(), "version": 1}),
+    teachers_issue(&f.pool, async {
+        let tid = f.template_with_doc(simple_doc(), false, false).await;
+        let (_, up) = f.upload(png(20, 20, [1, 2, 3]), "image", A).await;
+        let aid = uuid(&up["id"]);
+        let cases: Vec<(Method, String, Option<Value>)> = vec![
+            (Method::GET, "/api/certificate-fonts".into(), None),
+            (Method::GET, "/api/certificate-assets".into(), None),
+            (Method::GET, format!("/api/certificate-assets/{aid}"), None),
+            (
+                Method::DELETE,
+                format!("/api/certificate-assets/{aid}"),
+                None,
             ),
-        ),
-        (
-            Method::DELETE,
-            format!("/api/certificate-templates/{tid}"),
-            None,
-        ),
-        (
-            Method::POST,
-            format!("/api/certificate-templates/{tid}/publish"),
-            Some(json!({})),
-        ),
-        (
-            Method::POST,
-            format!("/api/certificate-templates/{tid}/archive"),
-            Some(json!({})),
-        ),
-        (
-            Method::POST,
-            format!("/api/certificate-templates/{tid}/duplicate"),
-            Some(json!({})),
-        ),
-        (
-            Method::GET,
-            format!("/api/certificate-templates/{tid}/preview.pdf"),
-            None,
-        ),
-        (
-            Method::POST,
-            "/api/certificate-templates/from-starter".into(),
-            Some(json!({"starter": "blank", "name": "x", "kind": "completion"})),
-        ),
-        (
-            Method::POST,
-            "/api/certificate-templates/preview".into(),
-            Some(json!({"doc": simple_doc()})),
-        ),
-    ];
-    for who in [T1, S1, St1] {
-        for (m, uri, body) in &cases {
-            let r = f.req(m.clone(), uri, body.clone(), who).await;
-            assert_eq!(
-                r.status,
-                StatusCode::FORBIDDEN,
-                "{who:?} {m} {uri}: {}",
-                r.text
-            );
+            (
+                Method::POST,
+                "/api/certificate-templates".into(),
+                Some(json!({"name": "x", "kind": "completion"})),
+            ),
+            (
+                Method::GET,
+                format!("/api/certificate-templates/{tid}"),
+                None,
+            ),
+            (
+                Method::PUT,
+                format!("/api/certificate-templates/{tid}"),
+                Some(
+                    json!({"name": "x", "kind": "completion", "teachers_can_issue": false, "doc": simple_doc(), "version": 1}),
+                ),
+            ),
+            (
+                Method::DELETE,
+                format!("/api/certificate-templates/{tid}"),
+                None,
+            ),
+            (
+                Method::POST,
+                format!("/api/certificate-templates/{tid}/publish"),
+                Some(json!({})),
+            ),
+            (
+                Method::POST,
+                format!("/api/certificate-templates/{tid}/archive"),
+                Some(json!({})),
+            ),
+            (
+                Method::POST,
+                format!("/api/certificate-templates/{tid}/duplicate"),
+                Some(json!({})),
+            ),
+            (
+                Method::GET,
+                format!("/api/certificate-templates/{tid}/preview.pdf"),
+                None,
+            ),
+            (
+                Method::POST,
+                "/api/certificate-templates/from-starter".into(),
+                Some(json!({"starter": "blank", "name": "x", "kind": "completion"})),
+            ),
+            (
+                Method::POST,
+                "/api/certificate-templates/preview".into(),
+                Some(json!({"doc": simple_doc()})),
+            ),
+        ];
+        for who in [T1, S1, St1] {
+            for (m, uri, body) in &cases {
+                let r = f.req(m.clone(), uri, body.clone(), who).await;
+                assert_eq!(
+                    r.status,
+                    StatusCode::FORBIDDEN,
+                    "{who:?} {m} {uri}: {}",
+                    r.text
+                );
+            }
+            // The upload as well (raw body).
+            let (status, _) = f.upload(png(21, 21, [1, 2, 3]), "image", who).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{who:?} upload");
         }
-        // The upload as well (raw body).
-        let (status, _) = f.upload(png(21, 21, [1, 2, 3]), "image", who).await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{who:?} upload");
-    }
-    // The student may not even list templates; a teacher may (her scoped list).
-    assert_eq!(
-        f.get("/api/certificate-templates", St1).await.status,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        f.get("/api/certificate-templates", T1).await.status,
-        StatusCode::OK
-    );
-    // Nothing was changed by the refused calls.
-    let t = f.get(&format!("/api/certificate-templates/{tid}"), A).await;
-    assert_eq!(t.json["status"], json!("draft"));
-    assert_eq!(t.json["version"], json!(1));
+        // The student may not even list templates; a teacher may (her scoped list).
+        assert_eq!(
+            f.get("/api/certificate-templates", St1).await.status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            f.get("/api/certificate-templates", T1).await.status,
+            StatusCode::OK
+        );
+        // Nothing was changed by the refused calls.
+        let t = f.get(&format!("/api/certificate-templates/{tid}"), A).await;
+        assert_eq!(t.json["status"], json!("draft"));
+        assert_eq!(t.json["version"], json!(1));
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -775,59 +778,62 @@ async fn preview_boxes_match_the_document() {
 #[tokio::test]
 async fn sample_pdf_and_thumbnails() {
     let Some(f) = Fx::new().await else { return };
-    let open = f.published_template(true).await;
-    let closed = f.published_template(false).await;
-    let draft = f.template_with_doc(simple_doc(), false, true).await;
+    teachers_issue(&f.pool, async {
+        let open = f.published_template(true).await;
+        let closed = f.published_template(false).await;
+        let draft = f.template_with_doc(simple_doc(), false, true).await;
 
-    let (s, h, pdf) = f
-        .raw(
-            Method::GET,
-            &format!("/api/certificate-templates/{open}/preview.pdf"),
-            vec![],
-            "",
-            Some(A),
-            &[],
-        )
-        .await;
-    assert_eq!(s, StatusCode::OK);
-    assert_eq!(h["content-type"], "application/pdf");
-    assert!(pdf.starts_with(b"%PDF"));
-    assert!(String::from_utf8_lossy(&pdf).contains("/Count 1"));
-
-    let uri = |id: uuid::Uuid| format!("/api/certificate-templates/{id}/thumb.png");
-    let (s, h, png) = f
-        .raw(Method::GET, &uri(open), vec![], "", Some(A), &[])
-        .await;
-    assert_eq!(s, StatusCode::OK);
-    assert_eq!(h["cache-control"], "private, max-age=3600");
-    let img = image::load_from_memory(&png).unwrap();
-    assert_eq!(img.width(), 480);
-    let etag = h["etag"].to_str().unwrap().to_string();
-    let (s, _, _) = f
-        .raw(
-            Method::GET,
-            &uri(open),
-            vec![],
-            "",
-            Some(A),
-            &[("if-none-match", &etag)],
-        )
-        .await;
-    assert_eq!(s, StatusCode::NOT_MODIFIED);
-    // A teacher: templates opened to teachers only; a supervisor: any published one.
-    for (who, id, want) in [
-        (T1, open, StatusCode::OK),
-        (T1, closed, StatusCode::NOT_FOUND),
-        (T1, draft, StatusCode::NOT_FOUND),
-        (S1, closed, StatusCode::OK),
-        (S1, draft, StatusCode::NOT_FOUND),
-        (St1, open, StatusCode::FORBIDDEN),
-    ] {
-        let (s, _, _) = f
-            .raw(Method::GET, &uri(id), vec![], "", Some(who), &[])
+        let (s, h, pdf) = f
+            .raw(
+                Method::GET,
+                &format!("/api/certificate-templates/{open}/preview.pdf"),
+                vec![],
+                "",
+                Some(A),
+                &[],
+            )
             .await;
-        assert_eq!(s, want, "{who:?} {id}");
-    }
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(h["content-type"], "application/pdf");
+        assert!(pdf.starts_with(b"%PDF"));
+        assert!(String::from_utf8_lossy(&pdf).contains("/Count 1"));
+
+        let uri = |id: uuid::Uuid| format!("/api/certificate-templates/{id}/thumb.png");
+        let (s, h, png) = f
+            .raw(Method::GET, &uri(open), vec![], "", Some(A), &[])
+            .await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(h["cache-control"], "private, max-age=3600");
+        let img = image::load_from_memory(&png).unwrap();
+        assert_eq!(img.width(), 480);
+        let etag = h["etag"].to_str().unwrap().to_string();
+        let (s, _, _) = f
+            .raw(
+                Method::GET,
+                &uri(open),
+                vec![],
+                "",
+                Some(A),
+                &[("if-none-match", &etag)],
+            )
+            .await;
+        assert_eq!(s, StatusCode::NOT_MODIFIED);
+        // A teacher: templates opened to teachers only; a supervisor: any published one.
+        for (who, id, want) in [
+            (T1, open, StatusCode::OK),
+            (T1, closed, StatusCode::NOT_FOUND),
+            (T1, draft, StatusCode::NOT_FOUND),
+            (S1, closed, StatusCode::OK),
+            (S1, draft, StatusCode::NOT_FOUND),
+            (St1, open, StatusCode::FORBIDDEN),
+        ] {
+            let (s, _, _) = f
+                .raw(Method::GET, &uri(id), vec![], "", Some(who), &[])
+                .await;
+            assert_eq!(s, want, "{who:?} {id}");
+        }
+    })
+    .await;
 }
 
 /// The template list each issuer sees (contract): teacher — published and opened to
@@ -835,26 +841,29 @@ async fn sample_pdf_and_thumbnails() {
 #[tokio::test]
 async fn template_lists_per_role() {
     let Some(f) = Fx::new().await else { return };
-    let open = f.published_template(true).await.to_string();
-    let closed = f.published_template(false).await.to_string();
-    let draft = f
-        .template_with_doc(simple_doc(), false, true)
-        .await
-        .to_string();
-    let ids = |r: &common::Reply| -> Vec<String> {
-        r.json
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|t| t["id"].as_str().unwrap().to_string())
-            .collect()
-    };
-    let t = ids(&f.get("/api/certificate-templates", T1).await);
-    assert!(t.contains(&open) && !t.contains(&closed) && !t.contains(&draft));
-    let s = ids(&f.get("/api/certificate-templates", S1).await);
-    assert!(s.contains(&open) && s.contains(&closed) && !s.contains(&draft));
-    let a = ids(&f.get("/api/certificate-templates", A).await);
-    assert!(a.contains(&open) && a.contains(&closed) && a.contains(&draft));
+    teachers_issue(&f.pool, async {
+        let open = f.published_template(true).await.to_string();
+        let closed = f.published_template(false).await.to_string();
+        let draft = f
+            .template_with_doc(simple_doc(), false, true)
+            .await
+            .to_string();
+        let ids = |r: &common::Reply| -> Vec<String> {
+            r.json
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| t["id"].as_str().unwrap().to_string())
+                .collect()
+        };
+        let t = ids(&f.get("/api/certificate-templates", T1).await);
+        assert!(t.contains(&open) && !t.contains(&closed) && !t.contains(&draft));
+        let s = ids(&f.get("/api/certificate-templates", S1).await);
+        assert!(s.contains(&open) && s.contains(&closed) && !s.contains(&draft));
+        let a = ids(&f.get("/api/certificate-templates", A).await);
+        assert!(a.contains(&open) && a.contains(&closed) && a.contains(&draft));
+    })
+    .await;
 }
 
 /// Preview time with a 3508×2480 background (plan section 5: under 400 ms locally). Run in a

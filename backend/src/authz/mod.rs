@@ -33,9 +33,9 @@ pub use scope::{
 };
 pub use refusal::{Denial, Refused, PERMISSION_DISABLED, PERMISSION_DISABLED_MESSAGE};
 pub use certificates::{
-    issuer_needs_room, issues_from_template, manages_certificate, push_certificate_scope,
-    push_template_scope, receives_certificates, sees_certificate, CertificateFacts,
-    CERTIFICATE_RECIPIENT_ROLES_SQL,
+    is_released, issuer_needs_room, issues_from_template, manages_certificate, push_certificate_scope,
+    push_template_scope, receives_certificates, releases_certificate, sees_certificate, CertificateFacts,
+    ManageGround, CERTIFICATE_RECIPIENT_ROLES_SQL, CERTIFICATE_VISIBLE_SQL,
 };
 
 use uuid::Uuid;
@@ -191,10 +191,19 @@ pub enum Permission {
     /// revoke and re-issue her own. The admin; a teacher in her halaqat from
     /// templates opened to teachers; a supervisor in her scope from any
     /// published template. Which halaqah: the room relation
-    /// ([`scope::RoomRelation::check_role`]).
+    /// ([`scope::RoomRelation::check_role`]). AF-047: a supervisor behind
+    /// `supervisor_issue_certificates` (on), a teacher behind
+    /// `teacher_issue_certificates` (off); the admin and platform staff always.
     CertificatesIssue,
     /// AF-018: list and act on every certificate. The admin only.
     CertificatesAll,
+    /// AF-047 (plan 3.2): hand a certificate over to its student
+    /// («التسليم»): before that she does not see it at all. The admin and
+    /// platform staff any; a supervisor, behind `supervisor_issue_certificates`,
+    /// what she issued and the certificates of her scope's halaqat (her
+    /// أميرات' too); never a teacher (her مشرفة or the platform team hands
+    /// over what she prepares); never a student.
+    CertificatesRelease,
     /// AF-024: mark a student's university e-mail verified by hand (a code
     /// cannot reach her; study D18). The admin only.
     UniversityEmailVerifyManual,
@@ -262,7 +271,7 @@ pub enum Permission {
 }
 
 impl Permission {
-    pub const ALL: [Permission; 51] = [
+    pub const ALL: [Permission; 52] = [
         Permission::ScopeAll,
         Permission::UsersManage,
         Permission::AdminDashboard,
@@ -298,6 +307,7 @@ impl Permission {
         Permission::CertificateTemplates,
         Permission::CertificatesIssue,
         Permission::CertificatesAll,
+        Permission::CertificatesRelease,
         Permission::UniversityEmailVerifyManual,
         Permission::CoursesManage,
         Permission::SeriesManage,
@@ -353,6 +363,7 @@ impl Permission {
             Permission::CertificateTemplates => "certificate_templates",
             Permission::CertificatesIssue => "certificates_issue",
             Permission::CertificatesAll => "certificates_all",
+            Permission::CertificatesRelease => "certificates_release",
             Permission::UniversityEmailVerifyManual => "university_email_verify_manual",
             Permission::CoursesManage => "courses_manage",
             Permission::SeriesManage => "series_manage",
@@ -440,11 +451,20 @@ pub enum RoleSwitch {
     /// of her teachers' حلقات ([`Permission::AttendanceSupervise`]). On by
     /// default; not part of `supervisor_manage` (it is not organising).
     SupervisorEditAttendance,
+    /// AF-047 (plan 3.1): a supervisor issues and hands over certificates
+    /// ([`Permission::CertificatesIssue`], [`Permission::CertificatesRelease`])
+    /// on her own halaqat and her teachers'. On by default.
+    SupervisorIssueCertificates,
+    /// AF-047 (plan 3.1): a teacher prepares certificates in her own halaqat,
+    /// from templates opened to teachers ([`Permission::CertificatesIssue`]);
+    /// she never hands over. Off by default. Unlike the older teacher
+    /// switches it does not bind a supervisor on the halaqat she teaches.
+    TeacherIssueCertificates,
 }
 
 impl RoleSwitch {
     /// Every switch, in the order of the admin screen.
-    pub const ALL: [RoleSwitch; 10] = [
+    pub const ALL: [RoleSwitch; 12] = [
         RoleSwitch::TeacherCreateRooms,
         RoleSwitch::TeacherPublicRooms,
         RoleSwitch::TeacherInviteStudents,
@@ -455,6 +475,8 @@ impl RoleSwitch {
         RoleSwitch::TeacherChangeSeriesTime,
         RoleSwitch::TeacherChangePlace,
         RoleSwitch::SupervisorEditAttendance,
+        RoleSwitch::SupervisorIssueCertificates,
+        RoleSwitch::TeacherIssueCertificates,
     ];
 
     /// The key in the API (`PUT /api/admin/role-settings {key, enabled}`).
@@ -470,6 +492,8 @@ impl RoleSwitch {
             RoleSwitch::TeacherChangeSeriesTime => "teacher_change_series_time",
             RoleSwitch::TeacherChangePlace => "teacher_change_place",
             RoleSwitch::SupervisorEditAttendance => "supervisor_edit_attendance",
+            RoleSwitch::SupervisorIssueCertificates => "supervisor_issue_certificates",
+            RoleSwitch::TeacherIssueCertificates => "teacher_issue_certificates",
         }
     }
 
@@ -486,7 +510,8 @@ impl RoleSwitch {
     }
 
     /// AF-019's switches are on by default (the behaviour before them);
-    /// AF-024's `teacher_change_series_time` is off (study 4.2).
+    /// AF-024's `teacher_change_series_time` is off (study 4.2). AF-047: the
+    /// owner's default, supervisors issue and teachers do not.
     pub fn default_value(self) -> bool {
         match self {
             RoleSwitch::TeacherCreateRooms
@@ -497,8 +522,9 @@ impl RoleSwitch {
             | RoleSwitch::TeacherArchiveRooms
             | RoleSwitch::SupervisorManage
             | RoleSwitch::TeacherChangePlace
-            | RoleSwitch::SupervisorEditAttendance => true,
-            RoleSwitch::TeacherChangeSeriesTime => false,
+            | RoleSwitch::SupervisorEditAttendance
+            | RoleSwitch::SupervisorIssueCertificates => true,
+            RoleSwitch::TeacherChangeSeriesTime | RoleSwitch::TeacherIssueCertificates => false,
         }
     }
 
@@ -515,8 +541,11 @@ impl RoleSwitch {
             | RoleSwitch::TeacherManageSessions
             | RoleSwitch::TeacherArchiveRooms
             | RoleSwitch::TeacherChangeSeriesTime
-            | RoleSwitch::TeacherChangePlace => "teacher",
-            RoleSwitch::SupervisorManage | RoleSwitch::SupervisorEditAttendance => "supervisor",
+            | RoleSwitch::TeacherChangePlace
+            | RoleSwitch::TeacherIssueCertificates => "teacher",
+            RoleSwitch::SupervisorManage
+            | RoleSwitch::SupervisorEditAttendance
+            | RoleSwitch::SupervisorIssueCertificates => "supervisor",
         }
     }
 }
@@ -536,6 +565,10 @@ pub struct RoleSettings {
     pub teacher_change_series_time: bool,
     pub teacher_change_place: bool,
     pub supervisor_edit_attendance: bool,
+    /// AF-047: supervisors issue and hand over certificates (default on).
+    pub supervisor_issue_certificates: bool,
+    /// AF-047: teachers prepare certificates (default off).
+    pub teacher_issue_certificates: bool,
 }
 
 /// The defaults ([`RoleSwitch::default_value`]): what a fresh installation has.
@@ -559,11 +592,14 @@ impl RoleSettings {
         teacher_change_series_time: true,
         teacher_change_place: true,
         supervisor_edit_attendance: true,
+        supervisor_issue_certificates: true,
+        teacher_issue_certificates: true,
     };
 
     /// Every switch at its default ([`RoleSwitch::default_value`]).
     pub const DEFAULTS: RoleSettings = RoleSettings {
         teacher_change_series_time: false,
+        teacher_issue_certificates: false,
         ..RoleSettings::ALL_ON
     };
 
@@ -579,6 +615,8 @@ impl RoleSettings {
             RoleSwitch::TeacherChangeSeriesTime => self.teacher_change_series_time,
             RoleSwitch::TeacherChangePlace => self.teacher_change_place,
             RoleSwitch::SupervisorEditAttendance => self.supervisor_edit_attendance,
+            RoleSwitch::SupervisorIssueCertificates => self.supervisor_issue_certificates,
+            RoleSwitch::TeacherIssueCertificates => self.teacher_issue_certificates,
         }
     }
 
@@ -594,6 +632,8 @@ impl RoleSettings {
             RoleSwitch::TeacherChangeSeriesTime => &mut self.teacher_change_series_time,
             RoleSwitch::TeacherChangePlace => &mut self.teacher_change_place,
             RoleSwitch::SupervisorEditAttendance => &mut self.supervisor_edit_attendance,
+            RoleSwitch::SupervisorIssueCertificates => &mut self.supervisor_issue_certificates,
+            RoleSwitch::TeacherIssueCertificates => &mut self.teacher_issue_certificates,
         };
         *field = on;
     }
@@ -661,6 +701,8 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::CertificateTemplates
             | Permission::CertificatesIssue
             | Permission::CertificatesAll
+            // AF-047: no switch narrows the admin.
+            | Permission::CertificatesRelease
             | Permission::UniversityEmailVerifyManual
             | Permission::CoursesManage
             | Permission::SeriesManage
@@ -719,6 +761,8 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             | Permission::CertificateTemplates
             | Permission::CertificatesIssue
             | Permission::CertificatesAll
+            // AF-047: staff issue and hand over; no switch narrows them.
+            | Permission::CertificatesRelease
             | Permission::UniversityEmailVerifyManual
             | Permission::CoursesManage
             | Permission::SeriesManage
@@ -768,8 +812,11 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             // switched on: `RECORDING_ENABLED`).
             | Permission::RecordingsManage => true,
             // AF-018: in her own halaqat, from templates an admin opened to
-            // teachers (`teachers_can_issue`; checked by the handler).
-            Permission::CertificatesIssue => true,
+            // teachers (`teachers_can_issue`; checked by the handler). AF-047:
+            // only while the admin gave issuing to teachers (off by default);
+            // she never hands over: her مشرفة or the platform team does.
+            Permission::CertificatesIssue => s.teacher_issue_certificates,
+            Permission::CertificatesRelease => false,
             // AF-024: her own series (until registration opens: `courses`)
             // and their titles; the place behind `teacher_change_place`.
             Permission::SeriesManage | Permission::SessionTitles => true,
@@ -841,8 +888,11 @@ pub fn allows(role: Role, p: Permission, s: &RoleSettings) -> bool {
             // teachers' (`scope::supervisor_right`: she watches those).
             | Permission::RecordingsManage => true,
             // AF-018 (study 12.1): in her scope, from any published template;
-            // not behind `supervisor_manage` (it is not organising).
-            Permission::CertificatesIssue => true,
+            // not behind `supervisor_manage` (it is not organising). AF-047:
+            // issuing and handing over behind their own switch (on by
+            // default), on her own halaqat as on her teachers' (the teacher
+            // switch never binds her).
+            Permission::CertificatesIssue | Permission::CertificatesRelease => s.supervisor_issue_certificates,
             // AF-024: her own series like a teacher (at any time, D25); on
             // her teachers' series the room relation asks
             // `supervisor_manage`. Adding for an أميرة and the capacity are
@@ -1032,7 +1082,7 @@ mod tests {
         // room relation decides); on her teachers' halaqat the relation gives
         // her `SupervisionManage`'s actions (phase 5). AF-031: platform staff
         // have the admin's column minus five (plan 3.2).
-        let table: [(Permission, bool, bool, bool, bool, bool); 51] = [
+        let table: [(Permission, bool, bool, bool, bool, bool); 52] = [
             (ScopeAll, true, true, false, false, false),
             (UsersManage, true, true, false, false, false),
             (AdminDashboard, true, true, false, false, false),
@@ -1068,8 +1118,11 @@ mod tests {
             (EnrollmentMove, true, true, true, false, false),
             // AF-018.
             (CertificateTemplates, true, true, false, false, false),
-            (CertificatesIssue, true, true, true, true, false),
+            // AF-047: the teacher's issuing switch is off by default; the
+            // supervisor's is on; she alone among them hands over.
+            (CertificatesIssue, true, true, true, false, false),
             (CertificatesAll, true, true, false, false, false),
+            (CertificatesRelease, true, true, true, false, false),
             // AF-024.
             (UniversityEmailVerifyManual, true, true, false, false, false),
             (CoursesManage, true, true, false, false, false),
@@ -1105,10 +1158,10 @@ mod tests {
             assert_eq!(allows(Role::Student, p, &s), student, "student {p:?}");
         }
         // Plan 3.2: 50 permissions, the admin holds 46, platform staff 41;
-        // AF-035 adds MeetConnect to both.
-        assert_eq!(Permission::ALL.len(), 51);
-        assert_eq!(permission_names(Role::Admin, &RoleSettings::ALL_ON).len(), 47);
-        assert_eq!(permission_names(Role::PlatformStaff, &RoleSettings::ALL_ON).len(), 42);
+        // AF-035 adds MeetConnect to both, AF-047 CertificatesRelease.
+        assert_eq!(Permission::ALL.len(), 52);
+        assert_eq!(permission_names(Role::Admin, &RoleSettings::ALL_ON).len(), 48);
+        assert_eq!(permission_names(Role::PlatformStaff, &RoleSettings::ALL_ON).len(), 43);
     }
 
     /// AF-031 (plan 6.1): platform staff hold a subset of the admin's
@@ -1215,48 +1268,57 @@ mod tests {
         }
     }
 
-    /// Each switch turns off exactly its teacher cells, for the teacher and
-    /// for the supervisor on her own halaqat; `supervisor_manage` turns off
-    /// the supervisor's organising (phase 5) and nothing of the teacher's;
-    /// the admin and the student are never affected.
+    /// Each switch turns off exactly its cells: the teacher switches for the
+    /// teacher and for the supervisor on her own halaqat; `supervisor_manage`
+    /// the supervisor's organising (phase 5) and nothing of the teacher's.
+    /// AF-047: each certificate switch narrows its own role only (per-role
+    /// lists). The admin, platform staff and the student are never affected.
     #[test]
     fn switches_only_narrow_the_teacher() {
         use Permission::*;
         type Off = fn(&mut RoleSettings);
-        let cases: [(&str, Off, &[Permission]); 10] = [
+        // (name, turn it off, teacher cells lost, supervisor cells lost)
+        let cases: [(&str, Off, &[Permission], &[Permission]); 12] = [
             (
                 "teacher_create_rooms",
                 |s| s.teacher_create_rooms = false,
+                &[RoomCreate, SessionAutoRoom],
                 &[RoomCreate, SessionAutoRoom],
             ),
             (
                 "teacher_public_rooms",
                 |s| s.teacher_public_rooms = false,
                 &[RoomMakePublic],
+                &[RoomMakePublic],
             ),
             (
                 "teacher_invite_students",
                 |s| s.teacher_invite_students = false,
+                &[Invite],
                 &[Invite],
             ),
             (
                 "teacher_manage_enrollments",
                 |s| s.teacher_manage_enrollments = false,
                 &[EnrollmentsManage],
+                &[EnrollmentsManage],
             ),
             (
                 "teacher_manage_sessions",
                 |s| s.teacher_manage_sessions = false,
+                &[SessionsManage, SessionAutoRoom],
                 &[SessionsManage, SessionAutoRoom],
             ),
             (
                 "teacher_archive_rooms",
                 |s| s.teacher_archive_rooms = false,
                 &[RoomArchive],
+                &[RoomArchive],
             ),
             (
                 "supervisor_manage",
                 |s| s.supervisor_manage = false,
+                &[],
                 &[
                     SupervisionManage,
                     EnrollDirect,
@@ -1270,30 +1332,51 @@ mod tests {
                 "teacher_change_series_time",
                 |s| s.teacher_change_series_time = false,
                 &[ChangeRequestSeries],
+                &[ChangeRequestSeries],
             ),
             (
                 "teacher_change_place",
                 |s| s.teacher_change_place = false,
                 &[SeriesPlaceChange],
+                &[SeriesPlaceChange],
             ),
             (
                 "supervisor_edit_attendance",
                 |s| s.supervisor_edit_attendance = false,
+                &[],
                 &[AttendanceSupervise],
             ),
+            // AF-047: the supervisor's issuing and hand-over; the teacher's
+            // issuing (it does not bind a supervisor on her own halaqat).
+            (
+                "supervisor_issue_certificates",
+                |s| s.supervisor_issue_certificates = false,
+                &[],
+                &[CertificatesIssue, CertificatesRelease],
+            ),
+            (
+                "teacher_issue_certificates",
+                |s| s.teacher_issue_certificates = false,
+                &[CertificatesIssue],
+                &[],
+            ),
         ];
+        // Every switch has its case.
+        for sw in RoleSwitch::ALL {
+            assert_eq!(cases.iter().filter(|c| c.0 == sw.key()).count(), 1, "{sw:?}");
+        }
         let on = RoleSettings::ALL_ON;
-        for (name, off, affected) in cases {
+        for (name, off, teacher_lost, supervisor_lost) in cases {
             let mut s = on;
             off(&mut s);
             for p in Permission::ALL {
-                let want_teacher = allows(Role::Teacher, p, &on) && !affected.contains(&p);
+                let want_teacher = allows(Role::Teacher, p, &on) && !teacher_lost.contains(&p);
                 assert_eq!(
                     allows(Role::Teacher, p, &s),
                     want_teacher,
                     "{name} teacher {p:?}"
                 );
-                let want_supervisor = allows(Role::Supervisor, p, &on) && !affected.contains(&p);
+                let want_supervisor = allows(Role::Supervisor, p, &on) && !supervisor_lost.contains(&p);
                 assert_eq!(
                     allows(Role::Supervisor, p, &s),
                     want_supervisor,
@@ -1334,9 +1417,10 @@ mod tests {
                 assert_eq!(s.get(other), other != sw, "{sw:?} {other:?}");
             }
         }
-        // AF-024: only the series-time switch is off by default.
+        // AF-024: the series-time switch is off by default; AF-047 the
+        // teacher's certificate switch.
         let off: Vec<RoleSwitch> = RoleSwitch::ALL.into_iter().filter(|s| !s.default_value()).collect();
-        assert_eq!(off, vec![RoleSwitch::TeacherChangeSeriesTime]);
+        assert_eq!(off, vec![RoleSwitch::TeacherChangeSeriesTime, RoleSwitch::TeacherIssueCertificates]);
         assert_eq!(RoleSwitch::parse("teacher_self_signup"), None);
         assert_eq!(RoleSwitch::parse("role.teacher_create_rooms"), None);
         keys.sort();
@@ -1418,6 +1502,10 @@ mod tests {
             "attendance_supervise",
             // AF-024 phase E.
             "change_request_decide",
+            // AF-047: issuing is hers by default (not the teacher's), with
+            // the hand-over.
+            "certificates_issue",
+            "certificates_release",
         ]);
         supervisor.sort();
         want.sort();
@@ -1434,10 +1522,19 @@ mod tests {
             "places_manage",
             "attendance_supervise",
             "change_request_decide",
+            "certificates_issue",
+            "certificates_release",
         ]);
         supervisor.sort();
         want.sort();
         assert_eq!(supervisor, want);
+        // AF-047: the teacher's list has no certificate right by default;
+        // with her switch on, issuing only.
+        assert!(!teacher.contains(&"certificates_issue"));
+        let mut on = s;
+        on.teacher_issue_certificates = true;
+        let teacher_on = permission_names(Role::Teacher, &on);
+        assert!(teacher_on.contains(&"certificates_issue") && !teacher_on.contains(&"certificates_release"));
     }
 
     #[test]

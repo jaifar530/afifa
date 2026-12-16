@@ -6,6 +6,10 @@
 //! Issuing only inserts rows, in one transaction: one certificate per student with a snapshot
 //! of the template document and of every resolved value, so a later template edit changes
 //! nothing on issued certificates. Files are rendered from the snapshot when asked for.
+//!
+//! AF-047: a certificate is issued held (`released_at` NULL) unless the issuer, holding
+//! `certificates_release`, asks `release: true`; the student sees it only once handed over
+//! ([`authz::CERTIFICATE_VISIBLE_SQL`]). The hand-over itself is in [`super::release`].
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -25,7 +29,7 @@ use super::{bad_request, doc_error, forbidden, not_found, public_host, require, 
 use crate::api::coded_error::CodedError;
 use crate::api::extractors::AuthenticatedUser;
 use crate::api::AppState;
-use crate::authz::{self, Denial, Permission, Role};
+use crate::authz::{self, Permission, Role};
 use crate::certificates::doc::{check_free_text, placeholder, CertificateDoc, Requirement, Values};
 use crate::certificates::hijri::{check_hijri, format_gregorian, format_hijri, HijriError};
 use crate::certificates::kind::Kind;
@@ -70,6 +74,10 @@ pub(crate) struct CertRow {
     pub replaced_by_serial: Option<String>,
     pub created_at: DateTime<Utc>,
     pub seen_at: Option<DateTime<Utc>>,
+    /// AF-047: when it was handed over to the student (`None`: held), and by whom.
+    pub released_at: Option<DateTime<Utc>>,
+    pub released_by: Option<Uuid>,
+    pub released_by_name: Option<String>,
 }
 
 /// `SELECT … FROM certificates c …` with the joins the answer needs (no `WHERE`).
@@ -79,11 +87,13 @@ pub(crate) fn cert_select() -> String {
          c.kind, c.student_id, c.printed_name, {full} AS current_full_name, c.room_id, \
          c.snapshot->'values'->>'room_name' AS room_name, c.achievement, c.grade, c.issued_on, \
          c.hijri_year, c.hijri_month, c.hijri_day, c.status, c.issued_by, ib.name AS issued_by_name, \
-         c.revoked_at, rb.serial AS replaced_by_serial, c.created_at, c.seen_at \
+         c.revoked_at, rb.serial AS replaced_by_serial, c.created_at, c.seen_at, \
+         c.released_at, c.released_by, rl.name AS released_by_name \
          FROM certificates c \
          JOIN users u ON u.id = c.student_id \
          LEFT JOIN certificate_templates t ON t.id = c.template_id \
          LEFT JOIN users ib ON ib.id = c.issued_by \
+         LEFT JOIN users rl ON rl.id = c.released_by \
          LEFT JOIN certificates rb ON rb.id = c.replaced_by",
         full = sql_full_name("u.")
     )
@@ -114,6 +124,9 @@ impl CertRow {
             "replaced_by_serial": self.replaced_by_serial.as_deref().map(serial::display),
             "created_at": self.created_at,
             "seen_at": self.seen_at,
+            "released_at": self.released_at,
+            "released_by": self.released_by,
+            "released_by_name": self.released_by_name,
         })
     }
 }
@@ -167,9 +180,13 @@ pub struct IssueBody {
     pub students: Vec<StudentBody>,
     #[serde(default)]
     pub force: bool,
-    /// Queue the `certificate_issued` e-mail (default true).
+    /// Queue the `certificate_issued` e-mail (default true). AF-047: only with `release`.
     #[serde(default = "yes")]
     pub send_email: bool,
+    /// AF-047: hand the certificates over at once (needs `certificates_release`); default
+    /// false: they are held until «التسليم».
+    #[serde(default)]
+    pub release: bool,
 }
 
 /// The halaqah a certificate is issued in, with its teacher's names.
@@ -187,8 +204,6 @@ pub(crate) struct PlannedStudent {
     pub id: Uuid,
     pub full_name: String,
     pub short_name: String,
-    pub email: String,
-    pub locale: String,
     pub achievement: Option<String>,
     pub grade: Option<String>,
 }
@@ -348,8 +363,8 @@ pub(crate) async fn plan_issue(
     let ids: Vec<Uuid> = students.iter().map(|s| s.id).collect();
     let full = sql_full_name("u.");
     let has = sql_has_parts("u.");
-    let rows: Vec<(Uuid, String, String, String, String, String, bool)> = sqlx::query_as(&format!(
-        "SELECT u.id, {full}, u.name, u.email, u.preferred_language, u.role::text, {has} \
+    let rows: Vec<(Uuid, String, String, String, bool)> = sqlx::query_as(&format!(
+        "SELECT u.id, {full}, u.name, u.role::text, {has} \
          FROM users u WHERE u.id = ANY($1)"
     ))
     .bind(&ids)
@@ -372,7 +387,7 @@ pub(crate) async fn plan_issue(
         .filter(|id| {
             let student = by_id
                 .get(id)
-                .and_then(|r| Role::parse(&r.5))
+                .and_then(|r| Role::parse(&r.3))
                 .is_some_and(authz::receives_certificates);
             !student || !approved.contains(id)
         })
@@ -380,7 +395,7 @@ pub(crate) async fn plan_issue(
     if !unknown.is_empty() {
         return Err(students_error(StatusCode::NOT_FOUND, "not_found", &unknown));
     }
-    let pending: Vec<Uuid> = ids.iter().copied().filter(|id| !by_id[id].6).collect();
+    let pending: Vec<Uuid> = ids.iter().copied().filter(|id| !by_id[id].4).collect();
     if !pending.is_empty() {
         return Err(students_error(
             StatusCode::CONFLICT,
@@ -423,8 +438,6 @@ pub(crate) async fn plan_issue(
             id: s.id,
             full_name: r.1.clone(),
             short_name: r.2.clone(),
-            email: r.3.clone(),
-            locale: r.4.clone(),
             achievement: a,
             grade: g,
         });
@@ -587,6 +600,19 @@ pub(crate) struct NewCertificate<'a> {
     pub doc: &'a CertificateDoc,
     pub doc_json: &'a Value,
     pub values: Values,
+    /// AF-047: its hand-over state.
+    pub release: NewRelease,
+}
+
+/// AF-047: the hand-over state of a new certificate.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum NewRelease {
+    /// Held until «التسليم» (the default).
+    Held,
+    /// Handed over now (the database's `now()`) by this user.
+    Now(Uuid),
+    /// A re-issue keeps the old certificate's state (plan 3.6).
+    Copy(Option<DateTime<Utc>>, Option<Uuid>),
 }
 
 /// Inserts one certificate with a fresh serial (another serial is drawn on the rare clash)
@@ -607,10 +633,16 @@ pub(crate) async fn insert_new(
             "values": values,
             "template_name": n.template_name,
         });
+        let (release_now, released_at, released_by) = match n.release {
+            NewRelease::Held => (false, None, None),
+            NewRelease::Now(by) => (true, None, Some(by)),
+            NewRelease::Copy(at, by) => (false, at, by),
+        };
         let id: Option<Uuid> = sqlx::query_scalar(
             "INSERT INTO certificates (serial, template_id, student_id, room_id, issued_by, kind, printed_name, \
-             achievement, grade, issued_on, hijri_year, hijri_month, hijri_day, snapshot) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) \
+             achievement, grade, issued_on, hijri_year, hijri_month, hijri_day, snapshot, released_at, released_by) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, \
+             CASE WHEN $15 THEN now() ELSE $16 END, $17) \
              ON CONFLICT (serial) DO NOTHING RETURNING id",
         )
         .bind(&stored)
@@ -627,6 +659,9 @@ pub(crate) async fn insert_new(
         .bind(n.hijri.1)
         .bind(n.hijri.2)
         .bind(&snapshot)
+        .bind(release_now)
+        .bind(released_at)
+        .bind(released_by)
         .fetch_optional(&mut *conn)
         .await?;
         if let Some(id) = id {
@@ -647,7 +682,8 @@ pub(crate) async fn insert_new(
 }
 
 /// Queues the `certificate_issued` e-mail for one student in the issuing transaction (one per
-/// certificate). It follows her "other e-mails" switch (AF-013).
+/// certificate). It follows her "other e-mails" switch (AF-013). AF-047: answers whether one
+/// was queued (not when mail is off or she switched these e-mails off).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn queue_email(
     conn: &mut PgConnection,
@@ -658,7 +694,7 @@ pub(crate) async fn queue_email(
     email: &str,
     locale: &str,
     achievement: Option<&str>,
-) -> ApiResult<()> {
+) -> ApiResult<bool> {
     let mut vars = crate::notifications::TemplateVars::new()
         .with("name", short_name)
         .with("kind_label", kind.label(locale))
@@ -672,7 +708,7 @@ pub(crate) async fn queue_email(
     if let Some(a) = achievement {
         vars = vars.with("achievement", a);
     }
-    crate::notifications::enqueue_in_tx(
+    let id = crate::notifications::enqueue_in_tx_returning_id(
         conn,
         &state.config,
         "certificate_issued",
@@ -680,9 +716,10 @@ pub(crate) async fn queue_email(
         email,
         Some(student),
         vars,
+        None,
     )
     .await?;
-    Ok(())
+    Ok(id.is_some())
 }
 
 /// Students of the plan who received the same certificate (template, halaqah, achievement)
@@ -717,11 +754,18 @@ async fn recent_duplicates(state: &AppState, plan: &IssuePlan) -> ApiResult<Vec<
 /// `POST /api/certificates`: issues to up to 200 students in one transaction and answers
 /// `201` with the created certificates. Refusals: see [`plan_issue`]; the same certificate
 /// within 24 hours is `409 {error: "certificate_duplicate", students}` unless `force`.
+/// AF-047: held unless `release: true` (which needs `certificates_release`, else `403` and
+/// nothing issued); `send_email` acts only with `release`, within the 40-mail rule
+/// ([`super::release::check_email_room`]).
 pub async fn issue_certificates(
     State(state): State<AppState>,
     user: AuthenticatedUser,
     Json(body): Json<IssueBody>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
+    require(&user, Permission::CertificatesIssue)?;
+    if body.release {
+        require(&user, Permission::CertificatesRelease)?;
+    }
     let plan = plan_issue(&state, &user, &body).await?;
     if !body.force {
         let dup = recent_duplicates(&state, &plan).await?;
@@ -734,7 +778,12 @@ pub async fn issue_certificates(
         }
     }
     let doc_json = serde_json::to_value(&plan.doc).map_err(|_| CodedError::server())?;
+    let send_email = body.release && body.send_email;
     let mut tx = state.db.begin().await?;
+    if send_email {
+        super::release::check_email_room(&mut tx, &state, plan.students.len()).await?;
+    }
+    let release = if body.release { NewRelease::Now(user.id) } else { NewRelease::Held };
     let mut created = Vec::with_capacity(plan.students.len());
     for s in &plan.students {
         let n = NewCertificate {
@@ -752,22 +801,15 @@ pub async fn issue_certificates(
             doc: &plan.doc,
             doc_json: &doc_json,
             values: certificate_values(&state, &plan, s, PREVIEW_SERIAL),
+            release,
         };
         let (id, _) = insert_new(&mut tx, &state, &n).await?;
-        if body.send_email {
-            queue_email(
-                &mut tx,
-                &state,
-                plan.kind,
-                s.id,
-                &s.short_name,
-                &s.email,
-                &s.locale,
-                s.achievement.as_deref(),
-            )
-            .await?;
-        }
         created.push(id);
+    }
+    // AF-047: a held certificate gets no e-mail and no notice; one handed over now gets both,
+    // as a later hand-over would.
+    if body.release {
+        super::release::hand_over(&mut tx, &state, &created, send_email).await?;
     }
     let rows = load_certs(&mut tx, &created).await?;
     tx.commit().await?;
@@ -921,6 +963,10 @@ pub struct ListQuery {
     pub q: Option<String>,
     pub page: Option<i64>,
     pub per_page: Option<i64>,
+    /// AF-047: `true` handed over, `false` held (`released_at` NULL).
+    pub released: Option<String>,
+    /// AF-047: the مقرر of the certificate's halaqah (`rooms.course_id`).
+    pub course_id: Option<Uuid>,
 }
 
 pub const DEFAULT_PER_PAGE: i64 = 25;
@@ -940,6 +986,21 @@ fn push_list_filters(
     }
     if let Some(t) = q.template_id {
         qb.push(" AND c.template_id = ").push_bind(t);
+    }
+    if let Some(course) = q.course_id {
+        qb.push(" AND c.room_id IN (SELECT cr.id FROM rooms cr WHERE cr.course_id = ")
+            .push_bind(course)
+            .push(")");
+    }
+    match q.released.as_deref().filter(|s| !s.is_empty()) {
+        None => {}
+        Some("true") => {
+            qb.push(" AND c.released_at IS NOT NULL");
+        }
+        Some("false") => {
+            qb.push(" AND c.released_at IS NULL");
+        }
+        Some(_) => return Err(bad_request("invalid_released").with("field", "released")),
     }
     if let Some(status) = q.status.as_deref().filter(|s| !s.is_empty()) {
         if !matches!(status, "issued" | "revoked" | "replaced") {
@@ -968,7 +1029,10 @@ fn push_list_filters(
 
 /// `GET /api/certificates`: `{items, total, page, per_page}` (pages from 1). The admin sees
 /// every certificate; a teacher or a supervisor those she issued and those of halaqat in her
-/// scope. Filters: `room_id`, `student_id`, `template_id`, `status`, `q` (name or serial).
+/// scope. Filters: `room_id`, `student_id`, `template_id`, `status`, `q` (name or serial);
+/// AF-047 `released` (`true`/`false`) and `course_id`. For a holder of `certificates_release`
+/// the answer also carries `certificate_emails_waiting` and `certificate_email_limit` (the
+/// hand-over dialog's e-mail rule).
 pub async fn list_certificates(
     State(state): State<AppState>,
     user: AuthenticatedUser,
@@ -992,23 +1056,30 @@ pub async fn list_certificates(
         .push(" OFFSET ")
         .push_bind((page - 1) * per_page);
     let rows: Vec<CertRow> = qb.build_query_as().fetch_all(&state.db).await?;
-    Ok(Json(json!({
+    let mut answer = json!({
         "items": rows.iter().map(CertRow::to_json).collect::<Vec<_>>(),
         "total": total,
         "page": page,
         "per_page": per_page,
-    })))
+    });
+    if user.can(Permission::CertificatesRelease) {
+        answer["certificate_emails_waiting"] = json!(super::release::emails_waiting(&state.db).await?);
+        answer["certificate_email_limit"] = json!(super::release::CERTIFICATE_EMAIL_LIMIT);
+    }
+    Ok(Json(answer))
 }
 
 /// `GET /api/certificates/mine`: `{items, unseen_count}`: her certificates in force (revoked
-/// and replaced ones are not listed), newest first. Reading does not mark them seen.
+/// and replaced ones are not listed), newest first. Reading does not mark them seen. AF-047:
+/// only those handed over to her; a held one is not there at all.
 pub async fn my_certificates(
     State(state): State<AppState>,
     user: AuthenticatedUser,
 ) -> ApiResult<Json<Value>> {
     let rows: Vec<CertRow> = sqlx::query_as(&format!(
-        "{} WHERE c.student_id = $1 AND c.status = 'issued' ORDER BY c.created_at DESC",
-        cert_select()
+        "{} WHERE c.student_id = $1 AND {} ORDER BY c.created_at DESC",
+        cert_select(),
+        authz::CERTIFICATE_VISIBLE_SQL
     ))
     .bind(user.id)
     .fetch_all(&state.db)
@@ -1021,13 +1092,15 @@ pub async fn my_certificates(
 }
 
 /// `POST /api/certificates/mine/seen`: marks all her certificates seen (the badge clears).
+/// AF-047: only those handed over, so a held one keeps its «جديدة» badge for when it comes.
 pub async fn mark_mine_seen(
     State(state): State<AppState>,
     user: AuthenticatedUser,
 ) -> ApiResult<Json<Value>> {
-    let n = sqlx::query(
-        "UPDATE certificates SET seen_at = now() WHERE student_id = $1 AND seen_at IS NULL",
-    )
+    let n = sqlx::query(&format!(
+        "UPDATE certificates c SET seen_at = now() WHERE c.student_id = $1 AND c.seen_at IS NULL AND {}",
+        authz::CERTIFICATE_VISIBLE_SQL
+    ))
     .bind(user.id)
     .execute(&state.db)
     .await?
@@ -1072,14 +1145,6 @@ pub async fn issue_preview(
     })))
 }
 
-/// The status of a refusal decided by `authz` for one certificate.
-pub(crate) fn denial(d: Denial) -> CodedError {
-    match d {
-        Denial::Hidden => not_found(),
-        Denial::Forbidden | Denial::Disabled => forbidden(),
-    }
-}
-
 // ---------------------------------------------------------------------------------------------
 // Revoke and re-issue (plan section 6)
 // ---------------------------------------------------------------------------------------------
@@ -1107,8 +1172,10 @@ async fn answer_for(state: &AppState, id: Uuid) -> ApiResult<Value> {
 
 /// `POST /api/certificates/{id}/revoke` `{reason}`: the admin any certificate, another issuer
 /// only one she issued (`403` when she sees it but did not issue it, `404` when she does not
-/// see it). The reason is required and kept (never shown publicly). Not reversible: a
-/// revoked or replaced certificate answers `409 certificate_not_issued`.
+/// see it). AF-047: a supervisor also a certificate of her scope while it is held (once it is
+/// handed over in the meantime, `403`). The reason is required and kept (never shown
+/// publicly). Not reversible: a revoked or replaced certificate answers `409
+/// certificate_not_issued`.
 pub async fn revoke_certificate(
     State(state): State<AppState>,
     user: AuthenticatedUser,
@@ -1117,7 +1184,8 @@ pub async fn revoke_certificate(
 ) -> ApiResult<Json<Value>> {
     require(&user, Permission::CertificatesIssue)?;
     let stored = super::files::load_visible(&state, &user, id).await?;
-    super::files::check_manage(&state, &user, &stored).await?;
+    let ground = super::files::check_manage(&state, &user, &stored).await?;
+    let held_only = ground == authz::ManageGround::Held;
     // Parsed after the permission checks, so a refusal does not depend on the body.
     let body: RevokeBody = if raw.iter().all(u8::is_ascii_whitespace) {
         RevokeBody { reason: None }
@@ -1133,15 +1201,26 @@ pub async fn revoke_certificate(
         .ok_or_else(|| bad_request("certificate_revoke_reason_required"))?;
     let done = sqlx::query(
         "UPDATE certificates SET status = 'revoked', revoked_at = now(), revoked_by = $2, revoke_reason = $3 \
-         WHERE id = $1 AND status = 'issued'",
+         WHERE id = $1 AND status = 'issued' AND (NOT $4 OR released_at IS NULL)",
     )
     .bind(id)
     .bind(user.id)
     .bind(&reason)
+    .bind(held_only)
     .execute(&state.db)
     .await?
     .rows_affected();
     if done == 0 {
+        if held_only {
+            // Handed over since she looked: her right was only while it was held.
+            let status: Option<String> = sqlx::query_scalar("SELECT status FROM certificates WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&state.db)
+                .await?;
+            if status.as_deref() == Some("issued") {
+                return Err(forbidden());
+            }
+        }
         return Err(not_issued());
     }
     Ok(Json(answer_for(&state, id).await?))
@@ -1159,6 +1238,10 @@ struct ReissuedRow {
     hijri_year: i32,
     hijri_month: i32,
     hijri_day: i32,
+    released_at: Option<DateTime<Utc>>,
+    released_by: Option<Uuid>,
+    /// `released_at` is set and not in the future.
+    released: bool,
 }
 
 #[derive(Deserialize)]
@@ -1171,7 +1254,9 @@ pub struct ReissueBody {
 /// `POST /api/certificates/{id}/reissue` (optional body `{send_email}`): a new certificate
 /// with a new serial, the same snapshot (document, texts, dates, halaqah) and the student's
 /// current four-part name; the old one becomes `replaced` and points to it. Same permission
-/// rule as revoking. Answers `201` with the new certificate.
+/// rule as revoking. Answers `201` with the new certificate. AF-047 (plan 3.6): the new one
+/// keeps the hand-over state (a held one stays held, a handed-over one stays visible), and
+/// `send_email` acts only when it is handed over.
 pub async fn reissue_certificate(
     State(state): State<AppState>,
     user: AuthenticatedUser,
@@ -1180,7 +1265,7 @@ pub async fn reissue_certificate(
 ) -> ApiResult<(StatusCode, Json<Value>)> {
     require(&user, Permission::CertificatesIssue)?;
     let stored = super::files::load_visible(&state, &user, id).await?;
-    super::files::check_manage(&state, &user, &stored).await?;
+    let ground = super::files::check_manage(&state, &user, &stored).await?;
     let body: ReissueBody = if raw.iter().all(u8::is_ascii_whitespace) {
         ReissueBody { send_email: true }
     } else {
@@ -1217,7 +1302,8 @@ pub async fn reissue_certificate(
     // The old row, locked: it must still be in force.
     let old: Option<ReissuedRow> = sqlx::query_as(
         "SELECT template_id, room_id, kind, achievement, grade, issued_on, hijri_year, hijri_month, \
-         hijri_day FROM certificates WHERE id = $1 AND status = 'issued' FOR UPDATE",
+         hijri_day, released_at, released_by, (released_at IS NOT NULL AND released_at <= now()) AS released \
+         FROM certificates WHERE id = $1 AND status = 'issued' FOR UPDATE",
     )
     .bind(id)
     .fetch_optional(&mut *tx)
@@ -1225,6 +1311,10 @@ pub async fn reissue_certificate(
     let Some(old) = old else {
         return Err(not_issued());
     };
+    // AF-047: a right that rests on the certificate being held ends once it is handed over.
+    if ground == authz::ManageGround::Held && old.released_at.is_some() {
+        return Err(forbidden());
+    }
     let kind = Kind::parse(&old.kind).ok_or_else(CodedError::server)?;
     let achievement = old.achievement;
     let doc_json = stored.snapshot["doc"].clone();
@@ -1243,6 +1333,7 @@ pub async fn reissue_certificate(
         doc: &doc,
         doc_json: &doc_json,
         values,
+        release: NewRelease::Copy(old.released_at, old.released_by),
     };
     let (new_id, _) = insert_new(&mut tx, &state, &n).await?;
     sqlx::query("UPDATE certificates SET status = 'replaced', replaced_by = $2 WHERE id = $1")
@@ -1250,7 +1341,7 @@ pub async fn reissue_certificate(
         .bind(new_id)
         .execute(&mut *tx)
         .await?;
-    if body.send_email {
+    if body.send_email && old.released {
         queue_email(
             &mut tx,
             &state,

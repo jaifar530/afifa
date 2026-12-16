@@ -237,7 +237,7 @@ pub(crate) const HISTORY_SQL: &str = "(EXISTS (SELECT 1 FROM rooms WHERE teacher
      OR EXISTS (SELECT 1 FROM recitations WHERE student_id = $1 OR teacher_id = $1) \
      OR EXISTS (SELECT 1 FROM session_attendance WHERE student_id = $1 OR marked_by = $1) \
      OR EXISTS (SELECT 1 FROM sessions WHERE attendance_confirmed_by = $1) \
-     OR EXISTS (SELECT 1 FROM certificates WHERE student_id = $1 OR issued_by = $1 OR revoked_by = $1) \
+     OR EXISTS (SELECT 1 FROM certificates WHERE student_id = $1 OR issued_by = $1 OR revoked_by = $1 OR released_by = $1) \
      OR EXISTS (SELECT 1 FROM teacher_supervision WHERE teacher_id = $1 OR supervisor_id = $1) \
      OR EXISTS (SELECT 1 FROM seat_changes WHERE student_id = $1) \
      OR EXISTS (SELECT 1 FROM session_change_requests WHERE requested_by = $1 OR decided_by = $1) \
