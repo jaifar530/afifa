@@ -1118,6 +1118,12 @@ fn matrix() -> Vec<Row> {
         ("POST", "/api/admin/courses/{id}/invitations", format!("/api/admin/courses/{}/invitations", id()), Some(json!({})), wants("yynnn")),
         ("POST", "/api/admin/courses/{id}/schedule-change/preview", format!("/api/admin/courses/{}/schedule-change/preview", id()), Some(sched.clone()), wants("yynnn")),
         ("POST", "/api/admin/courses/{id}/schedule-change/apply", format!("/api/admin/courses/{}/schedule-change/apply", id()), Some(sched), wants("yynnn")),
+        // AF-046: academic years and the course settings (bodies that write nothing).
+        ("GET", "/api/admin/academic-years", "/api/admin/academic-years".into(), None, wants("yynnn")),
+        ("POST", "/api/admin/academic-years", "/api/admin/academic-years".into(), Some(json!({})), wants("yynnn")),
+        ("PUT", "/api/admin/academic-years/{id}", format!("/api/admin/academic-years/{}", id()), Some(json!({})), wants("yynnn")),
+        ("GET", "/api/admin/course-settings", "/api/admin/course-settings".into(), None, wants("yynnn")),
+        ("PUT", "/api/admin/course-settings", "/api/admin/course-settings".into(), Some(json!({})), wants("yynnn")),
         ("GET", "/api/admin/recordings/usage", "/api/admin/recordings/usage".into(), None, wants("ynnnn")),
         ("GET", "/api/admin/google", "/api/admin/google".into(), None, wants("ynnnn")),
         ("POST", "/api/admin/google/jobs/{id}/retry", format!("/api/admin/google/jobs/{}/retry", id()), None, wants("ynnnn")),

@@ -19,6 +19,13 @@
 //!   - `hide_full`: `true` hides full series.
 //!
 //!   `400 invalid_filter` for a bad value.
+//!
+//!   AF-046 (build notes 1.3): `?course_id=` picks an open مقرر; without it
+//!   the مقرر of her seat among the open ones, else the current one. The
+//!   answer adds `other_seat` (her seat in another مقرر of the same year) and
+//!   `can_move_here` (both windows open and she may switch).
+//! - `GET /api/courses/{id}/series-choice` (AF-046): the same answer for one
+//!   open مقرر (`404` for a مقرر that is not open).
 //! - `POST /api/series/{id}/subscribe` → `201` (students): D12, D15.
 //! - `POST /api/series/{id}/switch` → `200` (students): D16.
 //! - `POST /api/series/{id}/leave` → `204` (students): D16.
@@ -44,7 +51,7 @@ use crate::api::AppState;
 use crate::api::handlers::enrollments::EnrollError;
 use crate::authz::Permission;
 use crate::courses::emails::{enqueue_seat_mail, SeatMail};
-use crate::courses::registration::{self, Seat, SeatError, SeatRefusal, Window};
+use crate::courses::registration::{self, OtherSeat, Seat, SeatError, SeatRefusal, Window};
 use crate::courses::{self, Course, SERIES_CONFIRMED};
 
 /// A refusal of these routes: `{error, code, message}`, or a seat refusal
@@ -180,6 +187,8 @@ pub struct ChoiceQuery {
     pub institution: Option<String>,
     pub q: Option<String>,
     pub hide_full: Option<bool>,
+    /// AF-046: the مقرر of `/api/courses/current/series-choice`.
+    pub course_id: Option<Uuid>,
 }
 
 /// `HH:MM` (or `H:MM`) → minute of the day.
@@ -352,6 +361,8 @@ pub struct ChoiceCourse {
     pub name_ar: String,
     pub name_en: Option<String>,
     pub academic_year: String,
+    /// AF-046: the year record.
+    pub academic_year_id: Uuid,
     pub timezone: String,
     pub registration_opens_at: DateTime<Utc>,
     pub registration_closes_at: DateTime<Utc>,
@@ -367,6 +378,7 @@ impl ChoiceCourse {
             name_ar: c.name_ar.clone(),
             name_en: c.name_en.clone(),
             academic_year: c.academic_year.clone(),
+            academic_year_id: c.academic_year_id,
             timezone: c.timezone.clone(),
             registration_opens_at: c.registration_opens_at,
             registration_closes_at: c.registration_closes_at,
@@ -410,17 +422,68 @@ pub struct ChoiceResponse {
     /// The institutions of the listed series (the filter's options).
     pub institutions: Vec<InstitutionOption>,
     pub now: DateTime<Utc>,
+    /// AF-046: her seat in another مقرر of the same academic year (the year
+    /// allows one), or null.
+    pub other_seat: Option<OtherSeat>,
+    /// AF-046: she may move here from `other_seat` in one step (`POST
+    /// /api/series/{id}/switch`): both registration windows are open.
+    pub can_move_here: bool,
 }
 
-/// The answer of the page for `user` at `now` (pure assembly over the rows).
+/// AF-046: which مقرر a series-choice answer is for.
+#[derive(Clone, Copy, Debug)]
+pub enum ChoiceCourseSel {
+    /// `/api/courses/current/series-choice` (optional `course_id`).
+    Current(Option<Uuid>),
+    /// `/api/courses/{id}/series-choice`.
+    Course(Uuid),
+}
+
+/// The مقرر of the answer: `None` when no مقرر is current; `Err(())` when an
+/// asked one is not open (`404`).
+async fn choice_course(
+    db: &sqlx::PgPool,
+    user_id: Uuid,
+    is_student: bool,
+    sel: ChoiceCourseSel,
+    now: DateTime<Utc>,
+) -> Result<Result<Option<Course>, ()>, sqlx::Error> {
+    let open = courses::open_courses(db, now).await?;
+    let asked = match sel {
+        ChoiceCourseSel::Course(id) | ChoiceCourseSel::Current(Some(id)) => Some(id),
+        ChoiceCourseSel::Current(None) => None,
+    };
+    if let Some(id) = asked {
+        return Ok(open.into_iter().find(|c| c.id == id).map(Some).ok_or(()));
+    }
+    if is_student && open.len() > 1 {
+        let ids: Vec<Uuid> = open.iter().map(|c| c.id).collect();
+        let mine: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT DISTINCT course_id FROM enrollments WHERE student_id = $1 AND course_id = ANY($2) \
+             AND status IN ('pending', 'approved')",
+        )
+        .bind(user_id)
+        .bind(&ids)
+        .fetch_all(db)
+        .await?;
+        if let Some(c) = open.iter().find(|c| mine.contains(&c.id)) {
+            return Ok(Ok(Some(c.clone())));
+        }
+    }
+    Ok(Ok(open.into_iter().next()))
+}
+
+/// The answer of the page for `user` at `now` for `course` (pure assembly
+/// over the rows); `None` when no مقرر is current.
 pub async fn choice(
     db: &sqlx::PgPool,
     user_id: Uuid,
     is_student: bool,
     filter: &ChoiceFilter,
+    course: Option<Course>,
     now: DateTime<Utc>,
 ) -> Result<ChoiceResponse, sqlx::Error> {
-    let Some(course) = courses::current_course(db, now).await? else {
+    let Some(course) = course else {
         return Ok(ChoiceResponse {
             course: None,
             window: None,
@@ -436,6 +499,8 @@ pub async fn choice(
             total: 0,
             institutions: Vec::new(),
             now,
+            other_seat: None,
+            can_move_here: false,
         });
     };
     let window = registration::window(&course, now);
@@ -505,13 +570,30 @@ pub async fn choice(
     };
     let series: Vec<ChoiceItem> = listable.into_iter().filter(|i| filter.matches(i)).collect();
     let open = window == Window::Open && is_student;
+    // AF-046: her seat in another مقرر of this year, and whether she may move
+    // here from it in one step.
+    let other_seat = if is_student && my.is_none() {
+        let mut conn = db.acquire().await?;
+        registration::seat_elsewhere_in_year(&mut conn, user_id, &course, None).await?
+    } else {
+        None
+    };
+    let other_open = match &other_seat {
+        Some(o) => courses::load(db, o.course_id)
+            .await?
+            .is_some_and(|c| registration::window(&c, now) == Window::Open),
+        None => false,
+    };
+    let cleared = !university_email_required && !institution_required;
     Ok(ChoiceResponse {
         course: Some(ChoiceCourse::of(&course, now)),
         window: Some(window),
         is_student,
         university_email_required,
         institution_required,
-        can_subscribe: open && my.is_none() && !university_email_required && !institution_required,
+        can_move_here: open && my.is_none() && other_open && cleared,
+        can_subscribe: open && my.is_none() && other_seat.is_none() && cleared,
+        other_seat,
         can_switch: open && my.is_some() && !university_email_required && !institution_required,
         can_leave: open && my.is_some(),
         my_status: my.map(|m| m.1),
@@ -523,17 +605,40 @@ pub async fn choice(
     })
 }
 
-/// `GET /api/courses/current/series-choice`.
+async fn answer_choice(
+    state: &AppState,
+    auth: &AuthenticatedUser,
+    q: &ChoiceQuery,
+    sel: ChoiceCourseSel,
+) -> Result<Json<ChoiceResponse>, Refusal> {
+    let filter = parse_filter(q).map_err(|code| coded(StatusCode::BAD_REQUEST, code, "قيمة تصفية غير صالحة"))?;
+    let now = Utc::now();
+    let is_student = auth.can(Permission::RoomJoin);
+    let course = choice_course(&state.db, auth.id, is_student, sel, now)
+        .await
+        .map_err(db_error)?
+        .map_err(|()| coded(StatusCode::NOT_FOUND, "not_found", "غير موجود"))?;
+    let answer = choice(&state.db, auth.id, is_student, &filter, course, now).await.map_err(db_error)?;
+    Ok(Json(answer))
+}
+
+/// `GET /api/courses/current/series-choice` (AF-046: optional `course_id`).
 pub async fn series_choice(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     Query(q): Query<ChoiceQuery>,
 ) -> Result<Json<ChoiceResponse>, Refusal> {
-    let filter = parse_filter(&q).map_err(|code| coded(StatusCode::BAD_REQUEST, code, "قيمة تصفية غير صالحة"))?;
-    let answer = choice(&state.db, auth.id, auth.can(Permission::RoomJoin), &filter, Utc::now())
-        .await
-        .map_err(db_error)?;
-    Ok(Json(answer))
+    answer_choice(&state, &auth, &q, ChoiceCourseSel::Current(q.course_id)).await
+}
+
+/// AF-046: `GET /api/courses/{id}/series-choice`: one open مقرر.
+pub async fn course_series_choice(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Path(course_id): Path<Uuid>,
+    Query(q): Query<ChoiceQuery>,
+) -> Result<Json<ChoiceResponse>, Refusal> {
+    answer_choice(&state, &auth, &q, ChoiceCourseSel::Course(course_id)).await
 }
 
 // ─── Her seat ────────────────────────────────────────────────────────────

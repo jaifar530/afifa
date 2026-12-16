@@ -452,6 +452,15 @@ pub fn build_router(state: AppState) -> Router {
             post(handlers::courses::apply_schedule_change),
         )
         .route("/api/courses/current", get(handlers::courses::current_course))
+        // AF-046: several مقررات in one year (years, open courses, settings).
+        .route("/api/courses/open", get(handlers::courses::open_courses))
+        .route("/api/courses/{course_id}/series-choice", get(handlers::registration::course_series_choice))
+        .route("/api/admin/academic-years", get(handlers::courses::list_years).post(handlers::courses::create_year))
+        .route("/api/admin/academic-years/{id}", put(handlers::courses::rename_year))
+        .route(
+            "/api/admin/course-settings",
+            get(handlers::course_settings::get_course_settings).put(handlers::course_settings::put_course_settings),
+        )
         // AF-024 phase C: «اختاري حلقتك» and the student's seat.
         .route("/api/courses/current/series-choice", get(handlers::registration::series_choice))
         .route("/api/series/{id}/subscribe", post(handlers::registration::subscribe))

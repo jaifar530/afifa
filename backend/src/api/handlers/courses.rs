@@ -19,6 +19,16 @@
 //! Every signed-in user: `GET /api/courses/current` (the current course, or
 //! null).
 //!
+//! AF-046 (build notes 1.2, 1.3):
+//! - every signed-in user: `GET /api/courses/open` (every open course, with
+//!   the caller's seat or series count, and the three course settings);
+//! - `CoursesManage`: `GET/POST /api/admin/academic-years`,
+//!   `PUT /api/admin/academic-years/{id}`; a course names its year by
+//!   `academic_year_id` or (older clients) by the text, matched by key;
+//!   moving a course to another year that would give a student two seats in
+//!   one year is refused (`409 two_seats_in_year`, with `count`);
+//!   `course_overlap` only while `courses.parallel` is off.
+//!
 //! Errors: `{"error": code, "code": code}`. Codes: `course_overlap` (409),
 //! `course_read_only` (409), `registration_order`, `teaching_order`,
 //! `registration_after_teaching`, `break_order`, `invalid_name`,
@@ -95,6 +105,10 @@ pub struct CourseBody {
     #[serde(default, deserialize_with = "some")]
     pub name_en: Option<Option<String>>,
     pub academic_year: Option<String>,
+    /// AF-046: the year record; wins over `academic_year` (the text, which
+    /// older clients still send: matched by key, a new year only when no key
+    /// matches).
+    pub academic_year_id: Option<Uuid>,
     pub timezone: Option<String>,
     pub registration_opens_at: Option<DateTime<Utc>>,
     pub registration_closes_at: Option<DateTime<Utc>>,
@@ -209,7 +223,11 @@ fn break_ranges(breaks: &[BreakBody]) -> Result<Vec<BreakRange>, CodedError> {
 
 /// Refuses a set of dates that meets another course's period (archived
 /// courses do not count). The caller holds [`courses::COURSE_WRITE_LOCK`].
+/// AF-046: only while `courses.parallel` is off (D6); the lock stays.
 async fn check_overlap(conn: &mut PgConnection, self_id: Option<Uuid>, dates: &CourseDates) -> Result<(), CodedError> {
+    if courses::settings::parallel(&mut *conn).await? {
+        return Ok(());
+    }
     let others: Vec<(Uuid, String, DateTime<Utc>, NaiveDate, NaiveDate)> = sqlx::query_as(
         "SELECT id, timezone, registration_opens_at, teaching_starts_on, teaching_ends_on FROM courses \
          WHERE archived_at IS NULL AND ($1::uuid IS NULL OR id <> $1)",
@@ -240,6 +258,52 @@ async fn lock_courses(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
         .execute(&mut *conn)
         .await?;
     Ok(())
+}
+
+/// AF-046: the year a body names: `academic_year_id` (`400 year_not_found`
+/// when unknown), else the text matched by key (a new year only when no key
+/// matches), else `None`. Takes the years' lock when it may make one.
+async fn year_of_body(
+    conn: &mut PgConnection,
+    b: &CourseBody,
+    actor: Uuid,
+) -> Result<Option<courses::years::AcademicYear>, CodedError> {
+    if let Some(id) = b.academic_year_id {
+        return courses::years::load(&mut *conn, id)
+            .await?
+            .map(Some)
+            .ok_or_else(|| bad("year_not_found"));
+    }
+    match b.academic_year.as_deref() {
+        Some(t) => {
+            let name = text(t, 1, courses::years::NAME_MAX)?;
+            Ok(Some(courses::years::find_or_create(&mut *conn, &name, Some(actor)).await?.0))
+        }
+        None => Ok(None),
+    }
+}
+
+/// [`year_of_body`] where a year is required (create, clone):
+/// `400 year_required` when the body names none.
+async fn required_year(
+    conn: &mut PgConnection,
+    b: &CourseBody,
+    actor: Uuid,
+) -> Result<courses::years::AcademicYear, CodedError> {
+    year_of_body(conn, b, actor)
+        .await?
+        .ok_or_else(|| bad(courses::years::CODE_YEAR_REQUIRED))
+}
+
+/// A unique violation of the one-seat-per-year index while a course changes
+/// year: `409 two_seats_in_year` (the check before it found none; a seat
+/// taken at the same moment did).
+fn year_move_error(e: sqlx::Error) -> CodedError {
+    if courses::years::is_one_seat_violation(&e) {
+        CodedError::new(StatusCode::CONFLICT, courses::years::CODE_TWO_SEATS_IN_YEAR).with("count", 1)
+    } else {
+        CodedError::from(e)
+    }
 }
 
 async fn load_breaks<'e, E: sqlx::PgExecutor<'e>>(db: E, course_id: Uuid) -> Result<Vec<BreakView>, sqlx::Error> {
@@ -372,7 +436,6 @@ pub async fn create_course(
         Some(n) if !n.trim().is_empty() => Some(text(&n, 2, 120)?),
         _ => None,
     };
-    let academic_year = text(b.academic_year.as_deref().unwrap_or(""), 1, 40)?;
     let timezone = match b.timezone.as_deref() {
         None => crate::timezone::default_timezone().to_string(),
         Some(tz) => validate_iana_timezone(tz).ok_or(bad("invalid_timezone"))?.to_string(),
@@ -399,18 +462,22 @@ pub async fn create_course(
 
     let mut tx = state.db.begin().await?;
     lock_courses(&mut tx).await?;
+    // AF-046: the year by id, else the text matched by key.
+    let year = required_year(&mut tx, &b, auth.id).await?;
     check_overlap(&mut tx, None, &dates).await?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO courses (name_ar, name_en, academic_year, timezone, registration_opens_at, \
          registration_closes_at, teaching_starts_on, teaching_ends_on, default_capacity, default_duration_minutes, \
          late_after_minutes, attendance_reminder_after_minutes, attendance_notice_hour, \
-         teacher_attendance_edit_days, attendance_certificate_percent, created_by, meet_min_presence_percent) \
+         teacher_attendance_edit_days, attendance_certificate_percent, created_by, meet_min_presence_percent, \
+         academic_year_id) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, 15), COALESCE($10, 60), COALESCE($11, 10), \
-         COALESCE($12, 60), COALESCE($13, 8), COALESCE($14, 7), COALESCE($15, 75), $16, COALESCE($17, 50)) RETURNING id",
+         COALESCE($12, 60), COALESCE($13, 8), COALESCE($14, 7), COALESCE($15, 75), $16, COALESCE($17, 50), $18) \
+         RETURNING id",
     )
     .bind(&name_ar)
     .bind(&name_en)
-    .bind(&academic_year)
+    .bind(&year.name)
     .bind(&timezone)
     .bind(opens)
     .bind(closes)
@@ -425,6 +492,7 @@ pub async fn create_course(
     .bind(b.attendance_certificate_percent)
     .bind(auth.id)
     .bind(b.meet_min_presence_percent)
+    .bind(year.id)
     .fetch_one(&mut *tx)
     .await?;
     replace_breaks(&mut tx, id, &breaks).await?;
@@ -465,10 +533,21 @@ pub async fn update_course(
         Some(Some(n)) if n.trim().is_empty() => None,
         Some(Some(n)) => Some(text(n, 2, 120)?),
     };
-    let academic_year = match &b.academic_year {
-        Some(y) => text(y, 1, 40)?,
-        None => c.academic_year.clone(),
+    // AF-046: a new year by id or text; moving the course into it must not
+    // give a student two seats in one year (`409 two_seats_in_year`).
+    let year = year_of_body(&mut tx, &b, auth.id).await?;
+    let (academic_year_id, academic_year) = match year {
+        Some(y) => (y.id, y.name),
+        None => (c.academic_year_id, c.academic_year.clone()),
     };
+    if academic_year_id != c.academic_year_id {
+        let count = courses::years::students_with_two_seats(&mut tx, id, academic_year_id).await?;
+        if count > 0 {
+            return Err(
+                CodedError::new(StatusCode::CONFLICT, courses::years::CODE_TWO_SEATS_IN_YEAR).with("count", count)
+            );
+        }
+    }
     let timezone = match b.timezone.as_deref() {
         None => c.timezone.clone(),
         Some(tz) => {
@@ -505,7 +584,7 @@ pub async fn update_course(
          teacher_attendance_edit_days = COALESCE($13, teacher_attendance_edit_days), \
          attendance_certificate_percent = COALESCE($14, attendance_certificate_percent), \
          meet_min_presence_percent = COALESCE($15, meet_min_presence_percent), \
-         updated_at = NOW() WHERE id = $1",
+         academic_year_id = $16, updated_at = NOW() WHERE id = $1",
     )
     .bind(id)
     .bind(&name_ar)
@@ -522,8 +601,10 @@ pub async fn update_course(
     .bind(b.teacher_attendance_edit_days)
     .bind(b.attendance_certificate_percent)
     .bind(b.meet_min_presence_percent)
+    .bind(academic_year_id)
     .execute(&mut *tx)
-    .await?;
+    .await
+    .map_err(year_move_error)?;
     if timezone != c.timezone {
         sqlx::query("UPDATE rooms SET timezone = $2 WHERE course_id = $1")
             .bind(id)
@@ -742,7 +823,6 @@ pub async fn clone_course(
         Some(Some(n)) if !n.trim().is_empty() => Some(text(&n, 2, 120)?),
         Some(_) => None,
     };
-    let academic_year = text(b.academic_year.as_deref().unwrap_or(""), 1, 40)?;
     let timezone = match b.timezone.as_deref() {
         None => src.timezone.clone(),
         Some(tz) => validate_iana_timezone(tz).ok_or(bad("invalid_timezone"))?.to_string(),
@@ -770,18 +850,20 @@ pub async fn clone_course(
 
     let mut tx = state.db.begin().await?;
     lock_courses(&mut tx).await?;
+    // AF-046: the year by id, else the text matched by key.
+    let year = required_year(&mut tx, &b, auth.id).await?;
     check_overlap(&mut tx, None, &dates).await?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO courses (name_ar, name_en, academic_year, timezone, registration_opens_at, \
          registration_closes_at, teaching_starts_on, teaching_ends_on, default_capacity, default_duration_minutes, \
          late_after_minutes, attendance_reminder_after_minutes, attendance_notice_hour, \
          teacher_attendance_edit_days, attendance_certificate_percent, cloned_from_id, created_by, \
-         meet_min_presence_percent) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id",
+         meet_min_presence_percent, academic_year_id) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id",
     )
     .bind(&name_ar)
     .bind(&name_en)
-    .bind(&academic_year)
+    .bind(&year.name)
     .bind(&timezone)
     .bind(opens)
     .bind(closes)
@@ -797,6 +879,7 @@ pub async fn clone_course(
     .bind(source_id)
     .bind(auth.id)
     .bind(b.meet_min_presence_percent.unwrap_or(src.meet_min_presence_percent))
+    .bind(year.id)
     .fetch_one(&mut *tx)
     .await?;
     replace_breaks(&mut tx, id, &breaks).await?;
@@ -912,6 +995,210 @@ pub async fn current_course(
     };
     let closed = courses::series_locked_for_teacher(&c, now);
     Ok(Json(CurrentCourse { course: Some(view(&state.db, c, false, now).await?), teacher_add_closed: closed }))
+}
+
+/// AF-046: her seat in an open course (`my_seat`).
+#[derive(Serialize, sqlx::FromRow)]
+pub struct MySeat {
+    pub room_id: Uuid,
+    pub room_name: String,
+    pub status: String,
+}
+
+/// AF-046: one course of `GET /api/courses/open`.
+#[derive(Serialize)]
+pub struct OpenCourse {
+    pub id: Uuid,
+    pub name_ar: String,
+    pub name_en: Option<String>,
+    /// Phase B2 (migration 099) fills these; null until then.
+    pub description_ar: Option<String>,
+    pub description_en: Option<String>,
+    pub academic_year_id: Uuid,
+    pub academic_year: String,
+    pub state: CourseState,
+    pub registration_opens_at: DateTime<Utc>,
+    pub registration_closes_at: DateTime<Utc>,
+    pub teaching_starts_on: NaiveDate,
+    pub teaching_ends_on: NaiveDate,
+    pub last_day_to_add: NaiveDate,
+    /// From `registration_opens_at` on (C2).
+    pub teacher_add_closed: bool,
+    /// Confirmed, active series offered to students.
+    pub series_count: i64,
+    /// Free seats over those series.
+    pub seats_free: i64,
+    /// The course zone and the default length of a series (build notes 1.3,
+    /// listed for B2 at W2's request; given here already).
+    pub timezone: String,
+    pub default_duration_minutes: i32,
+    /// A student: her seat in this course, or null.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub my_seat: Option<Option<MySeat>>,
+    /// A student: her seat in another course of the same year, or null.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub year_seat: Option<Option<courses::registration::OtherSeat>>,
+    /// A teaching account: her active series in this course.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub my_series_count: Option<i64>,
+}
+
+#[derive(Serialize)]
+pub struct OpenCourses {
+    pub courses: Vec<OpenCourse>,
+    pub parallel_courses: bool,
+    pub teacher_course_limit: i64,
+    pub series_approval: bool,
+    pub now: DateTime<Utc>,
+}
+
+/// AF-046: `GET /api/courses/open`: the published, not archived, not
+/// finished courses in their order, for any signed-in user.
+pub async fn open_courses(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+) -> Result<Json<OpenCourses>, CodedError> {
+    let now = Utc::now();
+    let is_student = auth.can(Permission::RoomJoin);
+    let teaching = authz::is_teaching_role(auth.role);
+    let mut conn = state.db.acquire().await?;
+    let settings = courses::settings::load(&mut conn).await?;
+    let mut out = Vec::new();
+    for c in courses::open_courses(&mut *conn, now).await? {
+        let (series_count, seats_free): (i64, i64) = sqlx::query_as(
+            "SELECT COUNT(*)::bigint, COALESCE(SUM(GREATEST(r.max_students - \
+               (SELECT COUNT(*) FROM enrollments e WHERE e.room_id = r.id AND e.status = 'approved'), 0)), 0)::bigint \
+             FROM rooms r WHERE r.course_id = $1 AND r.series_state = 'confirmed' AND r.is_active",
+        )
+        .bind(c.id)
+        .fetch_one(&mut *conn)
+        .await?;
+        let (my_seat, year_seat) = if is_student {
+            let mine: Option<MySeat> = sqlx::query_as(
+                "SELECT e.room_id, r.name AS room_name, e.status FROM enrollments e JOIN rooms r ON r.id = e.room_id \
+                 WHERE e.student_id = $1 AND r.course_id = $2 AND e.status IN ('pending', 'approved') \
+                 ORDER BY e.enrolled_at LIMIT 1",
+            )
+            .bind(auth.id)
+            .bind(c.id)
+            .fetch_optional(&mut *conn)
+            .await?;
+            let other = courses::registration::seat_elsewhere_in_year(&mut conn, auth.id, &c, None).await?;
+            (Some(mine), Some(other))
+        } else {
+            (None, None)
+        };
+        let my_series_count = if teaching {
+            Some(
+                sqlx::query_scalar::<_, i64>(
+                    "SELECT COUNT(*)::bigint FROM rooms WHERE teacher_id = $1 AND course_id = $2 AND is_active",
+                )
+                .bind(auth.id)
+                .bind(c.id)
+                .fetch_one(&mut *conn)
+                .await?,
+            )
+        } else {
+            None
+        };
+        out.push(OpenCourse {
+            id: c.id,
+            name_ar: c.name_ar.clone(),
+            name_en: c.name_en.clone(),
+            description_ar: None,
+            description_en: None,
+            academic_year_id: c.academic_year_id,
+            academic_year: c.academic_year.clone(),
+            state: course_state(&c, now),
+            registration_opens_at: c.registration_opens_at,
+            registration_closes_at: c.registration_closes_at,
+            teaching_starts_on: c.teaching_starts_on,
+            teaching_ends_on: c.teaching_ends_on,
+            last_day_to_add: c.last_day_to_add(),
+            teacher_add_closed: courses::series_locked_for_teacher(&c, now),
+            series_count,
+            seats_free,
+            timezone: c.timezone.clone(),
+            default_duration_minutes: c.default_duration_minutes,
+            my_seat,
+            year_seat,
+            my_series_count,
+        });
+    }
+    Ok(Json(OpenCourses {
+        courses: out,
+        parallel_courses: settings.parallel_courses,
+        teacher_course_limit: settings.teacher_course_limit,
+        series_approval: settings.series_approval,
+        now,
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct YearBody {
+    pub name: Option<String>,
+}
+
+fn year_exists(id: Uuid) -> CodedError {
+    CodedError::new(StatusCode::CONFLICT, courses::years::CODE_YEAR_EXISTS).with("id", id.to_string())
+}
+
+/// AF-046: `GET /api/admin/academic-years`: every year with its figures,
+/// newest first.
+pub async fn list_years(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+) -> Result<Json<Vec<courses::years::YearSummary>>, CodedError> {
+    authz::require(auth.actor(), Permission::CoursesManage)?;
+    Ok(Json(courses::years::list(&state.db).await?))
+}
+
+/// AF-046: `POST /api/admin/academic-years {name}` → `201` the year; a name
+/// whose key exists → `409 year_exists` with `id`.
+pub async fn create_year(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Json(b): Json<YearBody>,
+) -> Result<(StatusCode, Json<courses::years::AcademicYear>), CodedError> {
+    authz::require(auth.actor(), Permission::CoursesManage)?;
+    let name = text(b.name.as_deref().unwrap_or(""), 1, courses::years::NAME_MAX)?;
+    let mut tx = state.db.begin().await?;
+    courses::years::lock(&mut tx).await?;
+    if let Some(y) = courses::years::find_by_name(&mut *tx, &name).await? {
+        return Err(year_exists(y.id));
+    }
+    let y = courses::years::insert(&mut tx, &name, Some(auth.id)).await?;
+    tx.commit().await?;
+    tracing::info!(admin = %auth.id, year = %y.id, "academic year created");
+    Ok((StatusCode::CREATED, Json(y)))
+}
+
+/// AF-046: `PUT /api/admin/academic-years/{id} {name}`: rename; every
+/// course of the year takes the new name as its text. A key of another year
+/// → `409 year_exists`.
+pub async fn rename_year(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Path(id): Path<Uuid>,
+    Json(b): Json<YearBody>,
+) -> Result<Json<courses::years::AcademicYear>, CodedError> {
+    authz::require(auth.actor(), Permission::CoursesManage)?;
+    let name = text(b.name.as_deref().unwrap_or(""), 1, courses::years::NAME_MAX)?;
+    let mut tx = state.db.begin().await?;
+    // The courses' lock too: a course write reads the year's name.
+    lock_courses(&mut tx).await?;
+    courses::years::lock(&mut tx).await?;
+    if let Some(other) = courses::years::find_by_name(&mut *tx, &name).await? {
+        if other.id != id {
+            return Err(year_exists(other.id));
+        }
+    }
+    let y = courses::years::rename(&mut tx, id, &name)
+        .await?
+        .ok_or_else(|| CodedError::from(StatusCode::NOT_FOUND))?;
+    tx.commit().await?;
+    tracing::info!(admin = %auth.id, year = %id, "academic year renamed");
+    Ok(Json(y))
 }
 
 /// One row of the progress screen.
