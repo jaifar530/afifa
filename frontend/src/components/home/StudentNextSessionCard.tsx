@@ -14,14 +14,17 @@ import { VenueBadge } from "../google/VenueBadge";
 import { sessionJoinPath } from "../../lib/joinLink";
 import { sessionTitle } from "../../lib/sessionTitle";
 import { InPersonPlace, isInPerson } from "../courses/InPersonPlace";
+import { CourseChip } from "../courses/CourseChip";
 
 export interface StudentNextSessionCardProps {
   liveSession: SessionPublic | null;
   nextSession: SessionPublic | null;
+  /** AF-046: name the مقرر (her حلقات span more than one). */
+  showCourse?: boolean;
 }
 
 /** Primary action card: live join or next upcoming session. */
-export function StudentNextSessionCard({ liveSession, nextSession }: StudentNextSessionCardProps) {
+export function StudentNextSessionCard({ liveSession, nextSession, showCourse = false }: StudentNextSessionCardProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
@@ -33,7 +36,10 @@ export function StudentNextSessionCard({ liveSession, nextSession }: StudentNext
         style={{ backgroundColor: "var(--color-primary-tint)" }}
       >
         <p className="text-sm font-semibold text-[var(--color-primary)]">{t("studentHome.liveNow")}</p>
-        <p className="mt-1 font-medium text-[var(--color-text)]">{liveSession.room_name}</p>
+        <p className="mt-1 flex flex-wrap items-center gap-2 font-medium text-[var(--color-text)]">
+          <span>{liveSession.room_name}</span>
+          {showCourse ? <CourseChip name={liveSession.course_name} /> : null}
+        </p>
         <p className="text-sm text-[var(--color-text-muted)]">
           {sessionTitle(t, liveSession)}
         </p>
@@ -61,6 +67,7 @@ export function StudentNextSessionCard({ liveSession, nextSession }: StudentNext
         <p className="text-sm font-semibold text-[var(--color-primary)]">{t("home.nextSession")}</p>
         <p className="mt-1 flex flex-wrap items-center gap-2 font-medium text-[var(--color-text)]">
           <span>{nextSession.room_name}</span>
+          {showCourse ? <CourseChip name={nextSession.course_name} /> : null}
           <VenueBadge venue={nextSession.venue} />
         </p>
         <p className="text-sm text-[var(--color-text-muted)]">

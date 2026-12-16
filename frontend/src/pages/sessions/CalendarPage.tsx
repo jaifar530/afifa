@@ -13,6 +13,7 @@ import { FormSelect } from "../../components/ui/select";
 import { PageCard } from "../../components/layout/PageCard";
 import { PageShell } from "../../components/layout/PageShell";
 import { SessionBlock } from "../../components/sessions/SessionBlock";
+import { spansCourses } from "../../lib/courseChips";
 import { SessionFormModal } from "../../components/sessions/SessionFormModal";
 import { NewSessionMenu } from "../../components/sessions/NewSessionMenu";
 import { DaySessionsSheet } from "../../components/sessions/DaySessionsSheet";
@@ -123,6 +124,8 @@ export function CalendarPage() {
   const sessionsQuery = useCalendarSessions(sessionsRangeISO.from, sessionsRangeISO.to, roomFilter, true);
 
   const sessions = sessionsQuery.data ?? [];
+  // AF-046: a مقرر chip only when the حلقات in view span more than one مقرر.
+  const showCourse = spansCourses(sessions);
   const loading = sessionsQuery.isPending && !sessionsQuery.isPlaceholderData;
 
   const roomsQuery = useRoomsList("calendar-room-filter", { active: true }, { staleTime: 5 * 60_000 });
@@ -312,7 +315,7 @@ export function CalendarPage() {
                 }
               />
             ) : (
-              <AgendaView sessions={sessions} onSessionClick={(s) => navigate(sessionNavigatePath(s))} />
+              <AgendaView sessions={sessions} showCourse={showCourse} onSessionClick={(s) => navigate(sessionNavigatePath(s))} />
             )
           ) : (
             <>
@@ -396,6 +399,7 @@ export function CalendarPage() {
                               <SessionBlock
                                 key={s.id}
                                 session={s}
+                                showCourse={showCourse}
                                 compact
                                 onClick={() => navigate(sessionNavigatePath(s))}
                               />
@@ -463,7 +467,7 @@ export function CalendarPage() {
                           ) : null}
                           <div className="relative z-[1] flex flex-col gap-2">
                             {daySessions.map((s) => (
-                              <SessionBlock key={s.id} session={s} onClick={() => navigate(sessionNavigatePath(s))} />
+                              <SessionBlock key={s.id} session={s} showCourse={showCourse} onClick={() => navigate(sessionNavigatePath(s))} />
                             ))}
                           </div>
                         </div>
@@ -488,6 +492,7 @@ export function CalendarPage() {
           setDaySheetDate(null);
         }}
         onSessionClick={(s) => navigate(sessionNavigatePath(s))}
+        showCourse={showCourse}
         onCreateSession={() => {
           if (daySheetDate) openCreateForDay(daySheetDate);
         }}
