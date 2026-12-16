@@ -56,6 +56,7 @@ function renderAt(path: string) {
           <Route path="/change-requests" element={<p>requests to decide</p>} />
           <Route path="/my-change-requests" element={<p>my requests</p>} />
           <Route path="/rooms/:id" element={<p>room page</p>} />
+          <Route path="/certificates" element={<p>certificates page</p>} />
           <Route path="/" element={<p>home</p>} />
         </Routes>
       </MemoryRouter>
@@ -221,5 +222,32 @@ describe("in-app notifications", () => {
     fireEvent.click(seat);
     await waitFor(() => expect(post).toHaveBeenCalledWith("me/notifications/n3/read"));
     expect(await screen.findByText("room page")).toBeInTheDocument();
+  });
+  // AF-047: a certificate handed over to her: its title, and «شهاداتي».
+  it("says a certificate was handed over and opens «شهاداتي»", async () => {
+    items = [
+      {
+        id: "n5",
+        kind: "certificate_released",
+        payload: { certificate_id: "c1", kind: "completion", template_name: "شهادة إتمام" },
+        created_at: new Date().toISOString(),
+        read_at: null,
+      },
+      {
+        id: "n6",
+        kind: "certificate_released",
+        payload: { certificate_id: "c2", kind: "attendance", template_name: null },
+        created_at: new Date().toISOString(),
+        read_at: "2030-02-01T06:00:00Z",
+      },
+    ];
+    renderAt("/notifications");
+    const entry = await screen.findByTestId("inbox-entry-n5");
+    expect(entry).toHaveTextContent("inbox.kinds.certificate_released شهادة إتمام");
+    // Without a template name, the kind's label.
+    expect(screen.getByTestId("inbox-entry-n6")).toHaveTextContent("inbox.kinds.certificate_released certificates.kinds.attendance");
+    fireEvent.click(entry);
+    await waitFor(() => expect(post).toHaveBeenCalledWith("me/notifications/n5/read"));
+    expect(await screen.findByText("certificates page")).toBeInTheDocument();
   });
 });

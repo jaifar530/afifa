@@ -21,6 +21,8 @@ import type {
   MyCertificates,
   PreviewResponse,
   PublicVerification,
+  ReleaseBody,
+  ReleaseResult,
   StarterKey,
   TemplateListItem,
 } from "../lib/certificates";
@@ -195,6 +197,12 @@ export interface CertificateFilters {
   templateId?: string;
   roomId?: string;
   q?: string;
+  /** AF-047: "false" held («بانتظار التسليم»), "true" handed over. */
+  released?: "true" | "false";
+  /** AF-047: the مقرر of the حلقة (platform team). */
+  courseId?: string;
+  /** Default {@link CERTIFICATES_PER_PAGE}. */
+  perPage?: number;
 }
 
 export function useCertificatesList(filters: CertificateFilters, enabled = true) {
@@ -205,10 +213,12 @@ export function useCertificatesList(filters: CertificateFilters, enabled = true)
         signal,
         params: {
           page: filters.page,
-          per_page: CERTIFICATES_PER_PAGE,
+          per_page: filters.perPage ?? CERTIFICATES_PER_PAGE,
           ...(filters.status ? { status: filters.status } : {}),
           ...(filters.templateId ? { template_id: filters.templateId } : {}),
           ...(filters.roomId ? { room_id: filters.roomId } : {}),
+          ...(filters.courseId ? { course_id: filters.courseId } : {}),
+          ...(filters.released ? { released: filters.released } : {}),
           ...(filters.q?.trim() ? { q: filters.q.trim() } : {}),
         },
       });
@@ -217,11 +227,39 @@ export function useCertificatesList(filters: CertificateFilters, enabled = true)
         total: data?.total ?? 0,
         page: data?.page ?? filters.page,
         per_page: data?.per_page ?? CERTIFICATES_PER_PAGE,
+        ...(typeof data?.certificate_emails_waiting === "number"
+          ? { certificate_emails_waiting: data.certificate_emails_waiting }
+          : {}),
+        ...(typeof data?.certificate_email_limit === "number"
+          ? { certificate_email_limit: data.certificate_email_limit }
+          : {}),
       } satisfies CertificatePage;
     },
     enabled,
     placeholderData: keepPreviousData,
   });
+}
+
+/**
+ * AF-047: how many certificates wait to be handed over in a حلقة or a مقرر
+ * (or in her whole list), and how many certificate e-mails are queued. One
+ * row asked for: only the counts are used.
+ */
+export function useHeldCertificates(scope: { roomId?: string; courseId?: string }, enabled = true) {
+  return useCertificatesList(
+    { page: 1, perPage: 1, status: "issued", released: "false", roomId: scope.roomId, courseId: scope.courseId },
+    enabled,
+  );
+}
+
+/** AF-047: `POST /certificates/release` («تسليم»). */
+export async function releaseCertificates(body: ReleaseBody): Promise<ReleaseResult> {
+  const { data } = await api.post<ReleaseResult>("certificates/release", body, { timeout: 120_000 });
+  return {
+    released: data?.released ?? 0,
+    skipped: data?.skipped ?? 0,
+    emails_queued: data?.emails_queued ?? 0,
+  };
 }
 
 /** `GET /certificates/mine`: her issued certificates and how many she has not seen. */

@@ -6,6 +6,11 @@
 // be ticked. The Hijri date is computed in the browser and editable. A
 // `409 certificate_duplicate` asks «صدرت شهادة مماثلة اليوم، إصدار أخرى؟» and
 // sends again with `force`. Admins may also pick one student without a room.
+// AF-047: the confirm step asks whoever may hand over (`certificates_release`)
+// when the student sees it: «لاحقًا، عندما أسلّمها بنفسي» (the default: held)
+// or «الآن» (handed over at once; only then the e-mail box applies, within
+// the 40-mail rule). An أميرة has no choice: her مشرفة or the platform team
+// hands over.
 
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -23,8 +28,10 @@ import {
   issueCertificates,
   useCertificateTemplate,
   useCertificateTemplates,
+  useHeldCertificates,
   useIssueCandidates,
 } from "../../data/certificates";
+import { overEmailLimit } from "../../components/certificates/ReleaseCertificatesDialog";
 import { useRoomsList } from "../../data/rooms";
 import { formatDayTime } from "../../components/attendance/format";
 import { DEFAULT_TIMEZONE } from "../../lib/sessionTime";
@@ -180,6 +187,8 @@ export function IssueCertificatesPage() {
   const user = useAuthStore((s) => s.user);
   const isAdmin = can(user, "certificates_all");
   const readsTemplates = can(user, "certificate_templates");
+  // AF-047: she may hand over at issue; otherwise the certificates are always held.
+  const mayRelease = can(user, "certificates_release");
 
   const [step, setStep] = useState<Step>("template");
   const [templateId, setTemplateId] = useState<string | null>(params.get("template_id"));
@@ -198,6 +207,7 @@ export function IssueCertificatesPage() {
   const [overrides, setOverrides] = useState<Record<string, { achievement: string; grade: string }>>({});
   const [showOverrides, setShowOverrides] = useState(false);
   const [noEmail, setNoEmail] = useState(false);
+  const [releaseNow, setReleaseNow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [askDuplicate, setAskDuplicate] = useState(false);
@@ -236,6 +246,8 @@ export function IssueCertificatesPage() {
       })),
     [candidatesQuery.data],
   );
+  // AF-047: certificate e-mails already waiting (the 40-mail rule), read on the confirm step.
+  const waiting = useHeldCertificates({}, mayRelease && step === "confirm");
   const searchEnabled = isAdmin && mode === "single" && debouncedSearch.trim().length >= 2;
   const searchQuery = useUsersList({ search: debouncedSearch, role: "student", limit: 10, enabled: searchEnabled });
 
@@ -254,6 +266,10 @@ export function IssueCertificatesPage() {
   const students: Pickable[] =
     mode === "single" ? (single && !single.name_parts_pending ? [single] : []) : candidates.filter((c) => selected.includes(c.id));
   const count = students.length;
+  const release = mayRelease && releaseNow;
+  const emailLimited =
+    release && overEmailLimit(count, waiting.data?.certificate_emails_waiting, waiting.data?.certificate_email_limit);
+  const sendEmail = release && !noEmail && !emailLimited;
   const hijriParts = parseHijri(hijri);
   const dateOk = isIssueDateAllowed(issuedOn, today);
   const achievementMissing = !!needs?.achievement && !achievement.trim() && students.some((s) => !overrides[s.id]?.achievement.trim());
@@ -284,7 +300,8 @@ export function IssueCertificatesPage() {
           ...(o?.grade.trim() ? { grade: o.grade.trim() } : {}),
         };
       }),
-      send_email: !noEmail,
+      send_email: sendEmail,
+      release,
       ...(force ? { force: true } : {}),
     };
   }
@@ -348,6 +365,7 @@ export function IssueCertificatesPage() {
     setAchievement("");
     setGrade("");
     setOverrides({});
+    setReleaseNow(false);
     setError(null);
   }
 
@@ -362,6 +380,8 @@ export function IssueCertificatesPage() {
   const selectable = candidates.filter((c) => !c.name_parts_pending);
 
   if (issued) {
+    const heldCount = issued.filter((c) => !c.released_at).length;
+    const issuedList = isAdmin ? "/admin/certificates?tab=issued" : "/certificates?tab=issued";
     return (
       <PageShell
       helpScreen="certificates-issue" title={t("certificates.issue.title")}>
@@ -374,7 +394,11 @@ export function IssueCertificatesPage() {
             <CheckCircle2 className="size-7" aria-hidden />
             <div>
               <h2 className="text-lg font-bold">{t("certificates.issue.doneTitle")}</h2>
-              <p className="text-sm">{t("certificates.issue.doneBody", { count: issued.length })}</p>
+              <p className="text-sm" data-testid="issue-done-body">
+                {heldCount > 0
+                  ? t("certificates.issue.doneHeld", { count: issued.length })
+                  : t("certificates.issue.doneBody", { count: issued.length })}
+              </p>
             </div>
           </div>
           <ul className="space-y-1 text-sm text-[var(--color-text)]">
@@ -391,11 +415,17 @@ export function IssueCertificatesPage() {
             <Button type="button" onClick={reset}>
               {t("certificates.issue.issueMore")}
             </Button>
-            <Button asChild variant="outline">
-              <Link to={isAdmin ? "/admin/certificates?tab=issued" : "/certificates?tab=issued"}>
-                {t("certificates.issue.viewIssued")}
-              </Link>
-            </Button>
+            {heldCount > 0 && mayRelease ? (
+              <Button asChild variant="outline">
+                <Link to={`${issuedList}&released=false`} data-testid="issue-view-held">
+                  {t("certificates.issue.viewHeld")}
+                </Link>
+              </Button>
+            ) : (
+              <Button asChild variant="outline">
+                <Link to={issuedList}>{t("certificates.issue.viewIssued")}</Link>
+              </Button>
+            )}
           </div>
         </section>
       </PageShell>
@@ -885,19 +915,87 @@ export function IssueCertificatesPage() {
               <p className="text-base font-semibold" data-testid="issue-summary">
                 {t("certificates.issue.summary", { count })}
               </p>
-              <p data-testid="issue-email-count">{t("certificates.issue.emailCount", { count: noEmail ? 0 : count })}</p>
-              <p className="text-xs text-[var(--color-text-muted)]">
-                {noEmail ? t("certificates.issue.noEmailNote") : t("certificates.issue.emailNote")}
-              </p>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-[var(--color-primary)]"
-                  checked={noEmail}
-                  onChange={(e) => setNoEmail(e.target.checked)}
-                />
-                {t("certificates.issue.noEmail")}
-              </label>
+              {mayRelease ? (
+                <fieldset className="space-y-2 rounded-xl border border-gray-100 p-3" data-testid="issue-release">
+                  <legend className="px-1 text-sm font-semibold">{t("certificates.issue.releaseTitle")}</legend>
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="radio"
+                      name="release"
+                      className="mt-1 size-4 accent-[var(--color-primary)]"
+                      checked={!releaseNow}
+                      onChange={() => setReleaseNow(false)}
+                      data-testid="issue-release-later"
+                    />
+                    <span>
+                      <span className="block font-medium">{t("certificates.issue.releaseLater")}</span>
+                      <span className="block text-xs text-[var(--color-text-muted)]">
+                        {t("certificates.issue.releaseLaterHint")}
+                      </span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="radio"
+                      name="release"
+                      className="mt-1 size-4 accent-[var(--color-primary)]"
+                      checked={releaseNow}
+                      onChange={() => setReleaseNow(true)}
+                      data-testid="issue-release-now"
+                    />
+                    <span>
+                      <span className="block font-medium">{t("certificates.issue.releaseNow")}</span>
+                      <span className="block text-xs text-[var(--color-text-muted)]">
+                        {t("certificates.issue.releaseNowHint")}
+                      </span>
+                    </span>
+                  </label>
+                </fieldset>
+              ) : (
+                <p
+                  className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                  role="note"
+                  data-testid="issue-teacher-note"
+                >
+                  {t("certificates.issue.teacherNote")}
+                </p>
+              )}
+              {release ? (
+                <>
+                  <p data-testid="issue-email-count">
+                    {t("certificates.issue.emailCount", { count: sendEmail ? count : 0 })}
+                  </p>
+                  {emailLimited ? (
+                    <p
+                      className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                      role="note"
+                      data-testid="issue-email-limit"
+                    >
+                      {t("certificates.release.emailLimit")}
+                    </p>
+                  ) : (
+                    <>
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        {noEmail ? t("certificates.issue.noEmailNote") : t("certificates.issue.emailNote")}
+                      </p>
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-[var(--color-primary)]"
+                          checked={noEmail}
+                          onChange={(e) => setNoEmail(e.target.checked)}
+                          data-testid="issue-no-email"
+                        />
+                        {t("certificates.issue.noEmail")}
+                      </label>
+                    </>
+                  )}
+                </>
+              ) : (
+                <p className="text-xs text-[var(--color-text-muted)]" data-testid="issue-held-note">
+                  {t("certificates.issue.heldNoEmail")}
+                </p>
+              )}
             </div>
           </div>
         ) : null}

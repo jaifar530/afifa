@@ -29,7 +29,7 @@ import {
   Clapperboard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { can, type Permission } from "../../lib/permissions";
+import { can, showsMyCertificates, type Permission } from "../../lib/permissions";
 import {
   Sidebar,
   SidebarContent,
@@ -239,8 +239,10 @@ export function AppSidebar({
       active: navActive.recitations,
     },
     // AF-018: «شهاداتي» for everyone who does not manage templates; they get
-    // «الشهادات» in the admin group instead.
-    ...(user && !can(user, "certificate_templates")
+    // «الشهادات» in the admin group instead. AF-047: and only for a student
+    // or someone who issues (staff never receive certificates, so without
+    // `certificates_issue` the page would be empty).
+    ...(showsMyCertificates(user)
       ? [
           {
             to: "/certificates",

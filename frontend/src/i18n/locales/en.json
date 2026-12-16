@@ -2134,12 +2134,23 @@
         "label": "Teachers' supervisors take attendance for their teachers",
         "off": "Teachers' supervisors will not be able to take or change their teachers' attendance. Viewing stays.",
         "description": "A teachers' supervisor takes and changes the attendance of her teachers' sessions, even after the teacher's time to change it has passed."
+      },
+      "supervisor_issue_certificates": {
+        "label": "Teachers' supervisors issue certificates",
+        "description": "A teachers' supervisor issues certificates to the students of her own series and her teachers' series, hands them over, and hands over what her teachers prepare.",
+        "off": "Teachers' supervisors will no longer issue or hand over certificates, and their certificates page goes away. The platform team issues them."
+      },
+      "teacher_issue_certificates": {
+        "label": "Teachers issue certificates",
+        "description": "Only from templates opened to teachers, and for the students of their own series. The student receives the certificate once her teacher's supervisor or the platform team hands it over.",
+        "off": "Teachers will no longer issue certificates, and their certificates page goes away. Teachers' supervisors or the platform team issue them."
       }
     },
     "groups": {
       "teachers": "Teachers",
       "supervisors": "Teachers' supervisors",
-      "courses": "Courses"
+      "courses": "Courses",
+      "certificates": "Certificates"
     }
   },
   "auditLog": {
@@ -2571,7 +2582,17 @@
       "fromRoom": "Issue certificates",
       "attendanceShare": "Attendance: {{attended}} of {{counted}} ({{percent}}%)",
       "attendanceBelow": "below the {{required}}% the attendance certificate needs",
-      "attendanceOpen": "The series has sessions without confirmed attendance: {{count}}. The attendance certificate is issued once they are confirmed."
+      "attendanceOpen": "The series has sessions without confirmed attendance: {{count}}. The attendance certificate is issued once they are confirmed.",
+      "releaseTitle": "When does the student see it?",
+      "releaseLater": "Later, when I hand it over",
+      "releaseLaterHint": "The certificate gets its number and can be printed and checked, but the student does not see it until you hand it over from the certificates list.",
+      "releaseNow": "Now",
+      "releaseNowHint": "The student sees it in “My certificates” as soon as it is issued, with a notice inside the platform.",
+      "teacherNote": "The student will see the certificate once your supervisor or the platform team hands it over.",
+      "heldNoEmail": "No e-mail now; the student is notified when it is handed over.",
+      "doneHeld_one": "{{count}} certificate issued; it is waiting to be handed over.",
+      "doneHeld_other": "{{count}} certificates issued; they are waiting to be handed over.",
+      "viewHeld": "Show the certificates waiting to be handed over"
     },
     "builder": {
       "narrow": "The certificate designer works on a computer",
@@ -2722,7 +2743,8 @@
         "digitsNote": "The serial is always printed with Latin digits.",
         "settings": "Template settings",
         "teachersCanIssue": "Teachers can issue from this template",
-        "teachersCanIssueHint": "Only to students of their own halaqat, and once the template is published."
+        "teachersCanIssueHint": "Only to students of their own halaqat, and once the template is published.",
+        "teachersIssueOff": "Issuing by teachers is off in “Role permissions”, so this option has no effect until it is turned on."
       },
       "placeholders": {
         "menuTitle": "Fields",
@@ -2814,7 +2836,44 @@
       "network": "Could not reach the server.",
       "too_large": "The file is larger than allowed.",
       "attendance_open": "The series has sessions without confirmed attendance ({{count}}). Confirm attendance first.",
-      "attendance_below_required": "The attendance of {{count}} student(s) is below the {{required}}% the attendance certificate needs."
+      "attendance_below_required": "The attendance of {{count}} student(s) is below the {{required}}% the attendance certificate needs.",
+      "certificate_release_too_many_emails": "Too many certificate e-mails: at most {{max}} may wait at once and {{waiting}} are waiting now. Hand over without e-mail, or in smaller groups.",
+      "certificate_release_selector": "Invalid hand-over request. Reload the page and try again.",
+      "permission_disabled": "The administration turned this off in “Role permissions”.",
+      "certificate_release_ids_limit": "At most {{max}} certificates can be handed over at once."
+    },
+    "release": {
+      "held": "Not handed over yet",
+      "handedOver": "Handed over",
+      "handedOverShort": "Handed over",
+      "filter": "Hand-over",
+      "filterCourse": "Course",
+      "one": "Hand over",
+      "selected_one": "Hand over ({{count}})",
+      "selected_other": "Hand over ({{count}})",
+      "clearSelection": "Clear selection",
+      "selectPage": "Select every certificate on this page that is not handed over yet",
+      "selectOne": "Select the certificate of {{name}}",
+      "wholeRoom_one": "Hand over all of this series ({{count}})",
+      "wholeRoom_other": "Hand over all of this series ({{count}})",
+      "wholeCourse_one": "Hand over all of this course ({{count}})",
+      "wholeCourse_other": "Hand over all of this course ({{count}})",
+      "title": "Hand certificates over to the students",
+      "body_one": "{{count}} certificate will be handed over.",
+      "body_other": "{{count}} certificates will be handed over.",
+      "bodyRoom_one": "The certificate of the series “{{name}}” that is not handed over yet will be handed over.",
+      "bodyRoom_other": "All {{count}} certificates of the series “{{name}}” that are not handed over yet will be handed over.",
+      "bodyCourse_one": "The certificate of the course “{{name}}” that is not handed over yet will be handed over.",
+      "bodyCourse_other": "All {{count}} certificates of the course “{{name}}” that are not handed over yet will be handed over, in every series.",
+      "what": "The student sees the certificate in “My certificates” and gets a notice inside the platform.",
+      "noTakeBack": "Once handed over, a certificate cannot be hidden from the student again; it can still be revoked or re-issued.",
+      "email": "Also e-mail the students",
+      "emailLimit": "Too many for e-mail: the students get a notice inside the platform only, without an e-mail.",
+      "confirm": "Hand over",
+      "done_one": "{{count}} certificate handed over.",
+      "done_other": "{{count}} certificates handed over.",
+      "skipped_one": "{{count}} was already handed over or revoked.",
+      "skipped_other": "{{count}} were already handed over or revoked."
     }
   },
   "institutions": {
@@ -3465,7 +3524,8 @@
       "meet_space_for_session": "For the session of {{when}}",
       "review": "Review",
       "newLinkAction": "Make a new link",
-      "openSeries": "How the session is held"
+      "openSeries": "How the session is held",
+      "certificate_released": "A new certificate for you: {{title}}"
     }
   },
   "changeRequests": {

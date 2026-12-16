@@ -3,20 +3,31 @@
 // AF-018: issued certificates. «الشهادات الصادرة» (admin, every certificate,
 // with filters) and «ما أصدرتُه» (staff: the server answers the ones she
 // issued or in her halaqat; revoke and re-issue only on the ones she issued).
+// AF-047: each certificate in force says whether the student has it
+// («بانتظار التسليم» / «سُلِّمت للطالبة»); filters «التسليم», series and (the
+// platform team) مقرر; whoever holds `certificates_release` hands over one, a
+// selection, a whole series or a whole مقرر, and may revoke or re-issue a
+// held certificate of her scope (an أميرة's she has to refuse).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, ChevronRight, RotateCcw, Search, XCircle } from "lucide-react";
+import { ChevronLeft, ChevronRight, RotateCcw, Search, Send, XCircle } from "lucide-react";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/EmptyState";
-import { CertificateStatusBadge } from "./CertificateStatusBadge";
+import { CertificateReleaseBadge, CertificateStatusBadge } from "./CertificateStatusBadge";
 import { CertificateFileButtons } from "./CertificateFileButtons";
 import { ReissueCertificateDialog, RevokeCertificateDialog } from "./CertificateActionDialogs";
-import { useCertificatesList } from "../../data/certificates";
+import { ReleaseCertificatesDialog, type ReleaseRequest } from "./ReleaseCertificatesDialog";
+import { useCertificatesList, useHeldCertificates } from "../../data/certificates";
+import { useRoomsList } from "../../data/rooms";
+import { useAdminCourses } from "../../data/courses";
+import { useAuthStore } from "../../stores/authStore";
+import { can } from "../../lib/permissions";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { formatIssuedOn, kindLabel, ltr } from "../../lib/certificateFormat";
 import { certificateErrorMessage } from "../../lib/certificateErrors";
-import type { Certificate, TemplateListItem } from "../../lib/certificates";
+import { isHandedOver, isHeld, RELEASE_MAX_IDS, type Certificate, type TemplateListItem } from "../../lib/certificates";
 
 const SELECT_CLASS =
   "h-10 rounded-xl border border-input bg-[var(--color-surface)] px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50";
@@ -32,11 +43,24 @@ export function IssuedCertificatesList({
   templates?: TemplateListItem[];
 }) {
   const { t, i18n } = useTranslation();
+  const [params] = useSearchParams();
+  const user = useAuthStore((s) => s.user);
+  const canRelease = can(user, "certificates_release");
+  const seesCourses = mode === "all" && can(user, "certificates_all") && can(user, "courses_manage");
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("");
   const [templateId, setTemplateId] = useState("");
   const [search, setSearch] = useState("");
   const q = useDebouncedValue(search, 300);
+  // AF-047: «التسليم» (the issue page links here with `released=false`), series, مقرر.
+  const [released, setReleased] = useState<"" | "true" | "false">(() => {
+    const v = params.get("released");
+    return v === "true" || v === "false" ? v : "";
+  });
+  const [roomId, setRoomId] = useState("");
+  const [courseId, setCourseId] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [releasing, setReleasing] = useState<ReleaseRequest | null>(null);
   const [revoking, setRevoking] = useState<Certificate | null>(null);
   const [reissuing, setReissuing] = useState<Certificate | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -44,14 +68,107 @@ export function IssuedCertificatesList({
 
   const list = useCertificatesList({
     page,
+    released: released || undefined,
+    roomId: roomId || undefined,
+    courseId: courseId || undefined,
     ...(mode === "all" ? { status: status || undefined, templateId: templateId || undefined, q } : {}),
   });
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   const perPage = list.data?.per_page || 20;
   const pages = Math.max(1, Math.ceil(total / perPage));
+  const emailsWaiting = list.data?.certificate_emails_waiting;
+  const emailLimit = list.data?.certificate_email_limit;
 
-  const mayAct = (c: Certificate) => c.status === "issued" && (mode === "all" || (!!userId && c.issued_by === userId));
+  // The series of her scope (the server's `/rooms` list) and, for the platform team, the مقررات.
+  const rooms = useRoomsList(user?.role ?? "", { limit: 200 });
+  const courses = useAdminCourses(seesCourses);
+  const room = (rooms.data ?? []).find((r) => r.id === roomId) ?? null;
+  const course = (courses.data ?? []).find((c) => c.id === courseId) ?? null;
+  const held = useHeldCertificates(
+    { roomId: roomId || undefined, courseId: roomId ? undefined : courseId || undefined },
+    canRelease && (!!roomId || !!courseId),
+  );
+  const heldCount = held.data?.total ?? 0;
+
+  // A selection belongs to one page and one set of filters.
+  useEffect(() => {
+    setSelected([]);
+  }, [page, released, roomId, courseId, status, templateId, q]);
+
+  const mayAct = (c: Certificate) =>
+    c.status === "issued" &&
+    (mode === "all" || (!!userId && c.issued_by === userId) || (canRelease && isHeld(c)));
+  const selectableIds = canRelease ? items.filter(isHeld).map((c) => c.id) : [];
+  const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selected.includes(id));
+  const toggle = (id: string) =>
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  function filterSelect(
+    label: string,
+    value: string,
+    onChange: (v: string) => void,
+    options: { value: string; label: string }[],
+    testId: string,
+  ) {
+    return (
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium text-[var(--color-text)]">{label}</span>
+        <select
+          className={SELECT_CLASS}
+          value={value}
+          data-testid={testId}
+          onChange={(e) => {
+            onChange(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">{t("certificates.issued.filterAll")}</option>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+
+  const releaseFilters = (
+    <>
+      {filterSelect(
+        t("certificates.release.filter"),
+        released,
+        (v) => setReleased(v === "true" || v === "false" ? v : ""),
+        [
+          { value: "false", label: t("certificates.release.held") },
+          { value: "true", label: t("certificates.release.handedOverShort") },
+        ],
+        "filter-released",
+      )}
+      {(rooms.data ?? []).length > 0
+        ? filterSelect(
+            t("certificates.issued.room"),
+            roomId,
+            setRoomId,
+            (rooms.data ?? []).map((r) => ({ value: r.id, label: r.name })),
+            "filter-room",
+          )
+        : null}
+      {seesCourses && (courses.data ?? []).length > 0
+        ? filterSelect(
+            t("certificates.release.filterCourse"),
+            courseId,
+            setCourseId,
+            (courses.data ?? []).map((c) => ({
+              value: c.id,
+              label: i18n.language.startsWith("ar") ? c.name_ar : c.name_en || c.name_ar,
+            })),
+            "filter-course",
+          )
+        : null}
+    </>
+  );
 
   return (
     <div className="space-y-4">
@@ -111,6 +228,63 @@ export function IssuedCertificatesList({
               </select>
             </label>
           ) : null}
+          {releaseFilters}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-end gap-3">{releaseFilters}</div>
+      )}
+
+      {canRelease && (selected.length > 0 || (heldCount > 0 && (room || course))) ? (
+        <div
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2"
+          data-testid="release-bar"
+        >
+          {selected.length > 0 ? (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setReleasing({ kind: "ids", ids: selected.slice(0, RELEASE_MAX_IDS) })}
+                data-testid="release-selected"
+              >
+                <Send aria-hidden />
+                {t("certificates.release.selected", { count: selected.length })}
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => setSelected([])}>
+                {t("certificates.release.clearSelection")}
+              </Button>
+            </>
+          ) : null}
+          {heldCount > 0 && room ? (
+            <Button
+              type="button"
+              size="sm"
+              variant={selected.length > 0 ? "outline" : "primary"}
+              onClick={() => setReleasing({ kind: "room", roomId: room.id, name: room.name, count: heldCount })}
+              data-testid="release-room"
+            >
+              <Send aria-hidden />
+              {t("certificates.release.wholeRoom", { count: heldCount })}
+            </Button>
+          ) : heldCount > 0 && course ? (
+            <Button
+              type="button"
+              size="sm"
+              variant={selected.length > 0 ? "outline" : "primary"}
+              onClick={() =>
+                setReleasing({
+                  kind: "course",
+                  courseId: course.id,
+                  name: i18n.language.startsWith("ar") ? course.name_ar : course.name_en || course.name_ar,
+                  count: heldCount,
+                })
+              }
+              data-testid="release-course"
+            >
+              <Send aria-hidden />
+              {t("certificates.release.wholeCourse", { count: heldCount })}
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
@@ -141,6 +315,21 @@ export function IssuedCertificatesList({
           <table className="w-full min-w-[56rem] text-sm">
             <thead className="bg-[var(--color-bg)] text-start text-xs text-[var(--color-text-muted)]">
               <tr>
+                {canRelease ? (
+                  <th className="w-10 px-3 py-2 text-start font-medium">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-[var(--color-primary)]"
+                      aria-label={t("certificates.release.selectPage")}
+                      checked={allSelected}
+                      disabled={selectableIds.length === 0}
+                      onChange={() =>
+                        setSelected(allSelected ? [] : selectableIds)
+                      }
+                      data-testid="release-select-page"
+                    />
+                  </th>
+                ) : null}
                 <th className="px-3 py-2 text-start font-medium">{t("certificates.issued.student")}</th>
                 <th className="px-3 py-2 text-start font-medium">{t("certificates.issued.kind")}</th>
                 <th className="px-3 py-2 text-start font-medium">{t("certificates.issued.room")}</th>
@@ -154,6 +343,20 @@ export function IssuedCertificatesList({
             <tbody>
               {items.map((c) => (
                 <tr key={c.id} className="border-t border-gray-100 align-top" data-testid={`issued-row-${c.id}`}>
+                  {canRelease ? (
+                    <td className="px-3 py-2">
+                      {isHeld(c) ? (
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-[var(--color-primary)]"
+                          aria-label={t("certificates.release.selectOne", { name: c.printed_name })}
+                          checked={selected.includes(c.id)}
+                          onChange={() => toggle(c.id)}
+                          data-testid={`release-select-${c.id}`}
+                        />
+                      ) : null}
+                    </td>
+                  ) : null}
                   <td className="px-3 py-2">
                     <div className="font-medium text-[var(--color-text)]">{c.printed_name}</div>
                     {c.name_changed ? (
@@ -177,7 +380,10 @@ export function IssuedCertificatesList({
                     {c.serial}
                   </td>
                   <td className="px-3 py-2">
-                    <CertificateStatusBadge status={c.status} />
+                    <div className="flex flex-wrap gap-1">
+                      <CertificateStatusBadge status={c.status} />
+                      <CertificateReleaseBadge status={c.status} released={isHandedOver(c)} />
+                    </div>
                     {c.status === "replaced" && c.replaced_by_serial ? (
                       <div className="mt-1 text-xs text-[var(--color-text-muted)]">
                         {t("certificates.issued.replacedBy", { serial: ltr(c.replaced_by_serial) })}
@@ -188,6 +394,17 @@ export function IssuedCertificatesList({
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <CertificateFileButtons cert={c} size="xs" showCopy={false} onError={setRowError} />
+                      {canRelease && isHeld(c) ? (
+                        <Button
+                          type="button"
+                          size="xs"
+                          onClick={() => setReleasing({ kind: "ids", ids: [c.id] })}
+                          data-testid={`release-one-${c.id}`}
+                        >
+                          <Send aria-hidden />
+                          {t("certificates.release.one")}
+                        </Button>
+                      ) : null}
                       {mayAct(c) ? (
                         <>
                           <Button type="button" variant="outline" size="xs" onClick={() => setReissuing(c)}>
@@ -244,6 +461,16 @@ export function IssuedCertificatesList({
         </div>
       ) : null}
 
+      <ReleaseCertificatesDialog
+        request={releasing}
+        emailsWaiting={emailsWaiting}
+        emailLimit={emailLimit}
+        onClose={() => setReleasing(null)}
+        onDone={(m) => {
+          setSelected([]);
+          setMessage(m);
+        }}
+      />
       <RevokeCertificateDialog cert={revoking} onClose={() => setRevoking(null)} onDone={setMessage} />
       <ReissueCertificateDialog cert={reissuing} onClose={() => setReissuing(null)} onDone={setMessage} />
     </div>

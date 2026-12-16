@@ -2134,12 +2134,23 @@
         "label": "Les superviseures des enseignantes prennent les présences à leur place",
         "off": "Les superviseures des enseignantes ne pourront plus prendre ni modifier les présences de leurs enseignantes. La consultation reste.",
         "description": "Une superviseure des enseignantes prend et modifie les présences des séances de ses enseignantes, même après le délai de l'enseignante."
+      },
+      "supervisor_issue_certificates": {
+        "label": "Les superviseures des enseignantes délivrent les certificats",
+        "description": "Une superviseure des enseignantes délivre les certificats des élèves de ses séries et de celles de ses enseignantes, les remet aux élèves et remet ceux que ses enseignantes préparent.",
+        "off": "Les superviseures des enseignantes ne délivreront plus de certificats et ne les remettront plus ; leur page des certificats disparaît. L'équipe de la plateforme les délivre."
+      },
+      "teacher_issue_certificates": {
+        "label": "Les enseignantes délivrent les certificats",
+        "description": "Uniquement à partir des modèles ouverts aux enseignantes, pour les élèves de leurs séries. L'élève reçoit le certificat quand la superviseure ou l'équipe de la plateforme le lui remet.",
+        "off": "Les enseignantes ne délivreront plus de certificats et leur page des certificats disparaît. Les superviseures ou l'équipe de la plateforme les délivrent."
       }
     },
     "groups": {
       "teachers": "Enseignantes",
       "supervisors": "Superviseures des enseignantes",
-      "courses": "Cursus"
+      "courses": "Cursus",
+      "certificates": "Certificats"
     }
   },
   "auditLog": {
@@ -2571,7 +2582,17 @@
       "fromRoom": "Délivrer des certificats",
       "attendanceShare": "Présence : {{attended}} sur {{counted}} ({{percent}} %)",
       "attendanceBelow": "sous les {{required}} % demandés pour le certificat de présence",
-      "attendanceOpen": "La série a des séances sans présences validées : {{count}}. Le certificat de présence est délivré après leur validation."
+      "attendanceOpen": "La série a des séances sans présences validées : {{count}}. Le certificat de présence est délivré après leur validation.",
+      "releaseTitle": "Quand l'élève le voit-elle ?",
+      "releaseLater": "Plus tard, quand je le remets",
+      "releaseLaterHint": "Le certificat reçoit son numéro et peut être imprimé et vérifié, mais l'élève ne le voit pas avant que vous le remettiez depuis la liste des certificats.",
+      "releaseNow": "Maintenant",
+      "releaseNowHint": "L'élève le voit dans « Mes certificats » dès sa délivrance, avec une notification sur la plateforme.",
+      "teacherNote": "L'élève verra le certificat quand votre superviseure ou l'équipe de la plateforme le lui remettra.",
+      "heldNoEmail": "Pas d'e-mail maintenant ; l'élève est prévenue lors de la remise.",
+      "doneHeld_one": "{{count}} certificat délivré ; il attend d'être remis.",
+      "doneHeld_other": "{{count}} certificats délivrés ; ils attendent d'être remis.",
+      "viewHeld": "Voir les certificats à remettre"
     },
     "builder": {
       "narrow": "L'éditeur de certificats fonctionne sur ordinateur",
@@ -2722,7 +2743,8 @@
         "digitsNote": "Le numéro est toujours imprimé en chiffres latins.",
         "settings": "Réglages du modèle",
         "teachersCanIssue": "Les enseignantes peuvent délivrer avec ce modèle",
-        "teachersCanIssueHint": "Uniquement aux étudiantes de leurs halaqat, une fois le modèle publié."
+        "teachersCanIssueHint": "Uniquement aux étudiantes de leurs halaqat, une fois le modèle publié.",
+        "teachersIssueOff": "La délivrance par les enseignantes est désactivée dans « Permissions des rôles » : cette option n'a pas d'effet tant qu'elle n'est pas activée."
       },
       "placeholders": {
         "menuTitle": "Champs",
@@ -2814,7 +2836,44 @@
       "network": "Impossible de joindre le serveur.",
       "too_large": "Le fichier dépasse la taille permise.",
       "attendance_open": "La série a des séances sans présences validées ({{count}}). Validez-les d'abord.",
-      "attendance_below_required": "La présence de {{count}} étudiante(s) est inférieure aux {{required}} % demandés pour le certificat de présence."
+      "attendance_below_required": "La présence de {{count}} étudiante(s) est inférieure aux {{required}} % demandés pour le certificat de présence.",
+      "certificate_release_too_many_emails": "Trop d'e-mails de certificats : {{max}} au plus peuvent attendre et {{waiting}} attendent déjà. Remettez sans e-mail, ou par petits groupes.",
+      "certificate_release_selector": "Demande de remise invalide. Rechargez la page et réessayez.",
+      "permission_disabled": "L'administration a désactivé cette action dans « Permissions des rôles ».",
+      "certificate_release_ids_limit": "Au plus {{max}} certificats peuvent être remis à la fois."
+    },
+    "release": {
+      "held": "Pas encore remis",
+      "handedOver": "Remis à l'élève",
+      "handedOverShort": "Remis",
+      "filter": "Remise",
+      "filterCourse": "Cursus",
+      "one": "Remettre",
+      "selected_one": "Remettre ({{count}})",
+      "selected_other": "Remettre ({{count}})",
+      "clearSelection": "Effacer la sélection",
+      "selectPage": "Sélectionner les certificats de cette page qui ne sont pas encore remis",
+      "selectOne": "Sélectionner le certificat de {{name}}",
+      "wholeRoom_one": "Remettre tous ceux de cette série ({{count}})",
+      "wholeRoom_other": "Remettre tous ceux de cette série ({{count}})",
+      "wholeCourse_one": "Remettre tous ceux de ce cursus ({{count}})",
+      "wholeCourse_other": "Remettre tous ceux de ce cursus ({{count}})",
+      "title": "Remettre les certificats aux élèves",
+      "body_one": "{{count}} certificat sera remis.",
+      "body_other": "{{count}} certificats seront remis.",
+      "bodyRoom_one": "Le certificat de la série « {{name}} » pas encore remis sera remis.",
+      "bodyRoom_other": "Les {{count}} certificats de la série « {{name}} » pas encore remis seront remis.",
+      "bodyCourse_one": "Le certificat du cursus « {{name}} » pas encore remis sera remis.",
+      "bodyCourse_other": "Les {{count}} certificats du cursus « {{name}} » pas encore remis seront remis, dans toutes les séries.",
+      "what": "L'élève voit le certificat dans « Mes certificats » et reçoit une notification sur la plateforme.",
+      "noTakeBack": "Une fois remis, un certificat ne peut plus être caché à l'élève ; il peut encore être annulé ou délivré à nouveau.",
+      "email": "Envoyer aussi un e-mail aux élèves",
+      "emailLimit": "Trop nombreux pour l'e-mail : les élèves reçoivent seulement une notification sur la plateforme.",
+      "confirm": "Remettre",
+      "done_one": "{{count}} certificat remis.",
+      "done_other": "{{count}} certificats remis.",
+      "skipped_one": "{{count}} était déjà remis ou annulé.",
+      "skipped_other": "{{count}} étaient déjà remis ou annulés."
     }
   },
   "institutions": {
@@ -3465,7 +3524,8 @@
       "meet_space_for_session": "Pour la séance du {{when}}",
       "review": "Vérifier",
       "newLinkAction": "Créer un nouveau lien",
-      "openSeries": "Déroulement de la séance"
+      "openSeries": "Déroulement de la séance",
+      "certificate_released": "Un nouveau certificat pour vous : {{title}}"
     }
   },
   "changeRequests": {

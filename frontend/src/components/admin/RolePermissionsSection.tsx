@@ -5,6 +5,7 @@
 // and asks for confirmation. Phase 5: `supervisor_manage` («إدارة المشرفات
 // لحلقات أميراتهن») in its own group «المشرفات», with a one-line description;
 // off, supervisors keep viewing and listening.
+// AF-047: group «الشهادات», who issues certificates (two switches).
 // AF-031: `readOnly` (no `app_settings`): the switches show their state,
 // disabled, under the line «يغيّرها مدير النظام».
 
@@ -35,18 +36,32 @@ export const SUPERVISOR_ROLE_SWITCHES: readonly RoleSwitchKey[] = ["supervisor_m
 /** AF-024: the series switches of the أميرة, group «سلاسل الحلقات في المقرر». */
 export const COURSE_ROLE_SWITCHES: readonly RoleSwitchKey[] = ["teacher_change_place", "teacher_change_series_time"];
 
+/** AF-047: who issues certificates, group «الشهادات» (مشرفات الأميرات on, الأميرات off). */
+export const CERTIFICATE_ROLE_SWITCHES: readonly RoleSwitchKey[] = [
+  "supervisor_issue_certificates",
+  "teacher_issue_certificates",
+];
+
 /** Switches shown on the screen, in their groups' order. */
 export const VISIBLE_ROLE_SWITCHES: readonly RoleSwitchKey[] = [
   ...TEACHER_ROLE_SWITCHES,
   ...SUPERVISOR_ROLE_SWITCHES,
   ...COURSE_ROLE_SWITCHES,
+  ...CERTIFICATE_ROLE_SWITCHES,
 ];
 
 /** The line under a switch: its description when it has one, else what turning it off does. */
 function descriptionKey(key: RoleSwitchKey): string {
-  return SUPERVISOR_ROLE_SWITCHES.includes(key) || COURSE_ROLE_SWITCHES.includes(key)
+  return SUPERVISOR_ROLE_SWITCHES.includes(key) ||
+    COURSE_ROLE_SWITCHES.includes(key) ||
+    CERTIFICATE_ROLE_SWITCHES.includes(key)
     ? `rolePermissions.switches.${key}.description`
     : `rolePermissions.switches.${key}.off`;
+}
+
+/** The group's switches in a fixed order (only those the server sent). */
+function inOrder(keys: readonly RoleSwitchKey[], all: RoleSwitchState[]): RoleSwitchState[] {
+  return keys.map((k) => all.find((s) => s.key === k)).filter((s): s is RoleSwitchState => Boolean(s));
 }
 
 export function RolePermissionsSection({ readOnly = false }: { readOnly?: boolean } = {}) {
@@ -66,12 +81,8 @@ export function RolePermissionsSection({ readOnly = false }: { readOnly?: boolea
   const groups = [
     { key: "teachers", switches: all.filter((s) => TEACHER_ROLE_SWITCHES.includes(s.key)) },
     { key: "supervisors", switches: all.filter((s) => SUPERVISOR_ROLE_SWITCHES.includes(s.key)) },
-    {
-      key: "courses",
-      switches: COURSE_ROLE_SWITCHES.map((k) => all.find((s) => s.key === k)).filter(
-        (s): s is RoleSwitchState => Boolean(s),
-      ),
-    },
+    { key: "courses", switches: inOrder(COURSE_ROLE_SWITCHES, all) },
+    { key: "certificates", switches: inOrder(CERTIFICATE_ROLE_SWITCHES, all) },
   ].filter((g) => g.switches.length > 0);
 
   function ask(s: RoleSwitchState) {
