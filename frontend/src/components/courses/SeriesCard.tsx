@@ -222,12 +222,13 @@ export function SeriesCard({ series, showTeacher = false }: { series: Series; sh
 
       {series.join_code ? (
         // AF-030: the series' one link, for the أميرة, her مشرفة and the admin.
+        // AF-046: the address keeps 12rem, so in a مقرر block on a phone it takes its own line.
         <div
           className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border-2 border-dashed border-[var(--color-primary)]/30 px-3 py-2"
           data-testid="series-join-link"
         >
           <span className="text-xs font-medium text-[var(--color-text-muted)]">{t("joinLink.title")}</span>
-          <bdi dir="ltr" className="min-w-0 flex-1 break-all font-mono text-sm text-[var(--color-text)]">
+          <bdi dir="ltr" className="min-w-[12rem] flex-1 break-all font-mono text-sm text-[var(--color-text)]">
             {joinUrl(series.join_code)}
           </bdi>
           <CopyJoinLinkButton url={joinUrl(series.join_code)} label={t("joinLink.copy")} />

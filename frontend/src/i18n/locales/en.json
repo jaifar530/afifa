@@ -3424,9 +3424,9 @@
       "approvedNow": "Saved. Series approved now: {{n}}."
     },
     "refusal": {
-      "timeClashOwn": "This time clashes with your series “{{series}}” in the course {{course}}.",
+      "timeClashOwn": "This time clashes with your series “{{series}}” in “{{course}}”.",
       "timeClashOwnNoCourse": "This time clashes with your series “{{series}}”.",
-      "timeClashHer": "This time clashes with her series “{{series}}” in the course {{course}}.",
+      "timeClashHer": "This time clashes with her series “{{series}}” in “{{course}}”.",
       "timeClashHerNoCourse": "This time clashes with her series “{{series}}”.",
       "courseLimitOwn": "You have reached the number of courses allowed for this year ({{limit}}): {{courses}}.",
       "courseLimitHer": "The teacher has reached the number of courses allowed for this year ({{limit}}): {{courses}}. The super admin or platform staff raise the limit in “Course settings”."

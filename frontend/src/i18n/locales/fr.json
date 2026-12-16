@@ -3424,9 +3424,9 @@
       "approvedNow": "Enregistré. Séries validées maintenant : {{n}}."
     },
     "refusal": {
-      "timeClashOwn": "Cet horaire chevauche votre série « {{series}} » du cours {{course}}.",
+      "timeClashOwn": "Cet horaire chevauche votre série « {{series}} » dans « {{course}} ».",
       "timeClashOwnNoCourse": "Cet horaire chevauche votre série « {{series}} ».",
-      "timeClashHer": "Cet horaire chevauche sa série « {{series}} » du cours {{course}}.",
+      "timeClashHer": "Cet horaire chevauche sa série « {{series}} » dans « {{course}} ».",
       "timeClashHerNoCourse": "Cet horaire chevauche sa série « {{series}} ».",
       "courseLimitOwn": "Vous avez atteint le nombre de cours autorisé pour cette année ({{limit}}) : {{courses}}.",
       "courseLimitHer": "L'enseignante a atteint le nombre de cours autorisé pour cette année ({{limit}}) : {{courses}}. Le super administrateur ou l'équipe de la plateforme relèvent la limite dans « Paramètres des cours »."

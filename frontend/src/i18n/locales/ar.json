@@ -3472,9 +3472,9 @@
       "approvedNow": "تم الحفظ. السلاسل التي اعتُمدت الآن: {{n}}."
     },
     "refusal": {
-      "timeClashOwn": "هذا الوقت يتعارض مع سلسلتكِ «{{series}}» في مقرر {{course}}.",
+      "timeClashOwn": "هذا الوقت يتعارض مع سلسلتكِ «{{series}}» في «{{course}}».",
       "timeClashOwnNoCourse": "هذا الوقت يتعارض مع سلسلتكِ «{{series}}».",
-      "timeClashHer": "هذا الوقت يتعارض مع سلسلتها «{{series}}» في مقرر {{course}}.",
+      "timeClashHer": "هذا الوقت يتعارض مع سلسلتها «{{series}}» في «{{course}}».",
       "timeClashHerNoCourse": "هذا الوقت يتعارض مع سلسلتها «{{series}}».",
       "courseLimitOwn": "بلغتِ الحدّ المسموح من المقررات لهذا العام ({{limit}}): {{courses}}.",
       "courseLimitHer": "بلغت الأميرة الحدّ المسموح من المقررات لهذا العام ({{limit}}): {{courses}}. يرفع الحدَّ مدير النظام أو مشرفة المنصة من «إعدادات المقررات»."
