@@ -325,7 +325,7 @@ describe("CourseDetailPage", () => {
     expect((within(form).getByLabelText("courses.fields.nameAr") as HTMLInputElement).value).toBe("مقرر الربيع");
     expect((within(form).getByLabelText("courses.fields.year") as HTMLInputElement).value).toBe("");
     // AF-046: picked from the list (was typed).
-    await within(form).findByRole("option", { name: "1449" });
+    await within(form).findByText("1449", { selector: "option" });
     fireEvent.change(within(form).getByLabelText("courses.fields.year"), { target: { value: "y2" } });
     fireEvent.change(within(form).getByLabelText("courses.fields.registrationOpens"), { target: { value: "2028-01-20T08:00" } });
     fireEvent.change(within(form).getByLabelText("courses.fields.registrationCloses"), { target: { value: "2028-01-30T23:59" } });

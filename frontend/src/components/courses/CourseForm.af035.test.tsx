@@ -73,7 +73,7 @@ function renderForm(c?: Course) {
 async function fillNew() {
   fireEvent.change(screen.getByLabelText("courses.fields.nameAr"), { target: { value: "مقرر الخريف" } });
   // AF-046: picked from the list (was typed).
-  await screen.findByRole("option", { name: "1448" });
+  await screen.findByText("1448", { selector: "option" });
   fireEvent.change(screen.getByLabelText("courses.fields.year"), { target: { value: "y1" } });
   fireEvent.change(screen.getByLabelText("courses.fields.registrationOpens"), { target: { value: "2027-08-01T08:00" } });
   fireEvent.change(screen.getByLabelText("courses.fields.registrationCloses"), { target: { value: "2027-08-15T23:59" } });

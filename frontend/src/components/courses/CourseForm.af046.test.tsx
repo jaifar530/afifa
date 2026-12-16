@@ -104,7 +104,7 @@ describe("CourseForm year and AF-046 fields", () => {
 
   it("picks the year from the list and sends its id with its name, the description and the order", async () => {
     renderForm();
-    await screen.findByRole("option", { name: "1448" });
+    await screen.findByText("1448", { selector: "option" });
     const select = screen.getByLabelText("courses.fields.year");
     expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["courses.years.choose", "1448", "1447"]);
     expect(select).toHaveValue("");
@@ -125,7 +125,7 @@ describe("CourseForm year and AF-046 fields", () => {
 
   it("«عام جديد» shows the existing years, asks to confirm, creates it and selects it", async () => {
     renderForm();
-    await screen.findByRole("option", { name: "1448" });
+    await screen.findByText("1448", { selector: "option" });
     fireEvent.click(screen.getByTestId("new-year-open"));
     const step = screen.getByTestId("new-year-step");
     expect(within(step).getByTestId("new-year-existing")).toHaveTextContent("courses.years.existing 1448، 1447");
@@ -142,7 +142,7 @@ describe("CourseForm year and AF-046 fields", () => {
 
   it("a name of an existing year by another spelling picks that year without asking the server", async () => {
     renderForm();
-    await screen.findByRole("option", { name: "1448" });
+    await screen.findByText("1448", { selector: "option" });
     fireEvent.click(screen.getByTestId("new-year-open"));
     fireEvent.change(screen.getByTestId("new-year-name"), { target: { value: "١٤٤٨ هـ" } });
     fireEvent.click(screen.getByTestId("new-year-next"));
@@ -157,7 +157,7 @@ describe("CourseForm year and AF-046 fields", () => {
       response: { status: 409, data: { error: "year_exists", code: "year_exists", id: "y1" } },
     });
     renderForm();
-    await screen.findByRole("option", { name: "1448" });
+    await screen.findByText("1448", { selector: "option" });
     fireEvent.click(screen.getByTestId("new-year-open"));
     fireEvent.change(screen.getByTestId("new-year-name"), { target: { value: "AY-1447" } });
     fireEvent.click(screen.getByTestId("new-year-next"));
@@ -168,7 +168,7 @@ describe("CourseForm year and AF-046 fields", () => {
 
   it("warns (not an error) when the dates differ from another مقرر of the year, and still sends", async () => {
     renderForm();
-    await screen.findByRole("option", { name: "1448" });
+    await screen.findByText("1448", { selector: "option" });
     fillDates();
     fireEvent.change(screen.getByLabelText("courses.fields.year"), { target: { value: "y2" } });
     await waitFor(() => expect(get).toHaveBeenCalledWith("admin/courses"));
@@ -188,7 +188,7 @@ describe("CourseForm year and AF-046 fields", () => {
 
   it("an edit keeps its year by id", async () => {
     renderForm(course({ description_en: "Maryam", sort_order: 3 }));
-    await screen.findByRole("option", { name: "1448" });
+    await screen.findByText("1448", { selector: "option" });
     expect(screen.getByLabelText("courses.fields.year")).toHaveValue("y2");
     expect(screen.getByLabelText("courses.fields.descriptionEn")).toHaveValue("Maryam");
     fireEvent.submit(screen.getByTestId("course-form"));
