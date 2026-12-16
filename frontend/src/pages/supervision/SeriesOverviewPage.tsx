@@ -164,12 +164,13 @@ export function SeriesOverviewPage() {
                 {t("courses.overview.returnedCount", { count: data.gaps.returned })}
               </span>
             </div>
-            {noSeries.length === 0 ? (
+            {data.gaps.no_series.length === 0 ? (
               <p className="mt-2 text-sm text-[var(--color-text-muted)]">{t("courses.overview.noSeriesNone")}</p>
             ) : (
               <>
+                {/* The count is the server's; the names are those the list holds. */}
                 <p className="mt-3 text-sm font-medium text-[var(--color-text)]">
-                  {t("courses.overview.noSeries", { count: noSeries.length })}
+                  {t("courses.overview.noSeries", { count: data.gaps.no_series.length })}
                 </p>
                 <ul className="mt-1 flex flex-wrap gap-2" data-testid="gap-no-series">
                   {noSeries.map((tr) => (

@@ -188,9 +188,11 @@ export function ChangeRequestsPage() {
   const all = list.data ?? [];
   // AF-046: the مقرر level only when the rows span more than one.
   const courses = useMemo(() => distinctCourses(all), [all]);
-  const [courseId, setCourseId] = useState<string | null>(null);
+  const [picked, setCourseId] = useState<string | null>(null);
   const several = courses.length > 1;
-  const items = several && courseId ? all.filter((r) => r.course_id === courseId) : all;
+  // A course no longer among the rows (another status tab) counts as «كل المقررات».
+  const courseId = several && picked && courses.some((c) => c.id === picked) ? picked : null;
+  const items = courseId ? all.filter((r) => r.course_id === courseId) : all;
   const user = useAuthStore((s) => s.user);
   // Fix pass 2 (finding 4): organising off, the administration decides.
   const readOnly = user?.role === "supervisor" && !can(user, "supervision_manage");

@@ -3581,7 +3581,7 @@
     },
     "overview": {
       "teachersTitle": "Enseignantes",
-      "teachersHint": "validation des présences dans le cursus en cours",
+      "teachersHint": "validation des présences dans ce cours",
       "onTime": "À l'heure",
       "late": "En retard",
       "open": "Ouvertes",

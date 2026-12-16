@@ -579,10 +579,11 @@ export function useScheduleChange(
   });
 }
 
-export function useCourseSeries(courseId: string | undefined, teacherId?: string | null) {
-  return useQuery({
+/** The options of a مقرر's series list (AF-046: shared by `useQueries`). */
+export function courseSeriesQuery(courseId: string | undefined, teacherId?: string | null) {
+  return {
     queryKey: courseKeys.series(courseId ?? "", teacherId),
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const { data } = await api.get<Series[]>(`courses/${courseId}/series`, {
         signal,
         params: teacherId ? { teacher_id: teacherId } : undefined,
@@ -590,7 +591,11 @@ export function useCourseSeries(courseId: string | undefined, teacherId?: string
       return Array.isArray(data) ? data : [];
     },
     enabled: !!courseId,
-  });
+  };
+}
+
+export function useCourseSeries(courseId: string | undefined, teacherId?: string | null) {
+  return useQuery(courseSeriesQuery(courseId, teacherId));
 }
 
 export function usePreviewSeries(courseId: string, onSuccess?: (p: SeriesPreview) => void, onError?: OnError) {

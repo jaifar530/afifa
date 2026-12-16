@@ -3,8 +3,9 @@
 // AF-046 phase W2 (build notes 1.5, 1.6, 1.8 W2): «أضيفي حلقاتكِ» with several
 // مقررات. One open مقرر: today's page. Several: one block per مقرر, hers
 // first, each with its own add button and series; `?course=` scrolls to its
-// block; once an أميرة teaches in `teacher_course_limit` مقررات of the year the
-// other blocks say «بلغتِ الحدّ…» (per year; a مشرفة who teaches is not bound);
+// block; once an أميرة has confirmed series in `teacher_course_limit` مقررات
+// of the year the other blocks say «بلغتِ الحدّ…» (per year; drafts do not
+// count, as on the server; a مشرفة who teaches is not bound);
 // approval badges; the clash and the limit refusals in words.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -206,9 +207,10 @@ describe("MySeriesPage (AF-046 several مقررات)", () => {
 
   it("says «بلغتِ الحدّ…» in the other blocks once she teaches in the limit", async () => {
     openList = list([openCourse("maryam", { my_series_count: 2 }), openCourse("hajj"), openCourse("anbiya")]);
+    seriesBy = { maryam: [series("r1", "maryam"), series("r2", "maryam", { series_state: "draft" })] };
     renderPage();
     const hajj = await screen.findByTestId("course-block-hajj");
-    expect(within(hajj).getByTestId("limit-reached-hajj")).toHaveTextContent("courses.mySeries.limitReached");
+    expect(await within(hajj).findByTestId("limit-reached-hajj")).toHaveTextContent("courses.mySeries.limitReached");
     expect(within(hajj).queryByTestId("add-series-hajj")).toBeNull();
     expect(within(screen.getByTestId("course-block-anbiya")).getByTestId("limit-reached-anbiya")).toBeInTheDocument();
     // Her own مقرر keeps its add button.
@@ -221,18 +223,31 @@ describe("MySeriesPage (AF-046 several مقررات)", () => {
       openCourse("hajj"),
       openCourse("anbiya", { academic_year_id: "y2", academic_year: "1449" }),
     ]);
+    seriesBy = { maryam: [series("r1", "maryam")] };
     renderPage();
     await screen.findByTestId("course-block-hajj");
-    expect(screen.getByTestId("limit-reached-hajj")).toBeInTheDocument();
+    expect(await screen.findByTestId("limit-reached-hajj")).toBeInTheDocument();
     // Another year: free.
     expect(screen.getByTestId("add-series-anbiya")).toBeInTheDocument();
+  });
+
+  it("does not count drafts (a copied year), as the server does not", async () => {
+    openList = list([openCourse("maryam", { my_series_count: 1 }), openCourse("hajj")]);
+    seriesBy = { maryam: [series("r1", "maryam", { series_state: "draft", can_confirm: true })] };
+    renderPage();
+    const maryam = await screen.findByTestId("course-block-maryam");
+    await within(maryam).findByText("سلسلة r1");
+    expect(screen.queryByTestId("limit-reached-hajj")).toBeNull();
+    expect(screen.getByTestId("add-series-hajj")).toBeInTheDocument();
   });
 
   it("does not bind a مشرفة who teaches", async () => {
     asTeacher("supervisor");
     openList = list([openCourse("maryam", { my_series_count: 1 }), openCourse("hajj")]);
+    seriesBy = { maryam: [series("r1", "maryam")] };
     renderPage();
     await screen.findByTestId("course-block-hajj");
+    await within(screen.getByTestId("course-block-maryam")).findByText("سلسلة r1");
     expect(screen.queryByTestId("limit-reached-hajj")).toBeNull();
     expect(screen.getByTestId("add-series-hajj")).toBeInTheDocument();
   });

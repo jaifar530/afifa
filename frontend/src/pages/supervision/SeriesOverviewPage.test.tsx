@@ -230,6 +230,14 @@ describe("SeriesOverviewPage", () => {
     );
   });
 
+  it("counts the أميرات without a series from the server, naming those it can", async () => {
+    answer = () => overview({ gaps: { no_series: ["t2", "t9"], pending: 1, returned: 0 } });
+    renderPage();
+    const gaps = await screen.findByTestId("overview-gaps");
+    expect(gaps).toHaveTextContent("courses.overview.noSeries 2");
+    expect(within(screen.getByTestId("gap-no-series")).getAllByRole("link")).toHaveLength(1);
+  });
+
   it("says when it cannot load", async () => {
     answer = () => Promise.reject(new Error("boom"));
     renderPage();

@@ -5,7 +5,7 @@
 // span more than one; with one مقرر the lists are today's.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import type { User } from "../../types";
@@ -52,12 +52,18 @@ function request(over: Record<string, unknown>) {
 }
 
 let rows: ReturnType<typeof request>[] = [];
-const get = vi.fn<(url: string) => Promise<unknown>>(async (url) => {
-  if (url === "change-requests" || url === "me/change-requests") return { data: rows };
+const get = vi.fn<(url: string, opts?: { params?: { status?: string } }) => Promise<unknown>>(async (url, opts) => {
+  if (url === "me/change-requests") return { data: rows };
+  if (url === "change-requests") {
+    const status = opts?.params?.status;
+    if (status === "pending") return { data: rows.filter((r) => r.status === "pending") };
+    if (status === "decided") return { data: rows.filter((r) => r.status === "approved" || r.status === "rejected") };
+    return { data: rows };
+  }
   return Promise.reject(new Error(`unexpected ${url}`));
 });
 vi.mock("../../lib/api", () => ({
-  api: { get: (url: string) => get(url), post: vi.fn() },
+  api: { get: (url: string, opts?: { params?: { status?: string } }) => get(url, opts), post: vi.fn() },
   userFacingApiError: () => "generic error",
 }));
 vi.mock("react-i18next", () => ({
@@ -86,6 +92,26 @@ describe("change-request lists (AF-046)", () => {
     useAuthStore.setState({
       user: { id: "s1", name: "Huda", role: "supervisor", permissions: ["supervision_view", "supervision_manage", "change_request_decide"] } as User,
     });
+  });
+
+  it("decide: a course chosen on one tab does not empty another tab's list", async () => {
+    rows = [
+      request({ id: "q1", room_name: "حلقة مريم" }),
+      request({ id: "q2", room_name: "حلقة الحج", course_id: "hajj", course_name: "سورة الحج" }),
+      request({ id: "q3", room_name: "حلقة الأنبياء", course_id: "anbiya", course_name: "سورة الأنبياء", status: "approved" }),
+      request({ id: "q4", room_name: "حلقة مريم ٢", status: "approved" }),
+    ];
+    renderPage("decide");
+    await screen.findAllByTestId("change-request");
+    fireEvent.click(within(screen.getByTestId("course-filter")).getByRole("button", { name: "سورة الحج" }));
+    expect(roomsOf()).toHaveLength(1);
+    // «decided»: rows of مريم and الأنبياء only; the الحج choice no longer applies.
+    fireEvent.click(screen.getByRole("tab", { name: "changeRequests.filter.decided" }));
+    await waitFor(() => expect(roomsOf()).toHaveLength(2));
+    expect(within(screen.getByTestId("course-filter")).getByRole("button", { name: "changeRequests.allCourses" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   for (const page of ["decide", "mine"] as const) {

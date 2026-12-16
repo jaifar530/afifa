@@ -3581,7 +3581,7 @@
     },
     "overview": {
       "teachersTitle": "Teachers",
-      "teachersHint": "attendance confirmation in the current course",
+      "teachersHint": "attendance confirmation in this course",
       "onTime": "On time",
       "late": "Late",
       "open": "Open",

@@ -54,7 +54,16 @@ const clash = {
 };
 
 const get = vi.fn<(url: string) => Promise<unknown>>(async (url) => Promise.reject(new Error(`unexpected ${url}`)));
-const post = vi.fn<(url: string, body?: unknown) => Promise<unknown>>(async () => ({ data: base }));
+const limit = {
+  isAxiosError: true,
+  response: {
+    status: 409,
+    data: { error: "teacher_course_limit", code: "teacher_course_limit", limit: 1, courses: [{ id: "c2", name_ar: "سورة الحج" }] },
+  },
+};
+const post = vi.fn<(url: string, body?: unknown) => Promise<unknown>>(async (url) =>
+  url.endsWith("/confirm") ? Promise.reject(limit) : { data: base },
+);
 const put = vi.fn<(url: string, body?: unknown) => Promise<unknown>>(async () => Promise.reject(clash));
 vi.mock("../../lib/api", () => ({
   api: {
@@ -163,6 +172,13 @@ describe("SeriesCard (AF-046 approval)", () => {
     fireEvent.click(screen.getByRole("button", { name: "courses.series.editSlot" }));
     fireEvent.click(within(screen.getByTestId("series-slot-form")).getByRole("button", { name: "common.save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("courses.refusal.timeClashOwn حلقة الحج | سورة الحج");
+  });
+
+  it("explains a confirm refused by the limit (a copied draft)", async () => {
+    renderCard({ ...base, series_state: "draft", can_confirm: true });
+    fireEvent.click(screen.getByRole("button", { name: "courses.series.confirm" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("series/r1/confirm", {}));
+    expect(await screen.findByRole("alert")).toHaveTextContent("courses.refusal.courseLimitOwn 1 | سورة الحج");
   });
 
   it("says «سلسلتها» when staff change the slot", async () => {

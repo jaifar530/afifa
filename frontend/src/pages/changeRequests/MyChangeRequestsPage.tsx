@@ -33,9 +33,11 @@ export function MyChangeRequestsPage() {
   );
   const all = list.data ?? [];
   const courses = useMemo(() => distinctCourses(all), [all]);
-  const [courseId, setCourseId] = useState<string | null>(null);
+  const [picked, setCourseId] = useState<string | null>(null);
   const several = courses.length > 1;
-  const items = several && courseId ? all.filter((r) => r.course_id === courseId) : all;
+  // A course no longer among the rows (another status tab) counts as «كل المقررات».
+  const courseId = several && picked && courses.some((c) => c.id === picked) ? picked : null;
+  const items = courseId ? all.filter((r) => r.course_id === courseId) : all;
 
   return (
     <PageShell

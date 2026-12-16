@@ -11,9 +11,14 @@
 // `?course=<id>` scrolls to that block (the launch e-mail's link). An أميرة
 // (role teacher) who already teaches in `teacher_course_limit` مقررات of the
 // year sees «بلغتِ الحدّ…» in the other blocks instead of the add button (a
-// مشرفة who teaches is not bound). With one open مقرر the page is today's.
+// مشرفة who teaches is not bound). Like the server (1.5) it counts the مقررات
+// where she has a confirmed series (drafts do not count), read from her
+// series lists (the same cache the blocks use); `my_series_count` (which
+// counts drafts too) only orders the blocks. With one open مقرر the page is
+// today's.
 
 import { useEffect, useMemo, useState } from "react";
+import { useQueries } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { PageShell } from "../../components/layout/PageShell";
@@ -26,6 +31,7 @@ import {
   courseDay,
   courseDescription,
   courseName,
+  courseSeriesQuery,
   severalOpen,
   useCourseSeries,
   useCurrentCourse,
@@ -170,11 +176,10 @@ function ClosedNote() {
   );
 }
 
-/** How many open مقررات of `course`'s year she teaches in, this one left out. */
-function otherCoursesTaught(course: OpenCourse, all: OpenCourse[]): number {
-  return all.filter(
-    (c) => c.id !== course.id && c.academic_year_id === course.academic_year_id && (c.my_series_count ?? 0) > 0,
-  ).length;
+/** How many open مقررات of `course`'s year hold a confirmed series of hers, this one left out. */
+function otherCoursesTaught(course: OpenCourse, all: OpenCourse[], confirmedIn: Set<string>): number {
+  return all.filter((c) => c.id !== course.id && c.academic_year_id === course.academic_year_id && confirmedIn.has(c.id))
+    .length;
 }
 
 function SeveralCourses({
@@ -203,6 +208,13 @@ function SeveralCourses({
   );
   // The limit binds the role «الأميرة» only.
   const bound = user?.role === "teacher";
+  // Her series per مقرر (the blocks read the same cache): where one is confirmed.
+  const lists = useQueries({ queries: courses.map((c) => courseSeriesQuery(c.id, user?.id)) });
+  const confirmedIn = new Set(
+    courses
+      .filter((_, i) => (lists[i]?.data ?? []).some((s) => s.series_state === "confirmed"))
+      .map((c) => c.id),
+  );
 
   useEffect(() => {
     if (!target) return;
@@ -222,7 +234,7 @@ function SeveralCourses({
           key={c.id}
           course={c}
           full={current && current.id === c.id ? current : null}
-          reached={bound && (c.my_series_count ?? 0) === 0 && otherCoursesTaught(c, courses) >= limit}
+          reached={bound && !confirmedIn.has(c.id) && otherCoursesTaught(c, courses, confirmedIn) >= limit}
           limit={limit}
           highlighted={target === c.id}
         />
