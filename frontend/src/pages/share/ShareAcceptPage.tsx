@@ -6,6 +6,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import axios from "axios";
 import { api } from "../../lib/api";
+import { queryClient } from "../../lib/queryClient";
+import { guidanceKeys } from "../../lib/queryKeys";
 import { Button } from "../../components/ui/Button";
 import { useAuthStore } from "../../stores/authStore";
 import { stashProfileDeferLive, consumeProfileDeferOpted } from "../../lib/safeNext";
@@ -39,6 +41,9 @@ export function ShareAcceptPage() {
         const { data } = await api.post<AcceptShareResponse>(
           `share-links/${encodeURIComponent(token.trim())}/accept`,
         );
+        // AF-050: a direct write, outside the mutation cache: the seat or series
+        // it gives ticks a step of «ابدئي من هنا».
+        void queryClient.invalidateQueries({ queryKey: guidanceKeys.all });
         if (cancelled) return;
 
         const liveRoute =
