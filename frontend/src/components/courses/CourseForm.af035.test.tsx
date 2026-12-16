@@ -11,8 +11,15 @@ import type { Course } from "../../data/courses";
 type Write = (url: string, body: Record<string, unknown>) => Promise<{ data: unknown }>;
 const post = vi.fn<Write>(async (_url, body) => ({ data: { ...course(), ...body, id: "c2" } }));
 const put = vi.fn<Write>(async (_url, body) => ({ data: { ...course(), ...body } }));
+// AF-046: the year is picked from the list of academic years.
+const get = vi.fn(async (url: string) => {
+  if (url === "admin/academic-years")
+    return { data: [{ id: "y1", name: "1448", courses_count: 0, series_count: 0, enrolled_count: 0, created_at: "" }] };
+  return { data: [] };
+});
 vi.mock("../../lib/api", () => ({
   api: {
+    get: (url: string) => get(url),
     post: (url: string, body: Record<string, unknown>) => post(url, body),
     put: (url: string, body: Record<string, unknown>) => put(url, body),
   },
@@ -63,9 +70,11 @@ function renderForm(c?: Course) {
   );
 }
 
-function fillNew() {
+async function fillNew() {
   fireEvent.change(screen.getByLabelText("courses.fields.nameAr"), { target: { value: "مقرر الخريف" } });
-  fireEvent.change(screen.getByLabelText("courses.fields.year"), { target: { value: "1448" } });
+  // AF-046: picked from the list (was typed).
+  await screen.findByRole("option", { name: "1448" });
+  fireEvent.change(screen.getByLabelText("courses.fields.year"), { target: { value: "y1" } });
   fireEvent.change(screen.getByLabelText("courses.fields.registrationOpens"), { target: { value: "2027-08-01T08:00" } });
   fireEvent.change(screen.getByLabelText("courses.fields.registrationCloses"), { target: { value: "2027-08-15T23:59" } });
   fireEvent.change(screen.getByLabelText("courses.fields.teachingFrom"), { target: { value: "2027-09-01" } });
@@ -91,7 +100,7 @@ describe("AF-035 course.minPresence", () => {
     expect(input).toHaveValue(50);
     expect(input).toHaveAttribute("min", "0");
     expect(input).toHaveAttribute("max", "100");
-    fillNew();
+    await fillNew();
     fireEvent.submit(screen.getByTestId("course-form"));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     expect(post.mock.calls[0]![1]).toMatchObject({ meet_min_presence_percent: 50 });
@@ -99,7 +108,7 @@ describe("AF-035 course.minPresence", () => {
 
   it("0 is accepted (any stay counts)", async () => {
     renderForm();
-    fillNew();
+    await fillNew();
     fireEvent.change(screen.getByLabelText("course.minPresence"), { target: { value: "0" } });
     fireEvent.submit(screen.getByTestId("course-form"));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
@@ -108,7 +117,7 @@ describe("AF-035 course.minPresence", () => {
 
   it("refuses 101, -1, 4.5 and empty before sending", async () => {
     renderForm();
-    fillNew();
+    await fillNew();
     for (const bad of ["101", "-1", "4.5", ""]) {
       fireEvent.change(screen.getByLabelText("course.minPresence"), { target: { value: bad } });
       fireEvent.submit(screen.getByTestId("course-form"));

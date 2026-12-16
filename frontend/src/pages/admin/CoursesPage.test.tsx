@@ -30,8 +30,12 @@ const courses = [
   },
 ];
 
+// AF-046: the year is picked from the list of academic years.
+const years = [{ id: "y1", name: "1448", courses_count: 1, series_count: 0, enrolled_count: 0, created_at: "2026-12-01T00:00:00Z" }];
+
 const get = vi.fn(async (url: string) => {
   if (url === "admin/courses") return { data: courses };
+  if (url === "admin/academic-years") return { data: years };
   return Promise.reject(new Error(`unexpected ${url}`));
 });
 const post = vi.fn(async (_url: string, body: Record<string, unknown>) => ({ data: { ...courses[0], ...body, id: "c2" } }));
@@ -89,7 +93,9 @@ describe("CoursesPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "courses.create" }));
     const form = screen.getByTestId("course-form");
     fireEvent.change(screen.getByLabelText("courses.fields.nameAr"), { target: { value: "مقرر الخريف" } });
-    fireEvent.change(screen.getByLabelText("courses.fields.year"), { target: { value: "1448" } });
+    // AF-046: picked from the list (was typed).
+    await screen.findByRole("option", { name: "1448" });
+    fireEvent.change(screen.getByLabelText("courses.fields.year"), { target: { value: "y1" } });
     fireEvent.change(screen.getByLabelText("courses.fields.registrationOpens"), { target: { value: "2027-08-01T08:00" } });
     fireEvent.change(screen.getByLabelText("courses.fields.registrationCloses"), { target: { value: "2027-08-15T23:59" } });
     fireEvent.change(screen.getByLabelText("courses.fields.teachingFrom"), { target: { value: "2027-09-01" } });

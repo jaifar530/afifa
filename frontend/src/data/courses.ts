@@ -39,6 +39,8 @@ export interface CourseTotals {
   attendance_open?: number;
   requests_pending?: number;
   requests_total?: number;
+  /** AF-046 (B2): series of this مقرر waiting for the مشرفة's approval. */
+  series_pending_approval?: number;
 }
 
 export interface Course {
