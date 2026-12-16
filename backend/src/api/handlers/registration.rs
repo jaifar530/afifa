@@ -52,7 +52,7 @@ use crate::api::handlers::enrollments::EnrollError;
 use crate::authz::Permission;
 use crate::courses::emails::{enqueue_seat_mail, SeatMail};
 use crate::courses::registration::{self, OtherSeat, Seat, SeatError, SeatRefusal, Window};
-use crate::courses::{self, Course, SERIES_CONFIRMED};
+use crate::courses::{self, Course};
 
 /// A refusal of these routes: `{error, code, message}`, or a seat refusal
 /// with its fields.
@@ -543,9 +543,10 @@ pub async fn choice(
         Vec::new()
     } else {
         sqlx::query_as::<_, ChoiceRow>(&format!(
-            "{} WHERE r.course_id = $1 AND r.series_state = '{SERIES_CONFIRMED}' AND r.is_active \
+            "{} WHERE r.course_id = $1 AND {offered} \
              ORDER BY (r.series_weekday + 1) % 7, r.series_start_minute, u.name, r.id",
-            choice_select()
+            choice_select(),
+            offered = courses::approval::OFFERED_SQL
         ))
         .bind(course.id)
         .bind(now)

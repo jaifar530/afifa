@@ -14,12 +14,14 @@
 //!
 //! Every function that depends on the time takes `now` (build note B5).
 
+pub mod approval;
 pub mod emails;
 pub mod registration;
 pub mod requests;
 pub mod schedule;
 pub mod series;
 pub mod settings;
+pub mod teaching;
 pub mod years;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
@@ -58,9 +60,18 @@ pub struct Course {
     pub published_at: Option<DateTime<Utc>>,
     pub archived_at: Option<DateTime<Utc>>,
     pub cloned_from_id: Option<Uuid>,
+    /// AF-046 (migration 099): one short line for the student's card (each
+    /// at most 300 characters).
+    pub description_ar: Option<String>,
+    pub description_en: Option<String>,
+    /// AF-046: first key of the open courses' order ([`OPEN_ORDER`]).
+    pub sort_order: i32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
+
+/// AF-046: the longest course description (characters).
+pub const DESCRIPTION_MAX: usize = 300;
 
 /// Columns of [`Course`] for `SELECT {COURSE_COLUMNS} FROM courses c`.
 pub const COURSE_COLUMNS: &str = "c.id, c.name_ar, c.name_en, c.academic_year, c.academic_year_id, c.timezone, \
@@ -68,7 +79,7 @@ pub const COURSE_COLUMNS: &str = "c.id, c.name_ar, c.name_en, c.academic_year, c
      c.default_capacity, c.default_duration_minutes, c.late_after_minutes, \
      c.attendance_reminder_after_minutes, c.attendance_notice_hour, c.teacher_attendance_edit_days, \
      c.attendance_certificate_percent, c.meet_min_presence_percent, c.published_at, c.archived_at, c.cloned_from_id, \
-     c.created_at, c.updated_at";
+     c.description_ar, c.description_en, c.sort_order, c.created_at, c.updated_at";
 
 /// Where a course stands (study 4.2): never stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -239,10 +250,10 @@ pub async fn breaks<'e, E: PgExecutor<'e>>(db: E, course_id: Uuid) -> Result<Vec
         .collect())
 }
 
-/// The order of the open courses (AF-046 build notes 1.3): registration
-/// opening, then the Arabic name, then the id, so two opening at the same
-/// instant always come in one order. (Phase B2 puts `sort_order` first.)
-pub const OPEN_ORDER: &str = "c.registration_opens_at ASC, c.name_ar ASC, c.id ASC";
+/// The order of the open courses (AF-046 build notes 1.3): the admin's sort
+/// order, then registration opening, then the Arabic name, then the id, so
+/// two opening at the same instant always come in one order.
+pub const OPEN_ORDER: &str = "c.sort_order ASC, c.registration_opens_at ASC, c.name_ar ASC, c.id ASC";
 
 /// AF-046: every open course: published, not archived, not finished (the
 /// state from the dates), in [`OPEN_ORDER`].
@@ -559,6 +570,9 @@ mod tests {
             published_at: Some(utc("2026-12-01T00:00:00Z")),
             archived_at: None,
             cloned_from_id: None,
+            description_ar: None,
+            description_en: None,
+            sort_order: 0,
             created_at: utc("2026-12-01T00:00:00Z"),
             updated_at: utc("2026-12-01T00:00:00Z"),
         }

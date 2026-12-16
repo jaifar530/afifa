@@ -810,6 +810,9 @@ mod tests {
             published_at: Some(utc("2026-11-01T00:00:00Z")),
             archived_at: None,
             cloned_from_id: None,
+            description_ar: None,
+            description_en: None,
+            sort_order: 0,
             created_at: utc("2026-11-01T00:00:00Z"),
             updated_at: utc("2026-11-01T00:00:00Z"),
         }

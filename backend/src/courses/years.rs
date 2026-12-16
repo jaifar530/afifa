@@ -213,6 +213,20 @@ pub async fn students_with_two_seats(
     .await
 }
 
+/// Merging two years: how many students hold a pending or approved seat in
+/// both (each would end with two seats in one year).
+pub async fn students_in_both(conn: &mut PgConnection, a: Uuid, b: Uuid) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM (SELECT e.student_id FROM enrollments e \
+         WHERE e.academic_year_id IN ($1, $2) AND e.status IN ('pending', 'approved') \
+         GROUP BY e.student_id HAVING COUNT(DISTINCT e.academic_year_id) > 1) x",
+    )
+    .bind(a)
+    .bind(b)
+    .fetch_one(&mut *conn)
+    .await
+}
+
 /// Is this database error a violation of [`ONE_SEAT_PER_YEAR_INDEX`]?
 pub fn is_one_seat_violation(e: &sqlx::Error) -> bool {
     e.as_database_error().is_some_and(|db| {

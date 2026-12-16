@@ -13,10 +13,12 @@
 //!   range → `400 invalid_setting` with `field`. Each changed key writes one
 //!   `setting_changed` audit row `{key, from, to}`. The answer is the GET's
 //!   plus `approved_now` (the series approved because `series_approval` was
-//!   turned off; phase B2 does that, so 0 until then).
+//!   turned off: every pending or returned one, with one
+//!   `series_approved_all` audit row `{count}`).
 //!
 //! `courses.parallel` acts at once (`course_overlap` is skipped while on);
-//! the other two are stored here and enforced by phase B2.
+//! the limit and the approval are enforced in `courses::teaching` and
+//! `courses::approval` (phase B2).
 
 use axum::{extract::State, http::StatusCode, Json};
 use serde::Serialize;
@@ -186,9 +188,9 @@ pub async fn put_course_settings(
         )
         .await?;
     }
-    // Phase B2: turning approval off approves every pending or returned
-    // series here, in this transaction.
-    let approved_now = 0;
+    // AF-046 (1.6): turning approval off approves every pending or returned
+    // series here, in this transaction, with one audit row and its count.
+    let mut approved_now = 0;
     if let Some(on) = changes
         .series_approval
         .filter(|v| *v != before.series_approval)
@@ -203,6 +205,20 @@ pub async fn put_course_settings(
             on.into(),
         )
         .await?;
+        if !on {
+            approved_now =
+                crate::courses::approval::approve_all_waiting(&mut tx, auth.id, chrono::Utc::now())
+                    .await?;
+            audit::record(
+                &mut tx,
+                audit::Who::from(&auth),
+                audit::Action::SeriesApprovedAll,
+                audit::Target::setting(SERIES_APPROVAL_KEY),
+                serde_json::json!({ "count": approved_now }),
+                audit::known_ip(ip),
+            )
+            .await?;
+        }
     }
     let after = cs::load(&mut tx).await?;
     tx.commit().await?;

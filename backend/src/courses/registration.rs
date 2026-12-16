@@ -249,6 +249,14 @@ fn not_confirmed() -> SeatRefusal {
     SeatRefusal::new(StatusCode::CONFLICT, CODE_SERIES_NOT_CONFIRMED, "السلسلة مسودة لم تُعتمد بعد")
 }
 
+fn not_approved() -> SeatRefusal {
+    SeatRefusal::new(
+        StatusCode::CONFLICT,
+        super::approval::CODE_SERIES_NOT_APPROVED,
+        "السلسلة بانتظار موافقة المشرفة أو أُعيدت للتعديل",
+    )
+}
+
 fn inactive() -> SeatRefusal {
     SeatRefusal::new(StatusCode::CONFLICT, CODE_SERIES_INACTIVE, "سلسلة الحلقات مؤرشفة")
 }
@@ -355,6 +363,8 @@ pub struct LockedRoom {
     pub max_students: i32,
     pub is_active: bool,
     pub series_state: Option<String>,
+    /// AF-046 (1.6): `null`, `pending`, `approved` or `returned`.
+    pub series_approval: Option<String>,
 }
 
 /// Locks the student's `users` row: every seat request of one student waits
@@ -373,7 +383,7 @@ pub async fn lock_rooms(conn: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Loc
     ids.sort();
     ids.dedup();
     sqlx::query_as(
-        "SELECT id, teacher_id, course_id, max_students, is_active, series_state FROM rooms \
+        "SELECT id, teacher_id, course_id, max_students, is_active, series_state, series_approval FROM rooms \
          WHERE id = ANY($1) ORDER BY id FOR UPDATE",
     )
     .bind(ids)
@@ -464,12 +474,16 @@ async fn approved_count(conn: &mut PgConnection, room_id: Uuid) -> Result<i64, s
         .await
 }
 
-/// What a student can see: a published course and a confirmed, active
-/// series. Anything else is 404 for her.
+/// What a student can see: a published course and a series offered to
+/// students (confirmed, active; AF-046: not pending or returned, the same
+/// answer as for a draft). Anything else is 404 for her.
 fn student_visible(room: &LockedRoom, course: &Course) -> Result<(), SeatRefusal> {
     if course.published_at.is_none()
-        || room.series_state.as_deref() != Some(SERIES_CONFIRMED)
-        || !room.is_active
+        || !super::approval::offered_to_students(
+            room.series_state.as_deref(),
+            room.is_active,
+            room.series_approval.as_deref(),
+        )
     {
         return Err(not_found());
     }
@@ -486,6 +500,10 @@ fn staff_target(room: &LockedRoom, course: &Course, now: DateTime<Utc>) -> Resul
     }
     if !room.is_active {
         return Err(inactive());
+    }
+    // AF-046 (1.6): not while it waits for approval or was returned.
+    if !super::approval::approval_offers(room.series_approval.as_deref()) {
+        return Err(not_approved());
     }
     Ok(())
 }
@@ -831,6 +849,9 @@ mod tests {
             published_at: Some(utc("2026-12-01T00:00:00Z")),
             archived_at: None,
             cloned_from_id: None,
+            description_ar: None,
+            description_en: None,
+            sort_order: 0,
             created_at: utc("2026-12-01T00:00:00Z"),
             updated_at: utc("2026-12-01T00:00:00Z"),
         }
