@@ -721,7 +721,6 @@ export function useOpenCourses(enabled = true) {
     queryFn: async ({ signal }) => readOpenCourses((await api.get<OpenCourses>("courses/open", { signal })).data),
     enabled,
     staleTime: 30_000,
-    retry: 1,
   });
 }
 

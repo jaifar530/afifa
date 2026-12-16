@@ -16,6 +16,7 @@ import { can } from "../../../lib/permissions";
 import { Button } from "../../../components/ui/Button";
 import { PageCard } from "../../../components/layout/PageCard";
 import { useRoomSchedules } from "../../../data/rooms";
+import { chooseSeriesHref, severalOpen, useOpenCourses } from "../../../data/courses";
 
 export interface RoomOverviewSectionProps {
   room: Room;
@@ -48,6 +49,9 @@ export function RoomOverviewSection({
   // AF-024 phase C: a student takes, changes or leaves her seat in a course
   // series on «اختاري حلقتك», not here.
   const courseSeries = !!room.course_id;
+  // AF-046: the link names the series' مقرر when several are open.
+  const openCourses = useOpenCourses(joinsRooms && courseSeries && !isArchived);
+  const chooseHref = chooseSeriesHref(room.course_id, severalOpen(openCourses) !== null);
 
   function statusPillClass(kind: EnrollmentStatusKind): string {
     switch (kind) {
@@ -182,7 +186,7 @@ export function RoomOverviewSection({
           >
             <p className="mb-3 text-sm text-[var(--color-text)]">{t("courses.choose.fromRoom")}</p>
             <Button asChild variant="secondary" size="sm">
-              <Link to="/choose-series">{t("courses.nav.choose")}</Link>
+              <Link to={chooseHref}>{t("courses.nav.choose")}</Link>
             </Button>
           </div>
         ) : joinsRooms && !isArchived && status.canAct ? (
