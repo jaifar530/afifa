@@ -75,6 +75,31 @@ describe("AF-049 W6 strings (the second pass)", () => {
     for (const key of added) expect(String(lookup(ar, key)), key).not.toMatch(/{{count}}|آيات {{/);
   });
 
+  // W1 (plan C13): the أميرة's recitation screens address her and name the student as a woman.
+  it("words the recitation screens in the feminine (W1), and only those keys", () => {
+    const reworded: Record<string, string> = {
+      "recitations.student": "الطالبة",
+      "recitations.selectSurah": "اختاري السورة",
+      "recitations.notesPlaceholder": "أضيفي ملاحظاتكِ حول التلاوة...",
+      "recitations.viewProgressForStudent": "عرض تقدّم الطالبة",
+      "recitations.noMatchesDescription": "حاولي إزالة بعض المرشحات لتوسيع النتائج.",
+      "recitations.filterStudent": "الطالبة",
+      "recitations.allStudents": "كل الطالبات",
+      "recitations.deletedStudent": "طالبة محذوفة",
+      "recitations.selectStudent": "اختاري طالبة",
+      "liveSession.gradeRecitationModalDescription": "قيّمي التلاوة واطّلعي على التقييمات في هذه الحلقة.",
+      "liveSession.reciter": "القارئة",
+      "liveSession.setReciterFirst": "عيّني قارئة أولًا",
+      "liveSession.reopenConfirmBody": "يمكنكِ الإبقاء على التقييم أو مسحه. ستتمكّن الطالبة من تلاوة هذه الجولة مرّة أخرى.",
+      "liveSession.adHocTitle": "إعطاء الميكروفون — حدّدي السورة والآية",
+    };
+    for (const [key, text] of Object.entries(reworded)) expect(lookup(ar, key), key).toBe(text);
+    // Outside the recitation screens nothing was reworded (the enrolment dialog keeps its text).
+    expect(lookup(ar, "enrollment.selectStudent")).toBe("اختر طالبًا");
+    // English and French keep theirs.
+    expect(lookup(en, "recitations.selectSurah")).toBe("Select surah");
+  });
+
   it("speaks to a woman", () => {
     expect(String(lookup(ar, "certificates.issue.achievementSuggested"))).toContain("يمكنكِ");
     expect(String(lookup(ar, "recitations.surahProgressNotStarted"))).toContain("لم تبدأ");
