@@ -43,15 +43,28 @@ export function AdHocStartModal({
   const pinnedSurah = courseSurahOf(courseSurah);
   // AF-049 (D11): a new turn opens on the مقرر's سورة, else سورة 1 as before.
   const [surah, setSurah] = useState<number | null>(() => defaultSurahFor(pinnedSurah));
-  /** She chose a سورة herself; the dialog keeps it between turns, as before. */
+  /** She chose a سورة herself in this turn. */
   const surahTouchedRef = useRef(false);
+  const wasOpenRef = useRef(false);
   const [ayahStart, setAyahStart] = useState(1);
   const [ayahEnd, setAyahEnd] = useState(1);
   const [turnType, setTurnType] = useState<TurnType>("dars");
   const [error, setError] = useState<string | null>(null);
 
-  // The سورة can arrive after the dialog was mounted (closed); follow it until she picks one.
+  // The dialog stays mounted for the whole حلقة. With a مقرر سورة each turn is
+  // a new recitation: every opening starts on that سورة, آية 1 to 1. With none,
+  // her last pick stays between turns, as before AF-049. A سورة arriving while
+  // the dialog is mounted is followed until she picks one.
   useEffect(() => {
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (pinnedSurah != null && justOpened) {
+      surahTouchedRef.current = false;
+      setSurah(pinnedSurah);
+      setAyahStart(1);
+      setAyahEnd(1);
+      return;
+    }
     if (surahTouchedRef.current) return;
     setSurah(defaultSurahFor(pinnedSurah));
   }, [open, pinnedSurah]);

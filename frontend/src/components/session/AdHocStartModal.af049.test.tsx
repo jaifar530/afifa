@@ -78,15 +78,39 @@ describe("AdHocStartModal: the مقرر's سورة (AF-049)", () => {
     expect(surahTrigger()).toHaveTextContent(/^67\. /);
   });
 
-  it("keeps the سورة she picked for the next turn, as before", () => {
+  it("allows another سورة in a turn, and the next turn opens on the مقرر's سورة again, آية 1 to 1", () => {
     const { rerender } = render(<AdHocStartModal open courseSurah={67} {...base} />);
     fireEvent.click(surahTrigger());
     fireEvent.click(screen.getAllByRole("option").find((o) => /^18\. /.test(o.textContent ?? ""))!);
     expect(surahTrigger()).toHaveTextContent(/^18\. /);
+    fireEvent.change(screen.getAllByRole("spinbutton")[0], { target: { value: "5" } });
+    fireEvent.change(screen.getAllByRole("spinbutton")[1], { target: { value: "9" } });
     // Another سورة is allowed; a quiet line offers the way back.
     expect(screen.getByRole("button", { name: "recitations.backToCourseSurah" })).toBeInTheDocument();
+
+    // The next student's turn (the dialog stays mounted).
     rerender(<AdHocStartModal open={false} courseSurah={67} {...base} />);
     rerender(<AdHocStartModal open courseSurah={67} {...base} studentId="s2" />);
+    expect(surahTrigger()).toHaveTextContent(/^67\. /);
+    expect(screen.getAllByRole("spinbutton")[0]).toHaveValue(1);
+    expect(screen.getAllByRole("spinbutton")[1]).toHaveValue(1);
+  });
+
+  it("an untouched second turn also starts on آية 1 to 1", () => {
+    const { rerender } = render(<AdHocStartModal open courseSurah={67} {...base} />);
+    fireEvent.change(screen.getAllByRole("spinbutton")[1], { target: { value: "4" } });
+    rerender(<AdHocStartModal open={false} courseSurah={67} {...base} />);
+    rerender(<AdHocStartModal open courseSurah={67} {...base} studentId="s2" />);
+    expect(surahTrigger()).toHaveTextContent(/^67\. /);
+    expect(screen.getAllByRole("spinbutton")[1]).toHaveValue(1);
+  });
+
+  it("in a free حلقة her pick stays for the next turn, as before", () => {
+    const { rerender } = render(<AdHocStartModal open courseSurah={null} {...base} />);
+    fireEvent.click(surahTrigger());
+    fireEvent.click(screen.getAllByRole("option").find((o) => /^18\. /.test(o.textContent ?? ""))!);
+    rerender(<AdHocStartModal open={false} courseSurah={null} {...base} />);
+    rerender(<AdHocStartModal open courseSurah={null} {...base} studentId="s2" />);
     expect(surahTrigger()).toHaveTextContent(/^18\. /);
   });
 });

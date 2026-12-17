@@ -210,6 +210,22 @@ describe("RecitationFormModal: the مقرر's سورة (AF-049)", () => {
     expect(surahTrigger()).toHaveTextContent(/^1\. /);
   });
 
+  it("general form: آيات she set on the default سورة are not overwritten by the series", () => {
+    render(
+      <RecitationFormModal open mode="create" recitation={null} defaultStudentId="s1" onClose={() => {}} onSaved={() => {}} />,
+    );
+    // الفاتحة 1-7, set before the series (the سورة itself left on its default).
+    fireEvent.change(screen.getByTestId("rec-ayah-end"), { target: { value: "7" } });
+    const roomSelect = screen.getAllByRole("combobox").find((el) =>
+      Array.from((el as HTMLSelectElement).options).some((o) => o.value === "rC"),
+    )!;
+    fireEvent.change(roomSelect, { target: { value: "rC" } });
+    expect(surahTrigger()).toHaveTextContent(/^1\. /);
+    expect(screen.getByTestId("rec-ayah-end")).toHaveValue("7");
+    // She is told it is outside the مقرر's سورة, not stopped.
+    expect(screen.getByRole("button", { name: "recitations.backToCourseSurah" })).toBeInTheDocument();
+  });
+
   it("general form: a سورة she changed by hand is not overwritten by the series", () => {
     render(
       <RecitationFormModal open mode="create" recitation={null} defaultStudentId="s1" onClose={() => {}} onSaved={() => {}} />,

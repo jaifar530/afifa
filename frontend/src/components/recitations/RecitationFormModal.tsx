@@ -77,7 +77,7 @@ export function RecitationFormModal({
   const [notes, setNotes] = useState("");
   const [riwaya, setRiwaya] = useState<QuranRiwaya>("hafs");
   const [error, setError] = useState<string | null>(null);
-  /** AF-049: she chose the سورة herself; the مقرر's سورة no longer replaces it. */
+  /** AF-049: she chose the سورة or its آيات herself; the مقرر's سورة no longer replaces them. */
   const surahTouchedRef = useRef(false);
 
   const maxAyah = getSurahAyahCount(surah, riwaya);
@@ -152,8 +152,8 @@ export function RecitationFormModal({
     : null;
 
   // A NEW recitation starts on that سورة, آية 1 to 1; picking a series later
-  // moves it there too, unless she already chose a سورة by hand. An edit keeps
-  // the row's own سورة.
+  // moves it there too, unless she already chose a سورة or its آيات by hand
+  // (e.g. الفاتحة 1-7 set before the series). An edit keeps the row's own سورة.
   useEffect(() => {
     if (!open || mode !== "create" || surahTouchedRef.current) return;
     setSurah(defaultSurahFor(pinnedSurah));
@@ -326,7 +326,10 @@ export function RecitationFormModal({
               triggerClassName="w-full rounded-xl border border-gray-200 bg-[var(--color-surface)] py-2.5 text-sm text-[var(--color-text)] shadow-sm focus-visible:ring-[var(--color-primary)]"
               triggerStyle={{ color: "var(--color-text)" }}
               value={String(ayahStart)}
-              onValueChange={(v) => setAyahStart(Number(v))}
+              onValueChange={(v) => {
+                surahTouchedRef.current = true;
+                setAyahStart(Number(v));
+              }}
               options={ayahStartOptions.map((n) => ({ value: String(n), label: String(n) }))}
             />
           </div>
@@ -341,7 +344,10 @@ export function RecitationFormModal({
               triggerClassName="w-full rounded-xl border border-gray-200 bg-[var(--color-surface)] py-2.5 text-sm text-[var(--color-text)] shadow-sm focus-visible:ring-[var(--color-primary)]"
               triggerStyle={{ color: "var(--color-text)" }}
               value={String(ayahEnd)}
-              onValueChange={(v) => setAyahEnd(Number(v))}
+              onValueChange={(v) => {
+                surahTouchedRef.current = true;
+                setAyahEnd(Number(v));
+              }}
               options={ayahEndOptions.map((n) => ({ value: String(n), label: String(n) }))}
             />
           </div>
