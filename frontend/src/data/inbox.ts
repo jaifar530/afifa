@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { inboxKeys } from "../lib/queryKeys";
 import { useApiMutation } from "../lib/useApiMutation";
+import { setupNextHref } from "../lib/yearCourse";
 
 export type InboxKind =
   | "title_reminder"
@@ -45,7 +46,12 @@ export type InboxKind =
   // room_name}` (one line per مقرر, the latest); to the أميرة, the decision
   // `{room_id, room_name, course_id, course_name, decision, note}`.
   | "series_pending_approval"
-  | "series_approval_decided";
+  | "series_approval_decided"
+  // AF-049 WZ4 (B3, `notifications/course_jobs.rs`), to admins and مشرفات
+  // المنصة, once per مقرر from 30 days before its last teaching day:
+  // `{course_id, course_name, surah, academic_year, teaching_ends_on, link}`;
+  // opens the wizard with that مقرر as last year's.
+  | "course_next_year";
 
 export interface InboxSession {
   session_id: string;
@@ -172,6 +178,18 @@ export function entryActions(entry: InboxEntry, mayEditSeries: boolean): EntryAc
   }
 }
 
+const SETUP = "/admin/courses/setup";
+
+/**
+ * AF-049 WZ4: the server's `link` when it is the wizard's address, else the
+ * wizard from `course_id`, else the wizard as it opens with nothing chosen.
+ */
+function courseNextYearLink(p: Record<string, unknown>): string {
+  const link = p.link;
+  if (typeof link === "string" && (link === SETUP || link.startsWith(`${SETUP}?`))) return link;
+  return typeof p.course_id === "string" && p.course_id ? setupNextHref(p.course_id) : SETUP;
+}
+
 /** Where an entry leads. */
 export function entryLink(entry: InboxEntry): string {
   const sessions = entrySessions(entry);
@@ -217,6 +235,9 @@ export function entryLink(entry: InboxEntry): string {
       return typeof entry.payload.course_id === "string"
         ? `/my-series?course=${encodeURIComponent(entry.payload.course_id)}`
         : "/my-series";
+    // AF-049 WZ4: the wizard «إعداد مقرر العام» from this مقرر (`?from=<id>`).
+    case "course_next_year":
+      return courseNextYearLink(entry.payload);
     default:
       return "/";
   }

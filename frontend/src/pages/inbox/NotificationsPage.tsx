@@ -3,6 +3,7 @@
 // AF-024 phase D: «الإشعارات», the in-app list (study section 7, decision 5).
 // Title reminders, attendance not yet confirmed, and the مشرفة's notices.
 // Opening an entry marks it read and goes where it points.
+// AF-049 WZ4: «حان وقت إعداد مقرر العام القادم» opens the set-up wizard.
 
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -11,6 +12,7 @@ import {
   Award,
   BadgeCheck,
   BellOff,
+  BookOpenCheck,
   CalendarClock,
   ClipboardCheck,
   ClipboardList,
@@ -35,6 +37,8 @@ import { formatAgeSince, formatDayTime } from "../../components/attendance/forma
 import { sheetLabel } from "../../components/attendance/AttendanceSheetPanel";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 import { kindLabel } from "../../lib/certificateFormat";
+import { courseDay, courseTitle } from "../../data/courses";
+import { useLocaleDate } from "../../hooks/useLocaleDate";
 
 const ICONS = {
   title_reminder: PenLine,
@@ -57,6 +61,8 @@ const ICONS = {
   certificate_released: Award,
   series_pending_approval: BadgeCheck,
   series_approval_decided: BadgeCheck,
+  // AF-049 WZ4: time to set up next year's مقرر.
+  course_next_year: BookOpenCheck,
 } as const;
 
 const num = (v: unknown): number => (typeof v === "number" ? v : 0);
@@ -335,9 +341,36 @@ function EntryText({ entry, lang }: { entry: InboxEntry; lang: string }) {
         </>
       );
     }
+    case "course_next_year":
+      return <CourseNextYearEntry entry={entry} lang={lang} />;
     default:
       return <p className="font-medium">{t("inbox.kinds.other")}</p>;
   }
+}
+
+/**
+ * AF-049 WZ4: «حان وقت إعداد مقرر العام القادم», then «ينتهي مقرر سورة الملك
+ * (1448) في 5 يوليو 2027.» from `{course_name, surah, academic_year,
+ * teaching_ends_on}` (the detail only when all three are there).
+ */
+function CourseNextYearEntry({ entry, lang }: { entry: InboxEntry; lang: string }) {
+  const { t } = useTranslation();
+  const { medium } = useLocaleDate();
+  const p = entry.payload;
+  const name = str(p.course_name);
+  const year = str(p.academic_year);
+  const ends = /^\d{4}-\d{2}-\d{2}$/.test(str(p.teaching_ends_on)) ? str(p.teaching_ends_on) : "";
+  const course = name ? courseTitle(t, { name_ar: name, surah: typeof p.surah === "number" ? p.surah : null }, lang) : "";
+  return (
+    <>
+      <p className="font-medium">{t("inbox.kinds.course_next_year")}</p>
+      {course && year && ends ? (
+        <p className="mt-1 break-words text-sm text-[var(--color-text-muted)]">
+          {t("inbox.kinds.course_next_year_detail", { course, year, date: medium(courseDay(ends)) })}
+        </p>
+      ) : null}
+    </>
+  );
 }
 
 export function NotificationsPage() {
