@@ -218,6 +218,10 @@ pub struct RoomPublic {
     /// AF-046: the Arabic name of that مقرر.
     #[sqlx(default)]
     pub course_name: Option<String>,
+    /// AF-049: the سورة of that مقرر (1..114), null for a free room or a
+    /// مقرر without one.
+    #[sqlx(default)]
+    pub course_surah: Option<i16>,
     #[sqlx(default)]
     pub delivery_mode: Option<String>,
     #[sqlx(default)]
@@ -341,6 +345,10 @@ pub struct SessionPublic {
     /// AF-046: the Arabic name of that مقرر.
     #[sqlx(default)]
     pub course_name: Option<String>,
+    /// AF-049: the سورة of that مقرر (1..114), null for a free room or a
+    /// مقرر without one.
+    #[sqlx(default)]
+    pub course_surah: Option<i16>,
     #[sqlx(default)]
     pub place_name: Option<String>,
     /// AF-030: the حلقة or its series has a pasted Meet link (the link itself

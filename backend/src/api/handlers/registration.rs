@@ -369,6 +369,9 @@ pub struct ChoiceCourse {
     pub teaching_starts_on: NaiveDate,
     pub teaching_ends_on: NaiveDate,
     pub state: &'static str,
+    /// AF-049: its سورة (1..114, or null) and the آيات of it.
+    pub surah: Option<i16>,
+    pub ayahs_total: Option<i32>,
 }
 
 impl ChoiceCourse {
@@ -385,6 +388,8 @@ impl ChoiceCourse {
             teaching_starts_on: c.teaching_starts_on,
             teaching_ends_on: c.teaching_ends_on,
             state: courses::course_state(c, now).key(),
+            surah: c.surah,
+            ayahs_total: courses::surah::ayahs_total(c.surah),
         }
     }
 }
