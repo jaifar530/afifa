@@ -11,7 +11,9 @@
 // «إلغاء الإعداد»). Under "several" (D18, D25): titled «إعداد مقرر», a year
 // that has مقررات is accepted and listed, «مقرر من هذا العام» is offered, the
 // same سورة in the year is pointed out, a custom name and «ترتيب العرض».
-// A phone gets one column and a bar at the bottom with «السابق» / «التالي».
+// A phone gets one column and a bar at the bottom with «السابق» / «التالي»;
+// the bar leaves room for the floating support button on its inline-end side
+// (fix 1, F1), so «التالي» is never under it.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -20,6 +22,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
 import { Button } from "../../components/ui/Button";
+import { supportClearanceClass, useSupportButtonShown } from "../../components/support/supportButtonShown";
+import { cn } from "../../lib/utils";
 import {
   CalendarStep,
   ReviewStep,
@@ -70,6 +74,7 @@ import { useLocaleDate } from "../../hooks/useLocaleDate";
 
 export function CourseSetupPage() {
   const { t, i18n } = useTranslation();
+  const supportShown = useSupportButtonShown();
   const { medium } = useLocaleDate();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -300,7 +305,13 @@ export function CourseSetupPage() {
             </p>
           ) : null}
         </PageCard>
-        <div className="sticky bottom-0 z-10 -mx-1 flex items-center gap-2 border-t border-gray-100 bg-[var(--color-surface)]/95 px-1 py-2 backdrop-blur">
+        <div
+          className={cn(
+            "sticky bottom-0 z-10 -mx-1 flex items-center gap-2 border-t border-gray-100 bg-[var(--color-surface)]/95 px-1 py-2 backdrop-blur",
+            supportClearanceClass(supportShown),
+          )}
+          data-testid="setup-bar"
+        >
           <Button type="button" variant="outline" className="flex-1" disabled={step === 1 || pending} onClick={() => goTo((step - 1) as SetupStep)}>
             {t("courses.setup.back")}
           </Button>
