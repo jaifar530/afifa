@@ -64,6 +64,8 @@ vi.mock("../components/home/ChooseSeriesHomeCard", () => ({ ChooseSeriesHomeCard
 vi.mock("../components/home/StudentEmptyHero", () => ({ StudentEmptyHero: () => <div data-testid="student-hero" /> }));
 vi.mock("../components/home/WhatsNewStrip", () => ({ WhatsNewStrip: () => null }));
 vi.mock("../components/home/LiveNowDashboardCard", () => ({ LiveNowDashboardCard: () => null }));
+// AF-049 WZ3: the staff card «مقرر العام» reads the admin list (react-query); tested in YearCourseCard.test.tsx.
+vi.mock("../components/home/YearCourseCard", () => ({ YearCourseCard: () => null }));
 vi.mock("../components/sessions/UpcomingSessionsWidget", () => ({ UpcomingSessionsWidget: () => <div data-testid="upcoming" /> }));
 vi.mock("../components/attendance/TeachingRemindersBanner", () => ({ TeachingRemindersBanner: () => null }));
 vi.mock("../components/help/VideoGuideButton", () => ({ VideoGuideButton: () => null }));
