@@ -824,7 +824,8 @@
       "searchHizb": "Rechercher un hizb…",
       "searchPage": "Rechercher une page…",
       "shortcutMac": "Astuce : ⌘K pour ouvrir ce panneau.",
-      "shortcutWin": "Astuce : Ctrl+K pour ouvrir ce panneau."
+      "shortcutWin": "Astuce : Ctrl+K pour ouvrir ce panneau.",
+      "courseSurah": "Sourate du cours : {{surah}}"
     },
     "menuNavigationZone": "Zone du menu de navigation du Coran",
     "loading": "Chargement de la page...",
@@ -1248,6 +1249,10 @@
     "room": "Halaqah",
     "session": "Séance",
     "surahSearch": "Rechercher une sourate…",
+    "courseSurah": "Sourate du cours",
+    "courseSurahMark": "Cours",
+    "outsideCourse": "Cette récitation est hors de la sourate du cours (sourate {{surah}}). Elle est enregistrée mais ne compte pas dans la progression du cours.",
+    "backToCourseSurah": "Revenir à la sourate du cours",
     "dateFrom": "Du",
     "dateTo": "Au",
     "date": "Date",
@@ -1375,6 +1380,7 @@
     "reopenKeepGrade": "Rouvrir — conserver la note",
     "reopenClearGrade": "Rouvrir — effacer la note",
     "adHocTitle": "Donner le micro — choisir la sourate et l'aya",
+    "courseSurah": "Cours : sourate {{surah}}",
     "statusSkipped": "Passée",
     "turnTypeLabel": "Type de tour",
     "yourGrade": "Votre évaluation",

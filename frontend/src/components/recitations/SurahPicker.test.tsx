@@ -5,7 +5,7 @@
 // d1d0cbc, before the `pinned` prop existed.
 
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { SurahPicker } from "./SurahPicker";
 
 vi.mock("react-i18next", () => ({
@@ -42,5 +42,88 @@ describe("SurahPicker without pinned (as before AF-049)", () => {
     expect(options[0]).toHaveTextContent(/^1\. /);
     expect(options[113]).toHaveTextContent(/^114\. /);
     expect(screen.queryByRole("group")).toBeNull();
+  });
+});
+
+describe("SurahPicker with pinned (AF-049 T1)", () => {
+  it("shows «سورة المقرر» first with the pinned سورة and its mark, then «كل السور» with all 114", () => {
+    render(<SurahPicker value={67} onChange={() => {}} riwaya="hafs" pinned={67} />);
+    openPicker();
+    const groups = screen.getAllByRole("group");
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toHaveAccessibleName("recitations.courseSurah");
+    expect(groups[1]).toHaveAccessibleName("recitations.allSurahs");
+
+    const pinnedRows = within(groups[0]).getAllByRole("option");
+    expect(pinnedRows).toHaveLength(1);
+    expect(pinnedRows[0]).toHaveTextContent(/^67\. /);
+    expect(pinnedRows[0]).toHaveTextContent("recitations.courseSurahMark");
+    expect(pinnedRows[0]).toHaveAttribute("aria-selected", "true");
+
+    // The pinned سورة stays in the full list, in its place.
+    const all = within(groups[1]).getAllByRole("option");
+    expect(all).toHaveLength(114);
+    expect(all[0]).toHaveTextContent(/^1\. /);
+    expect(all[66]).toHaveTextContent(/^67\. /);
+    expect(all[66]).toHaveTextContent("recitations.courseSurahMark");
+    // The group labels are not options.
+    expect(screen.getAllByRole("option")).toHaveLength(115);
+  });
+
+  it("marks the trigger when the pinned سورة is chosen", () => {
+    render(<SurahPicker value={67} onChange={() => {}} riwaya="hafs" pinned={67} />);
+    expect(screen.getByRole("button", { expanded: false })).toHaveTextContent("recitations.courseSurahMark");
+  });
+
+  it("still finds the pinned سورة by search (number and name), marked, in one list", () => {
+    render(<SurahPicker value={1} onChange={() => {}} riwaya="hafs" pinned={67} />);
+    openPicker();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "mulk" } });
+    expect(screen.queryByRole("group")).toBeNull();
+    const hits = screen.getAllByRole("option").filter((o) => /^67\. /.test(o.textContent ?? ""));
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toHaveTextContent("recitations.courseSurahMark");
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "67" } });
+    expect(screen.getAllByRole("option").some((o) => /^67\. /.test(o.textContent ?? ""))).toBe(true);
+  });
+
+  it("chooses the pinned سورة from its row", () => {
+    const onChange = vi.fn();
+    render(<SurahPicker value={1} onChange={onChange} riwaya="hafs" pinned={67} />);
+    openPicker();
+    const [pinnedGroup] = screen.getAllByRole("group");
+    fireEvent.click(within(pinnedGroup).getByRole("option"));
+    expect(onChange).toHaveBeenCalledWith(67);
+  });
+
+  it("says quietly when another سورة is chosen, and offers the way back", () => {
+    const onChange = vi.fn();
+    render(<SurahPicker value={2} onChange={onChange} riwaya="hafs" pinned={67} />);
+    expect(
+      screen.getByText(`recitations.outsideCourse:${JSON.stringify({ surah: "المُلك" })}`),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "recitations.backToCourseSurah" }));
+    expect(onChange).toHaveBeenCalledWith(67);
+  });
+
+  it("has no line while the pinned سورة is chosen", () => {
+    render(<SurahPicker value={67} onChange={() => {}} riwaya="hafs" pinned={67} />);
+    expect(screen.queryByRole("button", { name: "recitations.backToCourseSurah" })).toBeNull();
+    expect(screen.queryByText(/recitations\.outsideCourse/)).toBeNull();
+  });
+
+  it("treats a null or broken pinned value as no pinned (the list as before)", () => {
+    for (const pinned of [null, undefined, 0, 115]) {
+      const { container, unmount } = render(
+        <SurahPicker value={2} onChange={() => {}} riwaya="hafs" pinned={pinned} />,
+      );
+      fireEvent.click(within(container).getByRole("button", { expanded: false }));
+      expect(within(container).queryByRole("group")).toBeNull();
+      expect(within(container).getAllByRole("option")).toHaveLength(114);
+      expect(within(container).queryByText(/recitations\.outsideCourse/)).toBeNull();
+      expect(container.textContent).not.toContain("recitations.courseSurahMark");
+      unmount();
+    }
   });
 });

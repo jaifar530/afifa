@@ -7,12 +7,14 @@ import { Check, ChevronDown } from "lucide-react";
 import {
   getSurah,
   getSurahAyahCount,
+  getSurahName,
   getSurahNameWithArabic,
   searchSurahs,
 } from "../../lib/quranService";
 import type { SurahInfo } from "../../lib/quranService";
 import type { QuranRiwaya } from "../../types";
 import { cn } from "@/lib/utils";
+import { courseSurahOf } from "../../lib/courseSurah";
 
 export interface SurahPickerProps {
   /** Selected surah number, or `null` when `allowClear` and “all surahs” is chosen */
@@ -24,6 +26,14 @@ export interface SurahPickerProps {
   disabled?: boolean;
   /** Merged onto the trigger button (e.g. align height with adjacent selects). */
   className?: string;
+  /**
+   * AF-049 (T1): the مقرر's سورة. The open list then starts with a group
+   * «سورة المقرر» holding it (marked «المقرر»), then «كل السور» with all 114
+   * (it stays there too). When another سورة is chosen, a quiet line under the
+   * picker says so and offers «العودة إلى سورة المقرر». Absent or null: the
+   * picker is exactly as before AF-049.
+   */
+  pinned?: number | null;
 }
 
 function surahRowLabel(s: SurahInfo, loc: string, riwaya: QuranRiwaya, ayahsWord: string): string {
@@ -37,6 +47,7 @@ export function SurahPicker({
   allowClear = false,
   disabled = false,
   className,
+  pinned,
 }: SurahPickerProps) {
   const { t, i18n } = useTranslation();
   const loc = i18n.language === "ar" ? "ar" : i18n.language === "fr" ? "fr" : "en";
@@ -46,6 +57,11 @@ export function SurahPicker({
   const listRef = useRef<HTMLDivElement>(null);
   const inputId = useId();
   const listboxId = useId();
+  // AF-049: derived from the list's id (no new useId), so the ids of a picker
+  // without `pinned` stay exactly as before.
+  const pinnedGroupId = `${listboxId}-pinned`;
+  const allGroupId = `${listboxId}-all`;
+  const pinnedSurah = courseSurahOf(pinned);
 
   const ayahsWord = t("mushaf.ayahs");
 
@@ -83,6 +99,37 @@ export function SurahPicker({
         ? t("recitations.allSurahs")
         : "";
 
+  // AF-049: the two groups show on the unfiltered list; a search shows the
+  // matches as one list, as before, with the pinned سورة still marked.
+  const pinnedInfo = pinnedSurah != null ? getSurah(pinnedSurah) : undefined;
+  const grouped = pinnedInfo != null && query.trim() === "";
+  const outsideCourse = pinnedSurah != null && value != null && value !== pinnedSurah;
+
+  function renderRow(s: SurahInfo, key: string | number) {
+    const selected = value === s.number;
+    const label = surahRowLabel(s, loc, riwaya, ayahsWord);
+    return (
+      <button
+        key={key}
+        type="button"
+        role="option"
+        aria-selected={selected}
+        className={`flex w-full items-center gap-2 px-3 py-2 text-start text-sm transition hover:bg-gray-50 ${
+          selected ? "bg-[var(--color-primary)]/10" : ""
+        }`}
+        style={{ fontFamily: "var(--font-quran)" }}
+        onClick={() => {
+          onChange(s.number);
+          setOpen(false);
+        }}
+      >
+        {selected ? <Check className="h-4 w-4 shrink-0" aria-hidden /> : <span className="w-4" />}
+        <span className="min-w-0 flex-1">{label}</span>
+        {pinnedSurah === s.number ? <CourseMark label={t("recitations.courseSurahMark")} /> : null}
+      </button>
+    );
+  }
+
   return (
     <div ref={rootRef} className="relative w-full">
       <button
@@ -99,6 +146,7 @@ export function SurahPicker({
         style={{ fontFamily: "var(--font-quran)" }}
       >
         <span className="min-w-0 flex-1 truncate">{triggerLabel}</span>
+        {pinnedSurah != null && value === pinnedSurah ? <CourseMark label={t("recitations.courseSurahMark")} /> : null}
         <ChevronDown className={`h-4 w-4 shrink-0 opacity-60 transition ${open ? "rotate-180" : ""}`} aria-hidden />
       </button>
 
@@ -145,32 +193,62 @@ export function SurahPicker({
                 {t("recitations.allSurahs")}
               </button>
             ) : null}
-            {options.map((s) => {
-              const selected = value === s.number;
-              const label = surahRowLabel(s, loc, riwaya, ayahsWord);
-              return (
-                <button
-                  key={s.number}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  className={`flex w-full items-center gap-2 px-3 py-2 text-start text-sm transition hover:bg-gray-50 ${
-                    selected ? "bg-[var(--color-primary)]/10" : ""
-                  }`}
-                  style={{ fontFamily: "var(--font-quran)" }}
-                  onClick={() => {
-                    onChange(s.number);
-                    setOpen(false);
-                  }}
-                >
-                  {selected ? <Check className="h-4 w-4 shrink-0" aria-hidden /> : <span className="w-4" />}
-                  <span className="min-w-0 flex-1">{label}</span>
-                </button>
-              );
-            })}
+            {grouped && pinnedInfo ? (
+              <>
+                <div role="group" aria-labelledby={pinnedGroupId}>
+                  <div
+                    id={pinnedGroupId}
+                    className="px-3 pb-1 pt-2 text-xs font-semibold text-[var(--color-text-muted)]"
+                    style={{ fontFamily: "var(--font-ui)" }}
+                  >
+                    {t("recitations.courseSurah")}
+                  </div>
+                  {renderRow(pinnedInfo, `pinned-${pinnedInfo.number}`)}
+                </div>
+                <div className="my-1 border-t border-gray-100" aria-hidden />
+                <div role="group" aria-labelledby={allGroupId}>
+                  <div
+                    id={allGroupId}
+                    className="px-3 pb-1 pt-2 text-xs font-semibold text-[var(--color-text-muted)]"
+                    style={{ fontFamily: "var(--font-ui)" }}
+                  >
+                    {t("recitations.allSurahs")}
+                  </div>
+                  {options.map((s) => renderRow(s, s.number))}
+                </div>
+              </>
+            ) : (
+              options.map((s) => renderRow(s, s.number))
+            )}
           </div>
         </div>
       ) : null}
+
+      {outsideCourse && pinnedSurah != null ? (
+        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-[var(--color-text-muted)]" style={{ fontFamily: "var(--font-ui)" }}>
+          <p className="min-w-0">{t("recitations.outsideCourse", { surah: getSurahName(pinnedSurah, loc) })}</p>
+          <button
+            type="button"
+            className="font-semibold text-[var(--color-primary)] underline-offset-2 hover:underline disabled:opacity-60"
+            disabled={disabled}
+            onClick={() => onChange(pinnedSurah)}
+          >
+            {t("recitations.backToCourseSurah")}
+          </button>
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+/** AF-049: the small «المقرر» mark on the pinned سورة (row and trigger). */
+function CourseMark({ label }: { label: string }) {
+  return (
+    <span
+      className="shrink-0 rounded-full bg-[var(--color-primary)]/10 px-2 py-0.5 text-[11px] font-semibold leading-4 text-[var(--color-primary)]"
+      style={{ fontFamily: "var(--font-ui)" }}
+    >
+      {label}
+    </span>
   );
 }

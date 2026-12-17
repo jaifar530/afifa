@@ -921,3 +921,42 @@ describe("AF-050 guidance strings", () => {
     expect(lookup(ar, "recitations.emptyTeacherDescription")).toBe("سجّلي تلاوة طالباتكِ أثناء الحلقة أو بعدها لمتابعة تقدّمهن.");
   });
 });
+
+describe("AF-049 W3 strings (the سورة when teaching)", () => {
+  const keys = [
+    "recitations.courseSurah",
+    "recitations.courseSurahMark",
+    "recitations.outsideCourse",
+    "recitations.backToCourseSurah",
+    "liveSession.courseSurah",
+    "mushaf.navigator.courseSurah",
+  ];
+
+  it("has every new key in Arabic, English and French", () => {
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it("keeps the {{surah}} placeholder in every language", () => {
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of ["recitations.outsideCourse", "liveSession.courseSurah", "mushaf.navigator.courseSurah"]) {
+        expect(String(lookup(dict, key)), `${lang}: ${key}`).toContain("{{surah}}");
+      }
+    }
+  });
+
+  it("takes the plan's Arabic (5.4) word for word", () => {
+    expect(lookup(ar, "recitations.courseSurah")).toBe("سورة المقرر");
+    expect(lookup(ar, "recitations.courseSurahMark")).toBe("المقرر");
+    expect(lookup(ar, "recitations.backToCourseSurah")).toBe("العودة إلى سورة المقرر");
+    expect(lookup(ar, "recitations.outsideCourse")).toBe(
+      "هذه التلاوة خارج سورة المقرر (سورة {{surah}}). تُحفظ في السجل ولا تُحسب في تقدّم المقرر.",
+    );
+    expect(lookup(ar, "liveSession.courseSurah")).toBe("المقرر: سورة {{surah}}");
+    expect(lookup(ar, "mushaf.navigator.courseSurah")).toBe("سورة المقرر: {{surah}}");
+  });
+});

@@ -856,7 +856,8 @@
       "searchHizb": "بحث عن حزب…",
       "searchPage": "بحث عن صفحة…",
       "shortcutMac": "نصيحة: ⌘K لفتح لوحة الانتقال.",
-      "shortcutWin": "نصيحة: Ctrl+K لفتح لوحة الانتقال."
+      "shortcutWin": "نصيحة: Ctrl+K لفتح لوحة الانتقال.",
+      "courseSurah": "سورة المقرر: {{surah}}"
     },
     "menuNavigationZone": "منطقة قائمة التنقل في المصحف",
     "loading": "جارٍ تحميل الصفحة...",
@@ -1280,6 +1281,10 @@
     "room": "سلسلة الحلقات",
     "session": "الحلقة",
     "surahSearch": "بحث عن سورة…",
+    "courseSurah": "سورة المقرر",
+    "courseSurahMark": "المقرر",
+    "outsideCourse": "هذه التلاوة خارج سورة المقرر (سورة {{surah}}). تُحفظ في السجل ولا تُحسب في تقدّم المقرر.",
+    "backToCourseSurah": "العودة إلى سورة المقرر",
     "dateFrom": "من تاريخ",
     "dateTo": "إلى تاريخ",
     "date": "التاريخ",
@@ -1407,6 +1412,7 @@
     "reopenKeepGrade": "إعادة فتح مع الإبقاء على التقييم",
     "reopenClearGrade": "إعادة فتح ومسح التقييم",
     "adHocTitle": "إعطاء الميكروفون — حدّد السورة والآية",
+    "courseSurah": "المقرر: سورة {{surah}}",
     "statusSkipped": "متخطاة",
     "turnTypeLabel": "نوع الجولة",
     "yourGrade": "تقييمك",

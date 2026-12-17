@@ -824,7 +824,8 @@
       "searchHizb": "Search hizb…",
       "searchPage": "Search page…",
       "shortcutMac": "Tip: press ⌘K to open this navigator.",
-      "shortcutWin": "Tip: press Ctrl+K to open this navigator."
+      "shortcutWin": "Tip: press Ctrl+K to open this navigator.",
+      "courseSurah": "Course surah: {{surah}}"
     },
     "menuNavigationZone": "Quran Menu Navigation Zone",
     "loading": "Loading page...",
@@ -1248,6 +1249,10 @@
     "room": "Halaqah",
     "session": "Session",
     "surahSearch": "Search surah…",
+    "courseSurah": "Course surah",
+    "courseSurahMark": "Course",
+    "outsideCourse": "This recitation is outside the course surah (Surah {{surah}}). It is saved in the record and does not count towards course progress.",
+    "backToCourseSurah": "Back to the course surah",
     "dateFrom": "From date",
     "dateTo": "To date",
     "date": "Date",
@@ -1375,6 +1380,7 @@
     "reopenKeepGrade": "Reopen — keep grade",
     "reopenClearGrade": "Reopen — clear grade",
     "adHocTitle": "Give mic — set surah and ayah",
+    "courseSurah": "Course: Surah {{surah}}",
     "statusSkipped": "Skipped",
     "turnTypeLabel": "Turn type",
     "yourGrade": "Your grade",
