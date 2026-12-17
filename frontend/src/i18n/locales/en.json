@@ -3240,7 +3240,7 @@
       "noneYet": "No places yet."
     },
     "errors": {
-      "course_overlap": "These dates overlap another course. To run several courses at once, the super admin turns on \"Parallel courses\" in \"Course settings\".",
+      "course_overlap": "These dates overlap another course. Open registration after the earlier course ends.",
       "course_read_only": "The course is finished or archived, so it is read-only.",
       "registration_order": "Registration must close after it opens.",
       "teaching_order": "Teaching must end after it starts.",
@@ -3290,7 +3290,7 @@
       "year_required": "Pick the academic year.",
       "two_seats_in_year": "Not possible: a student would hold two seats in the same year.",
       "series_not_approved": "This series is not approved yet, so no student can be added.",
-      "app_settings_required": "Only the super admin changes parallel courses.",
+      "app_settings_required": "Only the super admin changes the number of courses a year.",
       "invalid_setting": "Invalid setting value.",
       "teacher_time_clash": "This time clashes with another series of the same teacher.",
       "teacher_course_limit": "The teacher has reached the number of courses allowed for this year.",
@@ -3301,7 +3301,8 @@
       "year_not_found": "This year was not found. Reload the page and try again.",
       "year_has_course": "This year already has its course. Each year has one course.",
       "surah_required": "Choose the course surah.",
-      "invalid_surah": "Invalid surah. Choose one from the list."
+      "invalid_surah": "Invalid surah. Choose one from the list.",
+      "several_courses_in_year": "Cannot switch to one course: a year holds more than one. Archive the finished ones first."
     },
     "inPerson": {
       "at": "In-person session at: {{place}}",
@@ -3313,9 +3314,9 @@
     },
     "choose": {
       "title": "Choose your series",
-      "description": "Pick the series that suits you among the series of the open courses.",
-      "noCourse": "No open course",
-      "noCourseHint": "The series will appear here once the course is published.",
+      "description": "Choose the series that suits you.",
+      "noCourse": "This year's course is not open yet",
+      "noCourseHint": "The series will appear here when it opens.",
       "mine": "Your series",
       "others": "Other series",
       "all": "Series of the course",
@@ -3340,7 +3341,7 @@
       "noMatchHint": "Change or clear the filters to see every series.",
       "closedNoSeries": "Registration has closed",
       "closedNoSeriesHint": "You have no series. For late registration, contact the administration or a teachers' supervisor.",
-      "oneSeries": "Each student has one series in one course per academic year. You can move to another series or leave while registration is open.",
+      "oneSeries": "Each student has one series in the academic year. You can move to another series or leave while registration is open.",
       "emailRequired": "You cannot subscribe before verifying your university e-mail.",
       "emailRequiredLink": "Finish verification",
       "institutionRequired": "Choose your institution in your profile before joining a series.",
@@ -3450,6 +3451,8 @@
     "years": {
       "heading": "Academic year {{name}}",
       "totals": "Courses: {{courses}} · Series: {{series}} · Seats taken: {{enrolled}}",
+      "totalsOne": "Series: {{series}} · Seats taken: {{enrolled}}",
+      "setupNext": "Set up next year",
       "noYear": "No year",
       "actions": "Year actions",
       "copy": "Copy the year to a new year",
@@ -3467,9 +3470,13 @@
       "archive": "Archive the finished courses",
       "archiveConfirm": "Archive every finished course of {{name}}? Courses that have not finished stay as they are.",
       "archiveDone": "Archived: {{archived}} · Not finished, left: {{skipped}}",
+      "archiveOne": "Archive the year's course",
+      "archiveOneConfirm": "Archive {{course}} of {{name}}? It stays in this list for reference.",
+      "archiveOneDone": "The year's course was archived.",
       "rename": "Rename",
       "renameLabel": "Year's name",
       "renameDone": "The year was renamed in every course.",
+      "renameDoneOne": "The year was renamed.",
       "merge": "Merge into another year",
       "mergeInto": "Year that receives the courses",
       "mergeConfirm": "Every course of {{from}} moves to {{into}} and {{from}} is deleted. Continue?",
@@ -3512,7 +3519,12 @@
       "readOnly": "The super admin and platform staff change these settings.",
       "save": "Save settings",
       "saved": "Settings saved.",
-      "approvedNow": "Saved. Series approved now: {{n}}."
+      "approvedNow": "Saved. Series approved now: {{n}}.",
+      "perYear": "Courses per year",
+      "perYearOne": "One course: one surah for all students in the academic year",
+      "perYearSeveral": "Several courses: each has its surah, and the student picks one",
+      "severalRefused": "Cannot switch to one course: {{years}}. Archive the finished ones first.",
+      "severalYear": "{{year}} holds more than one ({{courses}})"
     },
     "refusal": {
       "timeClashOwn": "This time clashes with your series “{{series}}” in “{{course}}”.",
@@ -3549,7 +3561,7 @@
       "subtitle": "The teachers' series in the academic year: course, time, seats and approval state.",
       "year": "Academic year {{name}}",
       "yearLabel": "Academic year",
-      "noYear": "No academic year with open courses now.",
+      "noYear": "This year's course is not open yet.",
       "filterLabel": "Filter the teachers' series",
       "allCourses": "All courses",
       "pendingOnly": "Waiting for approval",
@@ -3559,6 +3571,7 @@
       "pendingCount": "Waiting for approval: {{count}}",
       "returnedCount": "Returned for changes: {{count}}",
       "coursesCount": "Courses: {{count}}",
+      "seriesCount": "Series: {{count}}",
       "supervisor": "Supervisor: {{name}}",
       "noSupervisor": "No supervisor",
       "teacherNone": "No series this year.",
@@ -3570,6 +3583,9 @@
     },
     "courseTitle": "{{course}} course",
     "courseTitleWithYear": "{{course}} course · {{year}}",
+    "oneCourse": {
+      "ayahs": "{{n}} ayahs"
+    },
     "setup": {
       "title": "Set up the year's course",
       "titleSeveral": "Set up a course",

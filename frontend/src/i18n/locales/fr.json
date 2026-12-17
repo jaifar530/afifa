@@ -3240,7 +3240,7 @@
       "noneYet": "Aucun lieu."
     },
     "errors": {
-      "course_overlap": "Ces dates chevauchent un autre cursus. Pour plusieurs cursus en même temps, l'administratrice principale active « Cursus parallèles » dans « Réglages des cursus ».",
+      "course_overlap": "Ces dates chevauchent un autre cursus. Ouvrez les inscriptions après la fin du cursus précédent.",
       "course_read_only": "Le cursus est terminé ou archivé : lecture seule.",
       "registration_order": "Les inscriptions doivent fermer après leur ouverture.",
       "teaching_order": "L'enseignement doit finir après son début.",
@@ -3290,7 +3290,7 @@
       "year_required": "Choisissez l'année.",
       "two_seats_in_year": "Impossible : une étudiante aurait deux places la même année.",
       "series_not_approved": "Cette série n'est pas encore validée ; aucune étudiante ne peut y être ajoutée.",
-      "app_settings_required": "Seule l'administratrice principale modifie les cursus parallèles.",
+      "app_settings_required": "Seule l'administratrice principale modifie le nombre de cursus par année.",
       "invalid_setting": "Valeur de réglage invalide.",
       "teacher_time_clash": "Cet horaire chevauche une autre série de la même enseignante.",
       "teacher_course_limit": "L'enseignante a atteint le nombre de cours autorisé pour cette année.",
@@ -3301,7 +3301,8 @@
       "year_not_found": "Année introuvable. Rechargez la page puis réessayez.",
       "year_has_course": "Cette année a déjà son cours. Chaque année a un seul cours.",
       "surah_required": "Choisissez la sourate du cours.",
-      "invalid_surah": "Sourate invalide. Choisissez-en une dans la liste."
+      "invalid_surah": "Sourate invalide. Choisissez-en une dans la liste.",
+      "several_courses_in_year": "Impossible de passer à un seul cursus : une année en compte plusieurs. Archivez d'abord ceux qui sont terminés."
     },
     "inPerson": {
       "at": "Séance en présentiel : {{place}}",
@@ -3313,9 +3314,9 @@
     },
     "choose": {
       "title": "Choisir ma série",
-      "description": "Choisissez la série qui vous convient parmi celles des cursus ouverts.",
-      "noCourse": "Aucun cursus ouvert",
-      "noCourseHint": "Les séries apparaîtront ici une fois le cursus publié.",
+      "description": "Choisissez la série qui vous convient.",
+      "noCourse": "Le cursus de cette année n'est pas encore ouvert",
+      "noCourseHint": "Les séries apparaîtront ici à son ouverture.",
       "mine": "Votre série",
       "others": "Autres séries",
       "all": "Séries du cursus",
@@ -3340,7 +3341,7 @@
       "noMatchHint": "Modifiez ou effacez les filtres pour tout voir.",
       "closedNoSeries": "Les inscriptions sont closes",
       "closedNoSeriesHint": "Vous n'avez pas de série. Pour une inscription tardive, contactez l'administration ou une superviseure des enseignantes.",
-      "oneSeries": "Chaque étudiante a une seule série dans un seul cursus par année. Vous pouvez changer de série ou la quitter tant que les inscriptions sont ouvertes.",
+      "oneSeries": "Chaque étudiante a une seule série par année universitaire. Vous pouvez changer de série ou la quitter tant que les inscriptions sont ouvertes.",
       "emailRequired": "Vous ne pouvez pas vous inscrire avant d'avoir vérifié votre e-mail universitaire.",
       "emailRequiredLink": "Terminer la vérification",
       "institutionRequired": "Choisissez votre établissement dans votre profil avant de rejoindre une série.",
@@ -3450,6 +3451,8 @@
     "years": {
       "heading": "Année {{name}}",
       "totals": "Cursus : {{courses}} · Séries : {{series}} · Places prises : {{enrolled}}",
+      "totalsOne": "Séries : {{series}} · Places prises : {{enrolled}}",
+      "setupNext": "Préparer l'année suivante",
       "noYear": "Sans année",
       "actions": "Actions de l'année",
       "copy": "Copier l'année vers une nouvelle année",
@@ -3467,9 +3470,13 @@
       "archive": "Archiver les cursus terminés",
       "archiveConfirm": "Archiver tous les cursus terminés de {{name}} ? Les cursus non terminés restent inchangés.",
       "archiveDone": "Archivés : {{archived}} · Non terminés, laissés : {{skipped}}",
+      "archiveOne": "Archiver le cursus de l'année",
+      "archiveOneConfirm": "Archiver {{course}} de l'année {{name}} ? Il reste consultable dans cette liste.",
+      "archiveOneDone": "Le cursus de l'année a été archivé.",
       "rename": "Renommer",
       "renameLabel": "Nom de l'année",
       "renameDone": "L'année a été renommée dans tous ses cursus.",
+      "renameDoneOne": "L'année a été renommée.",
       "merge": "Fusionner dans une autre année",
       "mergeInto": "Année qui reçoit les cursus",
       "mergeConfirm": "Tous les cursus de {{from}} passent à {{into}} et {{from}} est supprimée. Continuer ?",
@@ -3512,7 +3519,12 @@
       "readOnly": "L'administratrice principale et l'équipe de la plateforme modifient ces réglages.",
       "save": "Enregistrer",
       "saved": "Réglages enregistrés.",
-      "approvedNow": "Enregistré. Séries validées maintenant : {{n}}."
+      "approvedNow": "Enregistré. Séries validées maintenant : {{n}}.",
+      "perYear": "Cursus par année",
+      "perYearOne": "Un cursus : une sourate pour toutes les étudiantes de l'année universitaire",
+      "perYearSeveral": "Plusieurs cursus : chacun a sa sourate, et l'étudiante en choisit un",
+      "severalRefused": "Impossible de passer à un seul cursus : {{years}}. Archivez d'abord ceux qui sont terminés.",
+      "severalYear": "l'année {{year}} en compte plusieurs ({{courses}})"
     },
     "refusal": {
       "timeClashOwn": "Cet horaire chevauche votre série « {{series}} » dans « {{course}} ».",
@@ -3549,7 +3561,7 @@
       "subtitle": "Les séries des enseignantes pour l'année universitaire : cours, horaire, places et état d'approbation.",
       "year": "Année universitaire {{name}}",
       "yearLabel": "Année universitaire",
-      "noYear": "Aucune année universitaire avec des cours ouverts actuellement.",
+      "noYear": "Le cursus de cette année n'est pas encore ouvert.",
       "filterLabel": "Filtrer les séries des enseignantes",
       "allCourses": "Tous les cours",
       "pendingOnly": "En attente d'approbation",
@@ -3559,6 +3571,7 @@
       "pendingCount": "En attente d'approbation : {{count}}",
       "returnedCount": "Renvoyées pour modification : {{count}}",
       "coursesCount": "Cours : {{count}}",
+      "seriesCount": "Séries : {{count}}",
       "supervisor": "Superviseure : {{name}}",
       "noSupervisor": "Sans superviseure",
       "teacherNone": "Aucune série cette année.",
@@ -3570,6 +3583,9 @@
     },
     "courseTitle": "Cours {{course}}",
     "courseTitleWithYear": "Cours {{course}} · {{year}}",
+    "oneCourse": {
+      "ayahs": "{{n}} versets"
+    },
     "setup": {
       "title": "Préparer le cours de l'année",
       "titleSeveral": "Préparer un cours",

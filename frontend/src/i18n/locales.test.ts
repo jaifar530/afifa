@@ -1023,3 +1023,74 @@ describe("AF-049 W1 strings (the set-up wizard and the سورة of a مقرر)",
     expect(lookup(ar, "courses.admin.startSetup")).toBe("ابدئي إعداد مقرر العام");
   });
 });
+
+describe("AF-049 W2 strings (one مقرر everywhere)", () => {
+  const added = [
+    ...["perYear", "perYearOne", "perYearSeveral", "severalRefused", "severalYear"].map((k) => `courses.settings.${k}`),
+    ...["totalsOne", "setupNext", "archiveOne", "archiveOneConfirm", "archiveOneDone", "renameDoneOne"].map((k) => `courses.years.${k}`),
+    "courses.overview.seriesCount",
+    "courses.oneCourse.ayahs",
+    "courses.errors.several_courses_in_year",
+  ];
+  const reworded = [
+    "courses.choose.description",
+    "courses.choose.oneSeries",
+    "courses.choose.noCourse",
+    "courses.choose.noCourseHint",
+    "courses.overview.noYear",
+    "courses.errors.course_overlap",
+    "courses.errors.app_settings_required",
+  ];
+  const holes = (s: string) => [...s.matchAll(/{{(\w+)}}/g)].map((m) => m[1]).sort();
+
+  it("has every new and reworded key in Arabic, English and French, with the same placeholders", () => {
+    for (const key of [...added, ...reworded]) {
+      const want = holes(String(lookup(ar, key)));
+      for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+        expect(holes(String(value)), `${lang}: ${key}`).toEqual(want);
+      }
+    }
+  });
+
+  it("keeps the refusals free of placeholders (some screens show them through t(key) alone)", () => {
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const code of ["several_courses_in_year", "course_overlap", "app_settings_required"]) {
+        expect(String(lookup(dict, `courses.errors.${code}`)), `${lang}: ${code}`).not.toContain("{{");
+      }
+    }
+  });
+
+  it("takes the plan's Arabic (4.4, 5.4) word for word", () => {
+    expect(lookup(ar, "courses.settings.perYear")).toBe("عدد المقررات في العام");
+    expect(lookup(ar, "courses.settings.perYearOne")).toBe("مقرر واحد: سورة واحدة لكل الطالبات في العام الدراسي");
+    expect(lookup(ar, "courses.settings.perYearSeveral")).toBe("عدة مقررات: لكل مقرر سورته، وتختار الطالبة أحدها");
+    expect(lookup(ar, "courses.years.setupNext")).toBe("إعداد العام القادم");
+    expect(lookup(ar, "courses.years.archiveOne")).toBe("أرشفة مقرر العام");
+    expect(lookup(ar, "courses.years.totalsOne")).toBe("السلاسل: {{series}} · المقاعد المشغولة: {{enrolled}}");
+    expect(lookup(ar, "courses.choose.description")).toBe("اختاري سلسلة الحلقات التي تناسبكِ.");
+    expect(lookup(ar, "courses.choose.oneSeries")).toBe(
+      "لكل طالبة سلسلة واحدة في العام الدراسي. يمكنكِ الانتقال إلى سلسلة أخرى أو المغادرة ما دامت فترة التسجيل مفتوحة.",
+    );
+    expect(lookup(ar, "courses.choose.noCourse")).toBe("لم يُفتح مقرر هذا العام بعد");
+    expect(lookup(ar, "courses.choose.noCourseHint")).toBe("ستظهر سلاسل الحلقات هنا عند فتحه.");
+    expect(lookup(ar, "courses.overview.noYear")).toBe("لم يُفتح مقرر هذا العام بعد.");
+    expect(lookup(ar, "courses.overview.seriesCount")).toBe("السلاسل: {{count}}");
+    expect(lookup(ar, "courses.oneCourse.ayahs")).toBe("عدد آياتها {{n}}");
+    // The whole refusal for one year reads as the plan's 5.4 text.
+    const year = String(lookup(ar, "courses.settings.severalYear"))
+      .replace("{{year}}", "١٤٤٨هـ")
+      .replace("{{courses}}", "سورة مريم، سورة الحج");
+    expect(String(lookup(ar, "courses.settings.severalRefused")).replace("{{years}}", year)).toBe(
+      "لا يمكن التحويل إلى مقرر واحد: في العام ١٤٤٨هـ أكثر من مقرر (سورة مريم، سورة الحج). أرشفي ما انتهى منها أولًا.",
+    );
+  });
+
+  it("no longer names «المقررات المتوازية» in a refusal, and speaks of one مقرر a year on the student's page", () => {
+    for (const code of ["course_overlap", "app_settings_required"])
+      expect(String(lookup(ar, `courses.errors.${code}`)), code).not.toContain("المتوازية");
+    for (const key of ["courses.choose.description", "courses.choose.oneSeries", "courses.choose.noCourse", "courses.overview.noYear"])
+      expect(String(lookup(ar, key)), key).not.toMatch(/المقررات|مقررات/);
+  });
+});

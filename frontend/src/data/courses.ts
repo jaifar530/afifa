@@ -411,6 +411,8 @@ const ERROR_CODES = new Set([
   "year_has_course",
   "surah_required",
   "invalid_surah",
+  // AF-049 W2: the setting turned to one while a year holds two (D19).
+  "several_courses_in_year",
 ]);
 
 /** The code of an API refusal (`{"error": code, "code": code, …}`), else null. */
@@ -448,7 +450,27 @@ export function courseErrorText(
   const count = data.count;
   if (key.endsWith(".two_seats_in_year") && typeof count === "number")
     return `${t(key)} ${t("courses.years.twoSeatsCount", { n: count })}`;
+  // AF-049 W2 (D19): the years that hold two and their مقررات, from `years`.
+  if (key.endsWith(".several_courses_in_year")) {
+    const years = severalYearsList(t, data.years);
+    if (years) return t("courses.settings.severalRefused", { years });
+  }
   return t(key);
+}
+
+/** «في العام ١٤٤٨هـ أكثر من مقرر (سورة مريم، سورة الحج)» per year of a
+ * `several_courses_in_year` refusal (`years: [{id, name, courses: [name_ar]}]`),
+ * joined by «؛ »; null when the answer carries no usable list. */
+function severalYearsList(t: (key: string, opts?: Record<string, unknown>) => string, years: unknown): string | null {
+  if (!Array.isArray(years)) return null;
+  const parts = years.flatMap((y) => {
+    if (!y || typeof y !== "object") return [];
+    const { name, courses } = y as { name?: unknown; courses?: unknown };
+    if (typeof name !== "string" || !name) return [];
+    const names = Array.isArray(courses) ? courses.filter((c): c is string => typeof c === "string" && c.length > 0) : [];
+    return [t("courses.settings.severalYear", { year: name, courses: names.length > 0 ? names.join("، ") : "—" })];
+  });
+  return parts.length > 0 ? parts.join("؛ ") : null;
 }
 
 /**
