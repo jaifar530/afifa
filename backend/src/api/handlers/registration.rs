@@ -24,6 +24,10 @@
 //!   the مقرر of her seat among the open ones, else the current one. The
 //!   answer adds `other_seat` (her seat in another مقرر of the same year) and
 //!   `can_move_here` (both windows open and she may switch).
+//!
+//!   AF-049 (plan 4.2): under one مقرر a year (`courses.parallel` off) with
+//!   two or more open, a student with no seat among them gets the one whose
+//!   registration is open now, else the next to open, else the first.
 //! - `GET /api/courses/{id}/series-choice` (AF-046): the same answer for one
 //!   open مقرر (`404` for a مقرر that is not open).
 //! - `POST /api/series/{id}/subscribe` → `201` (students): D12, D15.
@@ -474,8 +478,27 @@ async fn choice_course(
         if let Some(c) = open.iter().find(|c| mine.contains(&c.id)) {
             return Ok(Ok(Some(c.clone())));
         }
+        if !courses::settings::parallel(db).await? {
+            if let Some(c) = preferred_without_seat(&open, now) {
+                return Ok(Ok(Some(c.clone())));
+            }
+        }
     }
     Ok(Ok(open.into_iter().next()))
+}
+
+/// AF-049 (plan 4.2, contract 4): under one مقرر a year, for a student with
+/// no seat among the open مقررات: the one whose registration is open now,
+/// else the next to open (the earliest opening still to come). `None`: the
+/// caller takes the first in the open order, as before.
+pub fn preferred_without_seat(open: &[Course], now: DateTime<Utc>) -> Option<&Course> {
+    open.iter()
+        .find(|c| registration::window(c, now) == Window::Open)
+        .or_else(|| {
+            open.iter()
+                .filter(|c| courses::course_state(c, now) == courses::CourseState::Preparing)
+                .min_by_key(|c| c.registration_opens_at)
+        })
 }
 
 /// The answer of the page for `user` at `now` for `course` (pure assembly

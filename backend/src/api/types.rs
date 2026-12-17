@@ -444,7 +444,7 @@ pub struct RecitationPublic {
     pub plan_status: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct GradeCounts {
     pub excellent: i64,
     pub good: i64,
@@ -482,6 +482,39 @@ pub struct StudentProgressResponse {
     pub recent_recitations: i64,
     pub last_recitation_date: Option<DateTime<Utc>>,
     pub streak_days: i32,
+    /// AF-049 (contract 5): her progress in the سورة of her مقرر of this
+    /// year, or null (no approved seat). The keys above keep their meaning
+    /// (the whole Quran, all time).
+    pub course_focus: Option<CourseFocus>,
+}
+
+/// AF-049 (contract 5, plan 4.3): `course_focus` of the progress answer,
+/// built by `courses::focus`. `surah` and every figure are null when the
+/// مقرر has no سورة; `furthest_ayah`, `last_grade` and `last_recited_at` are
+/// null while nothing is counted.
+#[derive(Debug, Serialize)]
+pub struct CourseFocus {
+    pub course_id: Uuid,
+    pub course_name: String,
+    /// The year's display name.
+    pub academic_year: String,
+    /// The state words of the open list (`draft`, `preparing`,
+    /// `registration`, `running`, `finished`, `archived`).
+    pub state: &'static str,
+    /// Her series (the seat's room).
+    pub room_id: Option<Uuid>,
+    pub room_name: Option<String>,
+    pub surah: Option<i16>,
+    pub ayahs_total: Option<i32>,
+    pub ayahs_covered: Option<i32>,
+    pub furthest_ayah: Option<i32>,
+    /// Counted rows: of the مقرر's سورة, in its series, graded or completed.
+    pub recitations: Option<i64>,
+    pub grades: Option<GradeCounts>,
+    pub last_grade: Option<String>,
+    pub last_recited_at: Option<DateTime<Utc>>,
+    /// Her rows of other سور in the مقرر's series (any status but planned).
+    pub other_recitations: Option<i64>,
 }
 
 /// Persisted freehand stroke for a live session (`session_strokes`).

@@ -16,6 +16,7 @@
 
 pub mod approval;
 pub mod emails;
+pub mod focus;
 pub mod one_course;
 pub mod registration;
 pub mod requests;

@@ -1218,8 +1218,18 @@ pub async fn student_progress(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let set: HashSet<NaiveDate> = date_rows.into_iter().collect();
-    let today = Utc::now().date_naive();
+    let now = Utc::now();
+    let today = now.date_naive();
     let streak_days = compute_streak(&set, today);
+    // AF-049 (contract 5): her progress in the سورة of her مقرر, under the
+    // same record scope as the keys above.
+    let course_focus =
+        crate::courses::focus::course_focus(&state.db, auth.actor(), student_id, now)
+            .await
+            .map_err(|e| {
+                tracing::error!(error = %e, "student progress: course focus");
+                StatusCode::INTERNAL_SERVER_ERROR
+            })?;
     Ok(Json(StudentProgressResponse {
         student_name,
         total_recitations,
@@ -1234,5 +1244,6 @@ pub async fn student_progress(
         recent_recitations,
         last_recitation_date,
         streak_days,
+        course_focus,
     }))
 }
