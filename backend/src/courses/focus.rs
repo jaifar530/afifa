@@ -14,6 +14,15 @@
 //!   never count.
 //! - The viewer's record scope applies to every count, as on the rest of the
 //!   address ([`authz::record_scope_sql`]).
+//!
+//! Phase B3 reuses the same rule for lists, one query for many students:
+//! - [`surah_totals`] (A4): the مقرر's figures over its seated students
+//!   (`surah_students`, `surah_done`, `surah_average_percent`).
+//! - [`progress_of`] (S2): the furthest آية of each student in her مقرر's سورة,
+//!   for the مشرفة's page of an أميرة and the series' students memory.
+
+use std::collections::HashMap;
+use std::hash::Hash;
 
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
@@ -218,6 +227,158 @@ pub async fn course_focus(
     Ok(Some(focus))
 }
 
+// ------------------------------------------------------------- phase B3 (lists)
+
+/// The ranges of each key; a row without a range only makes its key known
+/// (a seated student with nothing counted yet).
+fn group_ranges<K: Eq + Hash>(
+    rows: impl IntoIterator<Item = (K, Option<(i32, i32)>)>,
+) -> HashMap<K, Vec<(i32, i32)>> {
+    let mut out: HashMap<K, Vec<(i32, i32)>> = HashMap::new();
+    for (k, range) in rows {
+        let ranges = out.entry(k).or_default();
+        if let Some(r) = range {
+            ranges.push(r);
+        }
+    }
+    out
+}
+
+/// A4: the figures of a مقرر's سورة over its seated students.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SurahTotals {
+    /// Students with an approved seat in the مقرر.
+    pub students: i64,
+    /// Of those, the ones whose covered آيات equal the سورة's.
+    pub done: i64,
+    /// The mean of each seated student's covered / total, in whole percent
+    /// (half up); `None` with no student.
+    pub average_percent: Option<i64>,
+}
+
+/// [`SurahTotals`] of the covered آيات of each seated student (`0` for one
+/// with nothing counted) in a سورة of `total` آيات.
+pub fn surah_totals_of(covered: &[i32], total: i32) -> SurahTotals {
+    let students = covered.len() as i64;
+    let done = covered.iter().filter(|c| **c >= total).count() as i64;
+    // Every student has the same total, so the mean of the shares is the sum
+    // of the covered آيات over students × total.
+    let sum: i64 = covered
+        .iter()
+        .map(|c| i64::from((*c).clamp(0, total)))
+        .sum();
+    let all = students * i64::from(total);
+    SurahTotals {
+        students,
+        done,
+        average_percent: (all > 0).then(|| (sum * 100 + all / 2) / all),
+    }
+}
+
+/// A4: [`SurahTotals`] of the مقرر `course_id` whose سورة is `surah`, or
+/// `None` when it has none. One query: the seated students (approved, any
+/// series of the مقرر) with their counted rows (D12: graded or completed, of
+/// the سورة, in the مقرر's series). Staff read it whole (no viewer scope).
+pub async fn surah_totals(
+    db: &PgPool,
+    course_id: Uuid,
+    surah: Option<i16>,
+) -> Result<Option<SurahTotals>, sqlx::Error> {
+    let (Some(surah), Some(total)) = (surah, super::surah::ayahs_total(surah)) else {
+        return Ok(None);
+    };
+    let rows: Vec<(Uuid, Option<i32>, Option<i32>)> = sqlx::query_as(&format!(
+        "SELECT s.student_id, rec.ayah_start, rec.ayah_end \
+         FROM (SELECT DISTINCT e.student_id FROM enrollments e JOIN rooms r ON r.id = e.room_id \
+               WHERE r.course_id = $1 AND e.status = 'approved') s \
+         LEFT JOIN recitations rec ON rec.student_id = s.student_id AND rec.surah = $2 AND {RECITED} \
+              AND rec.room_id IN (SELECT sr.id FROM rooms sr WHERE sr.course_id = $1)"
+    ))
+    .bind(course_id)
+    .bind(i32::from(surah))
+    .fetch_all(db)
+    .await?;
+    let by_student = group_ranges(rows.into_iter().map(|(s, a, b)| (s, a.zip(b))));
+    let covered: Vec<i32> = by_student
+        .values()
+        .map(|ranges| coverage(ranges, total).covered)
+        .collect();
+    Ok(Some(surah_totals_of(&covered, total)))
+}
+
+/// S2: one student's place in her مقرر's سورة.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SurahProgress {
+    /// The سورة's آيات (D15).
+    pub ayahs_total: i32,
+    /// What her counted rows cover; `furthest` is `None` while nothing is.
+    pub coverage: Coverage,
+}
+
+/// One row of [`progress_of`]: a pair, its سورة, and one counted range
+/// (none for a pair with nothing counted).
+#[derive(sqlx::FromRow)]
+struct PairRow {
+    student_id: Uuid,
+    course_id: Uuid,
+    surah: i16,
+    ayah_start: Option<i32>,
+    ayah_end: Option<i32>,
+}
+
+/// S2: [`SurahProgress`] of each `(student, مقرر)` pair whose مقرر has a
+/// سورة (pairs of a مقرر without one are absent), over her rows that
+/// `actor` may see ([`authz::record_scope_sql`], as [`course_focus`] does,
+/// so the same viewer reads the same figure on every page). One query.
+pub async fn progress_of(
+    db: &PgPool,
+    actor: authz::Actor,
+    pairs: &[(Uuid, Uuid)],
+) -> Result<HashMap<(Uuid, Uuid), SurahProgress>, sqlx::Error> {
+    let mut seen = std::collections::HashSet::new();
+    let pairs: Vec<(Uuid, Uuid)> = pairs.iter().copied().filter(|p| seen.insert(*p)).collect();
+    if pairs.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let students: Vec<Uuid> = pairs.iter().map(|p| p.0).collect();
+    let courses: Vec<Uuid> = pairs.iter().map(|p| p.1).collect();
+    // $1 students, $2 their مقررات, $3 the viewer's scope (NULL: none).
+    let scope = authz::record_scope_sql(actor, "rec.", "$3");
+    let rows: Vec<PairRow> = sqlx::query_as(&format!(
+        "SELECT p.student_id, p.course_id, c.surah, rec.ayah_start, rec.ayah_end \
+         FROM UNNEST($1::uuid[], $2::uuid[]) AS p(student_id, course_id) \
+         JOIN courses c ON c.id = p.course_id AND c.surah IS NOT NULL \
+         LEFT JOIN recitations rec ON rec.student_id = p.student_id AND rec.surah = c.surah AND {RECITED} \
+              AND rec.room_id IN (SELECT sr.id FROM rooms sr WHERE sr.course_id = p.course_id) AND {scope}"
+    ))
+    .bind(&students)
+    .bind(&courses)
+    .bind(authz::record_scope_param(actor))
+    .fetch_all(db)
+    .await?;
+    let mut totals: HashMap<(Uuid, Uuid), i32> = HashMap::new();
+    let by_pair = group_ranges(rows.into_iter().map(|r| {
+        let pair = (r.student_id, r.course_id);
+        if let Some(total) = super::surah::ayahs_total(Some(r.surah)) {
+            totals.insert(pair, total);
+        }
+        (pair, r.ayah_start.zip(r.ayah_end))
+    }));
+    Ok(by_pair
+        .into_iter()
+        .filter_map(|(pair, ranges)| {
+            let total = *totals.get(&pair)?;
+            Some((
+                pair,
+                SurahProgress {
+                    ayahs_total: total,
+                    coverage: coverage(&ranges, total),
+                },
+            ))
+        })
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -335,5 +496,56 @@ mod tests {
         assert_eq!(g.last_recited_at, Some(rows[4].created_at));
         let tie = [row(1, 1, Some("weak"), 0), row(2, 2, Some("good"), 0)];
         assert_eq!(figures(&tie, 30).last_grade.as_deref(), Some("good"));
+    }
+
+    #[test]
+    fn surah_totals_over_students() {
+        // No student: nothing done, no average.
+        assert_eq!(
+            surah_totals_of(&[], 30),
+            SurahTotals {
+                students: 0,
+                done: 0,
+                average_percent: None
+            }
+        );
+        // One complete, one at 12 of 30: (100% + 40%) / 2.
+        assert_eq!(
+            surah_totals_of(&[30, 12], 30),
+            SurahTotals {
+                students: 2,
+                done: 1,
+                average_percent: Some(70)
+            }
+        );
+        // A student with nothing counted is 0%.
+        assert_eq!(
+            surah_totals_of(&[0, 0, 30], 30),
+            SurahTotals {
+                students: 3,
+                done: 1,
+                average_percent: Some(33)
+            }
+        );
+        // Half up: 1 of 8 is 12.5% → 13; 1 of 3 is 33.3% → 33; 2 of 3 → 67.
+        assert_eq!(surah_totals_of(&[1], 8).average_percent, Some(13));
+        assert_eq!(surah_totals_of(&[1], 3).average_percent, Some(33));
+        assert_eq!(surah_totals_of(&[2], 3).average_percent, Some(67));
+        assert_eq!(surah_totals_of(&[0], 30).average_percent, Some(0));
+    }
+
+    #[test]
+    fn ranges_grouped_per_key() {
+        let g = group_ranges([
+            ("a", Some((1, 5))),
+            ("b", None),
+            ("a", Some((3, 9))),
+            ("c", Some((2, 2))),
+        ]);
+        assert_eq!(g.len(), 3);
+        assert_eq!(g["a"], vec![(1, 5), (3, 9)]);
+        assert!(g["b"].is_empty());
+        assert_eq!(coverage(&g["a"], 30).covered, 9);
+        assert_eq!(coverage(&g["b"], 30).furthest, None);
     }
 }

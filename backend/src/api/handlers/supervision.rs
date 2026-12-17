@@ -673,6 +673,20 @@ pub struct TeacherStudent {
     /// Her last record in this teacher's halaqat (or without a halaqah,
     /// graded by this teacher).
     pub last_recitation_at: Option<DateTime<Utc>>,
+    /// AF-049 phase B3 (S2): the مقرر of her approved seat in one of this
+    /// teacher's course series (published; among several, the D16 order:
+    /// not archived first, then teaching starts latest). Not answered.
+    #[serde(skip)]
+    pub surah_course_id: Option<Uuid>,
+    /// The highest آية of that مقرر's سورة her graded or completed
+    /// recitations in its series cover (D12; the viewer's record scope, as
+    /// `course_focus`); null while nothing is counted, and without such a
+    /// seat or a سورة.
+    #[sqlx(skip)]
+    pub surah_furthest_ayah: Option<i32>,
+    /// The آيات of that سورة; null without such a seat or a سورة.
+    #[sqlx(skip)]
+    pub surah_ayahs_total: Option<i32>,
 }
 
 /// `GET /api/supervision/teachers/{id}/students`.
@@ -696,7 +710,12 @@ pub async fn teacher_students(
           WHERE sa.student_id = u.id AND r.teacher_id = $1 AND s.status::text = 'completed') AS attendance_rate, \
          (SELECT MAX(rec.created_at) FROM recitations rec \
           WHERE rec.student_id = u.id AND (rec.room_id IN (SELECT r.id FROM rooms r WHERE r.teacher_id = $1) \
-                OR (rec.room_id IS NULL AND rec.teacher_id = $1))) AS last_recitation_at \
+                OR (rec.room_id IS NULL AND rec.teacher_id = $1))) AS last_recitation_at, \
+         (SELECT c.id FROM enrollments e INNER JOIN rooms r ON r.id = e.room_id \
+          INNER JOIN courses c ON c.id = r.course_id \
+          WHERE e.student_id = u.id AND r.teacher_id = $1 AND e.status = 'approved' AND c.published_at IS NOT NULL \
+          ORDER BY (c.archived_at IS NULL) DESC, c.teaching_starts_on DESC, c.registration_opens_at DESC, \
+          e.enrolled_at DESC, c.id LIMIT 1) AS surah_course_id \
          FROM users u \
          WHERE u.role = 'student'::user_role AND {of_teacher} \
          ORDER BY u.name, u.id",
@@ -710,6 +729,24 @@ pub async fn teacher_students(
         tracing::error!(error = %e, "supervision teacher students");
         StatusCode::INTERNAL_SERVER_ERROR
     })?;
+    // AF-049 phase B3 (S2): her place in her مقرر's سورة, one query for all.
+    let pairs: Vec<(Uuid, Uuid)> = rows
+        .iter()
+        .filter_map(|r| r.surah_course_id.map(|c| (r.id, c)))
+        .collect();
+    let progress = crate::courses::focus::progress_of(&state.db, auth.actor(), &pairs)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "supervision teacher students: surah progress");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+    let mut rows = rows;
+    for r in &mut rows {
+        if let Some(p) = r.surah_course_id.and_then(|c| progress.get(&(r.id, c))) {
+            r.surah_furthest_ayah = p.coverage.furthest;
+            r.surah_ayahs_total = Some(p.ayahs_total);
+        }
+    }
     Ok(Json(rows))
 }
 

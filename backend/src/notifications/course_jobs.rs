@@ -27,6 +27,14 @@
 //! - **Stale change requests (fix pass 2, finding 7):** a pending request
 //!   whose حلقة started or whose مقرر finished becomes `expired`.
 //!
+//! - **Next year's set-up (AF-049 phase B3, WZ4):** from
+//!   [`NEXT_YEAR_NOTICE_DAYS`] days before the last teaching day of a
+//!   published مقرر (its zone's date) to that day, one in-app entry
+//!   («حان وقت إعداد مقرر العام القادم») for every admin and مشرفة المنصة,
+//!   once per مقرر and user. Not for an archived مقرر, nor when another
+//!   year already has a newer non-archived مقرر (one whose teaching starts
+//!   later, a draft too). No e-mail.
+//!
 //! E-mail stages claim their `reminder_claims` row first (B6) in the
 //! transaction that queues, so a job that runs twice sends once; they run
 //! only while e-mail is on (a stage is not burnt while it is off). In-app
@@ -68,6 +76,9 @@ pub const ONLINE_BEFORE_MINUTES: i64 = 60;
 /// Fix pass 1 (finding 3): the أميرة's attendance e-mail is sent only for
 /// حلقات that ended within this many days.
 pub const TEACHER_MAIL_DAYS: i64 = 2;
+/// AF-049 phase B3 (WZ4): the set-up notice goes this many days before the
+/// last teaching day (course zone).
+pub const NEXT_YEAR_NOTICE_DAYS: i64 = 30;
 
 /// What one run did (printed by `run-jobs`).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +92,8 @@ pub struct CourseJobCounts {
     pub notice_in_app: usize,
     /// Fix pass 2 (finding 7): pending change requests closed as `expired`.
     pub requests_expired: usize,
+    /// AF-049 phase B3 (WZ4): next year's set-up entries written.
+    pub next_year_in_app: usize,
 }
 
 pub async fn run(pool: &PgPool, config: &AppConfig, now: DateTime<Utc>) -> Result<CourseJobCounts, sqlx::Error> {
@@ -105,7 +118,89 @@ pub async fn run_with_cap(
     }
     supervisor_notices(pool, config, now, cap, &mut c).await?;
     c.requests_expired = crate::courses::requests::expire_stale(pool, now).await?;
+    c.next_year_in_app = next_year_notices(pool, now).await?;
     Ok(c)
+}
+
+// ---------------------------------------------------------------------------
+// Next year's set-up (AF-049 phase B3, WZ4)
+// ---------------------------------------------------------------------------
+
+#[derive(sqlx::FromRow)]
+struct NextYearRow {
+    id: Uuid,
+    name_ar: String,
+    academic_year: String,
+    surah: Option<i16>,
+    timezone: String,
+    teaching_ends_on: NaiveDate,
+}
+
+/// WZ4: is `today` (the course zone's date) inside the notice's window, from
+/// [`NEXT_YEAR_NOTICE_DAYS`] days before the last teaching day to that day?
+pub fn next_year_notice_due(today: NaiveDate, teaching_ends_on: NaiveDate) -> bool {
+    today >= teaching_ends_on - Duration::days(NEXT_YEAR_NOTICE_DAYS) && today <= teaching_ends_on
+}
+
+/// WZ4: one entry per due مقرر for every admin and مشرفة المنصة who does not
+/// hold it yet ([`in_app::notify_each`] with the key `course_next_year:<id>`,
+/// so a run every ten minutes writes it once and a read entry stays read).
+async fn next_year_notices(pool: &PgPool, now: DateTime<Utc>) -> Result<usize, sqlx::Error> {
+    // The SQL window is a day wider on each side; the zone's date decides.
+    let rows: Vec<NextYearRow> = sqlx::query_as(
+        "SELECT c.id, c.name_ar, c.academic_year, c.surah, c.timezone, c.teaching_ends_on FROM courses c \
+         WHERE c.published_at IS NOT NULL AND c.archived_at IS NULL \
+         AND c.teaching_ends_on >= ($1::timestamptz AT TIME ZONE 'UTC')::date - 1 \
+         AND c.teaching_ends_on <= ($1::timestamptz AT TIME ZONE 'UTC')::date + $2::int + 1 \
+         AND NOT EXISTS (SELECT 1 FROM courses n WHERE n.archived_at IS NULL \
+             AND n.academic_year_id <> c.academic_year_id AND n.teaching_starts_on > c.teaching_starts_on) \
+         ORDER BY c.teaching_ends_on, c.id",
+    )
+    .bind(now)
+    .bind(NEXT_YEAR_NOTICE_DAYS as i32)
+    .fetch_all(pool)
+    .await?;
+    let due: Vec<NextYearRow> = rows
+        .into_iter()
+        .filter(|r| {
+            next_year_notice_due(
+                rules::local_date(parse_tz(&r.timezone), now),
+                r.teaching_ends_on,
+            )
+        })
+        .collect();
+    if due.is_empty() {
+        return Ok(0);
+    }
+    let staff: Vec<Uuid> = sqlx::query_scalar(&format!(
+        "SELECT id FROM users WHERE role::text IN {} ORDER BY id",
+        crate::authz::ADMIN_ROLES_SQL
+    ))
+    .fetch_all(pool)
+    .await?;
+    let mut conn = pool.acquire().await?;
+    let mut written = 0;
+    for r in due {
+        let payload = json!({
+            "course_id": r.id,
+            "course_name": r.name_ar,
+            "surah": r.surah,
+            "academic_year": r.academic_year,
+            "teaching_ends_on": r.teaching_ends_on,
+            "link": format!("/admin/courses/setup?from={}", r.id),
+        });
+        let key = format!("{}:{}", in_app::KIND_COURSE_NEXT_YEAR, r.id);
+        written += in_app::notify_each(
+            &mut conn,
+            &staff,
+            in_app::KIND_COURSE_NEXT_YEAR,
+            payload,
+            &key,
+            now,
+        )
+        .await?;
+    }
+    Ok(usize::try_from(written).unwrap_or(usize::MAX))
 }
 
 /// Keeps the first `cap` items (the oldest: callers sort), with a log line
@@ -797,6 +892,23 @@ mod tests {
     }
 
     const MUSCAT: chrono_tz::Tz = chrono_tz::Asia::Muscat;
+
+    #[test]
+    fn next_year_notice_window() {
+        let ends = NaiveDate::from_ymd_opt(2027, 4, 30).unwrap();
+        let day = |d: i64| ends + Duration::days(d);
+        assert!(!next_year_notice_due(day(-31), ends));
+        assert!(next_year_notice_due(day(-30), ends));
+        assert!(next_year_notice_due(day(-1), ends));
+        assert!(next_year_notice_due(ends, ends));
+        assert!(!next_year_notice_due(day(1), ends));
+        // The zone's date decides: 20:30 UTC on the 31st day before is
+        // already the 30th day before in Muscat.
+        let late = utc("2027-03-30T20:30:00Z");
+        assert_eq!(rules::local_date(MUSCAT, late), day(-30));
+        assert!(next_year_notice_due(rules::local_date(MUSCAT, late), ends));
+        assert!(!next_year_notice_due(late.date_naive(), ends));
+    }
 
     #[test]
     fn title_stages_on_a_moving_clock() {

@@ -50,6 +50,29 @@ pub fn ayahs_total(surah: Option<i16>) -> Option<i32> {
         .filter(|n| *n > 0)
 }
 
+/// D5, phase B3 (A5): the title of a مقرر where it stands alone (a
+/// certificate's «اسم المقرر»): «مقرر سورة الملك» when the stored name is the
+/// derived one, else the stored name as it is.
+pub fn course_title(name_ar: &str, surah: Option<i16>) -> String {
+    if is_derived_name(name_ar, surah) {
+        format!("مقرر {name_ar}")
+    } else {
+        name_ar.to_string()
+    }
+}
+
+/// Phase B3 (A5): the الإنجاز a certificate gets when none is typed, in a
+/// course series of a مقرر with a سورة: «حفظ سورة الملك» when `memorise`
+/// (a حفظ series), else «مقرر سورة الملك».
+pub fn achievement_prefill(surah: i16, memorise: bool) -> String {
+    let name = course_name_ar(surah);
+    if memorise {
+        format!("حفظ {name}")
+    } else {
+        format!("مقرر {name}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,5 +95,17 @@ mod tests {
         assert_eq!(check(115).unwrap_err().code, CODE_INVALID_SURAH);
         assert_eq!(check(-1).unwrap_err().code, CODE_INVALID_SURAH);
         assert_eq!(check(i64::MAX).unwrap_err().code, CODE_INVALID_SURAH);
+    }
+
+    #[test]
+    fn certificate_texts() {
+        assert_eq!(course_title("سورة الملك", Some(67)), "مقرر سورة الملك");
+        // A custom name, or a name that is another سورة's: as stored.
+        assert_eq!(course_title("مقرر الربيع", Some(67)), "مقرر الربيع");
+        assert_eq!(course_title("سورة مريم", Some(67)), "سورة مريم");
+        assert_eq!(course_title("سورة الملك", None), "سورة الملك");
+        assert_eq!(achievement_prefill(67, true), "حفظ سورة الملك");
+        assert_eq!(achievement_prefill(67, false), "مقرر سورة الملك");
+        assert_eq!(achievement_prefill(42, true), "حفظ سورة الشورى");
     }
 }

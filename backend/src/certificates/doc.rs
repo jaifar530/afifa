@@ -393,6 +393,11 @@ pub enum Requirement {
     Room,
     Achievement,
     Grade,
+    /// AF-049 phase B3 (A5): filled only in a course series (a halaqah of a
+    /// مقرر). Without a halaqah the issue is refused as for [`Self::Room`];
+    /// in a free halaqah the value stays empty (`course_surah` also in a
+    /// مقرر with no سورة).
+    Course,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -443,7 +448,11 @@ pub const PLACEHOLDERS: &[PlaceholderInfo] = &[
     ph("teacher_full_name", "اسم المعلّمة الرباعي", "Teacher full name", "نورة بنت سيف الحارثية", FirstStrong, false, true, Some(Requirement::Room)),
     ph("teacher_name", "اسم المعلّمة المختصر", "Teacher short name", "نورة الحارثية", FirstStrong, false, true, Some(Requirement::Room)),
     ph("room_name", "اسم سلسلة الحلقات", "Halaqah name", "حلقة نور البيان", FirstStrong, false, false, Some(Requirement::Room)),
-    ph("achievement", "الإنجاز", "Achievement", "حفظ جزء عمّ", FirstStrong, false, false, Some(Requirement::Achievement)),
+    // AF-049 phase B3 (A5): the مقرر of a course series.
+    ph("course_name", "اسم المقرر", "Course name", "مقرر سورة الملك", FirstStrong, false, false, Some(Requirement::Course)),
+    ph("course_surah", "سورة المقرر", "Course surah", "سورة الملك", FirstStrong, false, false, Some(Requirement::Course)),
+    ph("academic_year", "العام الدراسي", "Academic year", "1448هـ", FirstStrong, false, false, Some(Requirement::Course)),
+    ph("achievement","الإنجاز", "Achievement", "حفظ جزء عمّ", FirstStrong, false, false, Some(Requirement::Achievement)),
     ph("grade", "التقدير", "Grade", "ممتاز", FirstStrong, false, false, Some(Requirement::Grade)),
     ph("date_hijri", "التاريخ الهجري", "Hijri date", "3 رجب 1448 هـ", FirstStrong, true, false, None),
     ph("date_gregorian", "التاريخ الميلادي", "Gregorian date", "12 ديسمبر 2026 م", FirstStrong, true, false, None),
@@ -558,6 +567,9 @@ pub fn sample_values(today: chrono::NaiveDate, public_host: &str, long_name: boo
         .with("teacher_full_name", "نورة بنت سيف الحارثية")
         .with("teacher_name", "نورة الحارثية")
         .with("room_name", "حلقة نور البيان")
+        .with("course_name", "مقرر سورة الملك")
+        .with("course_surah", "سورة الملك")
+        .with("academic_year", "1448هـ")
         .with("achievement", "حفظ جزء عمّ")
         .with("grade", "ممتاز")
         .with("date_hijri", super::hijri::format_hijri(hy, hm, hd))
