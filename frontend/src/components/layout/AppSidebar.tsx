@@ -30,6 +30,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { can, showsMyCertificates, type Permission } from "../../lib/permissions";
+import { menuState, type MenuEntryId } from "../../lib/menuGuidance";
+import type { GuidanceFacts } from "../../data/guidance";
 import {
   Sidebar,
   SidebarContent,
@@ -47,6 +49,8 @@ import { ProfileMenu } from "./ProfileMenu";
 import type { User } from "../../types";
 
 type NavItem = {
+  /** AF-050: the entry's id for `menuState`. */
+  id: MenuEntryId;
   to: string;
   end?: boolean;
   label: string;
@@ -55,7 +59,12 @@ type NavItem = {
   /** AF-018: a count shown after the label (unseen certificates). */
   badge?: number;
   badgeLabel?: string;
+  /** AF-050: set when the page is still empty for her (greyed, with this reason). */
+  reason?: string;
 };
+
+/** AF-050: greyed entries keep at least 4.5:1 on the sidebar and on hover (build notes). */
+const MUTED_TEXT = "text-[#5B6472]";
 
 function NavMenuItems({
   items,
@@ -64,6 +73,7 @@ function NavMenuItems({
   items: NavItem[];
   onNavigate: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <SidebarMenu>
       {items.map((item) => (
@@ -71,15 +81,34 @@ function NavMenuItems({
           <SidebarMenuButton
             asChild
             isActive={item.active}
-            tooltip={item.label}
+            tooltip={item.reason ? `${item.label} — ${item.reason}` : item.label}
             className={cn(
+              // AF-050: a greyed entry grows to two lines (label, then its reason).
+              item.reason && "h-auto min-h-8 py-1",
+              item.reason && !item.active && MUTED_TEXT,
               item.active &&
                 "bg-primary/25 font-semibold text-primary data-[active=true]:bg-primary/25 data-[active=true]:text-primary",
             )}
           >
-            <NavLink to={item.to} end={item.end} onClick={onNavigate}>
-              <item.icon className="opacity-80" aria-hidden />
-              <span>{item.label}</span>
+            <NavLink
+              to={item.to}
+              end={item.end}
+              onClick={onNavigate}
+              data-nav-state={item.reason ? "empty" : undefined}
+              data-nav-id={item.id}
+            >
+              <item.icon className={item.reason ? "opacity-60" : "opacity-80"} aria-hidden />
+              {item.reason ? (
+                <span className="flex min-w-0 flex-col text-start leading-tight">
+                  <span className="truncate">{item.label}</span>
+                  <span className="sr-only">{t("guidance.menu.separator")}</span>
+                  <span className="truncate text-xs font-normal group-data-[collapsible=icon]:hidden">
+                    {item.reason}
+                  </span>
+                </span>
+              ) : (
+                <span>{item.label}</span>
+              )}
               {item.badge ? (
                 <span
                   className="ms-auto inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--color-gold)] px-1.5 text-xs font-bold text-[#1A1A1A] group-data-[collapsible=icon]:hidden"
@@ -104,6 +133,7 @@ export function AppSidebar({
   showPendingDot,
   onLogout,
   certificatesUnseen = 0,
+  guidance = null,
 }: {
   side: "left" | "right";
   dir?: "ltr" | "rtl";
@@ -112,6 +142,8 @@ export function AppSidebar({
   onLogout: () => void;
   /** AF-018: certificates issued to her that she has not opened yet. */
   certificatesUnseen?: number;
+  /** AF-050: the facts of `GET /api/me/guidance`; none means today's menu. */
+  guidance?: GuidanceFacts | null;
 }) {
   const { t, i18n } = useTranslation();
   const location = useLocation();
@@ -157,6 +189,7 @@ export function AppSidebar({
     user?.role === "supervisor" && can(user, "supervision_view")
       ? [
           {
+            id: "myTeachers",
             to: "/supervision/teachers",
             label: t("nav.myTeachers"),
             icon: UserRoundSearch,
@@ -171,14 +204,14 @@ export function AppSidebar({
   const courseItems: NavItem[] = [
     // AF-024 phase C: «اختاري حلقتك» for students.
     ...(user && can(user, "room_join")
-      ? [{ to: "/choose-series", label: t("courses.nav.choose"), icon: ListChecks, active: navActive.chooseSeries }]
+      ? [{ id: "chooseSeries" as const, to: "/choose-series", label: t("courses.nav.choose"), icon: ListChecks, active: navActive.chooseSeries }]
       : []),
     ...(user && can(user, "series_manage") && !can(user, "courses_manage")
-      ? [{ to: "/my-series", label: t("courses.nav.mySeries"), icon: CalendarPlus, active: navActive.mySeries }]
+      ? [{ id: "mySeries" as const, to: "/my-series", label: t("courses.nav.mySeries"), icon: CalendarPlus, active: navActive.mySeries }]
       : []),
     // AF-031: whoever opens «الإعدادات» (`operations_settings`) has the places there.
     ...(user && can(user, "places_manage") && !can(user, "operations_settings")
-      ? [{ to: "/supervision/places", label: t("courses.nav.places"), icon: MapPin, active: navActive.places }]
+      ? [{ id: "places" as const, to: "/supervision/places", label: t("courses.nav.places"), icon: MapPin, active: navActive.places }]
       : []),
   ];
 
@@ -189,12 +222,14 @@ export function AppSidebar({
     user && can(user, "supervision_view")
       ? [
           {
+            id: "seriesOverview",
             to: "/supervision/series",
             label: t("courses.overview.nav"),
             icon: ListChecks,
             active: location.pathname.startsWith("/supervision/series"),
           },
           {
+            id: "attendanceOpen",
             to: "/attendance/open",
             label: t("attendance.nav"),
             icon: ClipboardCheck,
@@ -209,6 +244,7 @@ export function AppSidebar({
     ...(user && can(user, "change_request_decide")
       ? [
           {
+            id: "changeRequests" as const,
             to: "/change-requests",
             label: t("changeRequests.nav.decide"),
             icon: CalendarClock,
@@ -219,6 +255,7 @@ export function AppSidebar({
     ...(user && can(user, "change_request_create")
       ? [
           {
+            id: "myChangeRequests" as const,
             to: "/my-change-requests",
             label: t("changeRequests.nav.mine"),
             icon: CalendarClock,
@@ -229,19 +266,21 @@ export function AppSidebar({
   ];
 
   const teachingItems: NavItem[] = [
-    { to: "/", end: true, label: t("nav.home"), icon: Home, active: navActive.home },
+    { id: "home", to: "/", end: true, label: t("nav.home"), icon: Home, active: navActive.home },
     ...myTeachersItem,
     ...attendanceItems,
     ...courseItems,
     ...changeRequestItems,
     {
+      id: "calendar",
       to: "/calendar",
       label: t("nav.sessions"),
       icon: Calendar,
       active: navActive.sessions,
     },
-    { to: "/rooms", label: t("nav.rooms"), icon: DoorOpen, active: navActive.rooms },
+    { id: "rooms", to: "/rooms", label: t("nav.rooms"), icon: DoorOpen, active: navActive.rooms },
     {
+      id: "recitations",
       to: "/recitations",
       label: t("nav.recitations"),
       icon: BookOpen,
@@ -254,6 +293,7 @@ export function AppSidebar({
     ...(showsMyCertificates(user)
       ? [
           {
+            id: "myCertificates",
             to: "/certificates",
             label: t("nav.myCertificates"),
             icon: Award,
@@ -264,7 +304,7 @@ export function AppSidebar({
         ]
       : []),
     // AF-042: «فيديوهات الشرح» for every signed-in role, below «شهاداتي».
-    { to: "/help", label: t("help.nav"), icon: CirclePlay, active: navActive.help },
+    { id: "help", to: "/help", label: t("help.nav"), icon: CirclePlay, active: navActive.help },
   ];
 
   // AF-019: each admin link shows with the permission its page needs (App.tsx).
@@ -272,15 +312,16 @@ export function AppSidebar({
     [
       {
         need: "users_manage",
-        item: { to: "/users", label: t("nav.users"), icon: Users, active: navActive.users },
+        item: { id: "users", to: "/users", label: t("nav.users"), icon: Users, active: navActive.users },
       },
       {
         need: "courses_manage",
-        item: { to: "/admin/courses", label: t("courses.nav.courses"), icon: GraduationCap, active: navActive.courses },
+        item: { id: "courses", to: "/admin/courses", label: t("courses.nav.courses"), icon: GraduationCap, active: navActive.courses },
       },
       {
         need: "users_manage",
         item: {
+          id: "supervision",
           to: "/admin/supervision",
           label: t("nav.supervision"),
           icon: Network,
@@ -290,6 +331,7 @@ export function AppSidebar({
       {
         need: "certificate_templates",
         item: {
+          id: "certificatesAdmin",
           to: "/admin/certificates",
           label: t("nav.certificates"),
           icon: Award,
@@ -299,6 +341,7 @@ export function AppSidebar({
       {
         need: "admin_dashboard",
         item: {
+          id: "analytics",
           to: "/admin/dashboard",
           label: t("admin.dashboard.nav"),
           icon: BarChart3,
@@ -308,6 +351,7 @@ export function AppSidebar({
       {
         need: "admin_dashboard",
         item: {
+          id: "funnel",
           to: "/admin/funnel",
           label: t("adminFunnel.nav"),
           icon: Filter,
@@ -317,6 +361,7 @@ export function AppSidebar({
       {
         need: "instance_links",
         item: {
+          id: "invites",
           to: "/admin/invites",
           label: t("nav.instanceInvites"),
           icon: Link2,
@@ -326,6 +371,7 @@ export function AppSidebar({
       {
         need: "operations_settings",
         item: {
+          id: "settings",
           to: "/admin/settings",
           label: t("adminSettings.nav"),
           icon: Settings,
@@ -336,6 +382,7 @@ export function AppSidebar({
         // AF-042: the help videos catalogue.
         need: "operations_settings",
         item: {
+          id: "helpAdmin",
           to: "/admin/help-videos",
           label: t("help.admin.nav"),
           icon: Clapperboard,
@@ -346,6 +393,7 @@ export function AppSidebar({
         // AF-031: platform staff read the role switches; only the super admin changes them.
         need: "users_manage",
         item: {
+          id: "roles",
           to: "/admin/roles",
           label: t("rolePermissions.nav"),
           icon: ShieldCheck,
@@ -355,6 +403,7 @@ export function AppSidebar({
       {
         need: "users_manage",
         item: {
+          id: "audit",
           to: "/admin/audit",
           label: t("auditLog.nav"),
           icon: ScrollText,
@@ -365,6 +414,19 @@ export function AppSidebar({
   )
     .filter((entry) => can(user, entry.need))
     .map((entry) => entry.item);
+
+  // AF-050 (plan 4.5): greyed while the page is empty for her; «فيديوهات الشرح»
+  // hidden while the catalogue is empty. No facts: every entry as today.
+  function guided(items: NavItem[]): NavItem[] {
+    return items.flatMap((item) => {
+      const st = menuState(item.id, user, guidance, item.badge);
+      if (st.kind === "hidden") return [];
+      if (st.kind === "muted") return [{ ...item, reason: t(st.reasonKey) }];
+      return [item];
+    });
+  }
+  const shownTeachingItems = guided(teachingItems);
+  const shownAdminItems = guided(adminItems);
 
   function closeMobile() {
     if (isMobile) setOpenMobile(false);
@@ -395,11 +457,11 @@ export function AppSidebar({
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupContent>
-            <NavMenuItems items={teachingItems} onNavigate={closeMobile} />
+            <NavMenuItems items={shownTeachingItems} onNavigate={closeMobile} />
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {adminItems.length > 0 ? (
+        {shownAdminItems.length > 0 ? (
           <SidebarGroup className="border-t border-black/5 pt-0">
             <p
               className={cn(
@@ -410,7 +472,7 @@ export function AppSidebar({
               {t("nav.groupAdmin")}
             </p>
             <SidebarGroupContent>
-              <NavMenuItems items={adminItems} onNavigate={closeMobile} />
+              <NavMenuItems items={shownAdminItems} onNavigate={closeMobile} />
             </SidebarGroupContent>
           </SidebarGroup>
         ) : null}

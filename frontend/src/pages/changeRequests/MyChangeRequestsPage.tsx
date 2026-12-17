@@ -19,10 +19,13 @@ import { ChangeRequestSummary } from "../../components/changeRequests/ChangeRequ
 import { CourseFilterChips } from "../../components/courses/CourseFilterChips";
 import { distinctCourses } from "../../lib/courseChips";
 import { changeRequestErrorKey, useMyChangeRequests, useWithdrawChangeRequest } from "../../data/changeRequests";
+import { useGuidance } from "../../data/guidance";
 
 export function MyChangeRequestsPage() {
   const { t } = useTranslation();
   const list = useMyChangeRequests();
+  const facts = useGuidance().data ?? null;
+  const beforeSeries = !!facts?.teaching && facts.teaching.sessions_upcoming === 0;
   const [error, setError] = useState<string | null>(null);
   const withdraw = useWithdrawChangeRequest(
     () => setError(null),
@@ -68,7 +71,10 @@ export function MyChangeRequestsPage() {
             className="border-0 bg-transparent py-8"
             icon={<CalendarClock className="h-10 w-10" />}
             title={t("changeRequests.emptyMine")}
-            description={t("changeRequests.emptyMineHint")}
+            // AF-050 (plan 4.6): before she has a coming حلقة, the hint about opening one misleads.
+            description={
+              beforeSeries ? t("guidance.empty.myChangeRequestsBefore") : t("changeRequests.emptyMineHint")
+            }
           />
           <div className="flex justify-center">
             <Link className="text-sm text-primary underline-offset-2 hover:underline" to="/my-series">

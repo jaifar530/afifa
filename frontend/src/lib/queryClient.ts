@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryClient } from "@tanstack/react-query";
+import { guidanceKeys } from "./queryKeys";
 
 /**
  * App-wide TanStack Query client.
@@ -11,8 +12,18 @@ import { QueryClient } from "@tanstack/react-query";
  * - `gcTime`: 5 min — keep dropped queries in cache briefly so back-navigation is instant.
  * - `retry`: only retry on network errors; do not retry 4xx responses.
  * - `refetchOnWindowFocus`: true — matches the existing `LiveSessionsContext` behaviour.
+ *
+ * AF-050: every successful change marks the guidance facts stale («ابدئي من
+ * هنا» and the menu follow a completed step without a reload). Every write of
+ * the website goes through `useMutation` (`useApiMutation`), so this one hook
+ * covers them all.
  */
-export const queryClient = new QueryClient({
+export const queryClient: QueryClient = new QueryClient({
+  mutationCache: new MutationCache({
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: guidanceKeys.all });
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,

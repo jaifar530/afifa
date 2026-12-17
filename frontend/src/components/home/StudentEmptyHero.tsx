@@ -15,7 +15,8 @@ export function StudentEmptyHero() {
       description={t("home.studentEmptyDescription")}
       primaryAction={{
         label: t("home.studentEmptyCta"),
-        to: "/rooms",
+        // AF-050: a student takes her seat in «اختاري حلقتكِ» (`/rooms` was a dead end).
+        to: "/choose-series",
       }}
     />
   );

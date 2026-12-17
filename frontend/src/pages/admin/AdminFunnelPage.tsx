@@ -22,6 +22,7 @@ import {
 } from "../../data/admin";
 import { formatLatinNumber, palette } from "../../components/admin/charts";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
+import { useGuidance } from "../../data/guidance";
 
 function FunnelBars({
   steps,
@@ -65,6 +66,10 @@ function FunnelBars({
 
 export function AdminFunnelPage() {
   const { t, i18n } = useTranslation();
+  // AF-050: no حلقة and no student yet (facts of GET /api/me/guidance).
+  const guidanceFacts = useGuidance().data ?? null;
+  const analyticsEmpty =
+    !!guidanceFacts && (guidanceFacts.scope?.sessions ?? 0) === 0 && (guidanceFacts.platform?.students ?? 0) === 0;
   const [days, setDays] = useState<FunnelRangeDays>(30);
   const locale = intlLocaleForAppLanguage(i18n.language);
   const isRtl = i18n.dir() === "rtl";
@@ -113,6 +118,12 @@ export function AdminFunnelPage() {
         </Tabs>
       }
     >
+      {/* AF-050 (plan 4.6): on an empty platform, say why the charts are empty. */}
+      {analyticsEmpty ? (
+        <p className="rounded-xl bg-[var(--color-primary)]/[0.06] p-3 text-sm text-[var(--color-text)]" role="note">
+          {t("guidance.empty.analyticsNothingYet")}
+        </p>
+      ) : null}
       <div className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-stretch">
           <div className="min-w-0 flex-1">

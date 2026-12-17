@@ -73,6 +73,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/auth/profile", put(handlers::auth::update_auth_profile))
         .route("/api/me/whats-new", get(handlers::auth::whats_new))
+        .route("/api/me/guidance", get(handlers::guidance::my_guidance))
         .route("/api/auth/password", put(handlers::auth::change_password))
         .route("/api/profile", put(handlers::profile::complete_profile))
         .route("/api/profile/name", put(handlers::profile::update_name_parts))

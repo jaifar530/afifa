@@ -129,4 +129,24 @@ describe("CoursesPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("courses.errors.missing_dates");
     expect(post).not.toHaveBeenCalled();
   });
+
+  it("AF-050: no مقرر yet: «لا مقررات بعد» says what to do, and its button opens the form", async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url === "admin/courses") return { data: [] };
+      if (url === "admin/academic-years") return { data: [] };
+      return Promise.reject(new Error(`unexpected ${url}`));
+    });
+    renderPage();
+    expect(await screen.findByText("guidance.empty.coursesNoneTitle")).toBeInTheDocument();
+    expect(screen.getByText("guidance.empty.coursesNone")).toBeInTheDocument();
+    const buttons = screen.getAllByRole("button", { name: "courses.create" });
+    fireEvent.click(buttons[buttons.length - 1]!);
+    expect(await screen.findByTestId("course-form")).toBeInTheDocument();
+    expect(screen.queryByText("guidance.empty.coursesNoneTitle")).toBeNull();
+    get.mockImplementation(async (url: string) => {
+      if (url === "admin/courses") return { data: courses };
+      if (url === "admin/academic-years") return { data: years };
+      return Promise.reject(new Error(`unexpected ${url}`));
+    });
+  });
 });

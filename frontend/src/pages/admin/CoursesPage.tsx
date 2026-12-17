@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { PageShell } from "../../components/layout/PageShell";
 import { PageCard } from "../../components/layout/PageCard";
 import { Button } from "../../components/ui/Button";
+import { EmptyState } from "../../components/ui/EmptyState";
 import { CourseStateBadge } from "../../components/courses/CourseStateBadge";
 import { CourseForm, courseInputClass } from "../../components/courses/CourseForm";
 import { CourseSettingsCard } from "../../components/courses/CourseSettingsCard";
@@ -128,9 +129,15 @@ export function CoursesPage() {
           {t("courses.loadError")}
         </p>
       ) : groups.length === 0 ? (
-        <PageCard>
-          <p className="text-sm text-[var(--color-text-muted)]">{t("courses.admin.empty")}</p>
-        </PageCard>
+        // AF-050 (plan 4.6, addendum 5.1): the platform's first action, with its own button.
+        // AF-049's wizard may later take this button over.
+        creating ? null : (
+          <EmptyState
+            title={t("guidance.empty.coursesNoneTitle")}
+            description={t("guidance.empty.coursesNone")}
+            primaryAction={{ label: t("courses.create"), onClick: () => setCreating(true) }}
+          />
+        )
       ) : (
         <div className="space-y-6">
           {groups.map((g) => (

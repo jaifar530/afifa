@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Lock, Pencil, Plus, Trash2, UserPlus, Users, Mars, Venus } from "lucide-react";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
@@ -66,6 +66,17 @@ export function UsersPage() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [roleTarget, setRoleTarget] = useState<RoleChangeTarget | null>(null);
   const [suggestedRole, setSuggestedRole] = useState<StaffRole>("teacher");
+
+  // AF-050: «دعوة إلى الفريق» from «ابدئي من هنا» arrives as `?invite=1`: open
+  // the invitation dialog once, then drop the parameter from the address.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get("invite") !== "1") return;
+    setInviteOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("invite");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     setOffset(0);

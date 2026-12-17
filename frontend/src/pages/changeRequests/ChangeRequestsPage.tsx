@@ -251,6 +251,8 @@ export function ChangeRequestsPage() {
             className="border-0 bg-transparent py-8"
             icon={<CalendarClock className="h-10 w-10" />}
             title={filter === "pending" ? t("changeRequests.emptyPending") : t("changeRequests.empty")}
+            // AF-050 (plan 4.6): what a request is, for the one who decides.
+            description={t("guidance.empty.changeRequestsHint")}
           />
         </PageCard>
       ) : (

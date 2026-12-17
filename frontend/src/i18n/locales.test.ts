@@ -891,3 +891,33 @@ describe("AF-042 help videos strings", () => {
     expect(lookup(ar, "help.startHere")).toBe("ابدئي من هنا");
   });
 });
+
+describe("AF-050 guidance strings", () => {
+  function leaves(node: unknown, prefix: string): string[] {
+    if (node && typeof node === "object") {
+      return Object.entries(node as Record<string, unknown>).flatMap(([k, v]) => leaves(v, prefix ? `${prefix}.${k}` : k));
+    }
+    return [prefix];
+  }
+
+  it("has every guidance.* key in Arabic, English and French, and no extra", () => {
+    const keys = leaves((ar as Record<string, unknown>).guidance, "guidance");
+    expect(keys.length).toBeGreaterThan(100);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+      expect(leaves((dict as Record<string, unknown>).guidance, "guidance").sort()).toEqual([...keys].sort());
+    }
+  });
+
+  it("speaks to a woman in Arabic: the card title and the menu reasons", () => {
+    expect(lookup(ar, "guidance.card.title")).toBe("ابدئي من هنا");
+    expect(lookup(ar, "guidance.menu.noCertificates")).toBe("لا شهادات بعد");
+    expect(lookup(ar, "guidance.menu.afterSeries")).toBe("بعد إضافة حلقاتكِ");
+    expect(lookup(ar, "guidance.steps.staff.year.title")).toBe("جهّزي مقرر العام");
+    expect(lookup(ar, "home.studentEmptyCta")).toBe("اختاري حلقتكِ");
+    expect(lookup(ar, "recitations.emptyTeacherDescription")).toBe("سجّلي تلاوة طالباتكِ أثناء الحلقة أو بعدها لمتابعة تقدّمهن.");
+  });
+});

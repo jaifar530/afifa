@@ -100,7 +100,12 @@ function OneCourse({ current }: { current: ReturnType<typeof useCurrentCourse> }
           {t("courses.loadError")}
         </p>
       ) : !course ? (
-        <EmptyState title={t("courses.mySeries.noCourse")} description={t("courses.mySeries.noCourseHint")} />
+        // AF-050 (plan 4.6): the demo while she waits for the مقرر.
+        <EmptyState
+          title={t("courses.mySeries.noCourse")}
+          description={t("courses.mySeries.noCourseHint")}
+          primaryAction={{ label: t("guidance.steps.teacher.demo"), to: "/demo" }}
+        />
       ) : (
         <>
           <PageCard data-testid="current-course">
@@ -141,7 +146,16 @@ function OneCourse({ current }: { current: ReturnType<typeof useCurrentCourse> }
             {series.isPending ? (
               <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
             ) : (series.data ?? []).length === 0 ? (
-              <p className="text-sm text-[var(--color-text-muted)]">{t("courses.mySeries.none")}</p>
+              // AF-050 (plan 4.6): while she may add, say how in one line (the add button is just above).
+              !closed && !readOnly && !adding ? (
+                <EmptyState
+                  className="py-8"
+                  title={t("courses.mySeries.none")}
+                  description={t("guidance.empty.mySeriesNone")}
+                />
+              ) : (
+                <p className="text-sm text-[var(--color-text-muted)]">{t("courses.mySeries.none")}</p>
+              )
             ) : (
               <ul className="space-y-3">
                 {(series.data ?? []).map((s) => (

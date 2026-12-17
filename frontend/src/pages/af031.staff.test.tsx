@@ -497,4 +497,10 @@ describe("users list", () => {
     expect(screen.getAllByRole("button", { name: "common.edit" })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "common.delete" })).toHaveLength(2);
   });
+
+  it("AF-050: «دعوة إلى الفريق» from «ابدئي من هنا» (`?invite=1`) opens the invitation dialog", async () => {
+    signIn(platformStaff());
+    wrap(<UsersPage />, "/users?invite=1");
+    expect(await screen.findByRole("radio", { name: "users.staffInvite.roleTeacher" })).toBeInTheDocument();
+  });
 });

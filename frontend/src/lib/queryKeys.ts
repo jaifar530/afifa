@@ -159,6 +159,12 @@ export const homeKeys = {
     ["home", "whats-new", userId, prevSeen] as const,
 };
 
+// AF-050: the facts behind «ابدئي من هنا» and the menu's greyed entries.
+export const guidanceKeys = {
+  all: ["guidance"] as const,
+  mine: (userId: string) => ["guidance", "mine", userId] as const,
+};
+
 // ─── Admin ───────────────────────────────────────────────────────────────
 
 export const adminKeys = {

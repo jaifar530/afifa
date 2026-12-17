@@ -19,6 +19,8 @@ import { TeacherCardView } from "../../components/supervision/TeacherCardView";
 import { teacherNeedsAttention, useSupervisedTeachers, type TeacherCard } from "../../data/supervision";
 import { useRoomsList } from "../../data/rooms";
 import type { Room, User } from "../../types";
+import { StartHereCard } from "../../components/home/StartHereCard";
+import { useStartHere } from "../../hooks/useStartHere";
 
 /** Teachers that need a look first, then by name. */
 export function sortForHome(cards: TeacherCard[], now: Date = new Date()): TeacherCard[] {
@@ -38,6 +40,9 @@ export function SupervisorHome({ user, homeGreeting }: { user: User; homeGreetin
     { select: (items: Room[]) => items.filter((r) => r.teacher_id === user.id) },
   );
   const cards = useMemo(() => sortForHome(query.data?.teachers ?? []), [query.data]);
+  // AF-050 (plan 4.4): «ابدئي من هنا» after the banner; while it is shown, no
+  // zero totals and no «أميراتي» empty state (step 2 says the same).
+  const startHere = useStartHere();
 
   return (
     <PageShell
@@ -49,6 +54,7 @@ export function SupervisorHome({ user, homeGreeting }: { user: User; homeGreetin
     >
       {/* AF-024 phase D: a مشرفة who teaches gets her own banners too. */}
       <TeachingRemindersBanner role={user.role} />
+      <StartHereCard state={startHere} />
       <WhatsNewStrip role="supervisor" />
       <LiveNowDashboardCard />
 
@@ -62,11 +68,14 @@ export function SupervisorHome({ user, homeGreeting }: { user: User; homeGreetin
         </p>
       ) : (
         <>
-          <section>
-            <h2 className="mb-3 text-lg font-semibold text-[var(--color-text)]">{t("supervision.home.totalsTitle")}</h2>
-            <SupervisionTotals totals={query.data.totals} />
-          </section>
+          {startHere.shown && query.data.totals.teachers === 0 ? null : (
+            <section>
+              <h2 className="mb-3 text-lg font-semibold text-[var(--color-text)]">{t("supervision.home.totalsTitle")}</h2>
+              <SupervisionTotals totals={query.data.totals} />
+            </section>
+          )}
 
+          {startHere.shown && cards.length === 0 ? null : (
           <section>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-semibold text-[var(--color-text)]">{t("supervision.home.myTeachers")}</h2>
@@ -93,6 +102,7 @@ export function SupervisorHome({ user, homeGreeting }: { user: User; homeGreetin
               </div>
             )}
           </section>
+          )}
         </>
       )}
 

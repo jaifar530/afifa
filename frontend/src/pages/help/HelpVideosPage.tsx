@@ -27,6 +27,7 @@ import {
 } from "../../data/helpVideos";
 import { audienceOfRole } from "../../data/helpScreens";
 import { useAuthStore } from "../../stores/authStore";
+import { can } from "../../lib/permissions";
 
 function VideoCard({ video, showAudience }: { video: HelpVideo; showAudience?: boolean }) {
   const { t, i18n } = useTranslation();
@@ -74,6 +75,8 @@ function tabLabel(t: (k: string) => string, audience: HelpAudience, own: HelpAud
 export function HelpVideosPage() {
   const { t, i18n } = useTranslation();
   const role = useAuthStore((s) => s.user?.role ?? null);
+  // AF-050 (plan 4.6): whoever keeps the catalogue gets a way to it from the empty page.
+  const managesVideos = can(useAuthStore((s) => s.user), "operations_settings");
   const { data: videos = [], isLoading, isError, refetch } = useHelpVideos();
   const [query, setQuery] = useState("");
   const tabs = useMemo(() => audienceTabs(videos), [videos]);
@@ -115,7 +118,12 @@ export function HelpVideosPage() {
           </button>
         </div>
       ) : videos.length === 0 ? (
-        <EmptyState icon={<Video className="h-10 w-10" aria-hidden />} title={t("help.empty")} description={t("help.emptyHint")} />
+        <EmptyState
+          icon={<Video className="h-10 w-10" aria-hidden />}
+          title={t("help.empty")}
+          description={t("help.emptyHint")}
+          primaryAction={managesVideos ? { label: t("guidance.empty.helpManage"), to: "/admin/help-videos" } : undefined}
+        />
       ) : searching ? (
         <section aria-live="polite" className="space-y-2">
           <h2 className="text-sm font-semibold text-[var(--color-text-muted)]">

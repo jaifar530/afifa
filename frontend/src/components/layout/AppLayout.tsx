@@ -17,6 +17,7 @@ import { VerifyEmailBanner } from "../VerifyEmailBanner";
 import { DemographicsBanner } from "../DemographicsBanner";
 import { useRoomsStats } from "../../data/rooms";
 import { useMyCertificates } from "../../data/certificates";
+import { useGuidance } from "../../data/guidance";
 import { useLiveSessions } from "../../contexts/LiveSessionsContext";
 
 /** YouTube-style LIVE chip — colors from `.live-nav-chip` in `index.css`. */
@@ -68,6 +69,8 @@ export function AppLayout() {
   // AF-047: only where «شهاداتي» is in the menu (a student, or staff who issue).
   const myCertificates = useMyCertificates(showsMyCertificates(user));
   const certificatesUnseen = myCertificates.data?.unseen_count ?? 0;
+  // AF-050: the facts behind the menu's greyed entries (and the home card).
+  const guidance = useGuidance();
 
   const liveActive = useMemo(() => location.pathname === "/live", [location.pathname]);
 
@@ -82,6 +85,7 @@ export function AppLayout() {
       showPendingDot={showPendingDot}
       onLogout={logout}
       certificatesUnseen={certificatesUnseen}
+      guidance={guidance.data ?? null}
     />
   );
 

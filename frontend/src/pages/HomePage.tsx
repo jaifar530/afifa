@@ -26,7 +26,9 @@ import { LiveNowDashboardCard } from "../components/home/LiveNowDashboardCard";
 import { WhatsNewStrip } from "../components/home/WhatsNewStrip";
 import { SupervisorHome } from "./supervision/SupervisorHome";
 import { CombinedStreakCard } from "../components/home/CombinedStreakCard";
-import { GettingStartedChecklist } from "../components/home/GettingStartedChecklist";
+import { StartHereCard } from "../components/home/StartHereCard";
+import { useStartHere } from "../hooks/useStartHere";
+import { useGuidance } from "../data/guidance";
 import { TodayAgenda } from "../components/home/TodayAgenda";
 import { DemoEntry } from "../components/home/DemoEntry";
 import { StudentEmptyHero } from "../components/home/StudentEmptyHero";
@@ -100,6 +102,11 @@ export function HomePage() {
 function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
   const { t } = useTranslation();
   const statsQuery = useUsersStats();
+  // AF-050 (plan 4.4): «ابدئي من هنا» first; while it is shown, no zero tiles
+  // and no empty «الحلقات القادمة».
+  const startHere = useStartHere();
+  const guidance = useGuidance();
+  const noSessionsYet = (guidance.data?.scope?.sessions ?? 1) === 0;
 
   const stats = statsQuery.data ?? null;
   const loading = statsQuery.isPending;
@@ -112,6 +119,7 @@ function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
       meta={t("home.dashboardSubtitle")}
       contentClassName="space-y-8"
     >
+      <StartHereCard state={startHere} />
       <WhatsNewStrip role="admin" />
       <LiveNowDashboardCard />
       <div>
@@ -129,7 +137,9 @@ function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
               { label: t("home.supervisors"), value: stats.supervisors ?? 0 },
               { label: t("home.platformStaff"), value: stats.platform_staff ?? 0 },
               { label: t("home.admins"), value: stats.admins },
-            ].map((s) => (
+            ]
+              .filter((s) => !startHere.shown || s.value > 0)
+              .map((s) => (
               <div
                 key={s.label}
                 className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm"
@@ -146,7 +156,7 @@ function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
         )}
       </div>
 
-      <UpcomingSessionsWidget />
+      {startHere.shown && noSessionsYet ? null : <UpcomingSessionsWidget />}
     </PageShell>
   );
 }
@@ -162,6 +172,8 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
   const [instantError, setInstantError] = useState<string | null>(null);
   const [inviteRoom, setInviteRoom] = useState<Room | null>(null);
   const [newSessionMenuOpen, setNewSessionMenuOpen] = useState(false);
+  // AF-050 (plan 4.4, addendum 5.1): «ابدئي من هنا» after the reminders banner.
+  const startHere = useStartHere();
 
   const roomsQuery = useRoomsList("teacher-home", { active: true }, {
     select: (items) => items.filter((r) => r.teacher_id === user.id && r.is_active),
@@ -242,8 +254,6 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
     const g = recStats.by_grade;
     return g.excellent + g.good + g.needs_work + g.weak > 0 || recStats.recent_count > 0;
   }, [recStats]);
-  /** Checklist step 3 matches “complete a session” — logging recitations is a separate cockpit prompt. */
-  const firstSessionDone = (sessionStats?.completed ?? 0) > 0;
   const hasAnySession = (sessionStats?.total ?? 0) > 0;
   const activeRoomCount = roomStats?.active ?? rooms.length;
   const activated = isTeacherActivated({
@@ -279,6 +289,11 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
   );
 
   const hideLiveNowCard = cockpitState.kind === "live";
+  // AF-050: while the card is shown and she has no series at all, the blocks
+  // that push a free حلقة («حلقة جديدة», the agenda, the set-up states of the
+  // action card) step aside; an أميرة with any series keeps every block.
+  const setupQuiet = startHere.shown && rooms.length === 0;
+  const actionCardQuiet = setupQuiet && (cockpitState.kind === "invite" || cockpitState.kind === "schedule_next");
 
   function startInstant(roomId: string | null, createNew = false) {
     setInstantError(null);
@@ -292,11 +307,6 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
       return;
     }
     startInstant(rooms.length === 1 ? rooms[0]!.id : null);
-  }
-
-  function openInviteForFirstRoom() {
-    const room = rooms[0];
-    if (room) setInviteRoom(room);
   }
 
   const headerActions = (
@@ -319,7 +329,7 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
       meta={dateLine}
       description={t("home.teacherDashboard")}
       contentClassName="space-y-8"
-      actions={headerActions}
+      actions={setupQuiet ? undefined : headerActions}
     >
       <InstantHalaqahPickerModal
         open={pickerOpen}
@@ -341,34 +351,27 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
       {/* AF-024 phase D: open attendance and untitled حلقات (D8, D32). */}
       <TeachingRemindersBanner role={user.role} />
 
-      {/* Action zone */}
-      {hasAnySession && !activated ? (
-        <GettingStartedChecklist
-          hasAnySession={hasAnySession}
-          hasEnrolledStudent={hasEnrolledStudent}
-          firstSessionDone={firstSessionDone}
-          firstRoomId={rooms[0]?.id ?? null}
-          onCreateFirstSession={() => setNewSessionMenuOpen(true)}
-          onInvite={mayInvite ? openInviteForFirstRoom : undefined}
-          onCompleteFirstSession={handleInstantClick}
-        />
-      ) : null}
+      {/* AF-050: «ابدئي من هنا» replaces upstream's session-first checklist (plan D10). */}
+      <StartHereCard state={startHere} />
 
-      <TeacherActionCard
-        state={cockpitState}
-        rooms={rooms}
-        instantLoading={instantMutation.isPending}
-        onInstantStart={handleInstantClick}
-        onInvite={mayInvite ? (room) => setInviteRoom(room) : undefined}
-        onSchedule={(room) => void navigate(`/rooms/${room.id}`)}
-      />
+      {/* Action zone */}
+      {actionCardQuiet ? null : (
+        <TeacherActionCard
+          state={cockpitState}
+          rooms={rooms}
+          instantLoading={instantMutation.isPending}
+          onInstantStart={handleInstantClick}
+          onInvite={mayInvite ? (room) => setInviteRoom(room) : undefined}
+          onSchedule={(room) => void navigate(`/rooms/${room.id}`)}
+        />
+      )}
       {!hideLiveNowCard ? <LiveNowDashboardCard /> : null}
 
-      {!hasAnySession ? (
+      {!hasAnySession && !startHere.shown ? (
         <DemoEntry variant="card" hasCompletedSession={(sessionStats?.completed ?? 0) > 0} />
       ) : null}
 
-      <TodayAgenda />
+      {setupQuiet ? null : <TodayAgenda />}
 
       {hasAnySession ? (
         <DemoEntry variant="strip" hasCompletedSession={(sessionStats?.completed ?? 0) > 0} />
@@ -477,6 +480,9 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
 
   const openAnnotationsQuery = useOpenErrorAnnotations(user?.id, !!user?.id);
   const nextTargetQuery = useMyNextTarget(!!user?.id);
+  // AF-050 (plan 4.4): «ابدئي من هنا» first; while it is shown, the other
+  // "start here" blocks (the choose card, the hero, «كل شيء جاهز») step aside.
+  const startHere = useStartHere();
 
   const progress = progressQuery.data ?? null;
   const rooms = enrolledRoomsQuery.data ?? [];
@@ -525,7 +531,8 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
 
   const actionZone = (
     <>
-      <ChooseSeriesHomeCard />
+      <StartHereCard state={startHere} />
+      {startHere.shown ? null : <ChooseSeriesHomeCard />}
       <StudentNextSessionCard
         liveSession={liveSession}
         nextSession={nextSession}
@@ -576,9 +583,14 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
         description={t("home.studentSubtitle")}
         contentClassName="space-y-8"
       >
+        <StartHereCard state={startHere} />
         <WhatsNewStrip role="student" />
-        <ChooseSeriesHomeCard />
-        <StudentEmptyHero />
+        {startHere.shown ? null : (
+          <>
+            <ChooseSeriesHomeCard />
+            <StudentEmptyHero />
+          </>
+        )}
       </PageShell>
     );
   }
@@ -594,13 +606,16 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
         contentClassName="space-y-8"
       >
         {actionZone}
-        <EmptyState
-          size="large"
-          icon={<BookMarked className="h-16 w-16" />}
-          title={t("home.studentStartingTitle")}
-          description={t("home.studentStartingDescription")}
-        />
+        {startHere.shown ? null : (
+          <EmptyState
+            size="large"
+            icon={<BookMarked className="h-16 w-16" />}
+            title={t("home.studentStartingTitle")}
+            description={t("home.studentStartingDescription")}
+          />
+        )}
 
+        {startHere.shown && publicRooms.length === 0 ? null : (
         <section className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-6 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -641,6 +656,7 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
             </ul>
           )}
         </section>
+        )}
 
         <section className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-6 shadow-sm">
           <div className="mb-4">

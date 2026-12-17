@@ -200,9 +200,16 @@ export function SupervisionBoardPage() {
       ) : (
         <>
           {supervisors.length === 0 ? (
-            <p className="text-sm text-[var(--color-text-muted)]" role="note">
-              {t("supervision.board.noSupervisors")}
-            </p>
+            <div className="flex flex-wrap items-center gap-3" role="note">
+              <p className="text-sm text-[var(--color-text-muted)]">{t("supervision.board.noSupervisors")}</p>
+              {/* AF-050 (plan 4.6): the invitation itself, one click away. */}
+              <Link
+                to="/users?invite=1"
+                className="rounded-lg border-2 border-[var(--color-primary)] px-3 py-1.5 text-sm font-medium text-[var(--color-primary)] hover:bg-[var(--color-primary)]/5"
+              >
+                {t("users.staffInvite.open")}
+              </Link>
+            </div>
           ) : null}
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {supervisors.map((s) => (

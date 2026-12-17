@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Calendar, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import type { SessionPublic, User } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
+import { useGuidance } from "../../data/guidance";
 import { can } from "../../lib/permissions";
 import { Button } from "../../components/ui/Button";
 import { FormSelect } from "../../components/ui/select";
@@ -58,6 +59,25 @@ export function CalendarPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const user = useAuthStore((s) => s.user);
+  // AF-050 (plan 4.6): before she has any series, the empty agenda says where
+  // her حلقات come from and links there. With series, or without facts, as before.
+  const guidance = useGuidance().data ?? null;
+  const firstTimeEmpty: { text: string; action: { label: string; to: string } } | null = (() => {
+    if (!guidance) return null;
+    if (guidance.student && guidance.student.rooms === 0)
+      return { text: t("guidance.empty.calendarStudent"), action: { label: t("courses.nav.choose"), to: "/choose-series" } };
+    if (guidance.platform && guidance.scope && guidance.scope.rooms === 0)
+      return {
+        text: t("guidance.empty.calendarStaff"),
+        action: { label: t("courses.overview.nav"), to: "/supervision/series" },
+      };
+    if (!guidance.platform && guidance.teaching && guidance.teaching.rooms === 0)
+      return {
+        text: t("guidance.empty.calendarTeacher"),
+        action: { label: t("guidance.steps.teacher.series.action"), to: "/my-series" },
+      };
+    return null;
+  })();
   const [view, setView] = useState<ViewMode>("month");
   const [cursor, setCursor] = useState(() => new Date());
   const [roomFilter, setRoomFilter] = useState<string>(() => searchParams.get("room") ?? "");
@@ -299,9 +319,30 @@ export function CalendarPage() {
               <EmptyState
                 icon={<Calendar className="h-12 w-12" />}
                 title={t("sessions.agendaEmptyTitle")}
-                description={manage ? t("sessions.agendaEmptyDescriptionTeacher") : t("sessions.agendaEmptyDescriptionStudent")}
+                description={
+                  firstTimeEmpty
+                    ? firstTimeEmpty.text
+                    : manage
+                      ? t("sessions.agendaEmptyDescriptionTeacher")
+                      : t("sessions.agendaEmptyDescriptionStudent")
+                }
                 primaryAction={
-                  manage
+                  firstTimeEmpty
+                    ? firstTimeEmpty.action
+                    : manage
+                      ? {
+                          label: t("sessions.addSession"),
+                          onClick: () => {
+                            setPrefillDate(new Date());
+                            setPresetMorning(false);
+                            setDefaultRoom(roomFilter || undefined);
+                            setFormOpen(true);
+                          },
+                        }
+                      : undefined
+                }
+                secondaryAction={
+                  firstTimeEmpty && manage
                     ? {
                         label: t("sessions.addSession"),
                         onClick: () => {
