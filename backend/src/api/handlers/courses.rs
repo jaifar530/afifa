@@ -643,14 +643,22 @@ pub async fn update_course(
     let surah_changed = surah != c.surah;
     // D7, D8: a name given in the body wins; a derived name follows a new
     // سورة (a name given by hand stays, and clearing the سورة keeps the
-    // names); a blank `name_ar` with a سورة asks for the derived names.
+    // names); a blank `name_ar` with a سورة asks for the derived names. A
+    // name sent back unchanged (a form that sends every field) is not a
+    // name given.
     let follows = surah_changed && courses::surah::is_derived_name(&c.name_ar, c.surah);
-    let (name_ar, derived) = match (b.name_ar.as_deref().map(str::trim), surah) {
+    let given_ar = b
+        .name_ar
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| *n != c.name_ar);
+    let (name_ar, derived) = match (given_ar, surah) {
         (Some(""), Some(s)) => (courses::surah::course_name_ar(s), true),
         (Some(n), _) => (text(n, 2, 120)?, false),
         (None, Some(s)) if follows => (courses::surah::course_name_ar(s), true),
         (None, _) => (c.name_ar.clone(), false),
     };
+    let given_en = given_en.filter(|n| *n != c.name_en);
     let name_en = match given_en {
         Some(Some(n)) => Some(n),
         _ if derived => surah.map(courses::surah::course_name_en),
