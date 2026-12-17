@@ -6,6 +6,7 @@
 // (to the existing progress page), الحصص (last and next 30 days).
 // Phase 5: «إنشاء حلقة لها» (`supervision_manage`) and «استماع» on a live
 // session.
+// AF-049 S2: each student's furthest آية in her مقرر's سورة («الآية 12 من 30»).
 
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -20,7 +21,10 @@ import {
   useSupervisedTeacherStudents,
   type TeacherDetail,
   type TeacherSession,
+  type TeacherStudent,
 } from "../../data/supervision";
+import { surahProgressOf } from "../../lib/surahProgress";
+import { cn } from "@/lib/utils";
 import { QIRAAT_OPTIONS } from "../../data/qiraat";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { can } from "../../lib/permissions";
@@ -129,6 +133,25 @@ function RoomsTab({ teacher }: { teacher: TeacherDetail }) {
   );
 }
 
+/** AF-049 S2: «الآية 12 من 30» in the مقرر's سورة; «لم تبدأ بعد» when seated
+ * with nothing counted; «—» when she has no such مقرر. */
+function SurahProgressCell({ row, none }: { row: TeacherStudent; none: string }) {
+  const { t } = useTranslation();
+  const p = surahProgressOf(row);
+  return (
+    <div data-testid="student-surah-progress">
+      <dt className="text-[var(--color-text-muted)]">{t("supervision.teacher.students.surahProgress")}</dt>
+      <dd className="text-[var(--color-text)]">
+        {p === null
+          ? none
+          : p.furthest === null
+            ? t("supervision.teacher.students.surahNotStarted")
+            : t("recitations.reachedAyahHers", { n: p.furthest, total: p.total })}
+      </dd>
+    </div>
+  );
+}
+
 function StudentsTab({ teacherId, active }: { teacherId: string; active: boolean }) {
   const { t } = useTranslation();
   const { medium } = useLocaleDate();
@@ -149,6 +172,9 @@ function StudentsTab({ teacherId, active }: { teacherId: string; active: boolean
     );
   }
   const rows = query.data ?? [];
+  // AF-049 S2: «التقدّم في السورة» beside «آخر تلاوة» once any of her students
+  // sits in a مقرر with a سورة; the others read «—» there.
+  const withSurah = rows.some((s) => surahProgressOf(s) !== null);
   if (rows.length === 0) {
     return <p className="py-6 text-center text-sm text-[var(--color-text-muted)]">{t("supervision.teacher.students.empty")}</p>;
   }
@@ -164,7 +190,12 @@ function StudentsTab({ teacherId, active }: { teacherId: string; active: boolean
           >
             {s.full_name || s.name}
           </Link>
-          <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:grid-cols-4">
+          <dl
+            className={cn(
+              "grid grid-cols-2 gap-x-3 gap-y-1 text-xs",
+              withSurah ? "sm:grid-cols-3 lg:grid-cols-5" : "sm:grid-cols-4",
+            )}
+          >
             <div className="min-w-0">
               <dt className="text-[var(--color-text-muted)]">{t("supervision.teacher.students.halaqah")}</dt>
               <dd className="truncate text-[var(--color-text)]">{s.rooms.map((r) => r.name).join("، ") || none}</dd>
@@ -181,6 +212,7 @@ function StudentsTab({ teacherId, active }: { teacherId: string; active: boolean
               <dt className="text-[var(--color-text-muted)]">{t("supervision.teacher.students.lastRecitation")}</dt>
               <dd className="text-[var(--color-text)]">{s.last_recitation_at ? medium(s.last_recitation_at) : none}</dd>
             </div>
+            {withSurah ? <SurahProgressCell row={s} none={none} /> : null}
           </dl>
           <p className="flex min-w-0 flex-wrap gap-x-3 text-xs">
             <span className="sr-only">{t("supervision.teacher.students.contact")}</span>
