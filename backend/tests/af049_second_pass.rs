@@ -774,3 +774,417 @@ async fn t_s2_scope_matches_course_focus() {
     assert_eq!(surah_pair(&row), (json!(98), json!(98)), "{row}");
     clean(&f.pool).await;
 }
+
+// ------------------------------------------------------------------------ A5
+
+/// The three new fields are in the registry, after the halaqah's, and need
+/// a course series (`requires: "course"`).
+#[test]
+fn t_a5_placeholders_listed() {
+    use maqraa::certificates::doc::{placeholder, Requirement};
+    let keys: Vec<&str> = maqraa::certificates::PLACEHOLDERS
+        .iter()
+        .map(|p| p.key)
+        .collect();
+    let at = |k: &str| keys.iter().position(|x| *x == k).unwrap();
+    assert_eq!(at("course_name"), at("room_name") + 1);
+    assert_eq!(at("course_surah"), at("room_name") + 2);
+    assert_eq!(at("academic_year"), at("room_name") + 3);
+    for (key, ar, en) in [
+        ("course_name", "اسم المقرر", "Course name"),
+        ("course_surah", "سورة المقرر", "Course surah"),
+        ("academic_year", "العام الدراسي", "Academic year"),
+    ] {
+        let p = placeholder(key).unwrap();
+        assert_eq!(p.requires, Some(Requirement::Course), "{key}");
+        assert_eq!((p.label_ar, p.label_en), (ar, en), "{key}");
+        assert!(!p.name && !p.date, "{key}");
+    }
+    let v = serde_json::to_value(maqraa::certificates::PLACEHOLDERS).unwrap();
+    let listed: Vec<&Value> = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["requires"] == "course")
+        .collect();
+    println!(
+        "[a5-placeholders] {}",
+        serde_json::to_string_pretty(&listed).unwrap()
+    );
+    assert_eq!(listed.len(), 3);
+}
+
+/// A document with the three fields renders them isolated (FSI … PDI) with
+/// no missing glyph; a block that is only `{{course_surah}}` with no value
+/// (a free halaqah) renders empty without an error.
+#[test]
+fn t_a5_render_with_course_fields() {
+    use maqraa::certificates::doc::{CertificateDoc, Values};
+    use maqraa::certificates::layout::{FSI, PDI};
+    use maqraa::certificates::render::{prepare, AssetMap, RenderInput};
+    let doc = CertificateDoc::from_json(&json!({
+        "v": 1,
+        "page": { "width_mm": 297, "height_mm": 210 },
+        "elements": [
+            { "id": "a", "type": "text", "x": 20, "y": 20, "w": 257, "h": 40, "max_lines": 2,
+              "text": "قد أتمّت {{achievement}} في {{course_name}} للعام الدراسي {{academic_year}}",
+              "font": "Amiri", "size_pt": 20 },
+            { "id": "b", "type": "text", "x": 20, "y": 80, "w": 257, "h": 20,
+              "text": "{{course_surah}}", "font": "Amiri", "size_pt": 20 },
+            { "id": "q", "type": "qr", "x": 20, "y": 150, "size": 26 }
+        ]
+    }))
+    .unwrap();
+    let values = Values::new()
+        .with("achievement", "حفظ سورة الملك")
+        .with("course_name", "مقرر سورة الملك")
+        .with("course_surah", "سورة الملك")
+        .with("academic_year", "1448هـ");
+    let render = |values: &Values| {
+        prepare(&RenderInput {
+            doc: &doc,
+            values,
+            qr_url: "https://afifa.om/c/AF-SAMPL-E0000",
+            assets: std::sync::Arc::new(AssetMap::new()),
+        })
+        .expect("prepare")
+    };
+    let p = render(&values);
+    for e in &p.elements {
+        assert!(e.missing_glyphs.is_empty(), "{e:?}");
+        assert!(!e.overflow, "{e:?}");
+    }
+    let a: String = p.text_lines[0].1.concat();
+    for v in ["حفظ سورة الملك", "مقرر سورة الملك", "1448هـ"] {
+        assert!(a.contains(&format!("{FSI}{v}{PDI}")), "{v}: {a:?}");
+    }
+    let b: String = p.text_lines[1].1.concat();
+    assert!(b.contains(&format!("{FSI}سورة الملك{PDI}")), "{b:?}");
+    // A free halaqah: the course values are absent.
+    let empty = Values::new().with("achievement", "حفظ جزء عمّ");
+    let p = render(&empty);
+    let a: String = p.text_lines[0].1.concat();
+    assert!(a.contains("حفظ جزء عمّ"), "{a:?}");
+    assert!(!a.contains("سورة الملك"), "{a:?}");
+    for e in &p.elements {
+        assert!(e.missing_glyphs.is_empty(), "{e:?}");
+    }
+}
+
+/// Four-part name (AF-017): certificates need it.
+async fn name_parts(pool: &PgPool, u: U) {
+    sqlx::query(
+        "UPDATE users SET first_name = 'فاطمة', second_name = 'سالم', third_name = 'حمد', \
+         tribe_name = 'البوسعيدية' WHERE id = $1",
+    )
+    .bind(u.id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// A published template of `kind` whose document prints the مقرر's fields
+/// and the achievement.
+async fn course_template(f: &Fx, kind: &str) -> Uuid {
+    let doc = json!({
+        "v": 1,
+        "page": { "width_mm": 297, "height_mm": 210 },
+        "elements": [
+            { "id": "name", "type": "text", "x": 20, "y": 30, "w": 257, "h": 25,
+              "text": "{{student_full_name}}", "size_pt": 26 },
+            { "id": "ach", "type": "text", "x": 20, "y": 70, "w": 257, "h": 20,
+              "text": "{{achievement}}", "size_pt": 18 },
+            { "id": "course", "type": "text", "x": 20, "y": 100, "w": 257, "h": 20,
+              "text": "{{course_name}} · {{course_surah}} · {{academic_year}}", "size_pt": 16 },
+            { "id": "qr", "type": "qr", "x": 20, "y": 150, "size": 26 }
+        ]
+    });
+    let r = f
+        .req(
+            Method::POST,
+            "/api/certificate-templates",
+            Some(json!({ "name": format!("af049 {kind}"), "kind": kind, "doc": doc })),
+            f.a,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let id: Uuid = r.json["id"].as_str().unwrap().parse().unwrap();
+    let p = f
+        .req(
+            Method::POST,
+            &format!("/api/certificate-templates/{id}/publish"),
+            Some(json!({})),
+            f.a,
+        )
+        .await;
+    assert_eq!(p.status, StatusCode::OK, "{}", p.text);
+    id
+}
+
+/// An issue body for today (forced: the same certificate may be issued again).
+fn issue_body(template: Uuid, room: Option<Uuid>, students: &[U], extra: Value) -> Value {
+    let d = Utc::now()
+        .with_timezone(&chrono_tz::Asia::Muscat)
+        .date_naive();
+    let (y, m, dd) = maqraa::certificates::hijri::gregorian_to_hijri(d);
+    let mut b = json!({
+        "template_id": template,
+        "room_id": room,
+        "issued_on": d,
+        "hijri": { "y": y, "m": m, "d": dd },
+        "students": students.iter().map(|s| json!({ "id": s.id })).collect::<Vec<_>>(),
+        "force": true,
+    });
+    for (k, v) in extra.as_object().unwrap() {
+        b[k] = v.clone();
+    }
+    b
+}
+
+impl Fx {
+    async fn issue(&self, body: Value) -> Reply {
+        self.req(Method::POST, "/api/certificates", Some(body), self.a)
+            .await
+    }
+
+    /// `(achievement, snapshot values)` of a certificate.
+    async fn cert(&self, id: &Value) -> (Option<String>, Value) {
+        let id: Uuid = id.as_str().unwrap().parse().unwrap();
+        sqlx::query_as("SELECT achievement, snapshot->'values' FROM certificates WHERE id = $1")
+            .bind(id)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
+    async fn halaqah_type(&self, room: Uuid, t: &str) {
+        sqlx::query(&format!(
+            "UPDATE rooms SET halaqah_type = '{t}'::halaqah_type WHERE id = $1"
+        ))
+        .bind(room)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    /// `achievement_default` of the first candidate of `room` for `template`.
+    async fn prefill(&self, template: Uuid, room: Uuid) -> Value {
+        let r = self
+            .get(
+                &format!(
+                    "/api/certificates/issue-candidates?template_id={template}&room_id={room}"
+                ),
+                self.a,
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+        let first = &r.json.as_array().unwrap()[0];
+        assert!(first.get("achievement_default").is_some(), "{first}");
+        first["achievement_default"].clone()
+    }
+}
+
+/// The snapshot at issue: filled in a course series, empty in a free one;
+/// the الإنجاز pre-fill for a حفظ series and another type; a typed
+/// achievement (for all, or for one student) always wins; a مقرر with no
+/// سورة prints its stored name and no سورة, and gets no pre-fill; without
+/// a halaqah the template is refused `room_required` as for the room's
+/// fields.
+#[tokio::test]
+async fn t_a5_snapshot_and_prefill() {
+    let Some(f) = Fx::new().await else { return };
+    let _g = lock().lock().await;
+    clean(&f.pool).await;
+
+    let c = f.course("سورة الملك", Some(67)).await;
+    let year: String = sqlx::query_scalar("SELECT academic_year FROM courses WHERE id = $1")
+        .bind(c)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    let hifz = f.series(c, f.t1).await;
+    let tilawa = f.series(c, f.t2).await;
+    f.halaqah_type(tilawa, "tilawa").await;
+    let free = f.free_room(f.t1).await;
+    let by_name = f.course("مقرر الربيع", None).await;
+    let r_name = f.series(by_name, f.t1).await;
+
+    let (s1, s2, s3, s4, s5) = (
+        f.student().await,
+        f.student().await,
+        f.student().await,
+        f.student().await,
+        f.student().await,
+    );
+    for s in [s1, s2, s3, s4, s5] {
+        name_parts(&f.pool, s).await;
+    }
+    f.seat(hifz, s1, "approved").await;
+    f.seat(hifz, s2, "approved").await;
+    f.seat(tilawa, s3, "approved").await;
+    f.seat(free, s4, "approved").await;
+    f.seat(r_name, s5, "approved").await;
+
+    let tpl = course_template(&f, "memorization").await;
+
+    // حفظ series, nothing typed: «حفظ سورة الملك»; the snapshot has the مقرر.
+    let r = f.issue(issue_body(tpl, Some(hifz), &[s1], json!({}))).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    assert_eq!(
+        r.json[0]["achievement"],
+        json!("حفظ سورة الملك"),
+        "{}",
+        r.text
+    );
+    let (ach, values) = f.cert(&r.json[0]["id"]).await;
+    assert_eq!(ach.as_deref(), Some("حفظ سورة الملك"));
+    assert_eq!(values["course_name"], json!("مقرر سورة الملك"), "{values}");
+    assert_eq!(values["course_surah"], json!("سورة الملك"), "{values}");
+    assert_eq!(values["academic_year"], json!(year), "{values}");
+    assert_eq!(values["achievement"], json!("حفظ سورة الملك"), "{values}");
+    println!(
+        "[a5-snapshot-values] {}",
+        serde_json::to_string_pretty(&values).unwrap()
+    );
+    println!(
+        "[a5-issued] {}",
+        serde_json::to_string_pretty(&r.json[0]).unwrap()
+    );
+
+    // Another type: «مقرر سورة الملك».
+    let r = f
+        .issue(issue_body(tpl, Some(tilawa), &[s3], json!({})))
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    assert_eq!(r.json[0]["achievement"], json!("مقرر سورة الملك"));
+
+    // A typed achievement wins, for all and for one student.
+    let r = f
+        .issue(issue_body(
+            tpl,
+            Some(hifz),
+            &[s1, s2],
+            json!({ "achievement": "حفظ نصف السورة" }),
+        ))
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    for c in r.json.as_array().unwrap() {
+        assert_eq!(c["achievement"], json!("حفظ نصف السورة"), "{c}");
+    }
+    let mut body = issue_body(tpl, Some(hifz), &[s1, s2], json!({}));
+    body["students"][1]["achievement"] = json!("حفظ الآيات الأولى");
+    let r = f.issue(body).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let by_student: std::collections::HashMap<String, Value> = r
+        .json
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            (
+                c["student_id"].as_str().unwrap().to_string(),
+                c["achievement"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(by_student[&s1.id.to_string()], json!("حفظ سورة الملك"));
+    assert_eq!(by_student[&s2.id.to_string()], json!("حفظ الآيات الأولى"));
+
+    // A free halaqah: no pre-fill (the template asks for an achievement) and
+    // the مقرر's fields stay empty.
+    let r = f.issue(issue_body(tpl, Some(free), &[s4], json!({}))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.text);
+    assert_eq!(
+        r.json["error"],
+        json!("certificate_field_required"),
+        "{}",
+        r.text
+    );
+    let r = f
+        .issue(issue_body(
+            tpl,
+            Some(free),
+            &[s4],
+            json!({ "achievement": "حفظ جزء عمّ" }),
+        ))
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let (_, values) = f.cert(&r.json[0]["id"]).await;
+    for k in ["course_name", "course_surah", "academic_year"] {
+        assert!(values.get(k).is_none(), "{k}: {values}");
+    }
+    assert_eq!(values["room_name"], json!("حلقة حرة"), "{values}");
+    println!(
+        "[a5-snapshot-free] {}",
+        serde_json::to_string_pretty(&values).unwrap()
+    );
+
+    // A مقرر made by name, no سورة: its name as stored, no سورة, the year;
+    // no pre-fill.
+    let r = f
+        .issue(issue_body(tpl, Some(r_name), &[s5], json!({})))
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.text);
+    let r = f
+        .issue(issue_body(
+            tpl,
+            Some(r_name),
+            &[s5],
+            json!({ "achievement": "إتمام المقرر" }),
+        ))
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let (_, values) = f.cert(&r.json[0]["id"]).await;
+    assert_eq!(values["course_name"], json!("مقرر الربيع"), "{values}");
+    assert!(values.get("course_surah").is_none(), "{values}");
+    assert!(values["academic_year"].is_string(), "{values}");
+
+    // No halaqah (the admin's single issue): refused as for the room's fields.
+    let r = f
+        .issue(issue_body(
+            tpl,
+            None,
+            &[s1],
+            json!({ "achievement": "x y" }),
+        ))
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.text);
+    assert_eq!(r.json["error"], json!("room_required"), "{}", r.text);
+    assert_eq!(r.json["reason"], json!("template"), "{}", r.text);
+
+    // The issue preview runs the same plan (with the pre-fill).
+    let r = f
+        .req(
+            Method::POST,
+            "/api/certificates/preview",
+            Some(issue_body(tpl, Some(hifz), &[s1], json!({}))),
+            f.a,
+        )
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        &r.text[..r.text.len().min(300)]
+    );
+
+    // The candidates carry the same text for the issue form; an attendance
+    // template gets «مقرر …» also in a حفظ series («قد حضرت …»).
+    assert_eq!(f.prefill(tpl, hifz).await, json!("حفظ سورة الملك"));
+    assert_eq!(f.prefill(tpl, tilawa).await, json!("مقرر سورة الملك"));
+    assert_eq!(f.prefill(tpl, free).await, Value::Null);
+    assert_eq!(f.prefill(tpl, r_name).await, Value::Null);
+    let attendance = course_template(&f, "attendance").await;
+    assert_eq!(f.prefill(attendance, hifz).await, json!("مقرر سورة الملك"));
+    let r = f
+        .get(
+            &format!("/api/certificates/issue-candidates?template_id={tpl}&room_id={hifz}"),
+            f.a,
+        )
+        .await;
+    println!(
+        "[a5-candidate] {}",
+        serde_json::to_string_pretty(&r.json[0]).unwrap()
+    );
+    clean(&f.pool).await;
+}
