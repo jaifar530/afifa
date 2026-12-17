@@ -14,7 +14,7 @@
 //   4. the first page of the مقرر's سورة, in the حلقة's رواية;
 //   5. page 1.
 
-import { getPageForAyah, getPageForSurahStart, getTotalPages } from "./quranService";
+import { getPageForAyah, getPageForSurahStart, getSurahRangeOnPage, getTotalPages } from "./quranService";
 import type { Riwaya } from "./quranService";
 import { courseSurahOf } from "./courseSurah";
 
@@ -103,4 +103,10 @@ export function teacherSeed({
   if (serverPage != null) return { action: "adoptServer", page: serverPage };
   const first = liveFirstPage({ localPage: teacherPage, localPageChosen: pageChosen, courseSurah, riwaya });
   return first !== teacherPage ? { action: "send", page: first } : { action: "keep" };
+}
+
+/** AF-049 T4: the page shows (part of) the سورة. */
+export function pageShowsSurah(page: number, surah: number, riwaya: Riwaya): boolean {
+  const { startSurah, endSurah } = getSurahRangeOnPage(page, riwaya);
+  return surah >= startSurah && surah <= endSurah;
 }

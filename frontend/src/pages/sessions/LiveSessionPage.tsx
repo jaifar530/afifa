@@ -28,6 +28,7 @@ import { MushafCanvas } from "../../components/mushaf/MushafCanvas";
 import { MushafNavigatorSheet } from "../../components/mushaf/MushafNavigatorSheet";
 import { MushafReader } from "../../components/mushaf/MushafReader";
 import {
+  LiveCourseSurahMark,
   LiveSessionMobileBottomBar,
   LiveSessionMobileTopBar,
   LiveSessionOverflowSheet,
@@ -76,6 +77,7 @@ import {
   getJuz,
   getJuzForAyah,
   getNextAyah,
+  getPageForSurahStart,
   getPrevAyah,
   getSurahAyahAtPageStart,
   getSurahName,
@@ -117,7 +119,7 @@ import { usePatchSessionStatus, useSessionDetail, useLivePublicSessions, useLive
 import { useAnnotations } from "../../data/annotations";
 import { sessionTitle } from "../../lib/sessionTitle";
 import { pickCourseSurah } from "../../lib/courseSurah";
-import { liveFirstPage, teacherSeed } from "../../lib/liveFirstPage";
+import { liveFirstPage, pageShowsSurah, teacherSeed } from "../../lib/liveFirstPage";
 function formatElapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
   const m = Math.floor(s / 60);
@@ -1240,6 +1242,22 @@ function LiveSessionPageInner() {
     return { surahLabel, juzN: juz?.number ?? 0, hizbN };
   }, [page, riwaya, loc]);
 
+  // AF-049 T4: «المقرر: سورة …» in the live chrome. For the أميرة, while the
+  // page on screen is outside the سورة, it becomes «العودة إلى سورة المقرر».
+  const courseMark = useMemo(() => {
+    if (courseSurah == null) return null;
+    const outside = !pageShowsSurah(page, courseSurah, riwaya);
+    const label = t("liveSession.courseSurah", { surah: getSurahName(courseSurah, loc) });
+    if (outside && isTeacher && mushafNavigate) {
+      return {
+        label,
+        backLabel: t("recitations.backToCourseSurah"),
+        onBack: () => goPage(getPageForSurahStart(courseSurah, riwaya)),
+      };
+    }
+    return { label };
+  }, [courseSurah, page, riwaya, loc, isTeacher, mushafNavigate, goPage, t]);
+
   useEffect(() => {
     if (!sessionDetail?.scheduled_at) return;
     const start = new Date(sessionDetail.scheduled_at).getTime();
@@ -1838,6 +1856,7 @@ function LiveSessionPageInner() {
               role="student"
             />
           ) : null}
+          {courseMark && contentSurfaceReady ? <LiveCourseSurahMark {...courseMark} variant="pill" /> : null}
         </div>
 
         <div
@@ -1852,6 +1871,7 @@ function LiveSessionPageInner() {
             page={page}
             juzN={navCornerLabels.juzN}
             hizbN={navCornerLabels.hizbN}
+            courseMark={courseMark}
             statusSlot={
               <SessionStatusCorner
                 wsStatus={sessionState.wsStatus}

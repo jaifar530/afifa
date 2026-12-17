@@ -5,7 +5,7 @@
 // no jump on reconnect or after a page was sent.
 
 import { describe, expect, it } from "vitest";
-import { liveFirstPage, teacherSeed } from "./liveFirstPage";
+import { liveFirstPage, pageShowsSurah, teacherSeed } from "./liveFirstPage";
 import { courseSurahOf, defaultSurahFor, pickCourseSurah } from "./courseSurah";
 import { getPageForAyah, getPageForSurahStart } from "./quranService";
 
@@ -118,5 +118,21 @@ describe("teacherSeed (the أميرة's one-shot seed)", () => {
     expect(teacherSeed({ serverPage: null, teacherPage: 1, pageChosen: true, courseSurah: 67, riwaya: "hafs" })).toEqual({
       action: "keep",
     });
+  });
+});
+
+describe("pageShowsSurah (T4: is the page on screen in the مقرر's سورة?)", () => {
+  it("is true on the سورة's pages and false elsewhere", () => {
+    expect(pageShowsSurah(MULK_HAFS, 67, "hafs")).toBe(true);
+    expect(pageShowsSurah(MULK_HAFS + 1, 67, "hafs")).toBe(true);
+    expect(pageShowsSurah(1, 67, "hafs")).toBe(false);
+    expect(pageShowsSurah(MULK_HAFS - 1, 67, "hafs")).toBe(false);
+  });
+
+  it("counts a page shared by two سور for both", () => {
+    // سورة الإخلاص, الفلق and الناس share the last page.
+    const last = getPageForSurahStart(114, "hafs");
+    expect(pageShowsSurah(last, 113, "hafs")).toBe(true);
+    expect(pageShowsSurah(last, 114, "hafs")).toBe(true);
   });
 });
