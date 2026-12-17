@@ -249,14 +249,14 @@ export function CourseSetupPage() {
 
   if (!ready) {
     return (
-      <PageShell helpScreen="courses" backTo={backTo} title={title}>
+      <PageShell helpScreen="course-setup" backTo={backTo} title={title}>
         <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
       </PageShell>
     );
   }
   if (coursesQ.isError || yearsQ.isError) {
     return (
-      <PageShell helpScreen="courses" backTo={backTo} title={title}>
+      <PageShell helpScreen="course-setup" backTo={backTo} title={title}>
         <p className="text-sm text-red-600" role="alert">
           {yearsQ.isError ? t("courses.years.loadError") : t("courses.loadError")}
         </p>
@@ -266,7 +266,7 @@ export function CourseSetupPage() {
 
   if (done) {
     return (
-      <PageShell helpScreen="courses" backTo={backTo} title={title}>
+      <PageShell helpScreen="course-setup" backTo={backTo} title={title}>
         <div ref={top} className="mx-auto w-full max-w-2xl">
           <PageCard>
             <h2 className="mb-3 text-base font-semibold text-[var(--color-text)]">{t("courses.setup.steps.next")}</h2>
@@ -279,7 +279,7 @@ export function CourseSetupPage() {
 
   const step = draft.step;
   return (
-    <PageShell helpScreen="courses" backTo={backTo} title={title} description={t("courses.setup.description")}>
+    <PageShell helpScreen="course-setup" backTo={backTo} title={title} description={t("courses.setup.description")}>
       <div ref={top} className="mx-auto w-full min-w-0 max-w-2xl space-y-3 pb-2">
         <p className="text-sm font-semibold text-[var(--color-primary)]" data-testid="setup-head" aria-live="polite">
           {t("courses.setup.step", { n: num(step), total: num(5), name: stepName(step) })}

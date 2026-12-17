@@ -66,6 +66,8 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
   { key: "series-overview", route: "/supervision/series", ar: "حلقات الأميرات", en: "Amirat's series", roles: SUPERVISING },
   { key: "courses", route: "/admin/courses", ar: "المقررات", en: "Courses", roles: STAFF },
   { key: "course", route: "/admin/courses/:id", ar: "صفحة المقرر", en: "Course page", roles: STAFF },
+  // AF-049 (plan 8): the set-up wizard, filmed in the re-made P06.
+  { key: "course-setup", route: "/admin/courses/setup", ar: "إعداد مقرر العام", en: "Set up the year's course", roles: STAFF },
   { key: "choose-series", route: "/choose-series", ar: "اختاري حلقتك", en: "Choose your series", roles: ["student"] },
   { key: "my-series", route: "/my-series", ar: "سلاسل حلقاتي", en: "My series", roles: TEACHING },
   { key: "my-series#form", route: "/my-series", ar: "سلاسل حلقاتي · نموذج السلسلة", en: "My series · Series form", roles: TEACHING },
