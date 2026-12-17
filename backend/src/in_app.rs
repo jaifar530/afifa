@@ -81,8 +81,14 @@ pub const KIND_MEET_ATTENDANCE_UNREGISTERED: &str = "meet_attendance_unregistere
 /// `/certificates`. Written whether or not an e-mail goes with it.
 pub const KIND_CERTIFICATE_RELEASED: &str = "certificate_released";
 
+/// AF-049 phase B3 (WZ4, plan D24): 30 days before the last teaching day of a مقرر, to every
+/// admin and مشرفة المنصة, once per مقرر («حان وقت إعداد مقرر العام القادم»): `{course_id,
+/// course_name, surah, academic_year, teaching_ends_on, link: "/admin/courses/setup?from=<id>"}`,
+/// dedupe key `course_next_year:<course id>`. No e-mail.
+pub const KIND_COURSE_NEXT_YEAR: &str = "course_next_year";
+
 /// Every kind the website knows how to draw.
-pub const KINDS: [&str; 19] = [
+pub const KINDS: [&str; 20] = [
     KIND_TITLE_REMINDER,
     KIND_ATTENDANCE_DUE,
     KIND_ATTENDANCE_NOTICE,
@@ -102,6 +108,7 @@ pub const KINDS: [&str; 19] = [
     KIND_CERTIFICATE_RELEASED,
     crate::courses::approval::KIND_SERIES_PENDING_APPROVAL,
     crate::courses::approval::KIND_SERIES_APPROVAL_DECIDED,
+    KIND_COURSE_NEXT_YEAR,
 ];
 
 /// Adds an entry for `user_id`. With a `dedupe_key` a second call for the
@@ -128,6 +135,35 @@ pub async fn notify(
     .await?
     .rows_affected();
     Ok(written > 0)
+}
+
+/// [`notify`] for each of `user_ids` in one statement, with one `dedupe_key`: a user who
+/// already holds the key keeps her entry as it is (read or not). Returns how many entries were
+/// written.
+pub async fn notify_each(
+    conn: &mut PgConnection,
+    user_ids: &[Uuid],
+    kind: &str,
+    payload: Value,
+    dedupe_key: &str,
+    now: DateTime<Utc>,
+) -> Result<u64, sqlx::Error> {
+    if user_ids.is_empty() {
+        return Ok(0);
+    }
+    Ok(sqlx::query(
+        "INSERT INTO in_app_notifications (user_id, kind, payload, dedupe_key, created_at) \
+         SELECT u, $2, $3, $4, $5 FROM UNNEST($1::uuid[]) AS u \
+         ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING",
+    )
+    .bind(user_ids)
+    .bind(kind)
+    .bind(&payload)
+    .bind(dedupe_key)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected())
 }
 
 /// Like [`notify`], but a second call with the same key replaces the entry

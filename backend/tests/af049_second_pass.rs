@@ -1188,3 +1188,252 @@ async fn t_a5_snapshot_and_prefill() {
     );
     clean(&f.pool).await;
 }
+
+// ----------------------------------------------------------------------- WZ4
+
+impl Fx {
+    /// Runs the course jobs with the clock at `now`.
+    async fn run_jobs(&self, now: DateTime<Utc>) -> usize {
+        maqraa::notifications::course_jobs::run(&self.pool, &self.cfg, now)
+            .await
+            .unwrap()
+            .next_year_in_app
+    }
+
+    /// `(count, read, created_at)` of `u`'s set-up notices of `course`.
+    async fn next_year(&self, u: U, course: Uuid) -> (i64, bool, Option<DateTime<Utc>>) {
+        sqlx::query_as(
+            "SELECT COUNT(*)::bigint, bool_or(read_at IS NOT NULL) IS TRUE, MAX(created_at) \
+             FROM in_app_notifications WHERE user_id = $1 AND kind = 'course_next_year' \
+             AND payload->>'course_id' = $2::text",
+        )
+        .bind(u.id)
+        .bind(course)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+}
+
+/// 09:00 in Muscat (05:00 UTC) on `ends` + `days`.
+fn muscat_nine(ends: NaiveDate, days: i64) -> DateTime<Utc> {
+    (ends + Duration::days(days))
+        .and_hms_opt(5, 0, 0)
+        .unwrap()
+        .and_utc()
+}
+
+/// The notice on a moved clock: 31 days before the last teaching day none;
+/// 30 days before (from midnight Muscat, still the 31st day before in UTC)
+/// one for the admin and for مشرفة المنصة, none for a مشرفة or an أميرة;
+/// run twice and later, still one, and a read one stays read with its
+/// time; nothing after the last teaching day; not for an archived or an
+/// unpublished مقرر; not when another year has a newer مقرر (a draft too);
+/// a later مقرر of the same year does not stop it.
+#[tokio::test]
+async fn t_wz4_next_year_notice() {
+    let Some(f) = Fx::new().await else { return };
+    let _g = lock().lock().await;
+    clean(&f.pool).await;
+
+    let now = Utc::now();
+    let ends = (now + Duration::days(200)).date_naive();
+    let c = f
+        .course_dated(
+            "سورة الملك",
+            Some(67),
+            now + Duration::days(10),
+            (now + Duration::days(30)).date_naive(),
+            ends,
+        )
+        .await;
+    let year: String = sqlx::query_scalar("SELECT academic_year FROM courses WHERE id = $1")
+        .bind(c)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+
+    // 31 days before: none, at 09:00 and at 23:59 Muscat.
+    f.run_jobs(muscat_nine(ends, -31)).await;
+    f.run_jobs(muscat_nine(ends, -31) + Duration::minutes(14 * 60 + 59))
+        .await;
+    for u in [f.a, f.staff] {
+        assert_eq!(f.next_year(u, c).await.0, 0, "{u:?}");
+    }
+
+    // Midnight Muscat of the 30th day before (20:00 UTC the day before).
+    let first = muscat_nine(ends, -31) + Duration::hours(15);
+    assert!(f.run_jobs(first).await >= 2);
+    for u in [f.a, f.staff] {
+        let (n, read, at) = f.next_year(u, c).await;
+        assert_eq!((n, read, at), (1, false, Some(first)), "{u:?}");
+    }
+    for u in [f.sup, f.t1] {
+        assert_eq!(f.next_year(u, c).await.0, 0, "{u:?}");
+    }
+    let row: (Value, String) = sqlx::query_as(
+        "SELECT payload, kind FROM in_app_notifications WHERE user_id = $1 AND kind = 'course_next_year' \
+         AND payload->>'course_id' = $2::text",
+    )
+    .bind(f.a.id)
+    .bind(c)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        row.0,
+        json!({
+            "course_id": c,
+            "course_name": "سورة الملك",
+            "surah": 67,
+            "academic_year": year,
+            "teaching_ends_on": ends,
+            "link": format!("/admin/courses/setup?from={c}"),
+        })
+    );
+    // The list answer, as the website reads it.
+    let r = f.get("/api/me/notifications?limit=5", f.a).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let entry = r.json["items"]
+        .as_array()
+        .or_else(|| r.json.as_array())
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "course_next_year")
+        .unwrap_or_else(|| panic!("{}", r.text))
+        .clone();
+    println!(
+        "[wz4-entry] {}",
+        serde_json::to_string_pretty(&entry).unwrap()
+    );
+
+    // Twice, and on later days: still one; a read entry stays read.
+    f.run_jobs(first).await;
+    sqlx::query(
+        "UPDATE in_app_notifications SET read_at = $3 WHERE user_id = $1 AND kind = 'course_next_year' \
+         AND payload->>'course_id' = $2::text",
+    )
+    .bind(f.a.id)
+    .bind(c)
+    .bind(first + Duration::hours(1))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    // (Per user: other tests of this binary may add staff users meanwhile.)
+    f.run_jobs(muscat_nine(ends, -10)).await;
+    f.run_jobs(muscat_nine(ends, 0)).await;
+    assert_eq!(f.next_year(f.a, c).await, (1, true, Some(first)));
+    assert_eq!(f.next_year(f.staff, c).await, (1, false, Some(first)));
+    // A مشرفة المنصة who joins inside the window gets it at the next run.
+    let late = user(&f.pool, "platform_staff").await;
+    assert!(f.run_jobs(muscat_nine(ends, -5)).await >= 1);
+    assert_eq!(f.next_year(late, c).await.0, 1);
+    clean(&f.pool).await;
+
+    // After the last teaching day: nothing for a مقرر that was not notified
+    // (alone in the database, so only the window decides).
+    let after = f
+        .course_dated(
+            "سورة مريم",
+            Some(19),
+            now,
+            (now + Duration::days(20)).date_naive(),
+            ends,
+        )
+        .await;
+    f.run_jobs(muscat_nine(ends, 1)).await;
+    f.run_jobs(muscat_nine(ends, 40)).await;
+    assert_eq!(f.next_year(f.a, after).await.0, 0);
+    f.run_jobs(muscat_nine(ends, 0)).await;
+    assert_eq!(f.next_year(f.a, after).await.0, 1);
+    clean(&f.pool).await;
+
+    // Archived, and not published: none.
+    let archived = f
+        .course_dated(
+            "سورة الحج",
+            Some(22),
+            now,
+            (now + Duration::days(20)).date_naive(),
+            ends,
+        )
+        .await;
+    f.set_course(archived, "archived_at = NOW()").await;
+    let draft = f
+        .course_dated(
+            "سورة النور",
+            Some(24),
+            now,
+            (now + Duration::days(20)).date_naive(),
+            ends,
+        )
+        .await;
+    f.set_course(draft, "published_at = NULL").await;
+    f.run_jobs(muscat_nine(ends, -30)).await;
+    assert_eq!(f.next_year(f.a, archived).await.0, 0);
+    assert_eq!(f.next_year(f.a, draft).await.0, 0);
+    clean(&f.pool).await;
+
+    // A newer مقرر in another year (a draft): none. Archived, it no longer
+    // stops the notice.
+    let this = f
+        .course_dated(
+            "سورة الملك",
+            Some(67),
+            now,
+            (now + Duration::days(20)).date_naive(),
+            ends,
+        )
+        .await;
+    let next = f
+        .course_dated(
+            "سورة يس",
+            Some(36),
+            now + Duration::days(220),
+            ends + Duration::days(60),
+            ends + Duration::days(300),
+        )
+        .await;
+    f.set_course(next, "published_at = NULL").await;
+    f.run_jobs(muscat_nine(ends, -30)).await;
+    assert_eq!(f.next_year(f.a, this).await.0, 0);
+    // The draft itself is not published: none.
+    assert_eq!(f.next_year(f.a, next).await.0, 0);
+    f.set_course(next, "archived_at = NOW()").await;
+    f.run_jobs(muscat_nine(ends, -29)).await;
+    assert_eq!(f.next_year(f.a, this).await.0, 1);
+    clean(&f.pool).await;
+
+    // A later مقرر in the same year (only possible under "several") does not
+    // stop the notice.
+    let first_c = f
+        .course_dated(
+            "سورة الملك",
+            Some(67),
+            now,
+            (now + Duration::days(20)).date_naive(),
+            ends,
+        )
+        .await;
+    let same_year = f
+        .course_dated(
+            "سورة يس",
+            Some(36),
+            now + Duration::days(30),
+            (now + Duration::days(60)).date_naive(),
+            ends + Duration::days(60),
+        )
+        .await;
+    sqlx::query(
+        "UPDATE courses SET academic_year = o.academic_year, academic_year_id = o.academic_year_id \
+         FROM courses o WHERE courses.id = $1 AND o.id = $2",
+    )
+    .bind(same_year)
+    .bind(first_c)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    f.run_jobs(muscat_nine(ends, -30)).await;
+    assert_eq!(f.next_year(f.a, first_c).await.0, 1);
+    clean(&f.pool).await;
+}
