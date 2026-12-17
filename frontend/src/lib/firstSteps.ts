@@ -302,13 +302,13 @@ function supervisorSteps(user: User, f: GuidanceFacts, fmt: DateFormat, yearKey:
 }
 
 /**
- * The link of staff step `year_setup`. AF-049's wizard («إعداد مقرر العام»,
- * `/admin/courses/setup`) takes the step over by changing this one function
- * (plan 5 and 5.1).
+ * The link of staff step `year_setup`. AF-049 (contract 7): the wizard
+ * «إعداد مقرر العام» (`/admin/courses/setup`) when there is no draft; a draft
+ * keeps its own page (open it and publish).
  */
 export function yearSetupHref(f: GuidanceFacts): string {
   const draft = f.platform?.draft_course_id;
-  return draft ? `/admin/courses/${draft}` : "/admin/courses";
+  return draft ? `/admin/courses/${draft}` : "/admin/courses/setup";
 }
 
 function staffSteps(user: User, f: GuidanceFacts, fmt: DateFormat, yearKey: string): FirstSteps {

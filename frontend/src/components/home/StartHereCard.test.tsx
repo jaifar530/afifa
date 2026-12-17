@@ -47,7 +47,8 @@ describe("StartHereCard", () => {
     ]);
     expect(items[1]!.getAttribute("aria-current")).toBe("step");
     const button = within(items[1]!).getByRole("link", { name: "guidance.steps.staff.year.actionCreate" });
-    expect(button.getAttribute("href")).toBe("/admin/courses");
+    // AF-049 (contract 7): the set-up wizard.
+    expect(button.getAttribute("href")).toBe("/admin/courses/setup");
     // The open step's title is a link; locked steps carry their reason.
     expect(within(items[2]!).getByRole("link").getAttribute("href")).toBe("/users?invite=1");
     expect(within(items[3]!).getByText("guidance.steps.staff.afterCourse")).toBeTruthy();

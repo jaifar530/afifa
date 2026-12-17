@@ -8,16 +8,17 @@
 // adds «نسخ داخل العام» (same dates, breaks and values, a new name, no
 // series); the card «إعدادات المقررات» holds the three settings. Without the
 // years list (an older server) the مقررات are grouped by their year's text.
+// AF-049 (WZ1, M23): «إنشاء مقرر» and the empty state open the wizard
+// «إعداد مقرر العام» (`/admin/courses/setup`); the form no longer opens here.
 
 import { useMemo, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { PageShell } from "../../components/layout/PageShell";
-import { PageCard } from "../../components/layout/PageCard";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { CourseStateBadge } from "../../components/courses/CourseStateBadge";
-import { CourseForm, courseInputClass } from "../../components/courses/CourseForm";
+import { courseInputClass } from "../../components/courses/CourseForm";
 import { CourseSettingsCard } from "../../components/courses/CourseSettingsCard";
 import {
   cloneInYearBody,
@@ -92,12 +93,13 @@ export function groupByYear(courses: Course[], years: AcademicYear[] | null): Ye
   return [...byKey.entries()].sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true })).map(([, g]) => g);
 }
 
+/** AF-049: the set-up wizard. */
+const SETUP_HREF = "/admin/courses/setup";
+
 export function CoursesPage() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const courses = useAdminCourses();
   const years = useAcademicYears();
-  const [creating, setCreating] = useState(false);
   const groups = useMemo(
     () => groupByYear(courses.data ?? [], years.isSuccess ? years.data : null),
     [courses.data, years.isSuccess, years.data],
@@ -109,19 +111,13 @@ export function CoursesPage() {
       title={t("courses.nav.courses")}
       description={t("courses.admin.description")}
       actions={
-        !creating ? (
-          <Button type="button" onClick={() => setCreating(true)}>
+        <Button asChild>
+          <Link to={SETUP_HREF} data-testid="create-course">
             {t("courses.create")}
-          </Button>
-        ) : null
+          </Link>
+        </Button>
       }
     >
-      {creating ? (
-        <PageCard>
-          <h2 className="mb-3 text-lg font-semibold text-[var(--color-text)]">{t("courses.admin.newCourse")}</h2>
-          <CourseForm onDone={(c) => void navigate(`/admin/courses/${c.id}`)} onCancel={() => setCreating(false)} />
-        </PageCard>
-      ) : null}
       {courses.isPending ? (
         <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
       ) : courses.isError ? (
@@ -130,14 +126,12 @@ export function CoursesPage() {
         </p>
       ) : groups.length === 0 ? (
         // AF-050 (plan 4.6, addendum 5.1): the platform's first action, with its own button.
-        // AF-049's wizard may later take this button over.
-        creating ? null : (
-          <EmptyState
-            title={t("guidance.empty.coursesNoneTitle")}
-            description={t("guidance.empty.coursesNone")}
-            primaryAction={{ label: t("courses.create"), onClick: () => setCreating(true) }}
-          />
-        )
+        // AF-049 (4.5): «لم يُعدّ مقرر بعد.» with «ابدئي إعداد مقرر العام», the wizard.
+        <EmptyState
+          title={t("courses.admin.emptyOne")}
+          description={t("courses.admin.emptyOneHint")}
+          primaryAction={{ label: t("courses.admin.startSetup"), to: SETUP_HREF }}
+        />
       ) : (
         <div className="space-y-6">
           {groups.map((g) => (

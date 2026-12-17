@@ -192,9 +192,10 @@ describe("staff home", () => {
     facts = emptyFacts("platform_staff");
     draw();
     expect(screen.getByTestId("start-here")).toBeInTheDocument();
+    // AF-049 (contract 7): the set-up wizard.
     expect(screen.getByRole("link", { name: "guidance.steps.staff.year.actionCreate" })).toHaveAttribute(
       "href",
-      "/admin/courses",
+      "/admin/courses/setup",
     );
     expect(screen.queryByText("home.students")).toBeNull();
     expect(screen.getByText("home.platformStaff")).toBeInTheDocument();
