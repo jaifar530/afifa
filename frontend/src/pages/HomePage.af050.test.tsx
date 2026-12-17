@@ -64,6 +64,8 @@ vi.mock("../components/home/ChooseSeriesHomeCard", () => ({ ChooseSeriesHomeCard
 vi.mock("../components/home/StudentEmptyHero", () => ({ StudentEmptyHero: () => <div data-testid="student-hero" /> }));
 vi.mock("../components/home/WhatsNewStrip", () => ({ WhatsNewStrip: () => null }));
 vi.mock("../components/home/LiveNowDashboardCard", () => ({ LiveNowDashboardCard: () => null }));
+// AF-049 WZ3: the staff card «مقرر العام» reads the admin list (react-query); tested in YearCourseCard.test.tsx.
+vi.mock("../components/home/YearCourseCard", () => ({ YearCourseCard: () => null }));
 vi.mock("../components/sessions/UpcomingSessionsWidget", () => ({ UpcomingSessionsWidget: () => <div data-testid="upcoming" /> }));
 vi.mock("../components/attendance/TeachingRemindersBanner", () => ({ TeachingRemindersBanner: () => null }));
 vi.mock("../components/help/VideoGuideButton", () => ({ VideoGuideButton: () => null }));
@@ -192,9 +194,10 @@ describe("staff home", () => {
     facts = emptyFacts("platform_staff");
     draw();
     expect(screen.getByTestId("start-here")).toBeInTheDocument();
+    // AF-049 (contract 7): the set-up wizard.
     expect(screen.getByRole("link", { name: "guidance.steps.staff.year.actionCreate" })).toHaveAttribute(
       "href",
-      "/admin/courses",
+      "/admin/courses/setup",
     );
     expect(screen.queryByText("home.students")).toBeNull();
     expect(screen.getByText("home.platformStaff")).toBeInTheDocument();

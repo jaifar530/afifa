@@ -7,11 +7,10 @@
 // Not shown inside a live session room or the demo room, where it would cover controls.
 
 import { useEffect, useId, useRef, useState } from "react";
-import { matchPath, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { mailtoHref, useSupportContact, whatsappHref } from "../../data/supportContact";
-
-const HIDDEN_ON = ["/sessions/:id/live", "/demo"];
+import { supportButtonShownOn } from "./supportButtonShown";
 
 export function SupportButton() {
   const { t } = useTranslation();
@@ -25,10 +24,9 @@ export function SupportButton() {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const cardId = useId();
 
-  const hiddenHere = HIDDEN_ON.some((pattern) => matchPath(pattern, pathname));
   const whatsapp = data?.whatsapp || null;
   const email = data?.email || null;
-  const visible = !hiddenHere && Boolean(whatsapp || email);
+  const visible = supportButtonShownOn(pathname, data);
 
   useEffect(() => {
     if (!open) return;

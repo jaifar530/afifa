@@ -336,6 +336,22 @@
     }
   },
   "home": {
+    "yearCourse": {
+      "title": "The year's course",
+      "none": "This year's course has not been set up yet.",
+      "draft": "{{course}}: an unpublished draft.",
+      "continue": "Finish the review and publish",
+      "preparing": "The teachers add their series until {{date}} · {{done}} of {{total}} have added theirs",
+      "preparingNoCount": "The teachers add their series until {{date}}",
+      "registration": "Registration is open until {{date}} · Registered: {{n}}",
+      "running": "Teaching until {{date}}",
+      "ending": "The year's course ends on {{date}}. Start setting up next year's.",
+      "finished": "The year's course ended on {{date}}. Start setting up next year's.",
+      "several": "Courses of {{year}}: {{n}}",
+      "openCourses": "Open the courses",
+      "surahDone": "Completed the surah: {{done}} of {{students}}",
+      "surahAverage": "Average progress in the surah: {{n}}%"
+    },
     "welcome": "Welcome, {{name}}",
     "welcomeSubtitle": "Welcome to the Quran learning platform",
     "dashboardSubtitle": "Dashboard — platform overview",
@@ -429,7 +445,8 @@
       "sessionsAttended_other": "{{count}} sessions attended"
     },
     "supervisors": "Teachers' supervisors",
-    "platformStaff": "Platform staff"
+    "platformStaff": "Platform staff",
+    "quranMapDescriptionCourse": "The square of your course surah is outlined. The others fill in as you recite their surahs with your teacher."
   },
   "roomTabs": {
     "overview": "Overview",
@@ -458,7 +475,23 @@
     "openCorrections_one": "{{count}} open correction",
     "openCorrections_other": "{{count}} open corrections",
     "latestIn": "Latest in {{surah}}",
-    "lastRecitation": "Last recitation"
+    "lastRecitation": "Last recitation",
+    "course": {
+      "title": "Your course this year",
+      "titleEnded": "Your course for {{year}}",
+      "surah": "Surah {{surah}}",
+      "assessment": "This year you are assessed on Surah {{surah}}.",
+      "assessmentEnded": "You were assessed on Surah {{surah}}.",
+      "progress": "{{covered}} of {{total}} ayahs",
+      "lastGrade": "Last grade: {{grade}}",
+      "grades": "Your grades in the surah",
+      "notStarted": "You have not recited from this surah yet.",
+      "done": "You have completed the whole surah. May Allah bless you.",
+      "others": "Your recitations of other surahs stay in your record and do not count towards course progress.",
+      "openSurah": "Open the surah in the Mushaf",
+      "noSurah": "Your course this year: {{course}}",
+      "series": "Your series: {{series}}"
+    }
   },
   "users": {
     "passwordOptional": "Password (optional)",
@@ -824,7 +857,8 @@
       "searchHizb": "Search hizb…",
       "searchPage": "Search page…",
       "shortcutMac": "Tip: press ⌘K to open this navigator.",
-      "shortcutWin": "Tip: press Ctrl+K to open this navigator."
+      "shortcutWin": "Tip: press Ctrl+K to open this navigator.",
+      "courseSurah": "Course surah: {{surah}}"
     },
     "menuNavigationZone": "Quran Menu Navigation Zone",
     "loading": "Loading page...",
@@ -1205,6 +1239,8 @@
     "studentScheduledSubtitle": "Starts {{datetime}}"
   },
   "recitations": {
+    "fromAyahTotal": "of {{total}}",
+    "fromAyahLastStop": "Her last stop: ayah {{ayah}}",
     "title": "Recitation log",
     "addRecitation": "Add recitation",
     "editRecitation": "Edit recitation",
@@ -1248,6 +1284,10 @@
     "room": "Halaqah",
     "session": "Session",
     "surahSearch": "Search surah…",
+    "courseSurah": "Course surah",
+    "courseSurahMark": "Course",
+    "outsideCourse": "This recitation is outside the course surah (Surah {{surah}}). It is saved in the record and does not count towards course progress.",
+    "backToCourseSurah": "Back to the course surah",
     "dateFrom": "From date",
     "dateTo": "To date",
     "date": "Date",
@@ -1267,7 +1307,22 @@
       "stop": "Stop",
       "previewLabel": "Reference recitation:",
       "failed": "Could not load recitation"
-    }
+    },
+    "progressInCourse": "Your progress in the course surah",
+    "progressInCourseHers": "Her progress in the course surah",
+    "progressInCourseNotStarted": "You have not recited from this surah yet.",
+    "progressInCourseNotStartedHers": "She has not recited from this surah yet.",
+    "progressInCourseDone": "You have completed the whole surah.",
+    "progressInCourseDoneHers": "She has completed the whole surah.",
+    "progressInCourseGrades": "Grades in the surah",
+    "ayahsOfSurah": "Ayahs of Surah {{surah}}",
+    "reachedAyah": "You have reached ayah {{n}}",
+    "reachedAyahHers": "Ayah {{n}} of {{total}}",
+    "otherSurahs": "Recitations of other surahs: {{n}}",
+    "outsideCourseMark": "Outside the course",
+    "surahProgressLine": "Progress in the surah: ayah {{n}} of {{total}}",
+    "surahProgressNotStarted": "Progress in the surah: not started yet",
+    "onlyCourseSurah": "Course surah only"
   },
   "liveSession": {
     "observerBadge": "Admin · listening",
@@ -1375,6 +1430,7 @@
     "reopenKeepGrade": "Reopen — keep grade",
     "reopenClearGrade": "Reopen — clear grade",
     "adHocTitle": "Give mic — set surah and ayah",
+    "courseSurah": "Course: Surah {{surah}}",
     "statusSkipped": "Skipped",
     "turnTypeLabel": "Turn type",
     "yourGrade": "Your grade",
@@ -2207,9 +2263,12 @@
       "series_returned": "Series returned for changes",
       "series_approved_all": "All waiting series approved",
       "academic_year_copied": "Academic year copied",
-      "academic_year_merged": "Academic years merged"
+      "academic_year_merged": "Academic years merged",
+      "course_surah_changed": "Course surah changed"
     },
     "details": {
+      "perYearOne": "One course",
+      "perYearSeveral": "Several courses",
       "venueChanged": "From {{from}} to {{to}}",
       "venueFollowSeries": "the series mode",
       "venueWholeSeries": "for the whole series",
@@ -2257,7 +2316,11 @@
       "approvalNote": "Reason: {{note}}",
       "approvedAll": "Approved: {{n}}",
       "yearCopied": "Courses: {{courses}} · drafts: {{drafts}} · dates moved by {{weeks}} weeks",
-      "yearMerged": "From “{{from}}” · courses moved: {{courses}}"
+      "yearMerged": "From “{{from}}” · courses moved: {{courses}}",
+      "courseSurahChanged": "From Surah {{from}} to Surah {{to}}",
+      "courseSurahSet": "Surah {{to}} set",
+      "courseSurahCleared": "Surah {{from}} removed",
+      "seriesRenamed": "Series renamed: {{n}}"
     },
     "system": "Afifa (automatically)"
   },
@@ -2349,7 +2412,9 @@
         "lastRecitation": "Last recitation",
         "contact": "Contact",
         "openProgress": "Open {{name}}'s progress",
-        "loadError": "Could not load the students."
+        "loadError": "Could not load the students.",
+        "surahProgress": "Progress in the surah",
+        "surahNotStarted": "Not started yet"
       },
       "sessions": {
         "upcoming": "Upcoming (30 days)",
@@ -2553,6 +2618,10 @@
       "noStudents": "This halaqah has no approved students.",
       "tooMany": "You can issue to at most {{max}} students at a time.",
       "roomRequired": "This template prints the halaqah or teacher name, so choose a halaqah.",
+      "roomRequiredCourse": "This template prints course fields, so choose a halaqah of a course.",
+      "achievementSuggested": "Suggested from the course; you can edit it.",
+      "courseFieldsEmpty": "This template prints course fields; this series is not part of a course, so they stay empty.",
+      "courseSurahEmpty": "This template prints the course surah; this series' course has a name but no surah, so it stays empty.",
       "chooseStudents": "Choose at least one student.",
       "achievement": "Achievement",
       "achievementPlaceholder": "e.g. Memorised Juz Amma",
@@ -2769,6 +2838,9 @@
         "teacher_full_name": "Teacher's four-part name",
         "teacher_name": "Teacher's name",
         "room_name": "Halaqah name",
+        "course_name": "Course name",
+        "course_surah": "Course surah",
+        "academic_year": "Academic year",
         "achievement": "Achievement",
         "grade": "Grade",
         "date_hijri": "Hijri date",
@@ -3053,13 +3125,26 @@
       "capacity": "Default seats per series",
       "duration": "Default session length (minutes)",
       "defaults": "Defaults",
-      "defaultsValue": "{{capacity}} seats, {{minutes}} minutes per session",
+      "defaultsValue": "Seats: {{capacity}}, session length (min): {{minutes}}",
       "timesInZone": "Times are in {{zone}}.",
       "datesUseScheduleChange": "Teaching dates and breaks change through “Change teaching dates” below.",
       "descriptionAr": "Description in Arabic (one line for the student)",
       "descriptionEn": "Description in English (optional)",
       "sortOrder": "Display order",
-      "sortOrderHelp": "Smaller first in the student's list."
+      "sortOrderHelp": "Smaller first in the student's list.",
+      "surah": "Course surah",
+      "customName": "Custom name (optional)",
+      "customNameHelp": "Leave it empty to show the course by its surah.",
+      "willShow": "It will appear as: {{title}}",
+      "surahLine": "Surah {{surah}} · {{n}} ayahs",
+      "surahPlaceholder": "Choose a surah",
+      "attendanceValues": "Attendance values",
+      "lateAfter": "A student is late when she joins more than this many minutes after the start",
+      "reminderAfter": "E-mail reminding the teacher to take attendance, minutes after the halaqah ends",
+      "noticeHour": "Hour of the supervisor's notice of attendance not taken (the day after the halaqah, 0 to 23)",
+      "editDays": "Days the teacher may correct attendance after confirming it",
+      "certificatePercent": "Attendance needed for the attendance certificate (%)",
+      "valuesValue": "Late after (min): {{late}} · teacher reminder after (min): {{reminder}} · supervisor notice at: {{hour}}:00 · corrections (days): {{days}} · certificate: {{percent}}%"
     },
     "admin": {
       "description": "A course sets the registration and teaching dates and the breaks; series are built on it.",
@@ -3074,7 +3159,13 @@
       "allSeries": "Series ({{n}})",
       "noSeries": "No series in this course yet.",
       "archivedNote": "The course is archived: read only, its figures are kept.",
-      "finishedNote": "The course has finished: read only, attendance not yet taken can still be completed."
+      "finishedNote": "The course has finished: read only, attendance not yet taken can still be completed.",
+      "noSurah": "No surah set for this course",
+      "chooseSurah": "Choose the surah",
+      "surahChangeConfirm": "Change the course surah from Surah {{old}} to Surah {{new}}? Students' progress will be counted afresh in Surah {{new}}; earlier recitations stay in the record.",
+      "emptyOne": "No course has been set up yet.",
+      "emptyOneHint": "Choose the course surah and its dates in a few short steps, then publish it so the teachers can add their halaqat.",
+      "startSetup": "Start setting up the year's course"
     },
     "totals": {
       "teachers": "Teachers",
@@ -3088,7 +3179,11 @@
       "attendanceOpen": "Attendance not taken",
       "requests": "Change requests",
       "requestsValue": "{{pending}} pending of {{total}}",
-      "seriesPendingApproval": "Series awaiting approval"
+      "seriesPendingApproval": "Series awaiting approval",
+      "surahDone": "Completed the surah",
+      "surahDoneValue": "{{done}} of {{students}}",
+      "surahAverage": "Average progress in the surah",
+      "surahAverageValue": "{{n}}%"
     },
     "schedule": {
       "title": "Change teaching dates",
@@ -3151,6 +3246,7 @@
       "slotEditHint": "The series' sessions follow the new day and time."
     },
     "mySeries": {
+      "yearBlock": "Academic year {{year}} · {{course}}",
       "title": "Add your sessions",
       "description": "Choose the day and time; a session is created every week from the start of teaching to its end.",
       "noCourse": "No course is open now",
@@ -3211,7 +3307,7 @@
       "noneYet": "No places yet."
     },
     "errors": {
-      "course_overlap": "These dates overlap another course. To run several courses at once, the super admin turns on \"Parallel courses\" in \"Course settings\".",
+      "course_overlap": "These dates overlap another course. Open registration after the earlier course ends.",
       "course_read_only": "The course is finished or archived, so it is read-only.",
       "registration_order": "Registration must close after it opens.",
       "teaching_order": "Teaching must end after it starts.",
@@ -3261,7 +3357,7 @@
       "year_required": "Pick the academic year.",
       "two_seats_in_year": "Not possible: a student would hold two seats in the same year.",
       "series_not_approved": "This series is not approved yet, so no student can be added.",
-      "app_settings_required": "Only the super admin changes parallel courses.",
+      "app_settings_required": "Only the super admin changes the number of courses a year.",
       "invalid_setting": "Invalid setting value.",
       "teacher_time_clash": "This time clashes with another series of the same teacher.",
       "teacher_course_limit": "The teacher has reached the number of courses allowed for this year.",
@@ -3269,7 +3365,11 @@
       "invalid_note": "A reason is required, at most 500 characters.",
       "invalid_description": "The description is longer than 300 characters.",
       "same_year": "Pick a year other than this one.",
-      "year_not_found": "This year was not found. Reload the page and try again."
+      "year_not_found": "This year was not found. Reload the page and try again.",
+      "year_has_course": "This year already has its course. Each year has one course.",
+      "surah_required": "Choose the course surah.",
+      "invalid_surah": "Invalid surah. Choose one from the list.",
+      "several_courses_in_year": "Cannot switch to one course: a year holds more than one. Archive the finished ones first."
     },
     "inPerson": {
       "at": "In-person session at: {{place}}",
@@ -3280,10 +3380,12 @@
       "noPlace": "The place is not set yet."
     },
     "choose": {
+      "otherYear": "Registration for {{year}} ({{course}}) opens {{date}}",
+      "otherYearOpen": "Registration for {{year}} ({{course}}) is open until {{date}}",
       "title": "Choose your series",
-      "description": "Pick the series that suits you among the series of the open courses.",
-      "noCourse": "No open course",
-      "noCourseHint": "The series will appear here once the course is published.",
+      "description": "Choose the series that suits you.",
+      "noCourse": "This year's course is not open yet",
+      "noCourseHint": "The series will appear here when it opens.",
       "mine": "Your series",
       "others": "Other series",
       "all": "Series of the course",
@@ -3308,7 +3410,7 @@
       "noMatchHint": "Change or clear the filters to see every series.",
       "closedNoSeries": "Registration has closed",
       "closedNoSeriesHint": "You have no series. For late registration, contact the administration or a teachers' supervisor.",
-      "oneSeries": "Each student has one series in one course per academic year. You can move to another series or leave while registration is open.",
+      "oneSeries": "Each student has one series in the academic year. You can move to another series or leave while registration is open.",
       "emailRequired": "You cannot subscribe before verifying your university e-mail.",
       "emailRequiredLink": "Finish verification",
       "institutionRequired": "Choose your institution in your profile before joining a series.",
@@ -3418,6 +3520,8 @@
     "years": {
       "heading": "Academic year {{name}}",
       "totals": "Courses: {{courses}} · Series: {{series}} · Seats taken: {{enrolled}}",
+      "totalsOne": "Series: {{series}} · Seats taken: {{enrolled}}",
+      "setupNext": "Set up next year",
       "noYear": "No year",
       "actions": "Year actions",
       "copy": "Copy the year to a new year",
@@ -3435,9 +3539,13 @@
       "archive": "Archive the finished courses",
       "archiveConfirm": "Archive every finished course of {{name}}? Courses that have not finished stay as they are.",
       "archiveDone": "Archived: {{archived}} · Not finished, left: {{skipped}}",
+      "archiveOne": "Archive the year's course",
+      "archiveOneConfirm": "Archive {{course}} of {{name}}? It stays in this list for reference.",
+      "archiveOneDone": "The year's course was archived.",
       "rename": "Rename",
       "renameLabel": "Year's name",
       "renameDone": "The year was renamed in every course.",
+      "renameDoneOne": "The year was renamed.",
       "merge": "Merge into another year",
       "mergeInto": "Year that receives the courses",
       "mergeConfirm": "Every course of {{from}} moves to {{into}} and {{from}} is deleted. Continue?",
@@ -3480,7 +3588,12 @@
       "readOnly": "The super admin and platform staff change these settings.",
       "save": "Save settings",
       "saved": "Settings saved.",
-      "approvedNow": "Saved. Series approved now: {{n}}."
+      "approvedNow": "Saved. Series approved now: {{n}}.",
+      "perYear": "Courses per year",
+      "perYearOne": "One course: one surah for all students in the academic year",
+      "perYearSeveral": "Several courses: each has its surah, and the student picks one",
+      "severalRefused": "Cannot switch to one course: {{years}}. Archive the finished ones first.",
+      "severalYear": "{{year}} holds more than one ({{courses}})"
     },
     "refusal": {
       "timeClashOwn": "This time clashes with your series “{{series}}” in “{{course}}”.",
@@ -3517,7 +3630,7 @@
       "subtitle": "The teachers' series in the academic year: course, time, seats and approval state.",
       "year": "Academic year {{name}}",
       "yearLabel": "Academic year",
-      "noYear": "No academic year with open courses now.",
+      "noYear": "This year's course is not open yet.",
       "filterLabel": "Filter the teachers' series",
       "allCourses": "All courses",
       "pendingOnly": "Waiting for approval",
@@ -3527,6 +3640,7 @@
       "pendingCount": "Waiting for approval: {{count}}",
       "returnedCount": "Returned for changes: {{count}}",
       "coursesCount": "Courses: {{count}}",
+      "seriesCount": "Series: {{count}}",
       "supervisor": "Supervisor: {{name}}",
       "noSupervisor": "No supervisor",
       "teacherNone": "No series this year.",
@@ -3535,6 +3649,97 @@
       "loadError": "Could not load the teachers' series.",
       "openTeacher": "Teacher's page",
       "teachersTitle": "Teachers ({{count}})"
+    },
+    "courseTitle": "{{course}} course",
+    "courseTitleWithYear": "{{course}} course · {{year}}",
+    "oneCourse": {
+      "ayahs": "{{n}} ayahs"
+    },
+    "setup": {
+      "title": "Set up the year's course",
+      "titleSeveral": "Set up a course",
+      "description": "Five short steps. Nothing is saved before the last one.",
+      "step": "Step {{n}} of {{total}} · {{name}}",
+      "back": "Back",
+      "forward": "Next",
+      "cancel": "Cancel the set-up",
+      "cancelConfirm": "Cancel the set-up? The values you entered are cleared.",
+      "steps": {
+        "year": "Academic year",
+        "surah": "Course surah",
+        "calendar": "Calendar and registration",
+        "values": "Values",
+        "review": "Review and publish",
+        "next": "What happens next"
+      },
+      "year": {
+        "question": "Which academic year is this course for?",
+        "required": "Choose the academic year.",
+        "newPending": "New year: {{name}} (made with the course at the last step)",
+        "startFrom": "Start from",
+        "fromLast": "Last year's course: {{course}} ({{year}})",
+        "fromLastHelp": "Dates and breaks move 52 weeks and the values are copied; you review them in the next steps.",
+        "fresh": "A fresh set-up",
+        "freshHelp": "Dates you enter and the default values.",
+        "hasCourse": "This year already has its course: {{course}}. Each year has one course.",
+        "openCourse": "Open the course"
+      },
+      "surah": {
+        "choose": "Choose the course surah",
+        "lastYear": "Last year's surah: {{surah}}",
+        "description": "A line for the students (optional)",
+        "descriptionEn": "The line in English (optional)"
+      },
+      "calendar": {
+        "zone": "Time zone: {{zone}}",
+        "missing": "Complete the registration and teaching dates.",
+        "lastDayToAdd": "Last day for the teachers to add their series: {{date}}",
+        "afterLast": "Registration must open after the {{year}} course ends on {{date}}.",
+        "lastStillRuns": "The {{year}} course runs until {{date}}. After publishing, the teachers see both years.",
+        "moved": "The dates are last year's moved 52 weeks. Review them."
+      },
+      "values": {
+        "copied": "Copied from last year",
+        "copiedSameYear": "Copied from this year's course",
+        "defaults": "The default values suit most years.",
+        "copySeries": "Copy last year's series of the teachers as drafts",
+        "copySeriesHelp": "Each teacher finds her series with the same day, time and place as drafts to review and confirm.",
+        "invalid": "{{field}}: enter a whole number from {{min}} to {{max}}."
+      },
+      "review": {
+        "intro": "Review, then publish.",
+        "edit": "Edit",
+        "afterPublish": "After publishing, the teachers see the course and add their series until {{lastDay}}. Students register from {{opens}}.",
+        "publish": "Create and publish the course",
+        "draft": "Save a draft without publishing",
+        "copySeriesYes": "Last year's series are copied as drafts",
+        "copySeriesNo": "No series are copied"
+      },
+      "done": {
+        "published": "{{course}} for {{year}} was created and published.",
+        "draft": "{{course}} for {{year}} was saved as a draft.",
+        "publishFailed": "The course was saved as a draft but could not be published. Try publishing again.",
+        "invite": "Send the launch e-mail to the teachers ({{n}})",
+        "inviteManual": "The launch e-mail is never sent by itself; send it when you are ready.",
+        "follow": "Follow the teachers' series",
+        "registration": "Students register from {{opens}} to {{closes}}.",
+        "drafts": "Teachers' series copied as drafts: {{n}}.",
+        "openCourse": "Open the course page"
+      },
+      "several": {
+        "inYear": "In this year: {{list}}",
+        "fromSameYear": "A course of this year (dates and values)",
+        "sourceInYear": "The course whose dates and values are copied",
+        "sameSurah": "Surah {{surah}} is already a course of this year. This is allowed; give it a custom name."
+      },
+      "next": {
+        "draft": "The course is an unpublished draft; the teachers do not see it before it is published.",
+        "published": "The course is published; the teachers add their series until {{date}}.",
+        "notInvited": "The launch e-mail has not been sent to the teachers yet.",
+        "invited": "Launch e-mail: sent to {{n}} of {{total}}.",
+        "series": "Teachers' series: {{done}} of {{total}} have added theirs.",
+        "toInvite": "Go to the launch e-mail"
+      }
     }
   },
   "attendance": {
@@ -3726,7 +3931,9 @@
       "series_pending_approval": "Series are waiting for your approval in the course “{{course}}”",
       "series_pending_approval_detail": "Waiting: {{n}} · latest “{{room}}” by {{teacher}}",
       "series_approval_approved": "Your series “{{room}}” in the course “{{course}}” was approved",
-      "series_approval_returned": "Your series “{{room}}” in the course “{{course}}” was returned for changes"
+      "series_approval_returned": "Your series “{{room}}” in the course “{{course}}” was returned for changes",
+      "course_next_year": "Time to set up next year's course",
+      "course_next_year_detail": "{{course}} ({{year}}) ends on {{date}}."
     }
   },
   "changeRequests": {

@@ -8,26 +8,39 @@
 // adds «نسخ داخل العام» (same dates, breaks and values, a new name, no
 // series); the card «إعدادات المقررات» holds the three settings. Without the
 // years list (an older server) the مقررات are grouped by their year's text.
+// AF-049 (WZ1, M23): «إنشاء مقرر» and the empty state open the wizard
+// «إعداد مقرر العام» (`/admin/courses/setup`); the form no longer opens here.
+// AF-049 W2 (SM2: M19, M22, M29; D18, D25): rows are titled «مقرر سورة الملك ·
+// 1448» (a مقرر with no سورة says so). Under one مقرر a year (the setting is one
+// and no year holds two non-archived مقررات) a year's header has no مقرر count
+// and three actions: «إعداد العام القادم» (the wizard with this year's مقرر as
+// last year's, on the newest year whose مقرر is published), «أرشفة مقرر العام»
+// once that مقرر has finished, and «إعادة التسمية»; no copy of the year, no
+// merge, no «نسخ داخل العام». The page waits for the setting; without it
+// (older server, refusal) it is the AF-046 page.
 
 import { useMemo, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { PageShell } from "../../components/layout/PageShell";
-import { PageCard } from "../../components/layout/PageCard";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { CourseStateBadge } from "../../components/courses/CourseStateBadge";
-import { CourseForm, courseInputClass } from "../../components/courses/CourseForm";
+import { courseInputClass } from "../../components/courses/CourseForm";
 import { CourseSettingsCard } from "../../components/courses/CourseSettingsCard";
 import {
   cloneInYearBody,
   courseDay,
   courseErrorText,
+  courseTitle,
+  courseTitleWithYear,
+  isOneCourseMode,
   useAcademicYears,
   useAdminCourses,
   useArchiveYear,
   useCloneInYear,
   useCopyYear,
+  useCourseSettings,
   useMergeYear,
   useRenameYear,
   yearKey,
@@ -92,16 +105,42 @@ export function groupByYear(courses: Course[], years: AcademicYear[] | null): Ye
   return [...byKey.entries()].sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true })).map(([, g]) => g);
 }
 
+/** AF-049: the set-up wizard. */
+const SETUP_HREF = "/admin/courses/setup";
+
+const isArchived = (c: Course) => c.state === "archived" || Boolean(c.archived_at);
+
+/** AF-049 W2: the year's مقرر under one مقرر a year: its non-archived one,
+ * else its latest archived one (latest teaching start); null without any. */
+export function yearCourseOf(courses: Course[]): Course | null {
+  const latest = (list: Course[]) =>
+    list.reduce<Course | null>((best, c) => (!best || c.teaching_starts_on > best.teaching_starts_on ? c : best), null);
+  return latest(courses.filter((c) => !isArchived(c))) ?? latest(courses);
+}
+
+/** AF-049 W2: «إعداد العام القادم» belongs to the newest year that has a
+ * مقرر, once that مقرر is published (not a draft); its id goes to the wizard
+ * as last year's (`?from=`). */
+function setupFromOf(groups: YearGroup[]): { key: string; courseId: string } | null {
+  for (const g of groups) {
+    const c = yearCourseOf(g.courses);
+    if (c) return c.state === "draft" ? null : { key: g.key, courseId: c.id };
+  }
+  return null;
+}
+
 export function CoursesPage() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const courses = useAdminCourses();
   const years = useAcademicYears();
-  const [creating, setCreating] = useState(false);
+  // AF-049 (D18): the layout follows the setting; an error leaves the AF-046 page.
+  const settings = useCourseSettings();
   const groups = useMemo(
     () => groupByYear(courses.data ?? [], years.isSuccess ? years.data : null),
     [courses.data, years.isSuccess, years.data],
   );
+  const one = isOneCourseMode(settings.data?.parallel_courses, courses.data ?? []);
+  const setupFrom = one ? setupFromOf(groups) : null;
 
   return (
     <PageShell
@@ -109,20 +148,14 @@ export function CoursesPage() {
       title={t("courses.nav.courses")}
       description={t("courses.admin.description")}
       actions={
-        !creating ? (
-          <Button type="button" onClick={() => setCreating(true)}>
+        <Button asChild>
+          <Link to={SETUP_HREF} data-testid="create-course">
             {t("courses.create")}
-          </Button>
-        ) : null
+          </Link>
+        </Button>
       }
     >
-      {creating ? (
-        <PageCard>
-          <h2 className="mb-3 text-lg font-semibold text-[var(--color-text)]">{t("courses.admin.newCourse")}</h2>
-          <CourseForm onDone={(c) => void navigate(`/admin/courses/${c.id}`)} onCancel={() => setCreating(false)} />
-        </PageCard>
-      ) : null}
-      {courses.isPending ? (
+      {courses.isPending || settings.isPending ? (
         <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
       ) : courses.isError ? (
         <p className="text-sm text-red-600" role="alert">
@@ -130,18 +163,22 @@ export function CoursesPage() {
         </p>
       ) : groups.length === 0 ? (
         // AF-050 (plan 4.6, addendum 5.1): the platform's first action, with its own button.
-        // AF-049's wizard may later take this button over.
-        creating ? null : (
-          <EmptyState
-            title={t("guidance.empty.coursesNoneTitle")}
-            description={t("guidance.empty.coursesNone")}
-            primaryAction={{ label: t("courses.create"), onClick: () => setCreating(true) }}
-          />
-        )
+        // AF-049 (4.5): «لم يُعدّ مقرر بعد.» with «ابدئي إعداد مقرر العام», the wizard.
+        <EmptyState
+          title={t("courses.admin.emptyOne")}
+          description={t("courses.admin.emptyOneHint")}
+          primaryAction={{ label: t("courses.admin.startSetup"), to: SETUP_HREF }}
+        />
       ) : (
         <div className="space-y-6">
           {groups.map((g) => (
-            <YearSection key={g.key} group={g} years={years.data ?? []} />
+            <YearSection
+              key={g.key}
+              group={g}
+              years={years.data ?? []}
+              one={one}
+              setupFrom={setupFrom?.key === g.key ? setupFrom.courseId : null}
+            />
           ))}
         </div>
       )}
@@ -150,7 +187,19 @@ export function CoursesPage() {
   );
 }
 
-function YearSection({ group, years }: { group: YearGroup; years: AcademicYear[] }) {
+function YearSection({
+  group,
+  years,
+  one,
+  setupFrom,
+}: {
+  group: YearGroup;
+  years: AcademicYear[];
+  /** AF-049: one مقرر a year (D18). */
+  one: boolean;
+  /** AF-049: the مقرر «إعداد العام القادم» starts from, on this year only. */
+  setupFrom: string | null;
+}) {
   const { t } = useTranslation();
   const y = group.year;
   return (
@@ -161,15 +210,23 @@ function YearSection({ group, years }: { group: YearGroup; years: AcademicYear[]
         </h2>
         {y ? (
           <p className="mt-0.5 text-sm text-[var(--color-text-muted)]" data-testid="year-totals">
-            {t("courses.years.totals", { courses: y.courses_count, series: y.series_count, enrolled: y.enrolled_count })}
+            {one
+              ? t("courses.years.totalsOne", { series: y.series_count, enrolled: y.enrolled_count })
+              : t("courses.years.totals", { courses: y.courses_count, series: y.series_count, enrolled: y.enrolled_count })}
           </p>
         ) : null}
-        {y ? <YearActions year={y} years={years} /> : null}
+        {y ? (
+          one ? (
+            <OneYearActions year={y} course={yearCourseOf(group.courses)} setupFrom={setupFrom} />
+          ) : (
+            <YearActions year={y} years={years} />
+          )
+        ) : null}
       </div>
       {group.courses.length > 0 ? (
         <ul className="space-y-3">
           {group.courses.map((c) => (
-            <CourseRow key={c.id} course={c} />
+            <CourseRow key={c.id} course={c} one={one} />
           ))}
         </ul>
       ) : null}
@@ -177,8 +234,8 @@ function YearSection({ group, years }: { group: YearGroup; years: AcademicYear[]
   );
 }
 
-function CourseRow({ course: c }: { course: Course }) {
-  const { t } = useTranslation();
+function CourseRow({ course: c, one }: { course: Course; one: boolean }) {
+  const { t, i18n } = useTranslation();
   const { medium } = useLocaleDate();
   const [copying, setCopying] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
@@ -191,10 +248,16 @@ function CourseRow({ course: c }: { course: Course }) {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="min-w-0 break-words font-semibold text-[var(--color-text)]">
-            {c.name_ar} · {c.academic_year}
+            {courseTitleWithYear(t, c, i18n.language || "ar")}
           </span>
           <CourseStateBadge state={c.state} />
         </div>
+        {/* AF-049 (4.2, A2): set on its page («اختاري السورة»), while it can still change (not finished). */}
+        {c.surah === null && c.state !== "finished" && !isArchived(c) ? (
+          <p className="mt-1 text-sm font-medium text-amber-900" data-testid="course-no-surah">
+            {t("courses.admin.noSurah")}
+          </p>
+        ) : null}
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
           {t("courses.fields.teaching")}: {medium(courseDay(c.teaching_starts_on))} – {medium(courseDay(c.teaching_ends_on))}
         </p>
@@ -203,7 +266,7 @@ function CourseRow({ course: c }: { course: Course }) {
         </p>
       </Link>
       <div className="flex flex-wrap items-center gap-2 px-1">
-        {!copying && c.state !== "archived" ? (
+        {!one && !copying && c.state !== "archived" ? (
           <Button
             type="button"
             variant="ghost"
@@ -287,6 +350,90 @@ function CloneInYearForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+/** AF-049 W2: a year's actions under one مقرر a year. */
+function OneYearActions({
+  year,
+  course,
+  setupFrom,
+}: {
+  year: AcademicYear;
+  course: Course | null;
+  setupFrom: string | null;
+}) {
+  const { t, i18n } = useTranslation();
+  const [renaming, setRenaming] = useState(false);
+  const [message, setMessage] = useState<Message | null>(null);
+  const archive = useArchiveYear(
+    (r) =>
+      setMessage({
+        kind: "ok",
+        text:
+          r.archived > 0
+            ? t("courses.years.archiveOneDone")
+            : t("courses.years.archiveDone", { archived: r.archived, skipped: r.skipped }),
+      }),
+    (m, err) => setMessage({ kind: "error", text: courseErrorText(t, err, m) }),
+  );
+  const finished = course !== null && course.state === "finished" && !isArchived(course);
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="flex flex-wrap gap-2" role="group" aria-label={t("courses.years.actions")}>
+        {setupFrom ? (
+          <Button asChild variant="outline" size="sm">
+            <Link to={`${SETUP_HREF}?from=${encodeURIComponent(setupFrom)}`} data-testid="year-setup-next">
+              {t("courses.years.setupNext")}
+            </Link>
+          </Button>
+        ) : null}
+        {finished ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={archive.isPending}
+            onClick={() => {
+              setMessage(null);
+              setRenaming(false);
+              if (
+                window.confirm(
+                  t("courses.years.archiveOneConfirm", { course: courseTitle(t, course, i18n.language || "ar"), name: year.name }),
+                )
+              )
+                archive.mutate(year.id);
+            }}
+            data-testid="year-archive-one"
+          >
+            {t("courses.years.archiveOne")}
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            setMessage(null);
+            setRenaming((v) => !v);
+          }}
+          data-testid="year-rename"
+        >
+          {t("courses.years.rename")}
+        </Button>
+      </div>
+      {renaming ? (
+        <RenameYearForm
+          year={year}
+          onDone={() => {
+            setRenaming(false);
+            setMessage({ kind: "ok", text: t("courses.years.renameDoneOne") });
+          }}
+          onCancel={() => setRenaming(false)}
+        />
+      ) : null}
+      <Notice message={message} />
+    </div>
   );
 }
 

@@ -16,6 +16,13 @@
 // series lists (the same cache the blocks use); `my_series_count` (which
 // counts drafts too) only orders the blocks. With one open مقرر the page is
 // today's.
+// AF-049 W2 (SM3: M12, M14; T6): under one مقرر a year (`isOneCourseMode` on
+// the open list) the one-مقرر card reads «مقرر سورة الملك · عدد آياتها ٣٠» with
+// the description, and the approval note shows there too (an أميرة only).
+// AF-049 W5 (SM5, plan 4.2, M11): under one مقرر a year with two open (next
+// year's published while this year's still teaches) the blocks stay, titled
+// by year («العام الدراسي ١٤٤٩ · مقرر سورة يس»), the one she can add to first;
+// the page speaks of adding series, not of choosing a مقرر.
 
 import { useEffect, useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
@@ -27,11 +34,14 @@ import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { SeriesCard } from "../../components/courses/SeriesCard";
 import { SeriesForm, type SeriesFormCourse } from "../../components/courses/SeriesForm";
+import { OneCourseTitle } from "../../components/courses/OneCourseTitle";
 import {
   courseDay,
   courseDescription,
   courseName,
   courseSeriesQuery,
+  courseTitle,
+  isOneCourseMode,
   severalOpen,
   useCourseSeries,
   useCurrentCourse,
@@ -42,6 +52,7 @@ import {
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { can } from "../../lib/permissions";
 import { DEFAULT_TIMEZONE } from "../../lib/sessionTime";
+import { orderForAdding } from "../../lib/twoYearsOpen";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "../../stores/authStore";
 import { VideoGuideButton } from "../../components/help/VideoGuideButton";
@@ -51,6 +62,7 @@ export function MySeriesPage() {
   const open = useOpenCourses();
   const current = useCurrentCourse();
   const several = severalOpen(open);
+  const one = isOneCourseMode(open.data?.parallel_courses, open.data?.courses ?? []);
 
   if (open.isPending) {
     return (
@@ -64,10 +76,11 @@ export function MySeriesPage() {
       <PageShell
         helpScreen="my-series"
         title={t("courses.mySeries.title")}
-        description={t("courses.mySeries.severalDescription")}
+        description={one ? t("courses.mySeries.description") : t("courses.mySeries.severalDescription")}
         contentClassName="space-y-6"
       >
         <SeveralCourses
+          one={one}
           courses={several}
           limit={open.data.teacher_course_limit}
           approval={open.data.series_approval}
@@ -76,11 +89,19 @@ export function MySeriesPage() {
       </PageShell>
     );
   }
-  return <OneCourse current={current} />;
+  return <OneCourse current={current} one={one} approval={open.data?.series_approval === true} />;
 }
 
-/** Today's page: the current مقرر. */
-function OneCourse({ current }: { current: ReturnType<typeof useCurrentCourse> }) {
+/** Today's page: the current مقرر. AF-049: `one` = one مقرر a year (D18). */
+function OneCourse({
+  current,
+  one,
+  approval,
+}: {
+  current: ReturnType<typeof useCurrentCourse>;
+  one: boolean;
+  approval: boolean;
+}) {
   const { t } = useTranslation();
   const { medium } = useLocaleDate();
   const user = useAuthStore((s) => s.user);
@@ -108,8 +129,18 @@ function OneCourse({ current }: { current: ReturnType<typeof useCurrentCourse> }
         />
       ) : (
         <>
+          {/* AF-049 (M12): the approval binds the role «الأميرة» only, as in the blocks. */}
+          {one && approval && user?.role === "teacher" ? (
+            <p className="rounded-xl bg-sky-50 p-3 text-sm text-sky-950" role="note" data-testid="approval-on">
+              {t("courses.mySeries.approvalOn")}
+            </p>
+          ) : null}
           <PageCard data-testid="current-course">
-            <h2 className="text-lg font-semibold text-[var(--color-text)]">{course.name_ar}</h2>
+            {one ? (
+              <OneCourseTitle course={course} description={course} />
+            ) : (
+              <h2 className="text-lg font-semibold text-[var(--color-text)]">{course.name_ar}</h2>
+            )}
             <dl className="mt-2 grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
               <div className="flex flex-wrap gap-2">
                 <dt className="text-[var(--color-text-muted)]">{t("courses.fields.teaching")}</dt>
@@ -197,11 +228,14 @@ function otherCoursesTaught(course: OpenCourse, all: OpenCourse[], confirmedIn: 
 }
 
 function SeveralCourses({
+  one = false,
   courses,
   limit,
   approval,
   current,
 }: {
+  /** AF-049 SM5: two years open under one مقرر a year. */
+  one?: boolean;
   courses: OpenCourse[];
   limit: number;
   approval: boolean;
@@ -211,17 +245,20 @@ function SeveralCourses({
   const user = useAuthStore((s) => s.user);
   const [params] = useSearchParams();
   const target = params.get("course");
-  // Blocks with her series first; otherwise the server's order.
-  const ordered = useMemo(
-    () =>
-      courses
-        .map((c, i) => ({ c, i }))
-        .sort((a, b) => Number((b.c.my_series_count ?? 0) > 0) - Number((a.c.my_series_count ?? 0) > 0) || a.i - b.i)
-        .map((x) => x.c),
-    [courses],
-  );
   // The limit binds the role «الأميرة» only.
   const bound = user?.role === "teacher";
+  // Blocks with her series first; otherwise the server's order. AF-049 SM5:
+  // under one مقرر a year, the year she can add to first.
+  const ordered = useMemo(
+    () =>
+      one
+        ? orderForAdding(courses, bound)
+        : courses
+            .map((c, i) => ({ c, i }))
+            .sort((a, b) => Number((b.c.my_series_count ?? 0) > 0) - Number((a.c.my_series_count ?? 0) > 0) || a.i - b.i)
+            .map((x) => x.c),
+    [courses, one, bound],
+  );
   // Her series per مقرر (the blocks read the same cache): where one is confirmed.
   const lists = useQueries({ queries: courses.map((c) => courseSeriesQuery(c.id, user?.id)) });
   const confirmedIn = new Set(
@@ -255,6 +292,7 @@ function SeveralCourses({
           }
           limit={limit}
           highlighted={target === c.id}
+          yearTitle={one}
         />
       ))}
     </>
@@ -267,6 +305,7 @@ function CourseBlock({
   reached,
   limit,
   highlighted,
+  yearTitle = false,
 }: {
   course: OpenCourse;
   /** The same مقرر from `courses/current` (zone and default length), when it is that one. */
@@ -274,6 +313,8 @@ function CourseBlock({
   reached: boolean;
   limit: number;
   highlighted: boolean;
+  /** AF-049 SM5: «العام الدراسي ١٤٤٩ · مقرر سورة يس». */
+  yearTitle?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "ar";
@@ -302,7 +343,11 @@ function CourseBlock({
       data-testid={`course-block-${course.id}`}
       className={cn("scroll-mt-20", highlighted && "ring-2 ring-[var(--color-primary)]/40")}
     >
-      <h2 className="break-words text-lg font-semibold text-[var(--color-text)]">{courseName(course, lang)}</h2>
+      <h2 className="break-words text-lg font-semibold text-[var(--color-text)]">
+        {yearTitle
+          ? t("courses.mySeries.yearBlock", { year: course.academic_year, course: courseTitle(t, course, lang) })
+          : courseName(course, lang)}
+      </h2>
       {description ? <p className="mt-1 break-words text-sm text-[var(--color-text-muted)]">{description}</p> : null}
       <dl className="mt-2 grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
         <div className="flex flex-wrap gap-2">

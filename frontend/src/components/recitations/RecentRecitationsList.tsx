@@ -7,15 +7,34 @@ import { GradeBadge } from "./GradeBadge";
 import { AyahRangeAudioButton } from "./AyahRangeAudioButton";
 import { getSurahNameWithArabic } from "../../lib/quranService";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
+import { isOutsideCourse, type CourseRows } from "../../lib/courseFocus";
 
 interface RecentRecitationsListProps {
   items: RecitationPublic[];
   showStudent?: boolean;
   /** When set, clicking the main row content (not the audio/grade side) opens edit. */
   onItemClick?: (r: RecitationPublic) => void;
+  /**
+   * AF-049 (ST4, D13): her مقرر's series and سورة. Rows of another سورة in
+   * those series get the mark «خارج المقرر». Without it the list is as before.
+   */
+  courseRows?: CourseRows | null;
 }
 
-export function RecentRecitationsList({ items, showStudent, onItemClick }: RecentRecitationsListProps) {
+/** AF-049 (ST4, D13): «خارج المقرر» on a row of another سورة in her مقرر's series. */
+export function OutsideCourseMark() {
+  const { t } = useTranslation();
+  return (
+    <span
+      className="mt-1 inline-flex rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[0.65rem] font-semibold text-amber-900"
+      data-testid="outside-course-mark"
+    >
+      {t("recitations.outsideCourseMark")}
+    </span>
+  );
+}
+
+export function RecentRecitationsList({ items, showStudent, onItemClick, courseRows }: RecentRecitationsListProps) {
   const { t, i18n } = useTranslation();
   const { medium } = useLocaleDate();
   const loc = i18n.language === "ar" ? "ar" : i18n.language === "fr" ? "fr" : "en";
@@ -45,6 +64,7 @@ export function RecentRecitationsList({ items, showStudent, onItemClick }: Recen
               <p style={{ fontFamily: "var(--font-quran)" }} className="text-[var(--color-text)]">
                 {getSurahNameWithArabic(r.surah, loc)} · {r.ayah_start}–{r.ayah_end}
               </p>
+              {isOutsideCourse(r, courseRows) ? <OutsideCourseMark /> : null}
               <p className="text-xs text-[var(--color-text-muted)]">{medium(r.created_at)}</p>
               {r.teacher_notes ? (
                 <p dir="auto" className="mt-1 line-clamp-2 text-xs text-[var(--color-text-muted)]">
@@ -62,6 +82,7 @@ export function RecentRecitationsList({ items, showStudent, onItemClick }: Recen
               <p style={{ fontFamily: "var(--font-quran)" }} className="text-[var(--color-text)]">
                 {getSurahNameWithArabic(r.surah, loc)} · {r.ayah_start}–{r.ayah_end}
               </p>
+              {isOutsideCourse(r, courseRows) ? <OutsideCourseMark /> : null}
               <p className="text-xs text-[var(--color-text-muted)]">{medium(r.created_at)}</p>
               {r.teacher_notes ? (
                 <p dir="auto" className="mt-1 line-clamp-2 text-xs text-[var(--color-text-muted)]">

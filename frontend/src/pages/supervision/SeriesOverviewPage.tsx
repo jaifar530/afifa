@@ -9,6 +9,9 @@
 // attention (أميرات with no series this year, pending and returned counts).
 // A series still pending once its مقرر's teaching runs is marked red (1.6).
 // Phone first: cards, not a wide table.
+// AF-049 W2 (SM3: M16, M17): under one مقرر a year (the setting from the open
+// list, which a مشرفة may read, and this year's مقررات) each أميرة shows
+// «السلاسل: N» in place of «المقررات: N».
 
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -19,7 +22,7 @@ import { PageCard } from "../../components/layout/PageCard";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ApprovalBadge, SeriesApprovalActions } from "../../components/courses/SeriesApproval";
 import { CourseChip } from "../../components/courses/CourseChip";
-import { minuteToClock, useAcademicYears, WEEKDAY_KEYS } from "../../data/courses";
+import { isOneCourseMode, minuteToClock, useAcademicYears, useOpenCourses, WEEKDAY_KEYS } from "../../data/courses";
 import {
   overdueApproval,
   useSeriesOverview,
@@ -51,6 +54,12 @@ export function SeriesOverviewPage() {
   const several = courses.length > 1;
   const courseById = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
   const filtering = Boolean(courseId) || pendingOnly;
+  // AF-049 (D18): the overview's مقررات are those of one year.
+  const open = useOpenCourses();
+  const one = isOneCourseMode(
+    open.data?.parallel_courses,
+    courses.map((c) => ({ academic_year: data?.year?.name ?? "", academic_year_id: data?.year?.id ?? null, state: c.state })),
+  );
 
   const teachers = useMemo(() => {
     const all = data?.teachers ?? [];
@@ -227,6 +236,8 @@ export function SeriesOverviewPage() {
                     series={series}
                     showSupervisor={showSupervisor}
                     showCourse={several}
+                    one={one}
+                    countReady={!open.isPending}
                     courseById={courseById}
                     onDecided={(d) => setNotice(t(d === "approve" ? "courses.approval.approvedDone" : "courses.approval.returnedDone"))}
                   />
@@ -245,6 +256,8 @@ function TeacherCard({
   series,
   showSupervisor,
   showCourse,
+  one,
+  countReady,
   courseById,
   onDecided,
 }: {
@@ -252,6 +265,10 @@ function TeacherCard({
   series: OverviewSeries[];
   showSupervisor: boolean;
   showCourse: boolean;
+  /** AF-049: one مقرر a year: her number of series, not of مقررات (always 1). */
+  one: boolean;
+  /** AF-049: the setting has answered (or failed): no «المقررات: N» flash before «السلاسل: N». */
+  countReady: boolean;
   courseById: Map<string, OverviewCourse>;
   onDecided: (d: "approve" | "return") => void;
 }) {
@@ -262,9 +279,13 @@ function TeacherCard({
         <Link to={`/supervision/teachers/${teacher.id}`} className="min-w-0 break-words font-semibold text-primary hover:underline">
           <bdi>{teacher.name}</bdi>
         </Link>
-        <span className="text-xs text-[var(--color-text-muted)]">
-          {t("courses.overview.coursesCount", { count: teacher.courses_count })}
-        </span>
+        {countReady ? (
+          <span className="text-xs text-[var(--color-text-muted)]" data-testid="overview-teacher-count">
+            {one
+              ? t("courses.overview.seriesCount", { count: teacher.series.length })
+              : t("courses.overview.coursesCount", { count: teacher.courses_count })}
+          </span>
+        ) : null}
       </div>
       {showSupervisor ? (
         <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">

@@ -336,6 +336,22 @@
     }
   },
   "home": {
+    "yearCourse": {
+      "title": "مقرر العام",
+      "none": "لم يُعدّ مقرر هذا العام بعد.",
+      "draft": "{{course}} مسودة لم تُنشر.",
+      "continue": "أكملي المراجعة والنشر",
+      "preparing": "تضيف الأميرات سلاسلهن حتى {{date}} · أضافت {{done}} من {{total}}",
+      "preparingNoCount": "تضيف الأميرات سلاسلهن حتى {{date}}",
+      "registration": "التسجيل مفتوح حتى {{date}} · المسجّلات: {{n}}",
+      "running": "قيد التدريس حتى {{date}}",
+      "ending": "ينتهي مقرر العام في {{date}}. ابدئي إعداد مقرر العام القادم.",
+      "finished": "انتهى مقرر العام في {{date}}. ابدئي إعداد مقرر العام القادم.",
+      "several": "مقررات العام {{year}}: {{n}}",
+      "openCourses": "فتح المقررات",
+      "surahDone": "أتممن السورة: {{done}} من {{students}}",
+      "surahAverage": "متوسط التقدّم في السورة: {{n}}٪"
+    },
     "welcome": "مرحبًا {{name}}",
     "welcomeSubtitle": "مرحبًا بك في منصة تعليم القرآن الكريم",
     "dashboardSubtitle": "لوحة التحكم — نظرة عامة على المنصة",
@@ -457,7 +473,8 @@
       "sessionsAttended_other": "حضرت {{count}} حلقة"
     },
     "supervisors": "مشرفات الأميرات",
-    "platformStaff": "مشرفات المنصة"
+    "platformStaff": "مشرفات المنصة",
+    "quranMapDescriptionCourse": "مربّع سورة مقرركِ محاط بإطار. تمتلئ بقية المربّعات إذا تلوتِ سورها مع أميرتكِ."
   },
   "roomTabs": {
     "overview": "نظرة عامة",
@@ -490,7 +507,23 @@
     "openCorrections_many": "{{count}} تصحيحًا مفتوحًا",
     "openCorrections_other": "{{count}} تصحيح مفتوح",
     "latestIn": "أحدثها في {{surah}}",
-    "lastRecitation": "آخر تلاوة"
+    "lastRecitation": "آخر تلاوة",
+    "course": {
+      "title": "مقرركِ هذا العام",
+      "titleEnded": "مقرركِ للعام {{year}}",
+      "surah": "سورة {{surah}}",
+      "assessment": "تقييمكِ هذا العام في سورة {{surah}}.",
+      "assessmentEnded": "كان تقييمكِ في سورة {{surah}}.",
+      "progress": "{{covered}} من {{total}} آية",
+      "lastGrade": "آخر تقييم: {{grade}}",
+      "grades": "تقييماتكِ في السورة",
+      "notStarted": "لم تبدئي التلاوة في هذه السورة بعد.",
+      "done": "أتممتِ السورة كاملة. بارك الله فيكِ.",
+      "others": "تلاواتكِ في سور أخرى تبقى في سجلّكِ، ولا تُحسب في تقدّم المقرر.",
+      "openSurah": "افتحي السورة في المصحف",
+      "noSurah": "مقرركِ هذا العام: {{course}}",
+      "series": "سلسلتكِ: {{series}}"
+    }
   },
   "users": {
     "passwordOptional": "كلمة المرور (اختيارية)",
@@ -856,7 +889,8 @@
       "searchHizb": "بحث عن حزب…",
       "searchPage": "بحث عن صفحة…",
       "shortcutMac": "نصيحة: ⌘K لفتح لوحة الانتقال.",
-      "shortcutWin": "نصيحة: Ctrl+K لفتح لوحة الانتقال."
+      "shortcutWin": "نصيحة: Ctrl+K لفتح لوحة الانتقال.",
+      "courseSurah": "سورة المقرر: {{surah}}"
     },
     "menuNavigationZone": "منطقة قائمة التنقل في المصحف",
     "loading": "جارٍ تحميل الصفحة...",
@@ -1237,10 +1271,12 @@
     "studentScheduledSubtitle": "تبدأ في {{datetime}}"
   },
   "recitations": {
+    "fromAyahTotal": "من {{total}}",
+    "fromAyahLastStop": "آخر موضع وقفت عنده: الآية {{ayah}}",
     "title": "سجل التلاوات",
     "addRecitation": "إضافة تلاوة",
     "editRecitation": "تعديل التلاوة",
-    "student": "الطالب",
+    "student": "الطالبة",
     "surah": "السورة",
     "ayahRange": "الآيات",
     "ayahStart": "من آية",
@@ -1251,7 +1287,7 @@
     "needsWork": "يحتاج تحسين",
     "weak": "ضعيف",
     "teacherNotes": "ملاحظات الأميرة",
-    "notesPlaceholder": "أضف ملاحظاتك حول التلاوة...",
+    "notesPlaceholder": "أضيفي ملاحظاتكِ حول التلاوة...",
     "noRecitations": "لا توجد تلاوات بعد",
     "deleteConfirm": "هل أنت متأكد من حذف هذه التلاوة؟",
     "totalRecitations": "إجمالي التلاوات",
@@ -1260,7 +1296,7 @@
     "progress": "التقدم",
     "streak": "أيام متتالية",
     "gradeDistribution": "توزيع التقييمات",
-    "selectSurah": "اختر السورة",
+    "selectSurah": "اختاري السورة",
     "allSurahs": "كل السور",
     "allGrades": "كل التقييمات",
     "studentProgress": "نظرة مجمَّعة على جميع التلاوات والتقدّم.",
@@ -1268,18 +1304,22 @@
     "filters": "المرشحات",
     "clearAllFilters": "مسح الكل",
     "apply": "تطبيق",
-    "viewProgressForStudent": "عرض تقدّم الطالب",
+    "viewProgressForStudent": "عرض تقدّم الطالبة",
     "emptyStudentTitle": "لا توجد تلاوات بعد",
     "emptyStudentDescription": "ستظهر تلاواتك هنا فور تقييمها من الأميرة.",
     "emptyTeacherTitle": "لم تُسجَّل أي تلاوة بعد",
     "emptyTeacherDescription": "سجّلي تلاوة طالباتكِ أثناء الحلقة أو بعدها لمتابعة تقدّمهن.",
     "noMatchesTitle": "لا توجد تلاوات تطابق المرشحات",
-    "noMatchesDescription": "حاول إزالة بعض المرشحات لتوسيع النتائج.",
+    "noMatchesDescription": "حاولي إزالة بعض المرشحات لتوسيع النتائج.",
     "progressEmptyTitle": "لا يوجد تقدّم بعد",
     "progressEmptyDescription": "فور تسجيل التلاوات ستظهر نظرة عامة على التقدّم.",
     "room": "سلسلة الحلقات",
     "session": "الحلقة",
     "surahSearch": "بحث عن سورة…",
+    "courseSurah": "سورة المقرر",
+    "courseSurahMark": "المقرر",
+    "outsideCourse": "هذه التلاوة خارج سورة المقرر (سورة {{surah}}). تُحفظ في السجل ولا تُحسب في تقدّم المقرر.",
+    "backToCourseSurah": "العودة إلى سورة المقرر",
     "dateFrom": "من تاريخ",
     "dateTo": "إلى تاريخ",
     "date": "التاريخ",
@@ -1287,19 +1327,34 @@
     "expandNotes": "عرض الملاحظات",
     "roomRecitations": "تلاوات سلسلة الحلقات",
     "sessionRecitations": "تلاوات الحلقة",
-    "filterStudent": "الطالب",
-    "allStudents": "كل الطلاب",
+    "filterStudent": "الطالبة",
+    "allStudents": "كل الطالبات",
     "recentList": "آخر التلاوات",
     "lastRecitationAt": "آخر تلاوة",
-    "deletedStudent": "طالب محذوف",
-    "selectStudent": "اختر طالبًا",
+    "deletedStudent": "طالبة محذوفة",
+    "selectStudent": "اختاري طالبة",
     "invalidRange": "نطاق آيات غير صالح لهذه السورة",
     "audio": {
       "listen": "استمع",
       "stop": "إيقاف",
       "previewLabel": "تلاوة مرجعية:",
       "failed": "تعذّر تحميل التلاوة"
-    }
+    },
+    "progressInCourse": "تقدّمكِ في سورة المقرر",
+    "progressInCourseHers": "تقدّمها في سورة المقرر",
+    "progressInCourseNotStarted": "لم تبدئي التلاوة في هذه السورة بعد.",
+    "progressInCourseNotStartedHers": "لم تبدأ التلاوة في هذه السورة بعد.",
+    "progressInCourseDone": "أتممتِ السورة كاملة.",
+    "progressInCourseDoneHers": "أتمّت السورة كاملة.",
+    "progressInCourseGrades": "التقييمات في السورة",
+    "ayahsOfSurah": "آيات سورة {{surah}}",
+    "reachedAyah": "وصلتِ إلى الآية {{n}}",
+    "reachedAyahHers": "الآية {{n}} من {{total}}",
+    "otherSurahs": "تلاوات في سور أخرى: {{n}}",
+    "outsideCourseMark": "خارج المقرر",
+    "surahProgressLine": "التقدّم في السورة: الآية {{n}} من {{total}}",
+    "surahProgressNotStarted": "التقدّم في السورة: لم تبدأ بعد",
+    "onlyCourseSurah": "سورة المقرر فقط"
   },
   "liveSession": {
     "observerBadge": "الإدارة · استماع",
@@ -1374,11 +1429,11 @@
       "off": "التتبّع التلقائي متوقف"
     },
     "gradeRecitation": "تقييم التلاوة",
-    "gradeRecitationModalDescription": "قيّم التلاوة واطّلع على التقييمات في هذه الحلقة.",
-    "reciter": "القارئ",
+    "gradeRecitationModalDescription": "قيّمي التلاوة واطّلعي على التقييمات في هذه الحلقة.",
+    "reciter": "القارئة",
     "ayahRange": "الآيات",
     "gradeNotes": "ملاحظات...",
-    "setReciterFirst": "عيّن قارئ أولاً",
+    "setReciterFirst": "عيّني قارئة أولًا",
     "gradeSubmitted": "تم حفظ التقييم",
     "zoneDone": "تمّت",
     "zoneNow": "يتلو الآن",
@@ -1403,10 +1458,11 @@
     "activeReciterMicOnly": "على الميكروفون",
     "nowPill": "الآن",
     "reopenConfirmTitle": "إعادة فتح هذه الخطة؟",
-    "reopenConfirmBody": "يمكنك الإبقاء على التقييم أو مسحه. سيتمكّن الطالب من تلاوة هذه الجولة مرّة أخرى.",
+    "reopenConfirmBody": "يمكنكِ الإبقاء على التقييم أو مسحه. ستتمكّن الطالبة من تلاوة هذه الجولة مرّة أخرى.",
     "reopenKeepGrade": "إعادة فتح مع الإبقاء على التقييم",
     "reopenClearGrade": "إعادة فتح ومسح التقييم",
-    "adHocTitle": "إعطاء الميكروفون — حدّد السورة والآية",
+    "adHocTitle": "إعطاء الميكروفون — حدّدي السورة والآية",
+    "courseSurah": "المقرر: سورة {{surah}}",
     "statusSkipped": "متخطاة",
     "turnTypeLabel": "نوع الجولة",
     "yourGrade": "تقييمك",
@@ -2239,9 +2295,12 @@
       "series_returned": "إعادة سلسلة حلقات للتعديل",
       "series_approved_all": "اعتماد كل السلاسل المنتظرة",
       "academic_year_copied": "نسخ عام دراسي",
-      "academic_year_merged": "دمج عامين دراسيين"
+      "academic_year_merged": "دمج عامين دراسيين",
+      "course_surah_changed": "تغيير سورة مقرر"
     },
     "details": {
+      "perYearOne": "مقرر واحد",
+      "perYearSeveral": "عدة مقررات",
       "venueChanged": "من {{from}} إلى {{to}}",
       "venueFollowSeries": "طريقة السلسلة",
       "venueWholeSeries": "على السلسلة كلها",
@@ -2289,7 +2348,11 @@
       "approvalNote": "السبب: {{note}}",
       "approvedAll": "اعتُمدت: {{n}}",
       "yearCopied": "المقررات: {{courses}} · المسودات: {{drafts}} · إزاحة المواعيد بالأسابيع: {{weeks}}",
-      "yearMerged": "من «{{from}}» · المقررات المنقولة: {{courses}}"
+      "yearMerged": "من «{{from}}» · المقررات المنقولة: {{courses}}",
+      "courseSurahChanged": "من سورة {{from}} إلى سورة {{to}}",
+      "courseSurahSet": "حُدّدت سورة {{to}}",
+      "courseSurahCleared": "أُزيلت سورة {{from}}",
+      "seriesRenamed": "سلاسل أُعيدت تسميتها: {{n}}"
     },
     "system": "عفيفة (تلقائيًا)"
   },
@@ -2381,7 +2444,9 @@
         "lastRecitation": "آخر تلاوة",
         "contact": "التواصل",
         "openProgress": "عرض تقدّم {{name}}",
-        "loadError": "تعذّر تحميل الطالبات."
+        "loadError": "تعذّر تحميل الطالبات.",
+        "surahProgress": "التقدّم في السورة",
+        "surahNotStarted": "لم تبدأ بعد"
       },
       "sessions": {
         "upcoming": "القادمة (٣٠ يومًا)",
@@ -2589,6 +2654,10 @@
       "noStudents": "لا توجد طالبات مقبولات في هذه السلسلة.",
       "tooMany": "يمكن الإصدار لـ {{max}} طالبة على الأكثر في المرة الواحدة.",
       "roomRequired": "هذا القالب يطبع اسم سلسلة الحلقات أو الأميرة، فاختاري سلسلة حلقات.",
+      "roomRequiredCourse": "هذا القالب يطبع حقول المقرر، فاختاري سلسلة حلقات من مقرر.",
+      "achievementSuggested": "مقترح من المقرر، ويمكنكِ تعديله.",
+      "courseFieldsEmpty": "هذا القالب يطبع حقول المقرر، وهذه السلسلة ليست من مقرر، فتبقى فارغة.",
+      "courseSurahEmpty": "هذا القالب يطبع سورة المقرر، ولمقرر هذه السلسلة اسم دون سورة، فتبقى فارغة.",
       "chooseStudents": "اختاري طالبة واحدة على الأقل.",
       "achievement": "الإنجاز",
       "achievementPlaceholder": "مثل: حفظ جزء عمّ",
@@ -2821,6 +2890,9 @@
         "teacher_full_name": "اسم الأميرة الرباعي",
         "teacher_name": "اسم الأميرة",
         "room_name": "اسم سلسلة الحلقات",
+        "course_name": "اسم المقرر",
+        "course_surah": "سورة المقرر",
+        "academic_year": "العام الدراسي",
         "achievement": "الإنجاز",
         "grade": "التقدير",
         "date_hijri": "التاريخ الهجري",
@@ -3137,13 +3209,26 @@
       "capacity": "عدد المقاعد الافتراضي في السلسلة",
       "duration": "مدة الحلقة الافتراضية (دقيقة)",
       "defaults": "الافتراضي",
-      "defaultsValue": "{{capacity}} مقعدًا، {{minutes}} دقيقة للحلقة",
+      "defaultsValue": "المقاعد: {{capacity}}، مدة الحلقة (دقيقة): {{minutes}}",
       "timesInZone": "الأوقات بتوقيت {{zone}}.",
       "datesUseScheduleChange": "تتغيّر مواعيد التدريس والإجازات من «تغيير مواعيد التدريس» أدناه.",
       "descriptionAr": "وصف المقرر بالعربية (سطر يظهر للطالبة)",
       "descriptionEn": "الوصف بالإنجليزية (اختياري)",
       "sortOrder": "ترتيب العرض",
-      "sortOrderHelp": "الأصغر أولًا في قائمة الطالبة."
+      "sortOrderHelp": "الأصغر أولًا في قائمة الطالبة.",
+      "surah": "سورة المقرر",
+      "customName": "اسم مخصص (اختياري)",
+      "customNameHelp": "اتركيه فارغًا ليظهر المقرر باسم سورته.",
+      "willShow": "سيظهر باسم: {{title}}",
+      "surahLine": "سورة {{surah}} · عدد آياتها {{n}}",
+      "surahPlaceholder": "اختاري السورة",
+      "attendanceValues": "قيم الحضور",
+      "lateAfter": "تُعدّ الطالبة متأخرة إذا دخلت بعد بداية الحلقة بأكثر من (دقيقة)",
+      "reminderAfter": "تذكير الأميرة بالبريد بأخذ الحضور بعد نهاية الحلقة بـ (دقيقة)",
+      "noticeHour": "ساعة تنبيه مشرفة الأميرات بالحضور الذي لم يؤخذ (صباح اليوم التالي للحلقة، من ٠ إلى ٢٣)",
+      "editDays": "أيام تعديل الأميرة للحضور بعد تأكيده",
+      "certificatePercent": "نسبة الحضور المطلوبة لشهادة الحضور (%)",
+      "valuesValue": "التأخر بعد (دقيقة): {{late}} · تذكير الأميرة بعد (دقيقة): {{reminder}} · ساعة تنبيه مشرفة الأميرات: {{hour}} · التعديل (يوم): {{days}} · الشهادة: {{percent}}٪"
     },
     "admin": {
       "description": "المقرر يحدّد مواعيد التسجيل والتدريس والإجازات، وتُبنى عليه سلاسل الحلقات.",
@@ -3158,7 +3243,13 @@
       "allSeries": "سلاسل الحلقات ({{n}})",
       "noSeries": "لا سلاسل حلقات في هذا المقرر بعد.",
       "archivedNote": "المقرر مؤرشف: للقراءة فقط، وأرقامه محفوظة.",
-      "finishedNote": "انتهى المقرر: للقراءة فقط، ويبقى إكمال الحضور الذي لم يؤخذ."
+      "finishedNote": "انتهى المقرر: للقراءة فقط، ويبقى إكمال الحضور الذي لم يؤخذ.",
+      "noSurah": "لم تُحدَّد سورة المقرر",
+      "chooseSurah": "اختاري السورة",
+      "surahChangeConfirm": "تغيير سورة المقرر من سورة {{old}} إلى سورة {{new}}؟ سيُحسب تقدّم الطالبات من جديد في سورة {{new}}، وتبقى التلاوات السابقة في السجل.",
+      "emptyOne": "لم يُعدّ مقرر بعد.",
+      "emptyOneHint": "اختاري سورة المقرر ومواعيده في خطوات قصيرة، ثم انشريه لتبدأ الأميرات بإضافة حلقاتهن.",
+      "startSetup": "ابدئي إعداد مقرر العام"
     },
     "totals": {
       "teachers": "الأميرات",
@@ -3172,7 +3263,11 @@
       "attendanceOpen": "حضور لم يؤخذ",
       "requests": "طلبات التغيير",
       "requestsValue": "{{pending}} معلّق من {{total}}",
-      "seriesPendingApproval": "سلاسل تنتظر الموافقة"
+      "seriesPendingApproval": "سلاسل تنتظر الموافقة",
+      "surahDone": "أتممن السورة",
+      "surahDoneValue": "{{done}} من {{students}}",
+      "surahAverage": "متوسط التقدّم في السورة",
+      "surahAverageValue": "{{n}}٪"
     },
     "schedule": {
       "title": "تغيير مواعيد التدريس",
@@ -3235,6 +3330,7 @@
       "slotEditHint": "تتبع حلقات السلسلة اليوم والوقت الجديدين."
     },
     "mySeries": {
+      "yearBlock": "العام الدراسي {{year}} · {{course}}",
       "title": "أضيفي حلقاتكِ",
       "description": "اختاري اليوم والوقت، وتُنشأ حلقة كل أسبوع من بداية التدريس إلى نهايته.",
       "noCourse": "لا مقرر مفتوح الآن",
@@ -3295,7 +3391,7 @@
       "noneYet": "لا أماكن بعد."
     },
     "errors": {
-      "course_overlap": "تتداخل مواعيد هذا المقرر مع مقرر آخر. لتشغيل عدة مقررات في الفترة نفسها يفعّل مدير النظام «المقررات المتوازية» في «إعدادات المقررات».",
+      "course_overlap": "تتداخل مواعيد هذا المقرر مع مقرر آخر. اجعلي بداية التسجيل بعد انتهاء المقرر السابق.",
       "course_read_only": "المقرر منتهٍ أو مؤرشف، فهو للقراءة فقط.",
       "registration_order": "يجب أن يغلق التسجيل بعد أن يفتح.",
       "teaching_order": "يجب أن تكون نهاية التدريس بعد بدايته.",
@@ -3345,7 +3441,7 @@
       "year_required": "اختاري العام الدراسي.",
       "two_seats_in_year": "لا يمكن ذلك: سيصبح لطالبة مقعدان في العام نفسه.",
       "series_not_approved": "لم توافق مشرفة الأميرات على هذه السلسلة بعد، فلا تُضاف إليها طالبات.",
-      "app_settings_required": "تغيير المقررات المتوازية لمدير النظام فقط.",
+      "app_settings_required": "تغيير عدد المقررات في العام لمدير النظام فقط.",
       "invalid_setting": "قيمة غير صالحة في الإعدادات.",
       "teacher_time_clash": "هذا الوقت يتعارض مع سلسلة أخرى للأميرة نفسها.",
       "teacher_course_limit": "بلغت الأميرة الحدّ المسموح من المقررات لهذا العام.",
@@ -3353,7 +3449,11 @@
       "invalid_note": "سبب الإعادة مطلوب، ولا يزيد على ٥٠٠ حرف.",
       "invalid_description": "الوصف أطول من ٣٠٠ حرف.",
       "same_year": "اختاري عامًا غير هذا العام.",
-      "year_not_found": "لم يُعثر على هذا العام. حدّثي الصفحة ثم أعيدي المحاولة."
+      "year_not_found": "لم يُعثر على هذا العام. حدّثي الصفحة ثم أعيدي المحاولة.",
+      "year_has_course": "لهذا العام مقرره. لكل عام مقرر واحد.",
+      "surah_required": "اختاري سورة المقرر.",
+      "invalid_surah": "السورة غير صالحة. اختاري سورة من القائمة.",
+      "several_courses_in_year": "لا يمكن التحويل إلى مقرر واحد: في أحد الأعوام أكثر من مقرر. أرشفي ما انتهى منها أولًا."
     },
     "inPerson": {
       "at": "حلقة حضورية في: {{place}}",
@@ -3364,10 +3464,12 @@
       "noPlace": "لم يُحدَّد المكان بعد."
     },
     "choose": {
+      "otherYear": "التسجيل للعام {{year}} ({{course}}) يبدأ {{date}}",
+      "otherYearOpen": "التسجيل للعام {{year}} ({{course}}) مفتوح حتى {{date}}",
       "title": "اختاري حلقتك",
-      "description": "اختاري سلسلة الحلقات التي تناسبكِ من سلاسل المقررات المفتوحة.",
-      "noCourse": "لا يوجد مقرر مفتوح الآن",
-      "noCourseHint": "ستظهر سلاسل الحلقات هنا عند نشر المقرر.",
+      "description": "اختاري سلسلة الحلقات التي تناسبكِ.",
+      "noCourse": "لم يُفتح مقرر هذا العام بعد",
+      "noCourseHint": "ستظهر سلاسل الحلقات هنا عند فتحه.",
       "mine": "سلسلتك",
       "others": "سلاسل أخرى",
       "all": "سلاسل المقرر",
@@ -3392,7 +3494,7 @@
       "noMatchHint": "غيّري التصفية أو امسحيها لرؤية كل السلاسل.",
       "closedNoSeries": "انتهت فترة التسجيل",
       "closedNoSeriesHint": "لم تشتركي في سلسلة. للتسجيل المتأخر تواصلي مع الإدارة أو مع مشرفة الأميرات.",
-      "oneSeries": "لكل طالبة سلسلة واحدة في مقرر واحد في العام الدراسي. يمكنكِ الانتقال إلى سلسلة أخرى أو المغادرة ما دامت فترة التسجيل مفتوحة.",
+      "oneSeries": "لكل طالبة سلسلة واحدة في العام الدراسي. يمكنكِ الانتقال إلى سلسلة أخرى أو المغادرة ما دامت فترة التسجيل مفتوحة.",
       "emailRequired": "لا يمكنكِ الاشتراك قبل التحقق من بريدك الجامعي.",
       "emailRequiredLink": "أكملي التحقق",
       "institutionRequired": "اختاري جهة دراستك في ملفك الشخصي قبل الاشتراك في سلسلة.",
@@ -3502,6 +3604,8 @@
     "years": {
       "heading": "العام الدراسي {{name}}",
       "totals": "المقررات: {{courses}} · السلاسل: {{series}} · المقاعد المشغولة: {{enrolled}}",
+      "totalsOne": "السلاسل: {{series}} · المقاعد المشغولة: {{enrolled}}",
+      "setupNext": "إعداد العام القادم",
       "noYear": "بلا عام",
       "actions": "إجراءات العام",
       "copy": "نسخ العام إلى عام جديد",
@@ -3519,9 +3623,13 @@
       "archive": "أرشفة المقررات المنتهية",
       "archiveConfirm": "أرشفة كل مقررات العام {{name}} المنتهية؟ تبقى المقررات التي لم تنتهِ كما هي.",
       "archiveDone": "أُرشف: {{archived}} · لم يُؤرشف لأنه لم ينتهِ: {{skipped}}",
+      "archiveOne": "أرشفة مقرر العام",
+      "archiveOneConfirm": "أرشفة {{course}} للعام {{name}}؟ يبقى في هذه القائمة للاطلاع.",
+      "archiveOneDone": "أُرشف مقرر العام.",
       "rename": "إعادة التسمية",
       "renameLabel": "اسم العام",
       "renameDone": "تغيّر اسم العام في كل مقرراته.",
+      "renameDoneOne": "تغيّر اسم العام.",
       "merge": "دمج في عام آخر",
       "mergeInto": "العام الذي تُنقل إليه المقررات",
       "mergeConfirm": "ستُنقل كل مقررات العام {{from}} إلى العام {{into}} ويُحذف العام {{from}}. هل تتابعين؟",
@@ -3564,7 +3672,12 @@
       "readOnly": "يغيّر هذه الإعدادات مدير النظام ومشرفة المنصة.",
       "save": "حفظ الإعدادات",
       "saved": "تم حفظ الإعدادات.",
-      "approvedNow": "تم الحفظ. السلاسل التي اعتُمدت الآن: {{n}}."
+      "approvedNow": "تم الحفظ. السلاسل التي اعتُمدت الآن: {{n}}.",
+      "perYear": "عدد المقررات في العام",
+      "perYearOne": "مقرر واحد: سورة واحدة لكل الطالبات في العام الدراسي",
+      "perYearSeveral": "عدة مقررات: لكل مقرر سورته، وتختار الطالبة أحدها",
+      "severalRefused": "لا يمكن التحويل إلى مقرر واحد: {{years}}. أرشفي ما انتهى منها أولًا.",
+      "severalYear": "في العام {{year}} أكثر من مقرر ({{courses}})"
     },
     "refusal": {
       "timeClashOwn": "هذا الوقت يتعارض مع سلسلتكِ «{{series}}» في «{{course}}».",
@@ -3601,7 +3714,7 @@
       "subtitle": "سلاسل حلقات الأميرات في العام الدراسي: المقرر والموعد والمقاعد وحالة الموافقة.",
       "year": "العام الدراسي {{name}}",
       "yearLabel": "العام الدراسي",
-      "noYear": "لا عام دراسي بمقررات مفتوحة الآن.",
+      "noYear": "لم يُفتح مقرر هذا العام بعد.",
       "filterLabel": "تصفية حلقات الأميرات",
       "allCourses": "كل المقررات",
       "pendingOnly": "بانتظار الموافقة",
@@ -3611,6 +3724,7 @@
       "pendingCount": "بانتظار الموافقة: {{count}}",
       "returnedCount": "أُعيدت للتعديل: {{count}}",
       "coursesCount": "المقررات: {{count}}",
+      "seriesCount": "السلاسل: {{count}}",
       "supervisor": "مشرفتها: {{name}}",
       "noSupervisor": "بلا مشرفة أميرات",
       "teacherNone": "لا سلاسل لها هذا العام.",
@@ -3619,6 +3733,97 @@
       "loadError": "تعذّر تحميل حلقات الأميرات.",
       "openTeacher": "صفحة الأميرة",
       "teachersTitle": "الأميرات ({{count}})"
+    },
+    "courseTitle": "مقرر {{course}}",
+    "courseTitleWithYear": "مقرر {{course}} · {{year}}",
+    "oneCourse": {
+      "ayahs": "عدد آياتها {{n}}"
+    },
+    "setup": {
+      "title": "إعداد مقرر العام",
+      "titleSeveral": "إعداد مقرر",
+      "description": "خمس خطوات قصيرة. لا يُحفظ شيء قبل الخطوة الأخيرة.",
+      "step": "الخطوة {{n}} من {{total}} · {{name}}",
+      "back": "السابق",
+      "forward": "التالي",
+      "cancel": "إلغاء الإعداد",
+      "cancelConfirm": "إلغاء الإعداد؟ تُمحى القيم التي أدخلتِها.",
+      "steps": {
+        "year": "العام الدراسي",
+        "surah": "سورة المقرر",
+        "calendar": "التقويم والتسجيل",
+        "values": "القيم",
+        "review": "المراجعة والنشر",
+        "next": "ما التالي"
+      },
+      "year": {
+        "question": "لأي عام دراسي هذا المقرر؟",
+        "required": "اختاري العام الدراسي.",
+        "newPending": "عام جديد: {{name}} (يُنشأ مع المقرر في الخطوة الأخيرة)",
+        "startFrom": "البدء من",
+        "fromLast": "مقرر العام الماضي: {{course}} ({{year}})",
+        "fromLastHelp": "تُنقل المواعيد والإجازات ٥٢ أسبوعًا وتُنسخ القيم، وتراجعينها في الخطوات التالية.",
+        "fresh": "إعداد جديد",
+        "freshHelp": "مواعيد تُدخلينها والقيم الافتراضية.",
+        "hasCourse": "لهذا العام مقرره: {{course}}. لكل عام مقرر واحد.",
+        "openCourse": "فتح المقرر"
+      },
+      "surah": {
+        "choose": "اختاري سورة المقرر",
+        "lastYear": "سورة العام الماضي: {{surah}}",
+        "description": "سطر تعريفي للطالبات (اختياري)",
+        "descriptionEn": "السطر بالإنجليزية (اختياري)"
+      },
+      "calendar": {
+        "zone": "المنطقة الزمنية: {{zone}}",
+        "missing": "أكملي مواعيد التسجيل والتدريس.",
+        "lastDayToAdd": "آخر يوم تضيف فيه الأميرات سلاسلهن: {{date}}",
+        "afterLast": "يجب أن يبدأ التسجيل بعد انتهاء مقرر العام {{year}} في {{date}}.",
+        "lastStillRuns": "مقرر العام {{year}} قائم حتى {{date}}. بعد النشر ترى الأميرات العامين معًا.",
+        "moved": "المواعيد منقولة ٥٢ أسبوعًا من مقرر العام الماضي. راجعيها."
+      },
+      "values": {
+        "copied": "منسوخة من العام الماضي",
+        "copiedSameYear": "منسوخة من مقرر هذا العام",
+        "defaults": "القيم الافتراضية مناسبة لمعظم الأعوام.",
+        "copySeries": "نسخ سلاسل أميرات العام الماضي مسودات",
+        "copySeriesHelp": "تجد كل أميرة سلاسلها باليوم والوقت والمكان نفسها مسودات، فتراجعها وتؤكدها.",
+        "invalid": "{{field}}: أدخلي عددًا صحيحًا من {{min}} إلى {{max}}."
+      },
+      "review": {
+        "intro": "راجعي ثم انشري.",
+        "edit": "تعديل",
+        "afterPublish": "بعد النشر ترى الأميرات المقرر ويضفن سلاسلهن حتى {{lastDay}}. يبدأ تسجيل الطالبات {{opens}}.",
+        "publish": "إنشاء ونشر المقرر",
+        "draft": "حفظ مسودة دون نشر",
+        "copySeriesYes": "تُنسخ سلاسل أميرات العام الماضي مسودات",
+        "copySeriesNo": "لا تُنسخ السلاسل"
+      },
+      "done": {
+        "published": "أُنشئ {{course}} للعام {{year}} ونُشر.",
+        "draft": "أُنشئ {{course}} للعام {{year}} مسودة.",
+        "publishFailed": "أُنشئ المقرر مسودة وتعذّر نشره. حاولي النشر مرة أخرى.",
+        "invite": "أرسلي رسالة الإطلاق إلى الأميرات ({{n}})",
+        "inviteManual": "لا تُرسل رسالة الإطلاق تلقائيًا؛ أرسليها حين تكونين مستعدة.",
+        "follow": "تابعي سلاسل الأميرات",
+        "registration": "يبدأ تسجيل الطالبات {{opens}} وينتهي {{closes}}.",
+        "drafts": "نُسخت سلاسل الأميرات مسودات: {{n}}.",
+        "openCourse": "فتح صفحة المقرر"
+      },
+      "several": {
+        "inYear": "في هذا العام: {{list}}",
+        "fromSameYear": "مقرر من هذا العام (المواعيد والقيم)",
+        "sourceInYear": "المقرر الذي تُنسخ منه المواعيد والقيم",
+        "sameSurah": "سورة {{surah}} هي سورة مقرر آخر في العام نفسه. هذا مسموح؛ ميّزيه باسم مخصص."
+      },
+      "next": {
+        "draft": "المقرر مسودة لم تُنشر بعد؛ لا تراه الأميرات قبل النشر.",
+        "published": "المقرر منشور، وتضيف الأميرات سلاسلهن حتى {{date}}.",
+        "notInvited": "لم تُرسل رسالة الإطلاق إلى الأميرات بعد.",
+        "invited": "رسالة الإطلاق: أُرسلت إلى {{n}} من {{total}}.",
+        "series": "سلاسل الأميرات: أضافت سلاسلها {{done}} من {{total}}.",
+        "toInvite": "إلى رسالة الإطلاق"
+      }
     }
   },
   "attendance": {
@@ -3814,7 +4019,9 @@
       "series_pending_approval": "لديكِ حلقات تنتظر موافقتكِ في مقرر «{{course}}»",
       "series_pending_approval_detail": "بانتظار الموافقة: {{n}} · آخرها «{{room}}» للأميرة {{teacher}}",
       "series_approval_approved": "اعتُمدت سلسلتكِ «{{room}}» في مقرر «{{course}}»",
-      "series_approval_returned": "أُعيدت سلسلتكِ «{{room}}» في مقرر «{{course}}» للتعديل"
+      "series_approval_returned": "أُعيدت سلسلتكِ «{{room}}» في مقرر «{{course}}» للتعديل",
+      "course_next_year": "حان وقت إعداد مقرر العام القادم",
+      "course_next_year_detail": "ينتهي {{course}} ({{year}}) في {{date}}."
     }
   },
   "changeRequests": {

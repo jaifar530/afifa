@@ -3,9 +3,11 @@
 // AF-024 phase B: the admin's «المقررات» list and create form. Registration
 // times are typed in the course's zone (Muscat by default) whatever the
 // browser's zone is.
+// AF-049: «إنشاء مقرر» and the empty state open the set-up wizard; creating
+// is tested in CourseSetupPage.test.tsx.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
@@ -87,62 +89,29 @@ describe("CoursesPage", () => {
     expect(row).toHaveAttribute("href", "/admin/courses/c1");
   });
 
-  it("creates a course; registration times are read in the course zone", async () => {
+  // AF-049 (WZ1, contract 7): «إنشاء مقرر» opens the wizard; the in-page form is
+  // gone. Its two tests (the body, read in the course zone, and the refusal of
+  // an incomplete form) moved to CourseSetupPage.test.tsx (the fresh run checks
+  // 08:00 Muscat with a Paris browser, and every step's check).
+  it("«إنشاء مقرر» opens the set-up wizard", async () => {
     renderPage();
     await screen.findByTestId("course-row");
-    fireEvent.click(screen.getByRole("button", { name: "courses.create" }));
-    const form = screen.getByTestId("course-form");
-    fireEvent.change(screen.getByLabelText("courses.fields.nameAr"), { target: { value: "مقرر الخريف" } });
-    // AF-046: picked from the list (was typed).
-    await screen.findByText("1448", { selector: "option" });
-    fireEvent.change(screen.getByLabelText("courses.fields.year"), { target: { value: "y1" } });
-    fireEvent.change(screen.getByLabelText("courses.fields.registrationOpens"), { target: { value: "2027-08-01T08:00" } });
-    fireEvent.change(screen.getByLabelText("courses.fields.registrationCloses"), { target: { value: "2027-08-15T23:59" } });
-    fireEvent.change(screen.getByLabelText("courses.fields.teachingFrom"), { target: { value: "2027-09-01" } });
-    fireEvent.change(screen.getByLabelText("courses.fields.teachingTo"), { target: { value: "2027-12-31" } });
-    fireEvent.click(screen.getByRole("button", { name: "courses.fields.addBreak" }));
-    fireEvent.change(screen.getByLabelText("courses.fields.breakFrom"), { target: { value: "2027-10-10" } });
-    fireEvent.change(screen.getByLabelText("courses.fields.breakTo"), { target: { value: "2027-10-16" } });
-    fireEvent.submit(form);
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-    const [url, body] = post.mock.calls[0]!;
-    expect(url).toBe("admin/courses");
-    expect(body).toMatchObject({
-      name_ar: "مقرر الخريف",
-      academic_year: "1448",
-      timezone: "Asia/Muscat",
-      // 08:00 Muscat (UTC+4), not 08:00 Paris.
-      registration_opens_at: "2027-08-01T04:00:00.000Z",
-      registration_closes_at: "2027-08-15T19:59:00.000Z",
-      teaching_starts_on: "2027-09-01",
-      teaching_ends_on: "2027-12-31",
-      breaks: [{ starts_on: "2027-10-10", ends_on: "2027-10-16", label: null }],
-    });
-    expect(await screen.findByText("detail page")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "courses.create" })).toHaveAttribute("href", "/admin/courses/setup");
+    expect(screen.queryByTestId("course-form")).toBeNull();
+    expect(screen.queryByRole("button", { name: "courses.create" })).toBeNull();
   });
 
-  it("refuses to send an incomplete form", async () => {
-    renderPage();
-    await screen.findByTestId("course-row");
-    fireEvent.click(screen.getByRole("button", { name: "courses.create" }));
-    fireEvent.submit(screen.getByTestId("course-form"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("courses.errors.missing_dates");
-    expect(post).not.toHaveBeenCalled();
-  });
-
-  it("AF-050: no مقرر yet: «لا مقررات بعد» says what to do, and its button opens the form", async () => {
+  it("AF-050 + AF-049: no مقرر yet: «لم يُعدّ مقرر بعد» says what to do, and its button opens the wizard", async () => {
     get.mockImplementation(async (url: string) => {
       if (url === "admin/courses") return { data: [] };
       if (url === "admin/academic-years") return { data: [] };
       return Promise.reject(new Error(`unexpected ${url}`));
     });
     renderPage();
-    expect(await screen.findByText("guidance.empty.coursesNoneTitle")).toBeInTheDocument();
-    expect(screen.getByText("guidance.empty.coursesNone")).toBeInTheDocument();
-    const buttons = screen.getAllByRole("button", { name: "courses.create" });
-    fireEvent.click(buttons[buttons.length - 1]!);
-    expect(await screen.findByTestId("course-form")).toBeInTheDocument();
-    expect(screen.queryByText("guidance.empty.coursesNoneTitle")).toBeNull();
+    expect(await screen.findByText("courses.admin.emptyOne")).toBeInTheDocument();
+    expect(screen.getByText("courses.admin.emptyOneHint")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "courses.admin.startSetup" })).toHaveAttribute("href", "/admin/courses/setup");
+    expect(screen.getByRole("link", { name: "courses.create" })).toHaveAttribute("href", "/admin/courses/setup");
     get.mockImplementation(async (url: string) => {
       if (url === "admin/courses") return { data: courses };
       if (url === "admin/academic-years") return { data: years };

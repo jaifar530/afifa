@@ -11,8 +11,12 @@
 // or «الآن» (handed over at once; only then the e-mail box applies, within
 // the 40-mail rule). An أميرة has no choice: her مشرفة or the platform team
 // hands over.
+// AF-049 A5: in a course series the الإنجاز box starts on the server's
+// `achievement_default` («حفظ سورة الملك», «مقرر سورة الملك»), editable; a
+// typed text wins. A template printing the مقرر's fields says when they stay
+// empty (a free halaqah, or a مقرر with no سورة for «سورة المقرر»).
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
@@ -44,7 +48,10 @@ import { apiErrorCode, apiErrorStatus, certificateErrorMessage, isCancelled } fr
 import { formatHijriFor, formatIssuedOn, kindLabel, ltr } from "../../lib/certificateFormat";
 import {
   ACHIEVEMENT_MAX,
+  courseFieldsIn,
+  courseFieldsNote,
   docNeeds,
+  docPlaceholders,
   GRADE_MAX,
   ISSUE_MAX_STUDENTS,
   needsFromPlaceholders,
@@ -199,6 +206,8 @@ export function IssueCertificatesPage() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [achievement, setAchievement] = useState("");
+  /** AF-049 A5: the text last put in the box from `achievement_default` ("" for none). */
+  const prefilledRef = useRef("");
   const [grade, setGrade] = useState("");
   const today = useMemo(() => todayIn(), []);
   const range = issueDateRange(today);
@@ -230,6 +239,10 @@ export function IssueCertificatesPage() {
     : template?.placeholders
       ? needsFromPlaceholders(template.placeholders)
       : null;
+  // AF-049 A5: the مقرر's fields the template prints (from its doc, else the list's keys).
+  const courseFields = courseFieldsIn(
+    templateDetail.data ? docPlaceholders(templateDetail.data.doc) : (template?.placeholders ?? []),
+  );
 
   // Its own cache key: the Rooms page keeps `{stats, rooms}` under the plain role key.
   const rooms = useRoomsList(`certificates-issue-rooms:${user?.role ?? ""}`, { active: true, limit: 200 });
@@ -247,6 +260,14 @@ export function IssueCertificatesPage() {
       })),
     [candidatesQuery.data],
   );
+  // AF-049 A5: the الإنجاز the server proposes for this template and series
+  // («حفظ سورة الملك», «مقرر سورة الملك»; the same for every candidate).
+  const achievementDefault =
+    mode === "room"
+      ? ((candidatesQuery.data ?? []).map((c) => c.achievement_default?.trim() ?? "").find((s) => s.length > 0) ?? null)
+      : null;
+  const courseNote = mode === "room" ? courseFieldsNote(courseFields, room) : null;
+  const achievementSuggested = !!achievementDefault && achievement === achievementDefault;
   // AF-047: certificate e-mails already waiting (the 40-mail rule), read on the confirm step.
   const waiting = useHeldCertificates({}, mayRelease && step === "confirm");
   const searchEnabled = isAdmin && mode === "single" && debouncedSearch.trim().length >= 2;
@@ -263,6 +284,18 @@ export function IssueCertificatesPage() {
   useEffect(() => {
     if (needs?.room && mode === "single") setMode("room");
   }, [needs?.room, mode]);
+
+  // AF-049 A5: the box starts on the server's proposal (editable). It follows
+  // the series and template she picks while she has not typed her own; a text
+  // she typed always stays (and wins on the server too).
+  useEffect(() => {
+    setAchievement((current) => {
+      const untouched = current === "" || current === prefilledRef.current;
+      if (!untouched) return current;
+      prefilledRef.current = achievementDefault ?? "";
+      return achievementDefault ?? "";
+    });
+  }, [achievementDefault]);
 
   const students: Pickable[] =
     mode === "single" ? (single && !single.name_parts_pending ? [single] : []) : candidates.filter((c) => selected.includes(c.id));
@@ -363,7 +396,9 @@ export function IssueCertificatesPage() {
     setStep("template");
     setSelected([]);
     setSingle(null);
-    setAchievement("");
+    // AF-049 A5: the same template and series propose the same الإنجاز again.
+    prefilledRef.current = achievementDefault ?? "";
+    setAchievement(achievementDefault ?? "");
     setGrade("");
     setOverrides({});
     setReleaseNow(false);
@@ -520,7 +555,9 @@ export function IssueCertificatesPage() {
               </div>
             ) : null}
             {needs?.room && isAdmin ? (
-              <p className="text-sm text-[var(--color-text-muted)]">{t("certificates.issue.roomRequired")}</p>
+              <p className="text-sm text-[var(--color-text-muted)]">
+                {t(courseFields.only ? "certificates.issue.roomRequiredCourse" : "certificates.issue.roomRequired")}
+              </p>
             ) : null}
 
             {mode === "room" ? (
@@ -544,6 +581,11 @@ export function IssueCertificatesPage() {
                     {roomId && !room && !rooms.isLoading ? <option value={roomId}>{roomId}</option> : null}
                   </select>
                 </label>
+                {courseNote ? (
+                  <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900" role="note" data-testid="issue-course-note">
+                    {t(`certificates.issue.${courseNote}`)}
+                  </p>
+                ) : null}
                 {!roomId ? null : candidatesQuery.isLoading ? (
                   <div className="h-24 animate-pulse rounded-xl bg-gray-100" aria-busy />
                 ) : candidatesQuery.isError ? (
@@ -704,7 +746,18 @@ export function IssueCertificatesPage() {
                   placeholder={t("certificates.issue.achievementPlaceholder")}
                   onChange={(e) => setAchievement(e.target.value)}
                   aria-invalid={achievementMissing}
+                  aria-describedby={achievementSuggested ? "issue-achievement-suggested" : undefined}
+                  data-testid="issue-achievement"
                 />
+                {achievementSuggested ? (
+                  <span
+                    id="issue-achievement-suggested"
+                    className="mt-1 block text-xs text-[var(--color-text-muted)]"
+                    data-testid="issue-achievement-suggested"
+                  >
+                    {t("certificates.issue.achievementSuggested")}
+                  </span>
+                ) : null}
               </label>
               <label className="block text-sm">
                 <span className="mb-1.5 block font-medium">
