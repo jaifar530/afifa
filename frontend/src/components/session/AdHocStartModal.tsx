@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { QuranRiwaya, RecitationPublic, TurnType } from "../../types";
 import { getSurahAyahCount } from "../../lib/quranService";
@@ -11,6 +11,7 @@ import { Button } from "../ui/Button";
 import { SurahPicker } from "../recitations/SurahPicker";
 import { FormSelect } from "../ui/select";
 import { useCreateAndStartRecitation } from "../../data/recitations";
+import { courseSurahOf, defaultSurahFor } from "../../lib/courseSurah";
 
 export interface AdHocStartModalProps {
   open: boolean;
@@ -19,6 +20,8 @@ export interface AdHocStartModalProps {
   sessionId: string;
   roomId: string;
   riwaya: QuranRiwaya;
+  /** AF-049: the حلقة's مقرر سورة; the turn opens on it and the picker pins it. */
+  courseSurah?: number | null;
   onSuccess: (rec: RecitationPublic) => void;
   onErrorMessage: (message: string) => void;
 }
@@ -30,17 +33,28 @@ export function AdHocStartModal({
   sessionId,
   roomId,
   riwaya,
+  courseSurah,
   onSuccess,
   onErrorMessage,
 }: AdHocStartModalProps) {
   const { t, i18n } = useTranslation();
   const isRtl = i18n.language === "ar";
   const riw = riwaya as Riwaya;
-  const [surah, setSurah] = useState<number | null>(1);
+  const pinnedSurah = courseSurahOf(courseSurah);
+  // AF-049 (D11): a new turn opens on the مقرر's سورة, else سورة 1 as before.
+  const [surah, setSurah] = useState<number | null>(() => defaultSurahFor(pinnedSurah));
+  /** She chose a سورة herself; the dialog keeps it between turns, as before. */
+  const surahTouchedRef = useRef(false);
   const [ayahStart, setAyahStart] = useState(1);
   const [ayahEnd, setAyahEnd] = useState(1);
   const [turnType, setTurnType] = useState<TurnType>("dars");
   const [error, setError] = useState<string | null>(null);
+
+  // The سورة can arrive after the dialog was mounted (closed); follow it until she picks one.
+  useEffect(() => {
+    if (surahTouchedRef.current) return;
+    setSurah(defaultSurahFor(pinnedSurah));
+  }, [open, pinnedSurah]);
 
   const surahNum = surah ?? 1;
   const maxAyah = getSurahAyahCount(surahNum, riw);
@@ -79,7 +93,16 @@ export function AdHocStartModal({
       <div className="space-y-4">
         <div>
           <label className="mb-1 block text-xs font-medium text-muted-foreground">{t("recitations.surah")}</label>
-          <SurahPicker value={surah} onChange={setSurah} riwaya={riwaya} className="w-full" />
+          <SurahPicker
+            value={surah}
+            onChange={(n) => {
+              surahTouchedRef.current = true;
+              setSurah(n);
+            }}
+            riwaya={riwaya}
+            className="w-full"
+            pinned={pinnedSurah}
+          />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1 text-xs">

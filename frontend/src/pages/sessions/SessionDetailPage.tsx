@@ -38,6 +38,7 @@ import { SessionCountdown } from "../../components/sessions/SessionCountdown";
 import { SessionTimeDisplay } from "../../components/time/SessionTimeDisplay";
 import { Modal } from "../../components/ui/Modal";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
+import { pickCourseSurah } from "../../lib/courseSurah";
 import { formatSessionTime, DEFAULT_TIMEZONE } from "../../lib/sessionTime";
 import { cn } from "@/lib/utils";
 import { meetJoinWindowOpen, useMeetDeliveryEnabled, useNowTick } from "../../data/google";
@@ -1064,6 +1065,7 @@ export function SessionDetailPage() {
         defaultRoomName={detail.room_name}
         defaultSessionId={detail.id}
         defaultSessionSummary={`${detail.title?.trim() || detail.room_name} · ${sessionTimeLabel}`}
+        courseSurah={pickCourseSurah(detail, roomQuery.data)}
         onClose={() => {
           setRecitationFormOpen(false);
           setRecitationEditing(null);

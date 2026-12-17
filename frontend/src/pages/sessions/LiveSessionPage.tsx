@@ -117,6 +117,7 @@ import {
 import { usePatchSessionStatus, useSessionDetail, useLivePublicSessions, useLiveSessionsPolling } from "../../data/sessions";
 import { useAnnotations } from "../../data/annotations";
 import { sessionTitle } from "../../lib/sessionTitle";
+import { pickCourseSurah } from "../../lib/courseSurah";
 function formatElapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
   const m = Math.floor(s / 60);
@@ -410,6 +411,8 @@ function LiveSessionPageInner() {
   const room = roomQuery.data ?? null;
   const riwaya = (room?.riwaya ?? "hafs") as Riwaya;
   const totalPages = getTotalPages(riwaya);
+  /** AF-049: the سورة of this حلقة's مقرر (null for a free حلقة), from the answers already loaded. */
+  const courseSurah = pickCourseSurah(sessionDetail, room);
   const loading = sessionDetailQuery.isPending || (!!sessionDetail?.room_id && roomQuery.isPending);
 
   useEffect(() => {
@@ -2151,6 +2154,7 @@ function LiveSessionPageInner() {
           sessionId={id}
           roomId={sessionDetail.room_id}
           riwaya={room.riwaya}
+          courseSurah={courseSurah}
           onSuccess={(rec) => {
             patchSessionRecitations((prev = []) => {
               if (prev.some((p) => p.id === rec.id)) {
@@ -2220,6 +2224,7 @@ function LiveSessionPageInner() {
               }}
               riwaya={riwaya}
               locale={loc}
+              courseSurah={courseSurah}
               gradingMode="completePlan"
               planToComplete={planEndGradePlan}
               onPlanCompleted={(rec) => {
