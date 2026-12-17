@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router-dom";
+import { createBrowserRouter, Outlet, RouterProvider } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Direction } from "radix-ui";
 import { LoginPage } from "./pages/auth/LoginPage";
@@ -66,6 +66,7 @@ import { UniversityEmailPage } from "./pages/profile/UniversityEmailPage";
 import { ShareAcceptPage } from "./pages/share/ShareAcceptPage";
 import { JoinLinkPage } from "./pages/join/JoinLinkPage";
 import { MushafPage } from "./pages/mushaf/MushafPage";
+import { MushafStart } from "./pages/mushaf/MushafStart";
 import { VerifyCertificatePage } from "./pages/certificates/VerifyCertificatePage";
 import { CertificatesPage } from "./pages/certificates/CertificatesPage";
 import { IssueCertificatesPage } from "./pages/certificates/IssueCertificatesPage";
@@ -479,7 +480,8 @@ const router = createBrowserRouter([
       { path: "live", element: <LiveSessionsPage /> },
       { path: "profile", element: <ProfilePage /> },
       { path: "students/:id/progress", element: <StudentProgressPage /> },
-      { path: "mushaf", element: <Navigate to="/mushaf/1" replace /> },
+      // AF-049 ST5: the student opens on her مقرر's سورة; everyone else on page 1.
+      { path: "mushaf", element: <MushafStart /> },
       { path: "mushaf/:page", element: <MushafPage /> },
     ],
   },

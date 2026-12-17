@@ -90,6 +90,15 @@ export function mushafHrefForSurah(surah: number): string {
   return `/mushaf/${getPageForSurahStart(surah, "hafs")}`;
 }
 
+/**
+ * ST5: where `/mushaf` (no page in the address) opens: the first page of her
+ * مقرر's سورة when `course_focus` has one, else page 1 as before.
+ */
+export function mushafStartHref(f: CourseFocus | null | undefined): string {
+  const surah = f ? courseSurahOf(f.surah) : null;
+  return surah == null ? "/mushaf/1" : mushafHrefForSurah(surah);
+}
+
 /** The series of her مقرر a row may belong to, and its سورة (ST4). */
 export interface CourseRows {
   roomIds: ReadonlySet<string>;

@@ -111,7 +111,7 @@ export const ROUTES_WITHOUT_SCREEN: Readonly<Record<string, string>> = {
   "/c": "same screen as /c/:serial",
   "/sessions/:id/live": "the live room: no help icon inside it (plan D12)",
   "/demo": "the demo room, not a screen users are taught",
-  "/mushaf": "redirects to /mushaf/1",
+  "/mushaf": "redirects to /mushaf/<page>: the student's مقرر سورة, else page 1 (AF-049 ST5)",
 };
 
 const BY_KEY = new Map(HELP_SCREENS.map((s) => [s.key, s]));
