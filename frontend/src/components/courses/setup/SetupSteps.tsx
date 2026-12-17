@@ -33,6 +33,9 @@ export interface StepContext {
   draft: SetupDraft;
   update: (patch: Partial<SetupDraft>) => void;
   one: boolean;
+  /** The server's one-مقرر rule is on (the setting is one, whatever the
+   * layout): a year that has its مقرر stops step 1, no same-year copy. */
+  oneRule: boolean;
   years: AcademicYear[];
   courses: Course[];
   /** The chosen year (an existing one, or a new name made at step 5). */
@@ -76,13 +79,13 @@ function Choice({
 
 export function YearStep({ ctx, onPickYear }: { ctx: StepContext; onPickYear: (y: { id: string | null; name: string }) => void }) {
   const { t, i18n } = useTranslation();
-  const { draft, update, one, years, courses, year, yearCourses, lastCourse, start } = ctx;
+  const { draft, update, oneRule, years, courses, year, yearCourses, lastCourse, start } = ctx;
   const [newOpen, setNewOpen] = useState(false);
   const newest = years[0]?.name;
   const suggestion = newest ? suggestNextYearName(newest) : null;
   const suggested = suggestion && !years.some((y) => yearKey(y.name) === yearKey(suggestion)) ? suggestion : "";
-  const stopped = one && yearCourses.length > 0 ? yearCourses[0]! : null;
-  const sameYear = !one ? yearCourses : [];
+  const stopped = oneRule && yearCourses.length > 0 ? yearCourses[0]! : null;
+  const sameYear = !oneRule ? yearCourses : [];
 
   return (
     <div className="space-y-4">

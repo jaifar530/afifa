@@ -189,7 +189,7 @@ describe("request bodies", () => {
 
   it("several: the custom name, the English line and the order; a same-year copy never copies series", () => {
     const body = setupBody({ ...d, start: "same" }, { one: false, year: { id: "y1", name: "1447" }, clone: true });
-    expect(body).toMatchObject({ name_ar: "مقرر مخصص", description_en: "Line", sort_order: 2, copy_series: false });
+    expect(body).toMatchObject({ name_ar: "مقرر مخصص", name_en: null, description_en: "Line", sort_order: 2, copy_series: false });
   });
 });
 

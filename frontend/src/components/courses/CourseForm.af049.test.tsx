@@ -181,7 +181,15 @@ describe("CourseForm edit under several مقررات (A1, D7)", () => {
     fireEvent.change(screen.getByTestId("custom-name"), { target: { value: "الملك للمتقدمات" } });
     await save();
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
-    expect(put.mock.calls[0]![1]).toMatchObject({ name_ar: "الملك للمتقدمات", surah: 67 });
+    expect(put.mock.calls[0]![1]).toMatchObject({ name_ar: "الملك للمتقدمات", name_en: null, surah: 67 });
+  });
+
+  it("an untouched custom name keeps the stored English name", async () => {
+    renderForm(course({ name_ar: "مقرر الملك المتقدم", name_en: "Advanced Mulk" }), false);
+    await save();
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0]![1]).toMatchObject({ name_ar: "مقرر الملك المتقدم", surah: 67 });
+    expect(put.mock.calls[0]![1]).not.toHaveProperty("name_en");
   });
 
   it("a name-only مقرر emptied of its name and with no سورة is refused before sending", async () => {

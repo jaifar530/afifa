@@ -233,7 +233,10 @@ export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel, oneC
     };
     if (course) {
       const custom = oneCourse ? "" : customName.trim();
-      if (custom) names = { name_ar: custom, ...(surah !== null ? { surah } : {}) };
+      // A changed custom name or سورة drops the stored English name, which
+      // may name the old سورة (the form has no English box).
+      const changed = custom !== course.name_ar || surah !== surahNumberOf(course.surah);
+      if (custom) names = { name_ar: custom, ...(changed ? { name_en: null } : {}), ...(surah !== null ? { surah } : {}) };
       else if (surah !== null) names = { surah, name_ar: "" };
       else if (!oneCourse) {
         // "several", the custom name emptied and no سورة: a name is needed.

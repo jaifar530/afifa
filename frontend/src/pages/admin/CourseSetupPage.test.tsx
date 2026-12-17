@@ -386,6 +386,24 @@ describe("the wizard: stops, refusals and failures", () => {
     expect(screen.queryByTestId("setup-start")).toBeNull();
   });
 
+  it("the stop follows the setting: one with an older year of two مقررات (AF-046 layout) still stops", async () => {
+    courses = [
+      ...courses,
+      course({ id: "c46a", academic_year: "1446", academic_year_id: "y0", state: "finished" }),
+      course({ id: "c46b", academic_year: "1446", academic_year_id: "y0", state: "finished" }),
+    ];
+    years = [...years, { id: "y0", name: "1446", courses_count: 2, series_count: 0, enrolled_count: 0, created_at: "" }];
+    renderWizard();
+    const [y2] = await screen.findAllByTestId("setup-year");
+    // The layout is AF-046's (titled «إعداد مقرر», the year lists its مقررات)…
+    expect(screen.getByRole("heading", { name: "courses.setup.titleSeveral" })).toBeInTheDocument();
+    fireEvent.click(within(y2!).getByRole("radio"));
+    // …but the server's rule is on: the year that has its مقرر stops, no same-year copy.
+    expect(screen.getByTestId("year-has-course")).toBeInTheDocument();
+    expect(screen.queryByTestId("start-same")).toBeNull();
+    expect(nextButton()).toBeDisabled();
+  });
+
   it("a server refusal goes back to its step in words (year_has_course → 1, course_overlap → 3)", async () => {
     courses = [course()];
     years = [{ id: "y3", name: "1449", courses_count: 0, series_count: 0, enrolled_count: 0, created_at: "" }, ...years];

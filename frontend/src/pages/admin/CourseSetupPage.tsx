@@ -92,7 +92,8 @@ export function CourseSetupPage() {
   const courses = useMemo(() => coursesQ.data ?? [], [coursesQ.data]);
   const years = useMemo(() => yearsQ.data ?? [], [yearsQ.data]);
   const one = isOneCourseMode(settings.data?.parallel_courses, courses);
-  // The server refuses meeting periods only while the setting is one.
+  // The server's rules of "one" (meeting periods, one مقرر a year) follow the
+  // setting itself, not the layout.
   const overlapRule = settings.data?.parallel_courses === false;
 
   const update = (patch: Partial<SetupDraft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -111,13 +112,15 @@ export function CourseSetupPage() {
   const year = chosen ? { id: chosen.id, name: chosen.name } : !draft.yearId && draft.newYearName ? { id: null, name: draft.newYearName } : null;
   const yearCourses = year ? liveCoursesOfYear(courses, year) : [];
   const lastCourse = lastYearCourse(courses, years, year, draft.preferredSourceId);
-  const sameSource = !one ? (yearCourses.find((c) => c.id === draft.sourceId) ?? yearCourses[0] ?? null) : null;
+  // The server refuses a second مقرر in a year while the setting is one, even
+  // when older data gives the AF-046 layout (D17, D18).
+  const sameSource = !overlapRule ? (yearCourses.find((c) => c.id === draft.sourceId) ?? yearCourses[0] ?? null) : null;
   const start: SetupStart =
     draft.start === "last" && lastCourse ? "last" : draft.start === "same" && sameSource ? "same" : "fresh";
   const source = start === "last" ? lastCourse : start === "same" ? sameSource : null;
-  const stopped = one && yearCourses.length > 0;
+  const stopped = overlapRule && yearCourses.length > 0;
 
-  const ctx: StepContext = { draft, update, one, years, courses, year, yearCourses, lastCourse, start, source };
+  const ctx: StepContext = { draft, update, one, oneRule: overlapRule, years, courses, year, yearCourses, lastCourse, start, source };
   const stepName = (s: SetupStep) => t(`courses.setup.steps.${SETUP_STEPS[s - 1]}`);
   const num = (n: number) => formatLocaleNumber(n, i18n.language);
 

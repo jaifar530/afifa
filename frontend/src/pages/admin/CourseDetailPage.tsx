@@ -601,7 +601,7 @@ export function CourseDetailPage() {
                 {t("courses.clone.action")}
               </Link>
             </Button>
-          ) : !cloning ? (
+          ) : !cloning && modeKnown ? (
             <Button
               type="button"
               variant="outline"

@@ -334,7 +334,9 @@ export function setupBody(d: SetupDraft, opts: { one: boolean; year: { id: strin
   const custom = opts.one ? "" : d.customName.trim();
   return {
     surah: d.surah,
-    ...(custom ? { name_ar: custom } : {}),
+    // A custom name has no English one: a copy would otherwise keep the
+    // source's English name (of another سورة).
+    ...(custom ? { name_ar: custom, name_en: null } : {}),
     ...(opts.year.id ? { academic_year_id: opts.year.id } : {}),
     academic_year: opts.year.name,
     timezone: d.timezone,
