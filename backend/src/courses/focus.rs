@@ -315,6 +315,17 @@ pub struct SurahProgress {
     pub coverage: Coverage,
 }
 
+/// One row of [`progress_of`]: a pair, its سورة, and one counted range
+/// (none for a pair with nothing counted).
+#[derive(sqlx::FromRow)]
+struct PairRow {
+    student_id: Uuid,
+    course_id: Uuid,
+    surah: i16,
+    ayah_start: Option<i32>,
+    ayah_end: Option<i32>,
+}
+
 /// S2: [`SurahProgress`] of each `(student, مقرر)` pair whose مقرر has a
 /// سورة (pairs of a مقرر without one are absent), over her rows that
 /// `actor` may see ([`authz::record_scope_sql`], as [`course_focus`] does,
@@ -333,7 +344,7 @@ pub async fn progress_of(
     let courses: Vec<Uuid> = pairs.iter().map(|p| p.1).collect();
     // $1 students, $2 their مقررات, $3 the viewer's scope (NULL: none).
     let scope = authz::record_scope_sql(actor, "rec.", "$3");
-    let rows: Vec<(Uuid, Uuid, i16, Option<i32>, Option<i32>)> = sqlx::query_as(&format!(
+    let rows: Vec<PairRow> = sqlx::query_as(&format!(
         "SELECT p.student_id, p.course_id, c.surah, rec.ayah_start, rec.ayah_end \
          FROM UNNEST($1::uuid[], $2::uuid[]) AS p(student_id, course_id) \
          JOIN courses c ON c.id = p.course_id AND c.surah IS NOT NULL \
@@ -346,11 +357,12 @@ pub async fn progress_of(
     .fetch_all(db)
     .await?;
     let mut totals: HashMap<(Uuid, Uuid), i32> = HashMap::new();
-    let by_pair = group_ranges(rows.into_iter().map(|(s, c, surah, a, b)| {
-        if let Some(total) = super::surah::ayahs_total(Some(surah)) {
-            totals.insert((s, c), total);
+    let by_pair = group_ranges(rows.into_iter().map(|r| {
+        let pair = (r.student_id, r.course_id);
+        if let Some(total) = super::surah::ayahs_total(Some(r.surah)) {
+            totals.insert(pair, total);
         }
-        ((s, c), a.zip(b))
+        (pair, r.ayah_start.zip(r.ayah_end))
     }));
     Ok(by_pair
         .into_iter()
