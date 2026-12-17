@@ -1900,6 +1900,8 @@ async fn t_year_merge() {
     let Some(f) = Fx::new().await else { return };
     let _g = lock().lock().await;
     clean(&f.pool).await;
+    // AF-049 (D17): merging two years that each hold a مقرر needs "several".
+    f.set_setting("courses.parallel", json!(true)).await;
     let (yx, yz) = (year_text(), year_text());
     let cx = f.open_course("سورة الأنبياء", &yx).await;
     let cz = f.open_course("سورة الحج", &yz).await;

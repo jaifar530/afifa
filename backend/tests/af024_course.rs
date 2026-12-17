@@ -287,9 +287,12 @@ async fn t_course_create_validate_overlap() {
     let Some(f) = Fx::new().await else { return };
     let _g = lock().lock().await;
     clean(&f.pool).await;
+    // AF-049 (D17): one مقرر a year while `courses.parallel` is off, so each
+    // registration opening gets a year of its own (`course_overlap` is
+    // checked first, so the overlap cases answer as before).
     let body = |opens: &str, closes: &str, starts: &str, ends: &str| {
         json!({
-            "name_ar": "سورة مريم", "academic_year": "2029/2030",
+            "name_ar": "سورة مريم", "academic_year": format!("2029/2030 {}", &opens[..10]),
             "registration_opens_at": opens, "registration_closes_at": closes,
             "teaching_starts_on": starts, "teaching_ends_on": ends,
             "breaks": [{ "starts_on": "2030-03-01", "ends_on": "2030-03-07", "label": "إجازة" }]
