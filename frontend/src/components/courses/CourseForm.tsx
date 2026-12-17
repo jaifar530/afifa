@@ -13,6 +13,14 @@
 // year instead). Description (ar, en) and display order. A warning, never an
 // error, when the dates or the attendance notice hour differ from another
 // مقرر of the same year.
+// AF-049 (A1, D4, D7, D25, SM4, A2): editing a مقرر, its name boxes give way
+// to the سورة (the server derives the names: «names out, سورة in» is a blank
+// `name_ar` with the سورة, contract 9.4). Under "one" (`oneCourse`, decided by
+// the page with `isOneCourseMode`) that is all; under "several" an optional
+// custom name, «ترتيب العرض» and the year comparison stay. A change of an
+// existing سورة asks first. The five attendance values have their boxes.
+// Create and «نسخ إلى سنة جديدة» keep their name boxes: under "one" a مقرر is
+// made by the wizard «إعداد مقرر العام» (`/admin/courses/setup`).
 
 import { useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,6 +29,9 @@ import {
   apiCode,
   apiErrorData,
   courseErrorText,
+  hasDerivedName,
+  surahNumberOf,
+  surahPlainName,
   useAcademicYears,
   useAdminCourses,
   useCloneCourse,
@@ -34,6 +45,14 @@ import {
   type CourseBreak,
 } from "../../data/courses";
 import { DEFAULT_TIMEZONE, listTimezoneOptions, localInputToUtc, utcToLocalInput } from "../../lib/sessionTime";
+import { SurahField } from "./setup/SurahField";
+import {
+  AttendanceValuesFields,
+  attendanceNumbers,
+  attendanceValuesOf,
+  valueError,
+  type AttendanceValues,
+} from "./setup/AttendanceValuesFields";
 
 export const courseInputClass =
   "h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 text-base text-[var(--color-text)] md:text-sm";
@@ -119,10 +138,14 @@ export interface CourseFormProps {
   onDone?: (c: Course) => void;
   onCloned?: (r: CloneResult) => void;
   onCancel?: () => void;
+  /** AF-049 (D18, D25): the one-مقرر layout of the edit form (no custom name,
+   * no «ترتيب العرض», no comparison with the year's other مقررات). Absent =
+   * the AF-046 layout, which hides nothing. */
+  oneCourse?: boolean;
 }
 
-export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel }: CourseFormProps) {
-  const { t } = useTranslation();
+export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel, oneCourse = false }: CourseFormProps) {
+  const { t, i18n } = useTranslation();
   const editing = Boolean(course);
   const base = course ?? cloneFrom;
   const [timezone, setTimezone] = useState(base?.timezone ?? DEFAULT_TIMEZONE);
@@ -155,6 +178,11 @@ export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel }: Co
   const [duration, setDuration] = useState(base?.default_duration_minutes ?? 60);
   const [minPresence, setMinPresence] = useState(String(base?.meet_min_presence_percent ?? DEFAULT_MIN_PRESENCE));
   const [breaks, setBreaks] = useState<CourseBreak[]>(course?.breaks ?? []);
+  // AF-049 (A1): the سورة of an edited مقرر, and (under "several") its custom
+  // name: empty while the stored name is the derived one.
+  const [surah, setSurah] = useState<number | null>(surahNumberOf(course?.surah));
+  const [customName, setCustomName] = useState(course && !hasDerivedName(course) ? course.name_ar : "");
+  const [values, setValues] = useState<AttendanceValues>(() => attendanceValuesOf(base));
   const [error, setError] = useState<string | null>(null);
 
   const onError = (m: string, err: unknown) => {
@@ -177,7 +205,7 @@ export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel }: Co
         ? { ...(course.academic_year_id ? { academic_year_id: course.academic_year_id } : {}), academic_year: course.academic_year }
         : null;
     const yearFields = selectedYear ? { academic_year_id: selectedYear.id, academic_year: selectedYear.name } : keptYear;
-    if (!nameAr.trim() || !yearFields || !opens || !closes || (!editing && (!teachFrom || !teachTo))) {
+    if ((!editing && !nameAr.trim()) || !yearFields || !opens || !closes || (!editing && (!teachFrom || !teachTo))) {
       setError(t("courses.errors.missing_dates"));
       return;
     }
@@ -187,24 +215,54 @@ export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel }: Co
       return;
     }
     const order = Number(sortOrder.trim() || "0");
-    if (!Number.isInteger(order) || order < -1000 || order > 1000) {
+    if (!oneCourse && (!Number.isInteger(order) || order < -1000 || order > 1000)) {
       setError(t("courses.errors.invalid_value"));
       return;
     }
-    const common = {
+    const valuesProblem = valueError(t, values);
+    if (valuesProblem) {
+      setError(valuesProblem);
+      return;
+    }
+    // AF-049 (A1): an edit sends the سورة and a blank name (the server derives
+    // both names), or (under "several") the custom name; a مقرر with no سورة
+    // and nothing chosen keeps its stored name.
+    let names: { name_ar?: string; name_en?: string | null; surah?: number } = {
       name_ar: nameAr.trim(),
       name_en: nameEn.trim() || null,
+    };
+    if (course) {
+      const custom = oneCourse ? "" : customName.trim();
+      if (custom) names = { name_ar: custom, ...(surah !== null ? { surah } : {}) };
+      else if (surah !== null) names = { surah, name_ar: "" };
+      else if (!oneCourse) {
+        // "several", the custom name emptied and no سورة: a name is needed.
+        setError(t("courses.errors.surah_required"));
+        return;
+      } else names = {};
+      // A2: changing the سورة of a مقرر that has one asks first.
+      const old = surahNumberOf(course.surah);
+      if (old !== null && surah !== null && surah !== old) {
+        const ok = window.confirm(
+          t("courses.admin.surahChangeConfirm", { old: surahPlainName(old, i18n.language), new: surahPlainName(surah, i18n.language) }),
+        );
+        if (!ok) return;
+      }
+    }
+    const common = {
+      ...names,
       // AF-046: the year by id, and its name for an older server.
       ...yearFields,
       description_ar: descAr.trim() || null,
       description_en: descEn.trim() || null,
-      sort_order: order,
+      ...(oneCourse ? {} : { sort_order: order }),
       timezone,
       registration_opens_at: opens.toISOString(),
       registration_closes_at: closes.toISOString(),
       default_capacity: capacity,
       default_duration_minutes: duration,
       meet_min_presence_percent: presence,
+      ...attendanceNumbers(values),
     };
     const dated = { ...common, teaching_starts_on: teachFrom, teaching_ends_on: teachTo, breaks: cleanBreaks(breaks) };
     if (course) update.mutate(common);
@@ -215,14 +273,33 @@ export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel }: Co
   return (
     <form className="space-y-4" onSubmit={onSubmit} data-testid="course-form">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <label className={labelClass}>
-          {t("courses.fields.nameAr")}
-          <input className={`${courseInputClass} mt-1`} dir="rtl" value={nameAr} maxLength={120} required onChange={(e) => setNameAr(e.target.value)} />
-        </label>
-        <label className={labelClass}>
-          {t("courses.fields.nameEn")}
-          <input className={`${courseInputClass} mt-1`} dir="ltr" value={nameEn} maxLength={120} onChange={(e) => setNameEn(e.target.value)} />
-        </label>
+        {course ? (
+          <div className="min-w-0 sm:col-span-2">
+            <SurahField
+              label={t("courses.fields.surah")}
+              value={surah}
+              onChange={setSurah}
+              {...(oneCourse ? {} : { customName, onCustomName: setCustomName })}
+            >
+              {surah === null ? (
+                <p className="text-sm text-amber-800" data-testid="form-no-surah">
+                  {t("courses.admin.noSurah")}
+                </p>
+              ) : null}
+            </SurahField>
+          </div>
+        ) : (
+          <>
+            <label className={labelClass}>
+              {t("courses.fields.nameAr")}
+              <input className={`${courseInputClass} mt-1`} dir="rtl" value={nameAr} maxLength={120} required onChange={(e) => setNameAr(e.target.value)} />
+            </label>
+            <label className={labelClass}>
+              {t("courses.fields.nameEn")}
+              <input className={`${courseInputClass} mt-1`} dir="ltr" value={nameEn} maxLength={120} onChange={(e) => setNameEn(e.target.value)} />
+            </label>
+          </>
+        )}
         <div className="min-w-0">
           <label className={labelClass}>
             {t("courses.fields.year")}
@@ -304,23 +381,25 @@ export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel }: Co
             onChange={(e) => setDescEn(e.target.value)}
           />
         </label>
-        <div className="min-w-0">
-          <label className={labelClass}>
-            {t("courses.fields.sortOrder")}
-            <input
-              type="number"
-              inputMode="numeric"
-              step={1}
-              className={`${courseInputClass} mt-1 sm:max-w-40`}
-              value={sortOrder}
-              aria-describedby="course-sort-order-hint"
-              onChange={(e) => setSortOrder(e.target.value)}
-            />
-          </label>
-          <p id="course-sort-order-hint" className="mt-1 text-xs text-[var(--color-text-muted)]">
-            {t("courses.fields.sortOrderHelp")}
-          </p>
-        </div>
+        {oneCourse ? null : (
+          <div className="min-w-0">
+            <label className={labelClass}>
+              {t("courses.fields.sortOrder")}
+              <input
+                type="number"
+                inputMode="numeric"
+                step={1}
+                className={`${courseInputClass} mt-1 sm:max-w-40`}
+                value={sortOrder}
+                aria-describedby="course-sort-order-hint"
+                onChange={(e) => setSortOrder(e.target.value)}
+              />
+            </label>
+            <p id="course-sort-order-hint" className="mt-1 text-xs text-[var(--color-text-muted)]">
+              {t("courses.fields.sortOrderHelp")}
+            </p>
+          </div>
+        )}
       </div>
       <label className={labelClass}>
         {t("courses.fields.timezone")}
@@ -392,14 +471,17 @@ export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel }: Co
           />
         </label>
       </div>
-      <YearDiffersWarning
-        course={course}
-        yearId={selectedYearId}
-        opens={localInputToUtc(regOpens, timezone)?.toISOString() ?? null}
-        closes={localInputToUtc(regCloses, timezone)?.toISOString() ?? null}
-        teachFrom={teachFrom}
-        teachTo={teachTo}
-      />
+      <AttendanceValuesFields values={values} onChange={setValues} />
+      {oneCourse ? null : (
+        <YearDiffersWarning
+          course={course}
+          yearId={selectedYearId}
+          opens={localInputToUtc(regOpens, timezone)?.toISOString() ?? null}
+          closes={localInputToUtc(regCloses, timezone)?.toISOString() ?? null}
+          teachFrom={teachFrom}
+          teachTo={teachTo}
+        />
+      )}
       {error ? (
         <p className="text-sm text-red-600" role="alert">
           {error}
@@ -423,18 +505,25 @@ export function CourseForm({ course, cloneFrom, onDone, onCloned, onCancel }: Co
  * AF-046: «عام جديد» as its own step. It shows the existing years first, then
  * asks to confirm the new name. A name whose key exists picks that year; the
  * server's `year_exists` (with `id`) does the same.
+ * AF-049 (wizard): `initialName` fills the box (the suggested next year);
+ * `onConfirmName` takes the confirmed new name instead of creating the year
+ * now (the wizard sends it with the مقرر at its last step, D22).
  */
-function NewYearStep({
+export function NewYearStep({
   years,
   onPicked,
   onCancel,
+  initialName = "",
+  onConfirmName,
 }: {
   years: AcademicYear[];
   onPicked: (y: AcademicYear, note: string) => void;
   onCancel: () => void;
+  initialName?: string;
+  onConfirmName?: (name: string) => void;
 }) {
   const { t } = useTranslation();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const create = useCreateYear(
@@ -487,7 +576,7 @@ function NewYearStep({
               type="button"
               size="sm"
               disabled={create.isPending}
-              onClick={() => create.mutate({ name: name.trim() })}
+              onClick={() => (onConfirmName ? onConfirmName(name.trim()) : create.mutate({ name: name.trim() }))}
               data-testid="new-year-create"
             >
               {t("courses.years.newCreate")}

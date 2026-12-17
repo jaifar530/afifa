@@ -8,6 +8,10 @@
 // AF-046 (build notes 1.8 W1): with several open مقررات the invitations start
 // on "choose" (the chosen ones first; «الكل» asks first), and the series
 // waiting for approval are counted when there are any.
+// AF-049: the title «مقرر سورة الملك · ١٤٤٨» (D5); the edit form in the
+// one-مقرر layout when `isOneCourseMode` says so (A1, D25); a مقرر with no
+// سورة says so and offers «اختاري السورة» (A2); under "one", «نسخ إلى سنة
+// جديدة» opens the wizard filled from this مقرر (no typed names, D4).
 
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -19,12 +23,18 @@ import { CourseStateBadge } from "../../components/courses/CourseStateBadge";
 import { BreaksEditor, CourseForm, cleanBreaks, courseInputClass } from "../../components/courses/CourseForm";
 import { SeriesCard } from "../../components/courses/SeriesCard";
 import { SeriesForm } from "../../components/courses/SeriesForm";
+import { SurahLine } from "../../components/courses/setup/SurahField";
 import {
   courseDay,
   courseErrorKey,
+  courseTitleWithYear,
+  isOneCourseMode,
   mayArchive,
   severalOpen,
+  surahNumberOf,
   useAdminCourse,
+  useAdminCourses,
+  useCourseSettings,
   useOpenCourses,
   useCourseAction,
   useCourseSeries,
@@ -117,14 +127,19 @@ function Totals({ course }: { course: Course }) {
   );
 }
 
-/** Phase E: «نسخ إلى سنة جديدة» — what the copy made and what needs a look. */
-function CloneSummary({ result }: { result: CloneResult }) {
+/** Phase E: «نسخ إلى سنة جديدة» — what the copy made and what needs a look.
+ * AF-049: the wizard's «ما التالي» shows only what needs a look (`notesOnly`). */
+export function CloneSummary({ result, notesOnly = false }: { result: CloneResult; notesOnly?: boolean }) {
   const { t } = useTranslation();
+  const changed = result.institution_changed ?? [];
+  if (notesOnly && result.skipped.length + result.needs_place.length + changed.length === 0) return null;
   return (
     <div className="rounded-xl border border-[#1B5E20]/30 bg-[#E8F5E9] p-3 text-sm text-[#1B5E20]" data-testid="clone-result" role="status">
-      <p className="font-semibold">
-        {t("courses.clone.done", { name: result.name_ar, year: result.academic_year, drafts: result.drafts })}
-      </p>
+      {notesOnly ? null : (
+        <p className="font-semibold">
+          {t("courses.clone.done", { name: result.name_ar, year: result.academic_year, drafts: result.drafts })}
+        </p>
+      )}
       {result.skipped.length > 0 ? (
         <div className="mt-2">
           <p>{t("courses.clone.skipped", { n: result.skipped.length })}</p>
@@ -161,10 +176,14 @@ function CloneSummary({ result }: { result: CloneResult }) {
           </ul>
         </div>
       ) : null}
-      <p className="mt-2">{t("courses.clone.next")}</p>
-      <Link className="mt-2 inline-block font-semibold underline underline-offset-2" to={`/admin/courses/${result.id}`}>
-        {t("courses.clone.open")}
-      </Link>
+      {notesOnly ? null : (
+        <>
+          <p className="mt-2">{t("courses.clone.next")}</p>
+          <Link className="mt-2 inline-block font-semibold underline underline-offset-2" to={`/admin/courses/${result.id}`}>
+            {t("courses.clone.open")}
+          </Link>
+        </>
+      )}
     </div>
   );
 }
@@ -483,6 +502,12 @@ export function CourseDetailPage() {
   const action = useCourseAction(id ?? "", () => setMessage({ kind: "ok", text: t("courses.admin.saved") }), onError);
   const remove = useDeleteCourse(id ?? "", () => void navigate("/admin/courses"), onError);
   const backTo = { to: "/admin/courses", label: t("courses.nav.courses") };
+  // AF-049 (D18): the layout of the edit form; known once both answers are in
+  // (an error counts as known: the AF-046 layout).
+  const settings = useCourseSettings();
+  const allCourses = useAdminCourses();
+  const modeKnown = !settings.isPending && !allCourses.isPending;
+  const oneCourse = isOneCourseMode(settings.data?.parallel_courses, allCourses.data ?? []);
 
   if (query.isPending) {
     return (
@@ -511,7 +536,7 @@ export function CourseDetailPage() {
     <PageShell
       helpScreen="course"
       backTo={backTo}
-      title={`${course.name_ar} · ${course.academic_year}`}
+      title={courseTitleWithYear(t, course, i18n.language)}
       titleAside={<CourseStateBadge state={course.state} />}
       actions={
         <div className="flex flex-wrap gap-2">
@@ -525,7 +550,13 @@ export function CourseDetailPage() {
               {t("common.edit")}
             </Button>
           ) : null}
-          {!cloning ? (
+          {!cloning && modeKnown && oneCourse ? (
+            <Button asChild variant="outline">
+              <Link to={`/admin/courses/setup?from=${encodeURIComponent(course.id)}`} data-testid="clone-to-wizard">
+                {t("courses.clone.action")}
+              </Link>
+            </Button>
+          ) : !cloning ? (
             <Button
               type="button"
               variant="outline"
@@ -585,16 +616,37 @@ export function CourseDetailPage() {
           />
         </PageCard>
       ) : null}
+      {!readOnly && !editing && surahNumberOf(course.surah) === null ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+          data-testid="no-surah"
+        >
+          <p className="font-medium">{t("courses.admin.noSurah")}</p>
+          <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>
+            {t("courses.admin.chooseSurah")}
+          </Button>
+        </div>
+      ) : null}
       {!readOnly ? null : (
         <p className="rounded-xl bg-gray-50 p-3 text-sm text-[var(--color-text-muted)]" role="note" data-testid="read-only-note">
           {course.state === "archived" ? t("courses.admin.archivedNote") : t("courses.admin.finishedNote")}
         </p>
       )}
       <PageCard>
-        {editing ? (
-          <CourseForm course={course} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
+        {editing && !modeKnown ? (
+          <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
+        ) : editing ? (
+          <CourseForm course={course} oneCourse={oneCourse} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
         ) : (
           <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+            {surahNumberOf(course.surah) !== null ? (
+              <div data-testid="course-surah">
+                <dt className="text-[var(--color-text-muted)]">{t("courses.fields.surah")}</dt>
+                <dd>
+                  <SurahLine surah={course.surah as number} />
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt className="text-[var(--color-text-muted)]">{t("courses.fields.registration")}</dt>
               <dd>
@@ -623,6 +675,18 @@ export function CourseDetailPage() {
                 {t("courses.fields.defaultsValue", {
                   capacity: course.default_capacity,
                   minutes: course.default_duration_minutes,
+                })}
+              </dd>
+            </div>
+            <div data-testid="course-values">
+              <dt className="text-[var(--color-text-muted)]">{t("courses.fields.attendanceValues")}</dt>
+              <dd className="break-words">
+                {t("courses.fields.valuesValue", {
+                  late: course.late_after_minutes,
+                  reminder: course.attendance_reminder_after_minutes,
+                  hour: course.attendance_notice_hour,
+                  days: course.teacher_attendance_edit_days,
+                  percent: course.attendance_certificate_percent,
                 })}
               </dd>
             </div>
