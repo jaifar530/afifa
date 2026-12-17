@@ -85,6 +85,12 @@ describe("yearCourseView, one مقرر a year", () => {
       kind: "rows",
       rows: [{ kind: "preparing", course: bare, done: null, total: null }],
     });
+    // No أميرة counted for it yet: no «٠ من ٠».
+    const none = course("c1", { state: "preparing", totals: totals({ teachers_total: 0, teachers_confirmed: 0 }) });
+    expect(yearCourseView([none], true, at("2027-01-02"))).toEqual({
+      kind: "rows",
+      rows: [{ kind: "preparing", course: none, done: null, total: null }],
+    });
   });
 
   it("registration open: the registered students (approved seats)", () => {

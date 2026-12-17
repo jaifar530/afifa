@@ -70,13 +70,17 @@ function rowOf(c: Course): YearCourseRow {
   switch (c.state) {
     case "draft":
       return { kind: "draft", course: c };
-    case "preparing":
+    case "preparing": {
+      // No أميرة counted yet (none on the platform, or, with two years open,
+      // none invited to this one: the server's AF-046 rule): no «٠ من ٠».
+      const counted = c.totals && c.totals.teachers_total > 0 ? c.totals : null;
       return {
         kind: "preparing",
         course: c,
-        done: c.totals ? c.totals.teachers_confirmed : null,
-        total: c.totals ? c.totals.teachers_total : null,
+        done: counted ? counted.teachers_confirmed : null,
+        total: counted ? counted.teachers_total : null,
       };
+    }
     case "registration":
       return { kind: "registration", course: c, enrolled: c.totals ? c.totals.enrolled_total : null };
     default:
