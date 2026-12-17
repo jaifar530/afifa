@@ -15,6 +15,8 @@
 // WZ2: until teaching starts, «ما التالي» heads the page: published or not,
 // the launch e-mail sent or not, how many أميرات added their series, the
 // registration dates, and the series to follow.
+// W6 (A4): with a سورة and seated students, «أتممن السورة» and «متوسط التقدّم
+// في السورة» from the totals.
 
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -34,6 +36,7 @@ import {
   isOneCourseMode,
   mayArchive,
   severalOpen,
+  surahFiguresOf,
   surahNumberOf,
   useAdminCourse,
   useAdminCourses,
@@ -101,6 +104,9 @@ function Totals({ course }: { course: Course }) {
         ];
   const tile = "rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-3 shadow-sm";
   const pendingApproval = totals.series_pending_approval ?? 0;
+  // AF-049 A4: how far the seated students are in the مقرر's سورة (nothing
+  // without a سورة or before any student is seated).
+  const surah = surahFiguresOf(totals);
   return (
     <div className="space-y-3">
       {pendingApproval > 0 ? (
@@ -124,6 +130,22 @@ function Totals({ course }: { course: Course }) {
               <p className="break-words text-xl font-semibold tabular-nums text-[var(--color-text)]">{value}</p>
             </div>
           ))}
+        </div>
+      ) : null}
+      {surah ? (
+        <div className="grid grid-cols-2 gap-3" data-testid="course-surah-figures">
+          <div className={tile} data-testid="figure-surah-done">
+            <p className="text-xs text-[var(--color-text-muted)]">{t("courses.totals.surahDone")}</p>
+            <p className="break-words text-xl font-semibold tabular-nums text-[var(--color-text)]">
+              {t("courses.totals.surahDoneValue", { done: surah.done, students: surah.students })}
+            </p>
+          </div>
+          <div className={tile} data-testid="figure-surah-average">
+            <p className="text-xs text-[var(--color-text-muted)]">{t("courses.totals.surahAverage")}</p>
+            <p className="break-words text-xl font-semibold tabular-nums text-[var(--color-text)]">
+              {surah.average == null ? "—" : t("courses.totals.surahAverageValue", { n: surah.average })}
+            </p>
+          </div>
         </div>
       ) : null}
     </div>

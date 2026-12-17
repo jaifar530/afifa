@@ -44,6 +44,39 @@ export interface CourseTotals {
   requests_total?: number;
   /** AF-046 (B2): series of this مقرر waiting for the مشرفة's approval. */
   series_pending_approval?: number;
+  /** AF-049 A4 (B3): students with an approved seat in the مقرر (distinct, any
+   * of its series). Null when the مقرر has no سورة; absent from an older server. */
+  surah_students?: number | null;
+  /** AF-049 A4: of those, the ones whose covered آيات equal the سورة's. */
+  surah_done?: number | null;
+  /** AF-049 A4: mean of each student's covered / total, whole percent; null with no student. */
+  surah_average_percent?: number | null;
+}
+
+/** AF-049 A4: the مقرر's figures in its سورة, read safely. */
+export interface SurahFigures {
+  students: number;
+  done: number;
+  /** Whole percent, or null when the server gives none. */
+  average: number | null;
+}
+
+/**
+ * A4: «أتممن السورة» and «متوسط التقدّم في السورة» from a مقرر's totals, or
+ * null when there is nothing to show: no سورة (the keys are null), an older
+ * server (absent), or no student seated yet (no «٠ من ٠»).
+ */
+export function surahFiguresOf(totals: CourseTotals | null | undefined): SurahFigures | null {
+  const students = totals?.surah_students;
+  const done = totals?.surah_done;
+  if (typeof students !== "number" || !Number.isInteger(students) || students <= 0) return null;
+  if (typeof done !== "number" || !Number.isInteger(done) || done < 0) return null;
+  const avg = totals?.surah_average_percent;
+  return {
+    students,
+    done: Math.min(done, students),
+    average: typeof avg === "number" && Number.isFinite(avg) ? Math.min(100, Math.max(0, Math.round(avg))) : null,
+  };
 }
 
 export interface Course {

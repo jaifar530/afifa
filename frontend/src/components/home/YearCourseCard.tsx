@@ -10,6 +10,8 @@
 // step «جهّزي مقرر العام» says the same, so the "none" state and the draft rows
 // are not drawn (`hideSetup`); the later states are. Nothing is drawn while
 // the list loads or when it fails (the home keeps its other blocks).
+// W6 (A4): the teaching, ending and finished rows add «أتممن السورة: N من M»
+// and «متوسط التقدّم في السورة: P٪» when the مقرر has a سورة and students.
 
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
@@ -21,6 +23,7 @@ import {
   courseTitle,
   courseTitleWithYear,
   isOneCourseMode,
+  surahFiguresOf,
   useAdminCourses,
   useCourseSettings,
 } from "../../data/courses";
@@ -159,6 +162,9 @@ function Row({ row }: { row: YearCourseRow }) {
       break;
   }
 
+  // A4: once teaching starts, how far the students are in the سورة.
+  const surah = row.kind === "running" || row.kind === "ending" || row.kind === "finished" ? surahFiguresOf(c.totals) : null;
+
   return (
     <li className="space-y-1 py-3 first:pt-1 last:pb-0" data-testid="year-course-row" data-kind={row.kind}>
       <Link
@@ -168,6 +174,17 @@ function Row({ row }: { row: YearCourseRow }) {
         {courseTitleWithYear(t, c, locale)}
       </Link>
       <p className="break-words text-sm text-[var(--color-text)]">{line}</p>
+      {surah ? (
+        <p
+          className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-[var(--color-text-muted)]"
+          data-testid="year-course-surah"
+        >
+          <span>{t("home.yearCourse.surahDone", { done: n(surah.done), students: n(surah.students) })}</span>
+          {surah.average == null ? null : (
+            <span>{t("home.yearCourse.surahAverage", { n: n(surah.average) })}</span>
+          )}
+        </p>
+      ) : null}
       {call ? (
         <div className="pt-1">
           <Button asChild size="sm">
