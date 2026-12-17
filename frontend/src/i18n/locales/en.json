@@ -429,7 +429,8 @@
       "sessionsAttended_other": "{{count}} sessions attended"
     },
     "supervisors": "Teachers' supervisors",
-    "platformStaff": "Platform staff"
+    "platformStaff": "Platform staff",
+    "quranMapDescriptionCourse": "The square of your course surah is outlined. The others fill in as you recite their surahs with your teacher."
   },
   "roomTabs": {
     "overview": "Overview",
@@ -458,7 +459,23 @@
     "openCorrections_one": "{{count}} open correction",
     "openCorrections_other": "{{count}} open corrections",
     "latestIn": "Latest in {{surah}}",
-    "lastRecitation": "Last recitation"
+    "lastRecitation": "Last recitation",
+    "course": {
+      "title": "Your course this year",
+      "titleEnded": "Your course for {{year}}",
+      "surah": "Surah {{surah}}",
+      "assessment": "This year you are assessed on Surah {{surah}}.",
+      "assessmentEnded": "You were assessed on Surah {{surah}}.",
+      "progress": "{{covered}} of {{total}} ayahs",
+      "lastGrade": "Last grade: {{grade}}",
+      "grades": "Your grades in the surah",
+      "notStarted": "You have not recited from this surah yet.",
+      "done": "You have completed the whole surah. May Allah bless you.",
+      "others": "Your recitations of other surahs stay in your record and do not count towards course progress.",
+      "openSurah": "Open the surah in the Mushaf",
+      "noSurah": "Your course this year: {{course}}",
+      "series": "Your series: {{series}}"
+    }
   },
   "users": {
     "passwordOptional": "Password (optional)",
@@ -1272,7 +1289,19 @@
       "stop": "Stop",
       "previewLabel": "Reference recitation:",
       "failed": "Could not load recitation"
-    }
+    },
+    "progressInCourse": "Your progress in the course surah",
+    "progressInCourseHers": "Her progress in the course surah",
+    "progressInCourseNotStarted": "You have not recited from this surah yet.",
+    "progressInCourseNotStartedHers": "She has not recited from this surah yet.",
+    "progressInCourseDone": "You have completed the whole surah.",
+    "progressInCourseDoneHers": "She has completed the whole surah.",
+    "progressInCourseGrades": "Grades in the surah",
+    "ayahsOfSurah": "Ayahs of Surah {{surah}}",
+    "reachedAyah": "You have reached ayah {{n}}",
+    "reachedAyahHers": "Ayah {{n}} of {{total}}",
+    "otherSurahs": "Recitations of other surahs: {{n}}",
+    "outsideCourseMark": "Outside the course"
   },
   "liveSession": {
     "observerBadge": "Admin · listening",

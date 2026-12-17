@@ -550,6 +550,45 @@ export interface StudentProgress {
   recent_recitations: number;
   last_recitation_date: string | null;
   streak_days: number;
+  /**
+   * AF-049 (contract 5): her progress in the سورة of her مقرر of this year;
+   * null without an approved seat. Absent from an older server: read it as
+   * `progress.course_focus ?? null`. The keys above keep their meaning (the
+   * whole Quran, all time).
+   */
+  course_focus?: CourseFocus | null;
+}
+
+/** The state words of the open list (`backend/src/courses/mod.rs` `CourseState::key`). */
+export type CourseFocusState = "draft" | "preparing" | "registration" | "running" | "finished" | "archived";
+
+/**
+ * AF-049 (contract 5, plan 4.3): `course_focus` of `GET /api/students/{id}/progress`
+ * (`backend/src/courses/focus.rs`). `surah` and every figure are null when the
+ * مقرر has no سورة (name only); `furthest_ayah`, `last_grade` and
+ * `last_recited_at` are null while nothing is counted. Counted rows: her
+ * recitations of the مقرر's سورة in its series, graded or completed.
+ */
+export interface CourseFocus {
+  course_id: string;
+  /** The stored Arabic name («سورة الملك», or a custom name). */
+  course_name: string;
+  /** The year's display name. */
+  academic_year: string;
+  state: CourseFocusState;
+  /** Her series (the seat's room). */
+  room_id: string | null;
+  room_name: string | null;
+  surah: number | null;
+  ayahs_total: number | null;
+  ayahs_covered: number | null;
+  furthest_ayah: number | null;
+  recitations: number | null;
+  grades: { excellent: number; good: number; needs_work: number; weak: number } | null;
+  last_grade: RecitationGrade | null;
+  last_recited_at: string | null;
+  /** Her rows of other سور in the مقرر's series (any status but planned). */
+  other_recitations: number | null;
 }
 
 // ─── AF-030: the join link (`/j/<code>`), delivery mode, pasted Meet link ───

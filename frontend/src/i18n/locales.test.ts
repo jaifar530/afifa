@@ -1094,3 +1094,85 @@ describe("AF-049 W2 strings (one مقرر everywhere)", () => {
       expect(String(lookup(ar, key)), key).not.toMatch(/المقررات|مقررات/);
   });
 });
+
+describe("AF-049 W4 strings (the student's مقرر card and her progress in the سورة)", () => {
+  const keys = [
+    ...[
+      "title",
+      "titleEnded",
+      "surah",
+      "assessment",
+      "assessmentEnded",
+      "progress",
+      "lastGrade",
+      "grades",
+      "notStarted",
+      "done",
+      "others",
+      "openSurah",
+      "noSurah",
+      "series",
+    ].map((k) => `studentHome.course.${k}`),
+    ...[
+      "progressInCourse",
+      "progressInCourseHers",
+      "progressInCourseNotStarted",
+      "progressInCourseNotStartedHers",
+      "progressInCourseDone",
+      "progressInCourseDoneHers",
+      "progressInCourseGrades",
+      "ayahsOfSurah",
+      "reachedAyah",
+      "reachedAyahHers",
+      "otherSurahs",
+      "outsideCourseMark",
+    ].map((k) => `recitations.${k}`),
+    "home.quranMapDescriptionCourse",
+  ];
+  const holes = (s: string) => [...s.matchAll(/{{(\w+)}}/g)].map((m) => m[1]).sort();
+
+  it("has every new key in Arabic, English and French, with the same placeholders", () => {
+    for (const key of keys) {
+      const want = holes(String(lookup(ar, key)));
+      for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+        expect(holes(String(value)), `${lang}: ${key}`).toEqual(want);
+      }
+    }
+  });
+
+  it("uses no {{count}} plural for آيات (contract 6)", () => {
+    for (const key of keys) expect(String(lookup(ar, key)), key).not.toContain("{{count}}");
+  });
+
+  it("pins the assessment line, word for word (plan 5.4)", () => {
+    expect(lookup(ar, "studentHome.course.assessment")).toBe("تقييمكِ هذا العام في سورة {{surah}}.");
+    expect(lookup(en, "studentHome.course.assessment")).toBe("This year you are assessed on Surah {{surah}}.");
+  });
+
+  it("takes the plan's Arabic (5.4) word for word", () => {
+    expect(lookup(ar, "studentHome.course.title")).toBe("مقرركِ هذا العام");
+    expect(lookup(ar, "studentHome.course.surah")).toBe("سورة {{surah}}");
+    expect(lookup(ar, "studentHome.course.progress")).toBe("{{covered}} من {{total}} آية");
+    expect(lookup(ar, "studentHome.course.notStarted")).toBe("لم تبدئي التلاوة في هذه السورة بعد.");
+    expect(lookup(ar, "studentHome.course.done")).toBe("أتممتِ السورة كاملة. بارك الله فيكِ.");
+    expect(lookup(ar, "studentHome.course.others")).toBe("تلاواتكِ في سور أخرى تبقى في سجلّكِ، ولا تُحسب في تقدّم المقرر.");
+    expect(lookup(ar, "studentHome.course.openSurah")).toBe("افتحي السورة في المصحف");
+    expect(lookup(ar, "studentHome.course.noSurah")).toBe("مقرركِ هذا العام: {{course}}");
+    expect(lookup(ar, "recitations.progressInCourse")).toBe("تقدّمكِ في سورة المقرر");
+    expect(lookup(ar, "recitations.progressInCourseHers")).toBe("تقدّمها في سورة المقرر");
+    expect(lookup(ar, "recitations.ayahsOfSurah")).toBe("آيات سورة {{surah}}");
+    expect(lookup(ar, "recitations.reachedAyah")).toBe("وصلتِ إلى الآية {{n}}");
+    expect(lookup(ar, "recitations.reachedAyahHers")).toBe("الآية {{n}} من {{total}}");
+    expect(lookup(ar, "recitations.otherSurahs")).toBe("تلاوات في سور أخرى: {{n}}");
+    expect(lookup(ar, "recitations.outsideCourseMark")).toBe("خارج المقرر");
+    expect(lookup(ar, "home.quranMapDescriptionCourse")).toBe(
+      "مربّع سورة مقرركِ محاط بإطار. تمتلئ بقية المربّعات إذا تلوتِ سورها مع أميرتكِ.",
+    );
+  });
+
+  it("keeps «خريطتك للقرآن» as it was for a student with no مقرر", () => {
+    expect(lookup(ar, "home.quranMapDescription")).toBe("١١٤ سورة. يمتلئ كل مربّع عند إتمام السورة مع أميرة سلسلة حلقاتك.");
+  });
+});

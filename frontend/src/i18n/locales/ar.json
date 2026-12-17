@@ -457,7 +457,8 @@
       "sessionsAttended_other": "حضرت {{count}} حلقة"
     },
     "supervisors": "مشرفات الأميرات",
-    "platformStaff": "مشرفات المنصة"
+    "platformStaff": "مشرفات المنصة",
+    "quranMapDescriptionCourse": "مربّع سورة مقرركِ محاط بإطار. تمتلئ بقية المربّعات إذا تلوتِ سورها مع أميرتكِ."
   },
   "roomTabs": {
     "overview": "نظرة عامة",
@@ -490,7 +491,23 @@
     "openCorrections_many": "{{count}} تصحيحًا مفتوحًا",
     "openCorrections_other": "{{count}} تصحيح مفتوح",
     "latestIn": "أحدثها في {{surah}}",
-    "lastRecitation": "آخر تلاوة"
+    "lastRecitation": "آخر تلاوة",
+    "course": {
+      "title": "مقرركِ هذا العام",
+      "titleEnded": "مقرركِ للعام {{year}}",
+      "surah": "سورة {{surah}}",
+      "assessment": "تقييمكِ هذا العام في سورة {{surah}}.",
+      "assessmentEnded": "كان تقييمكِ في سورة {{surah}}.",
+      "progress": "{{covered}} من {{total}} آية",
+      "lastGrade": "آخر تقييم: {{grade}}",
+      "grades": "تقييماتكِ في السورة",
+      "notStarted": "لم تبدئي التلاوة في هذه السورة بعد.",
+      "done": "أتممتِ السورة كاملة. بارك الله فيكِ.",
+      "others": "تلاواتكِ في سور أخرى تبقى في سجلّكِ، ولا تُحسب في تقدّم المقرر.",
+      "openSurah": "افتحي السورة في المصحف",
+      "noSurah": "مقرركِ هذا العام: {{course}}",
+      "series": "سلسلتكِ: {{series}}"
+    }
   },
   "users": {
     "passwordOptional": "كلمة المرور (اختيارية)",
@@ -1304,7 +1321,19 @@
       "stop": "إيقاف",
       "previewLabel": "تلاوة مرجعية:",
       "failed": "تعذّر تحميل التلاوة"
-    }
+    },
+    "progressInCourse": "تقدّمكِ في سورة المقرر",
+    "progressInCourseHers": "تقدّمها في سورة المقرر",
+    "progressInCourseNotStarted": "لم تبدئي التلاوة في هذه السورة بعد.",
+    "progressInCourseNotStartedHers": "لم تبدأ التلاوة في هذه السورة بعد.",
+    "progressInCourseDone": "أتممتِ السورة كاملة.",
+    "progressInCourseDoneHers": "أتمّت السورة كاملة.",
+    "progressInCourseGrades": "التقييمات في السورة",
+    "ayahsOfSurah": "آيات سورة {{surah}}",
+    "reachedAyah": "وصلتِ إلى الآية {{n}}",
+    "reachedAyahHers": "الآية {{n}} من {{total}}",
+    "otherSurahs": "تلاوات في سور أخرى: {{n}}",
+    "outsideCourseMark": "خارج المقرر"
   },
   "liveSession": {
     "observerBadge": "الإدارة · استماع",

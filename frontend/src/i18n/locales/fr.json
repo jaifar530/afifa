@@ -429,7 +429,8 @@
       "sessionsAttended_other": "{{count}} séances suivies"
     },
     "supervisors": "Superviseures des enseignantes",
-    "platformStaff": "Équipe de la plateforme"
+    "platformStaff": "Équipe de la plateforme",
+    "quranMapDescriptionCourse": "La case de la sourate de votre cours est encadrée. Les autres se remplissent lorsque vous récitez leurs sourates avec votre enseignante."
   },
   "roomTabs": {
     "overview": "Vue d'ensemble",
@@ -458,7 +459,23 @@
     "openCorrections_one": "{{count}} correction ouverte",
     "openCorrections_other": "{{count}} corrections ouvertes",
     "latestIn": "La plus récente dans {{surah}}",
-    "lastRecitation": "Dernière récitation"
+    "lastRecitation": "Dernière récitation",
+    "course": {
+      "title": "Votre cours cette année",
+      "titleEnded": "Votre cours de l'année {{year}}",
+      "surah": "Sourate {{surah}}",
+      "assessment": "Cette année, vous êtes évaluée sur la sourate {{surah}}.",
+      "assessmentEnded": "Vous avez été évaluée sur la sourate {{surah}}.",
+      "progress": "{{covered}} sur {{total}} versets",
+      "lastGrade": "Dernière note : {{grade}}",
+      "grades": "Vos notes dans la sourate",
+      "notStarted": "Vous n'avez pas encore récité de cette sourate.",
+      "done": "Vous avez achevé toute la sourate. Qu'Allah vous bénisse.",
+      "others": "Vos récitations d'autres sourates restent dans votre historique et ne comptent pas dans la progression du cours.",
+      "openSurah": "Ouvrir la sourate dans le Mushaf",
+      "noSurah": "Votre cours cette année : {{course}}",
+      "series": "Votre série : {{series}}"
+    }
   },
   "users": {
     "passwordOptional": "Mot de passe (facultatif)",
@@ -1272,7 +1289,19 @@
       "stop": "Arrêter",
       "previewLabel": "Récitation de référence :",
       "failed": "Impossible de charger la récitation"
-    }
+    },
+    "progressInCourse": "Votre progression dans la sourate du cours",
+    "progressInCourseHers": "Sa progression dans la sourate du cours",
+    "progressInCourseNotStarted": "Vous n'avez pas encore récité de cette sourate.",
+    "progressInCourseNotStartedHers": "Elle n'a pas encore récité de cette sourate.",
+    "progressInCourseDone": "Vous avez achevé toute la sourate.",
+    "progressInCourseDoneHers": "Elle a achevé toute la sourate.",
+    "progressInCourseGrades": "Notes dans la sourate",
+    "ayahsOfSurah": "Versets de la sourate {{surah}}",
+    "reachedAyah": "Vous êtes arrivée au verset {{n}}",
+    "reachedAyahHers": "Verset {{n}} sur {{total}}",
+    "otherSurahs": "Récitations d'autres sourates : {{n}}",
+    "outsideCourseMark": "Hors du cours"
   },
   "liveSession": {
     "observerBadge": "Administration · écoute",
