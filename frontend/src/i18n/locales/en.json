@@ -348,7 +348,9 @@
       "ending": "The year's course ends on {{date}}. Start setting up next year's.",
       "finished": "The year's course ended on {{date}}. Start setting up next year's.",
       "several": "Courses of {{year}}: {{n}}",
-      "openCourses": "Open the courses"
+      "openCourses": "Open the courses",
+      "surahDone": "Completed the surah: {{done}} of {{students}}",
+      "surahAverage": "Average progress in the surah: {{n}}%"
     },
     "welcome": "Welcome, {{name}}",
     "welcomeSubtitle": "Welcome to the Quran learning platform",
@@ -1317,7 +1319,10 @@
     "reachedAyah": "You have reached ayah {{n}}",
     "reachedAyahHers": "Ayah {{n}} of {{total}}",
     "otherSurahs": "Recitations of other surahs: {{n}}",
-    "outsideCourseMark": "Outside the course"
+    "outsideCourseMark": "Outside the course",
+    "surahProgressLine": "Progress in the surah: ayah {{n}} of {{total}}",
+    "surahProgressNotStarted": "Progress in the surah: not started yet",
+    "onlyCourseSurah": "Course surah only"
   },
   "liveSession": {
     "observerBadge": "Admin · listening",
@@ -2407,7 +2412,9 @@
         "lastRecitation": "Last recitation",
         "contact": "Contact",
         "openProgress": "Open {{name}}'s progress",
-        "loadError": "Could not load the students."
+        "loadError": "Could not load the students.",
+        "surahProgress": "Progress in the surah",
+        "surahNotStarted": "Not started yet"
       },
       "sessions": {
         "upcoming": "Upcoming (30 days)",
@@ -2611,6 +2618,10 @@
       "noStudents": "This halaqah has no approved students.",
       "tooMany": "You can issue to at most {{max}} students at a time.",
       "roomRequired": "This template prints the halaqah or teacher name, so choose a halaqah.",
+      "roomRequiredCourse": "This template prints course fields, so choose a halaqah of a course.",
+      "achievementSuggested": "Suggested from the course; you can edit it.",
+      "courseFieldsEmpty": "This template prints course fields; this series is not part of a course, so they stay empty.",
+      "courseSurahEmpty": "This template prints the course surah; this series' course has a name but no surah, so it stays empty.",
       "chooseStudents": "Choose at least one student.",
       "achievement": "Achievement",
       "achievementPlaceholder": "e.g. Memorised Juz Amma",
@@ -2827,6 +2838,9 @@
         "teacher_full_name": "Teacher's four-part name",
         "teacher_name": "Teacher's name",
         "room_name": "Halaqah name",
+        "course_name": "Course name",
+        "course_surah": "Course surah",
+        "academic_year": "Academic year",
         "achievement": "Achievement",
         "grade": "Grade",
         "date_hijri": "Hijri date",
@@ -3165,7 +3179,11 @@
       "attendanceOpen": "Attendance not taken",
       "requests": "Change requests",
       "requestsValue": "{{pending}} pending of {{total}}",
-      "seriesPendingApproval": "Series awaiting approval"
+      "seriesPendingApproval": "Series awaiting approval",
+      "surahDone": "Completed the surah",
+      "surahDoneValue": "{{done}} of {{students}}",
+      "surahAverage": "Average progress in the surah",
+      "surahAverageValue": "{{n}}%"
     },
     "schedule": {
       "title": "Change teaching dates",
@@ -3913,7 +3931,9 @@
       "series_pending_approval": "Series are waiting for your approval in the course “{{course}}”",
       "series_pending_approval_detail": "Waiting: {{n}} · latest “{{room}}” by {{teacher}}",
       "series_approval_approved": "Your series “{{room}}” in the course “{{course}}” was approved",
-      "series_approval_returned": "Your series “{{room}}” in the course “{{course}}” was returned for changes"
+      "series_approval_returned": "Your series “{{room}}” in the course “{{course}}” was returned for changes",
+      "course_next_year": "Time to set up next year's course",
+      "course_next_year_detail": "{{course}} ({{year}}) ends on {{date}}."
     }
   },
   "changeRequests": {

@@ -348,7 +348,9 @@
       "ending": "Le cours de l'année se termine le {{date}}. Préparez celui de l'année suivante.",
       "finished": "Le cours de l'année s'est terminé le {{date}}. Préparez celui de l'année suivante.",
       "several": "Cours de l'année {{year}} : {{n}}",
-      "openCourses": "Ouvrir les cours"
+      "openCourses": "Ouvrir les cours",
+      "surahDone": "Ont terminé la sourate : {{done}} sur {{students}}",
+      "surahAverage": "Progression moyenne dans la sourate : {{n}} %"
     },
     "welcome": "Bienvenue {{name}}",
     "welcomeSubtitle": "Bienvenue sur la plateforme d'apprentissage du Coran",
@@ -1317,7 +1319,10 @@
     "reachedAyah": "Vous êtes arrivée au verset {{n}}",
     "reachedAyahHers": "Verset {{n}} sur {{total}}",
     "otherSurahs": "Récitations d'autres sourates : {{n}}",
-    "outsideCourseMark": "Hors du cours"
+    "outsideCourseMark": "Hors du cours",
+    "surahProgressLine": "Progression dans la sourate : verset {{n}} sur {{total}}",
+    "surahProgressNotStarted": "Progression dans la sourate : pas encore commencée",
+    "onlyCourseSurah": "Sourate du cours uniquement"
   },
   "liveSession": {
     "observerBadge": "Administration · écoute",
@@ -2407,7 +2412,9 @@
         "lastRecitation": "Dernière récitation",
         "contact": "Contact",
         "openProgress": "Voir la progression de {{name}}",
-        "loadError": "Impossible de charger les étudiantes."
+        "loadError": "Impossible de charger les étudiantes.",
+        "surahProgress": "Progression dans la sourate",
+        "surahNotStarted": "Pas encore commencée"
       },
       "sessions": {
         "upcoming": "À venir (30 jours)",
@@ -2611,6 +2618,10 @@
       "noStudents": "Cette halaqa n'a aucune étudiante acceptée.",
       "tooMany": "Au plus {{max}} étudiantes par envoi.",
       "roomRequired": "Ce modèle imprime le nom de la halaqa ou de l'enseignante : choisissez une halaqa.",
+      "roomRequiredCourse": "Ce modèle imprime les champs du cours : choisissez une halaqa d'un cours.",
+      "achievementSuggested": "Proposée d'après le cours ; vous pouvez la modifier.",
+      "courseFieldsEmpty": "Ce modèle imprime les champs du cours ; cette série ne fait pas partie d'un cours, ils restent donc vides.",
+      "courseSurahEmpty": "Ce modèle imprime la sourate du cours ; le cours de cette série a un nom sans sourate, elle reste donc vide.",
       "chooseStudents": "Choisissez au moins une étudiante.",
       "achievement": "Réalisation",
       "achievementPlaceholder": "ex. Mémorisation du Juz Amma",
@@ -2827,6 +2838,9 @@
         "teacher_full_name": "Nom complet de l'enseignante",
         "teacher_name": "Nom de l'enseignante",
         "room_name": "Nom de la halaqa",
+        "course_name": "Nom du cours",
+        "course_surah": "Sourate du cours",
+        "academic_year": "Année scolaire",
         "achievement": "Réalisation",
         "grade": "Mention",
         "date_hijri": "Date hégirienne",
@@ -3165,7 +3179,11 @@
       "attendanceOpen": "Présences non saisies",
       "requests": "Demandes de changement",
       "requestsValue": "{{pending}} en attente sur {{total}}",
-      "seriesPendingApproval": "Séries en attente de validation"
+      "seriesPendingApproval": "Séries en attente de validation",
+      "surahDone": "Ont terminé la sourate",
+      "surahDoneValue": "{{done}} sur {{students}}",
+      "surahAverage": "Progression moyenne dans la sourate",
+      "surahAverageValue": "{{n}} %"
     },
     "schedule": {
       "title": "Changer les dates d'enseignement",
@@ -3913,7 +3931,9 @@
       "series_pending_approval": "Des séries attendent votre approbation dans le cursus « {{course}} »",
       "series_pending_approval_detail": "En attente : {{n}} · dernière « {{room}} » de {{teacher}}",
       "series_approval_approved": "Votre série « {{room}} » du cursus « {{course}} » est approuvée",
-      "series_approval_returned": "Votre série « {{room}} » du cursus « {{course}} » a été renvoyée pour modification"
+      "series_approval_returned": "Votre série « {{room}} » du cursus « {{course}} » a été renvoyée pour modification",
+      "course_next_year": "Il est temps de préparer le cours de l'année prochaine",
+      "course_next_year_detail": "{{course}} ({{year}}) se termine le {{date}}."
     }
   },
   "changeRequests": {
