@@ -11,6 +11,7 @@ import * as hafs from "quran-meta/hafs";
 import * as warsh from "quran-meta/warsh";
 import * as qalun from "quran-meta/qalun";
 import type { AyahNo, Surah as SurahN } from "quran-meta/hafs";
+import { normalizeArabic } from "./arabicSearch";
 
 /** Must match backend `riwaya` CHECK and `QuranRiwaya` in types. */
 export type Riwaya =
@@ -110,13 +111,21 @@ export function getSurahAyahCount(number: number, riwaya: Riwaya = "hafs"): numb
   return m.getAyahCountInSurah(number as SurahN);
 }
 
+/** AF-049 (W1): the Arabic names without تشكيل and with the letters unified
+ * («المُلك» → «الملك», «آل عِمران» → «ال عمران», «الشُّوري» → «الشوري»). */
+const surahNamesArPlain = new Map(surahs.map((s) => [s.number, normalizeArabic(s.nameAr)]));
+
 export function searchSurahs(query: string, locale: string): SurahInfo[] {
   void locale;
   const q = query.trim().toLowerCase();
   if (!q) return surahs;
+  // AF-049 (W1): both sides without تشكيل, so «الملك», «الشورى», «يس» and «ال عمران» find their سورة.
+  const qAr = normalizeArabic(query);
   return surahs.filter((s) => {
     if (String(s.number).includes(q)) return true;
+    if (qAr && /^\d+$/.test(qAr) && String(s.number).includes(qAr)) return true;
     if (s.nameAr.includes(query.trim())) return true;
+    if (qAr && /[\u0600-\u06FF]/.test(qAr) && surahNamesArPlain.get(s.number)?.includes(qAr)) return true;
     if (s.nameEn.toLowerCase().includes(q)) return true;
     if (s.nameFr.toLowerCase().includes(q)) return true;
     if (s.nameTransliteration.toLowerCase().includes(q)) return true;

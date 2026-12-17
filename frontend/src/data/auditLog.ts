@@ -5,6 +5,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { adminKeys } from "../lib/queryKeys";
+import { surahNumberOf, surahPlainName } from "./courses";
 
 export const AUDIT_ACTIONS = [
   "role_changed",
@@ -58,6 +59,8 @@ export const AUDIT_ACTIONS = [
   "series_approved_all",
   "academic_year_copied",
   "academic_year_merged",
+  // AF-049 (B1): the سورة of a مقرر changed on its page (`courses.rs` update).
+  "course_surah_changed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -96,4 +99,30 @@ export function useAuditLog(action: AuditAction | "", page: number) {
     },
     placeholderData: keepPreviousData,
   });
+}
+
+/**
+ * AF-049: the details line of `course_surah_changed`
+ * (`{surah: {from, to}, name_ar: {from, to}, series_renamed}`): «من سورة مريم
+ * إلى سورة الملك», or the سورة set or removed, and the series renamed with it.
+ */
+export function courseSurahChangedDetails(
+  t: (key: string, opts?: Record<string, unknown>) => string,
+  d: Record<string, unknown>,
+  locale = "ar",
+): string {
+  const surah = d.surah && typeof d.surah === "object" ? (d.surah as { from?: unknown; to?: unknown }) : {};
+  const name = (v: unknown) => {
+    const n = surahNumberOf(v);
+    return n === null ? null : surahPlainName(n, locale);
+  };
+  const from = name(surah.from);
+  const to = name(surah.to);
+  const parts: string[] = [];
+  if (from && to) parts.push(t("auditLog.details.courseSurahChanged", { from, to }));
+  else if (to) parts.push(t("auditLog.details.courseSurahSet", { to }));
+  else if (from) parts.push(t("auditLog.details.courseSurahCleared", { from }));
+  if (typeof d.series_renamed === "number" && d.series_renamed > 0)
+    parts.push(t("auditLog.details.seriesRenamed", { n: d.series_renamed }));
+  return parts.join(" · ");
 }

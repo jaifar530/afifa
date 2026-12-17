@@ -12,7 +12,7 @@ import { PageCard } from "../../components/layout/PageCard";
 import { Button } from "../../components/ui/Button";
 import { ListPagination } from "../../components/ui/ListPagination";
 import { FormSelect } from "../../components/ui/select";
-import { AUDIT_ACTIONS, useAuditLog, type AuditAction, type AuditEntry } from "../../data/auditLog";
+import { AUDIT_ACTIONS, courseSurahChangedDetails, useAuditLog, type AuditAction, type AuditEntry } from "../../data/auditLog";
 import { ROLE_SWITCH_KEYS } from "../../data/roleSettings";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 import i18n from "i18next";
@@ -240,6 +240,9 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
         drafts: typeof d.drafts === "number" ? d.drafts : 0,
         weeks: typeof d.weeks === "number" ? d.weeks : 0,
       });
+    // AF-049: `{surah: {from, to}, name_ar: {from, to}, series_renamed}` (the مقرر is the target).
+    case "course_surah_changed":
+      return courseSurahChangedDetails(t, d, i18n.language || "ar");
     // `{from_id, from_name, courses}` (the year kept is the target).
     case "academic_year_merged":
       return t("auditLog.details.yearMerged", {
