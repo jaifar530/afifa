@@ -12,6 +12,9 @@ import { SurahPicker } from "../recitations/SurahPicker";
 import { FormSelect } from "../ui/select";
 import { useCreateAndStartRecitation } from "../../data/recitations";
 import { courseSurahOf, defaultSurahFor } from "../../lib/courseSurah";
+import { ayahAfterStop } from "../../lib/turnStart";
+import { formatLocaleNumber } from "../../lib/formatLocaleNumber";
+import type { StudentMemoryRow } from "../../data/rooms";
 
 export interface AdHocStartModalProps {
   open: boolean;
@@ -22,6 +25,11 @@ export interface AdHocStartModalProps {
   riwaya: QuranRiwaya;
   /** AF-049: the حلقة's مقرر سورة; the turn opens on it and the picker pins it. */
   courseSurah?: number | null;
+  /**
+   * AF-049 T3: the series' students memory the live page already loads; «من
+   * آية» starts after the chosen student's last stop in the مقرر's سورة.
+   */
+  studentMemory?: readonly StudentMemoryRow[] | null;
   onSuccess: (rec: RecitationPublic) => void;
   onErrorMessage: (message: string) => void;
 }
@@ -34,6 +42,7 @@ export function AdHocStartModal({
   roomId,
   riwaya,
   courseSurah,
+  studentMemory,
   onSuccess,
   onErrorMessage,
 }: AdHocStartModalProps) {
@@ -45,32 +54,51 @@ export function AdHocStartModal({
   const [surah, setSurah] = useState<number | null>(() => defaultSurahFor(pinnedSurah));
   /** She chose a سورة herself in this turn. */
   const surahTouchedRef = useRef(false);
+  /** AF-049 T3: she typed an آية herself in this turn. */
+  const ayahTouchedRef = useRef(false);
   const wasOpenRef = useRef(false);
-  const [ayahStart, setAyahStart] = useState(1);
-  const [ayahEnd, setAyahEnd] = useState(1);
+  const lastStudentRef = useRef(studentId);
+  // AF-049 T3: the آية after her last stop in the مقرر's سورة (else 1).
+  const lastStop = studentMemory?.find((m) => m.student_id === studentId)?.last_stop ?? null;
+  const afterStop =
+    pinnedSurah != null ? ayahAfterStop(lastStop, pinnedSurah, getSurahAyahCount(pinnedSurah, riw)) : null;
+  const startAyah = afterStop ?? 1;
+  const [ayahStart, setAyahStart] = useState(startAyah);
+  const [ayahEnd, setAyahEnd] = useState(startAyah);
   const [turnType, setTurnType] = useState<TurnType>("dars");
   const [error, setError] = useState<string | null>(null);
 
   // The dialog stays mounted for the whole حلقة. With a مقرر سورة each turn is
-  // a new recitation: every opening starts on that سورة, آية 1 to 1. With none,
-  // her last pick stays between turns, as before AF-049. A سورة arriving while
-  // the dialog is mounted is followed until she picks one.
+  // a new recitation: every opening (and another student) starts on that سورة,
+  // «من آية» after her last stop in it (T3), else آية 1. With none, her last
+  // pick stays between turns, as before AF-049. A سورة arriving while the
+  // dialog is mounted is followed until she picks one; so is a stop arriving
+  // while she has touched neither the سورة nor the آيات.
   useEffect(() => {
     const justOpened = open && !wasOpenRef.current;
     wasOpenRef.current = open;
-    if (pinnedSurah != null && justOpened) {
+    const studentChanged = studentId !== lastStudentRef.current;
+    lastStudentRef.current = studentId;
+    if (pinnedSurah != null && open && (justOpened || studentChanged)) {
       surahTouchedRef.current = false;
+      ayahTouchedRef.current = false;
       setSurah(pinnedSurah);
-      setAyahStart(1);
-      setAyahEnd(1);
+      setAyahStart(startAyah);
+      setAyahEnd(startAyah);
       return;
     }
     if (surahTouchedRef.current) return;
     setSurah(defaultSurahFor(pinnedSurah));
-  }, [open, pinnedSurah]);
+    if (pinnedSurah != null && open && !ayahTouchedRef.current) {
+      setAyahStart(startAyah);
+      setAyahEnd(startAyah);
+    }
+  }, [open, pinnedSurah, studentId, startAyah]);
 
   const surahNum = surah ?? 1;
   const maxAyah = getSurahAyahCount(surahNum, riw);
+  const lang = i18n.language || "ar";
+  const ofTotal = t("recitations.fromAyahTotal", { total: formatLocaleNumber(maxAyah, lang) });
 
   const adHocMutation = useCreateAndStartRecitation(
     (started) => {
@@ -111,6 +139,12 @@ export function AdHocStartModal({
             onChange={(n) => {
               surahTouchedRef.current = true;
               setSurah(n);
+              // T3: untouched آيات follow: after her stop on the مقرر's سورة, else 1.
+              if (pinnedSurah != null && !ayahTouchedRef.current) {
+                const a = n === pinnedSurah ? startAyah : 1;
+                setAyahStart(a);
+                setAyahEnd(a);
+              }
             }}
             riwaya={riwaya}
             className="w-full"
@@ -120,27 +154,51 @@ export function AdHocStartModal({
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1 text-xs">
             <span className="text-muted-foreground">{t("recitations.ayahStart")}</span>
-            <input
-              type="number"
-              min={1}
-              max={maxAyah}
-              className="h-9 rounded-lg border border-input bg-background px-2 text-sm"
-              value={ayahStart}
-              onChange={(e) => setAyahStart(Number(e.target.value))}
-            />
+            <span className="flex min-w-0 items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                max={maxAyah}
+                className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-sm"
+                value={ayahStart}
+                onChange={(e) => {
+                  ayahTouchedRef.current = true;
+                  setAyahStart(Number(e.target.value));
+                }}
+              />
+              {/* AF-049 T3: «من ٣٠» beside the box. */}
+              <span className="shrink-0 text-muted-foreground" data-testid="adhoc-ayah-total">
+                {ofTotal}
+              </span>
+            </span>
           </label>
           <label className="flex flex-col gap-1 text-xs">
             <span className="text-muted-foreground">{t("recitations.ayahEnd")}</span>
-            <input
-              type="number"
-              min={1}
-              max={maxAyah}
-              className="h-9 rounded-lg border border-input bg-background px-2 text-sm"
-              value={ayahEnd}
-              onChange={(e) => setAyahEnd(Number(e.target.value))}
-            />
+            <span className="flex min-w-0 items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                max={maxAyah}
+                className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-sm"
+                value={ayahEnd}
+                onChange={(e) => {
+                  ayahTouchedRef.current = true;
+                  setAyahEnd(Number(e.target.value));
+                }}
+              />
+              {/* AF-049 T3: «من ٣٠» beside the box. */}
+              <span className="shrink-0 text-muted-foreground" data-testid="adhoc-ayah-total">
+                {ofTotal}
+              </span>
+            </span>
           </label>
         </div>
+        {/* AF-049 T3: where she stopped in the مقرر's سورة, when «من آية» follows it. */}
+        {afterStop != null && surah === pinnedSurah && lastStop ? (
+          <p className="-mt-2 text-xs text-muted-foreground" data-testid="adhoc-last-stop">
+            {t("recitations.fromAyahLastStop", { ayah: formatLocaleNumber(lastStop.ayah_end, lang) })}
+          </p>
+        ) : null}
         <label className="flex flex-col gap-1 text-xs">
           <span className="text-muted-foreground">{t("liveSession.turnTypeLabel")}</span>
           <FormSelect
