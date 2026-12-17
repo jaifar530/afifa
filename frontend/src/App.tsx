@@ -18,6 +18,7 @@ import { UniversityEmailGuard } from "./components/auth/UniversityEmailGuard";
 import { RequirePermission } from "./components/ui/RequirePermission";
 import { CoursesPage } from "./pages/admin/CoursesPage";
 import { CourseDetailPage } from "./pages/admin/CourseDetailPage";
+import { CourseSetupPage } from "./pages/admin/CourseSetupPage";
 import { MySeriesPage } from "./pages/courses/MySeriesPage";
 import { ChooseSeriesPage } from "./pages/courses/ChooseSeriesPage";
 import { SeriesTitlesPage } from "./pages/courses/SeriesTitlesPage";
@@ -337,6 +338,15 @@ const router = createBrowserRouter([
         element: (
           <RequirePermission need="courses_manage">
             <CoursesPage />
+          </RequirePermission>
+        ),
+      },
+      // AF-049 (WZ1): the set-up wizard «إعداد مقرر العام».
+      {
+        path: "admin/courses/setup",
+        element: (
+          <RequirePermission need="courses_manage">
+            <CourseSetupPage />
           </RequirePermission>
         ),
       },
