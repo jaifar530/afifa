@@ -237,6 +237,7 @@ export function SeriesOverviewPage() {
                     showSupervisor={showSupervisor}
                     showCourse={several}
                     one={one}
+                    countReady={!open.isPending}
                     courseById={courseById}
                     onDecided={(d) => setNotice(t(d === "approve" ? "courses.approval.approvedDone" : "courses.approval.returnedDone"))}
                   />
@@ -256,6 +257,7 @@ function TeacherCard({
   showSupervisor,
   showCourse,
   one,
+  countReady,
   courseById,
   onDecided,
 }: {
@@ -265,6 +267,8 @@ function TeacherCard({
   showCourse: boolean;
   /** AF-049: one مقرر a year: her number of series, not of مقررات (always 1). */
   one: boolean;
+  /** AF-049: the setting has answered (or failed): no «المقررات: N» flash before «السلاسل: N». */
+  countReady: boolean;
   courseById: Map<string, OverviewCourse>;
   onDecided: (d: "approve" | "return") => void;
 }) {
@@ -275,11 +279,13 @@ function TeacherCard({
         <Link to={`/supervision/teachers/${teacher.id}`} className="min-w-0 break-words font-semibold text-primary hover:underline">
           <bdi>{teacher.name}</bdi>
         </Link>
-        <span className="text-xs text-[var(--color-text-muted)]">
-          {one
-            ? t("courses.overview.seriesCount", { count: teacher.series.length })
-            : t("courses.overview.coursesCount", { count: teacher.courses_count })}
-        </span>
+        {countReady ? (
+          <span className="text-xs text-[var(--color-text-muted)]" data-testid="overview-teacher-count">
+            {one
+              ? t("courses.overview.seriesCount", { count: teacher.series.length })
+              : t("courses.overview.coursesCount", { count: teacher.courses_count })}
+          </span>
+        ) : null}
       </div>
       {showSupervisor ? (
         <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">

@@ -252,8 +252,8 @@ function CourseRow({ course: c, one }: { course: Course; one: boolean }) {
           </span>
           <CourseStateBadge state={c.state} />
         </div>
-        {/* AF-049 (4.2, A2): set on its page («اختاري السورة»). */}
-        {c.surah === null && !isArchived(c) ? (
+        {/* AF-049 (4.2, A2): set on its page («اختاري السورة»), while it can still change (not finished). */}
+        {c.surah === null && c.state !== "finished" && !isArchived(c) ? (
           <p className="mt-1 text-sm font-medium text-amber-900" data-testid="course-no-surah">
             {t("courses.admin.noSurah")}
           </p>

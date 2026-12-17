@@ -198,15 +198,18 @@ describe("«المقررات» under one مقرر a year (AF-049 W2)", () => {
     expect(await within(y2!).findByRole("status")).toHaveTextContent("courses.years.renameDoneOne");
   });
 
-  it("a مقرر with no سورة says so on its row (not once archived)", async () => {
+  it("a مقرر with no سورة says so on its row (not once finished or archived: read-only)", async () => {
     courses = [
       course("c1", "مقرر قديم", "y2", "1448", { surah: null }),
       course("c0", "مقرر أقدم", "y1", "1447", { surah: null, state: "archived", archived_at: "2027-06-01T00:00:00Z" }),
+      course("c9", "مقرر أقدم منه", "y0", "1446", { surah: null, state: "finished" }),
     ];
+    years = [year("y2", "1448", 1), year("y1", "1447", 1), year("y0", "1446", 1)];
     renderPage();
-    const [y2, y1] = await groups();
+    const [y2, y1, y0] = await groups();
     expect(within(y2!).getByTestId("course-no-surah")).toHaveTextContent("courses.admin.noSurah");
     expect(within(y1!).queryByTestId("course-no-surah")).toBeNull();
+    expect(within(y0!).queryByTestId("course-no-surah")).toBeNull();
   });
 });
 

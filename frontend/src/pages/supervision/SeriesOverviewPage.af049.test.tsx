@@ -6,7 +6,7 @@
 // `GET /api/courses/open` (a مشرفة cannot read the admin settings).
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import type { User } from "../../types";
@@ -41,8 +41,10 @@ const overview = (): SeriesOverview => ({
 });
 
 let parallel: boolean | null;
+let openGate: Promise<void> = Promise.resolve();
 const get = vi.fn<(url: string) => Promise<unknown>>(async (url) => {
   if (url === "supervision/series-overview") return { data: overview() };
+  if (url === "courses/open") await openGate;
   if (url === "courses/open" && parallel !== null)
     return {
       data: { courses: [], parallel_courses: parallel, teacher_course_limit: 1, series_approval: false, now: "2027-01-05T00:00:00Z" },
@@ -88,6 +90,18 @@ describe("«حلقات الأميرات» under one مقرر a year (AF-049 W2)"
     expect(await screen.findByText("courses.overview.seriesCount 3")).toBeInTheDocument();
     expect(card).not.toHaveTextContent("courses.overview.coursesCount");
     expect(get).toHaveBeenCalledWith("courses/open");
+  });
+
+  it("prints no count until the setting answers (no «المقررات: N» flash under one)", async () => {
+    parallel = false;
+    let release!: () => void;
+    openGate = new Promise<void>((r) => (release = r));
+    renderPage();
+    const card = await screen.findByTestId("overview-teacher-t1");
+    expect(within(card).queryByTestId("overview-teacher-count")).toBeNull();
+    release();
+    expect(await within(card).findByTestId("overview-teacher-count")).toHaveTextContent("courses.overview.seriesCount 3");
+    openGate = Promise.resolve();
   });
 
   it("several: «المقررات: 1» as before", async () => {
