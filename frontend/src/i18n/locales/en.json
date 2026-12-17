@@ -3111,7 +3111,7 @@
       "capacity": "Default seats per series",
       "duration": "Default session length (minutes)",
       "defaults": "Defaults",
-      "defaultsValue": "{{capacity}} seats, {{minutes}} minutes per session",
+      "defaultsValue": "Seats: {{capacity}}, session length (min): {{minutes}}",
       "timesInZone": "Times are in {{zone}}.",
       "datesUseScheduleChange": "Teaching dates and breaks change through “Change teaching dates” below.",
       "descriptionAr": "Description in Arabic (one line for the student)",
@@ -3123,13 +3123,14 @@
       "customNameHelp": "Leave it empty to show the course by its surah.",
       "willShow": "It will appear as: {{title}}",
       "surahLine": "Surah {{surah}} · {{n}} ayahs",
+      "surahPlaceholder": "Choose a surah",
       "attendanceValues": "Attendance values",
       "lateAfter": "A student is late when she joins more than this many minutes after the start",
       "reminderAfter": "E-mail reminding the teacher to take attendance, minutes after the halaqah ends",
       "noticeHour": "Hour of the supervisor's notice of attendance not taken (the day after the halaqah, 0 to 23)",
       "editDays": "Days the teacher may correct attendance after confirming it",
       "certificatePercent": "Attendance needed for the attendance certificate (%)",
-      "valuesValue": "Late after {{late}} min · teacher reminder after {{reminder}} min · supervisor notice at {{hour}}:00 · corrections {{days}} days · certificate {{percent}}%"
+      "valuesValue": "Late after (min): {{late}} · teacher reminder after (min): {{reminder}} · supervisor notice at: {{hour}}:00 · corrections (days): {{days}} · certificate: {{percent}}%"
     },
     "admin": {
       "description": "A course sets the registration and teaching dates and the breaks; series are built on it.",

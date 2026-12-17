@@ -34,6 +34,12 @@ export interface SurahPickerProps {
    * picker is exactly as before AF-049.
    */
   pinned?: number | null;
+  /**
+   * AF-049 (fix 1, F2): shown quietly in the trigger while nothing is chosen
+   * (and there is no “all surahs” row), e.g. «اختاري السورة». Absent: the
+   * trigger is empty as before.
+   */
+  placeholder?: string;
 }
 
 function surahRowLabel(s: SurahInfo, loc: string, riwaya: QuranRiwaya, ayahsWord: string): string {
@@ -48,6 +54,7 @@ export function SurahPicker({
   disabled = false,
   className,
   pinned,
+  placeholder,
 }: SurahPickerProps) {
   const { t, i18n } = useTranslation();
   const loc = i18n.language === "ar" ? "ar" : i18n.language === "fr" ? "fr" : "en";
@@ -55,6 +62,7 @@ export function SurahPicker({
   const [query, setQuery] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const listboxId = useId();
   // AF-049: derived from the list's id (no new useId), so the ids of a picker
@@ -89,6 +97,12 @@ export function SurahPicker({
     if (open) setQuery("");
   }, [open]);
 
+  // AF-049 (fix 1, F2): the search box takes the focus when the list opens,
+  // so she can type at once (keyboard, and the phone's keyboard comes up).
+  useEffect(() => {
+    if (open) searchRef.current?.focus();
+  }, [open]);
+
   const triggerLabel =
     value != null
       ? (() => {
@@ -97,7 +111,8 @@ export function SurahPicker({
         })()
       : allowClear
         ? t("recitations.allSurahs")
-        : "";
+        : (placeholder ?? "");
+  const showsPlaceholder = value == null && !allowClear && Boolean(placeholder);
 
   // AF-049: the two groups show on the unfiltered list; a search shows the
   // matches as one list, as before, with the pinned سورة still marked.
@@ -145,7 +160,17 @@ export function SurahPicker({
         )}
         style={{ fontFamily: "var(--font-quran)" }}
       >
-        <span className="min-w-0 flex-1 truncate">{triggerLabel}</span>
+        {showsPlaceholder ? (
+          <span
+            className="min-w-0 flex-1 truncate text-[var(--color-text-muted)]"
+            style={{ fontFamily: "var(--font-ui)" }}
+            data-testid="surah-picker-placeholder"
+          >
+            {triggerLabel}
+          </span>
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{triggerLabel}</span>
+        )}
         {pinnedSurah != null && value === pinnedSurah ? <CourseMark label={t("recitations.courseSurahMark")} /> : null}
         <ChevronDown className={`h-4 w-4 shrink-0 opacity-60 transition ${open ? "rotate-180" : ""}`} aria-hidden />
       </button>
@@ -161,6 +186,7 @@ export function SurahPicker({
               {t("recitations.surahSearch")}
             </label>
             <input
+              ref={searchRef}
               id={inputId}
               type="search"
               value={query}

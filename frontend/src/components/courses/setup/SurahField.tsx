@@ -49,7 +49,13 @@ export function SurahField({ label, value, onChange, customName, onCustomName, c
       <p id={labelId} className="text-sm font-medium text-[var(--color-text)]">
         {label}
       </p>
-      <SurahPicker value={surah} onChange={(n) => n !== null && onChange(n)} riwaya="hafs" disabled={disabled} />
+      <SurahPicker
+        value={surah}
+        onChange={(n) => n !== null && onChange(n)}
+        riwaya="hafs"
+        disabled={disabled}
+        placeholder={t("courses.fields.surahPlaceholder")}
+      />
       {surah !== null ? (
         <div className="space-y-0.5">
           <SurahLine surah={surah} />

@@ -52,6 +52,7 @@ let courses: Course[];
 let parallel: boolean;
 let publishFails: boolean;
 let refusal: { status: number; data: Record<string, unknown> } | null;
+let support: { whatsapp: string | null; email: string | null };
 
 const get = vi.fn(async (url: string) => {
   if (url === "admin/academic-years") return { data: years };
@@ -59,6 +60,7 @@ const get = vi.fn(async (url: string) => {
   if (url === "admin/course-settings")
     return { data: { parallel_courses: parallel, teacher_course_limit: 1, series_approval: false, can_change_parallel: false } };
   if (/^admin\/courses\/c\d+\/teachers$/.test(url)) return { data: [{ teacher_id: "t1" }, { teacher_id: "t2" }] };
+  if (url === "support-contact") return { data: support };
   return Promise.reject(new Error(`unexpected ${url}`));
 });
 type Post = (url: string, body: Record<string, unknown>) => Promise<{ data: unknown }>;
@@ -153,6 +155,7 @@ beforeEach(() => {
   parallel = false;
   publishFails = false;
   refusal = null;
+  support = { whatsapp: null, email: null };
 });
 
 describe("the wizard under one مقرر a year: fresh", () => {
@@ -540,5 +543,42 @@ describe("the wizard under several مقررات (D25, plan 4.5)", () => {
     const [url, body] = post.mock.calls[0]!;
     expect(url).toBe("admin/courses/c48/clone");
     expect(body).toMatchObject({ surah: 67, name_ar: "مقرر الملك للمتقدمات", academic_year_id: "y2", sort_order: 2, copy_series: false });
+  });
+});
+
+describe("the bottom bar and the support button (AF-049 fix 1, F1)", () => {
+  it("leaves room on the inline-end side for the support button while it shows", async () => {
+    support = { whatsapp: "96890000000", email: null };
+    renderWizard();
+    await screen.findByTestId("setup-head");
+    const bar = screen.getByTestId("setup-bar");
+    await waitFor(() => expect(bar).toHaveClass("pe-[4.5rem]"));
+    expect(bar).toHaveClass("xl:pe-1", "px-1", "sticky", "bottom-0");
+    // «التالي» is the bar's last button, on the button's side in both directions.
+    expect(bar.lastElementChild).toBe(nextButton());
+  });
+
+  it("keeps the bar as it was when there is no support button", async () => {
+    renderWizard();
+    await screen.findByTestId("setup-head");
+    await waitFor(() => expect(get).toHaveBeenCalledWith("support-contact"));
+    const bar = screen.getByTestId("setup-bar");
+    expect(bar).toHaveClass("px-1");
+    expect(bar).not.toHaveClass("pe-[4.5rem]");
+  });
+});
+
+describe("the سورة picker's placeholder (AF-049 fix 1, F2)", () => {
+  it("shows «اختاري السورة» in the empty picker at step 2", async () => {
+    years = [{ id: "y2", name: "1449", courses_count: 0, series_count: 0, enrolled_count: 0, created_at: "" }];
+    renderWizard();
+    await screen.findByTestId("setup-head");
+    fireEvent.click(within(screen.getAllByTestId("setup-year")[0]!).getByRole("radio"));
+    next();
+    expect(head()).toHaveTextContent("courses.setup.steps.surah");
+    const group = screen.getByRole("group", { name: "courses.setup.surah.choose" });
+    expect(within(group).getByRole("button", { expanded: false })).toHaveTextContent("courses.fields.surahPlaceholder");
+    pickSurah(67, "الملك");
+    expect(within(group).getByRole("button", { expanded: false })).not.toHaveTextContent("courses.fields.surahPlaceholder");
   });
 });

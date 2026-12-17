@@ -3111,7 +3111,7 @@
       "capacity": "Places par série (par défaut)",
       "duration": "Durée d'une séance (minutes)",
       "defaults": "Par défaut",
-      "defaultsValue": "{{capacity}} places, {{minutes}} minutes par séance",
+      "defaultsValue": "Places : {{capacity}}, durée de la séance (min) : {{minutes}}",
       "timesInZone": "Heures dans le fuseau {{zone}}.",
       "datesUseScheduleChange": "Les dates d'enseignement et les vacances se modifient via « Changer les dates » ci-dessous.",
       "descriptionAr": "Description en arabe (une ligne pour l'étudiante)",
@@ -3123,13 +3123,14 @@
       "customNameHelp": "Laissez vide pour afficher le cours sous le nom de sa sourate.",
       "willShow": "Il apparaîtra sous le nom : {{title}}",
       "surahLine": "Sourate {{surah}} · {{n}} versets",
+      "surahPlaceholder": "Choisissez une sourate",
       "attendanceValues": "Valeurs de présence",
       "lateAfter": "Une étudiante est en retard si elle arrive plus de ce nombre de minutes après le début",
       "reminderAfter": "E-mail de rappel à l'enseignante pour les présences, minutes après la fin de la halaqa",
       "noticeHour": "Heure de l'avis à la superviseure pour les présences non prises (le lendemain de la halaqa, de 0 à 23)",
       "editDays": "Jours pendant lesquels l'enseignante peut corriger les présences après confirmation",
       "certificatePercent": "Présence requise pour le certificat de présence (%)",
-      "valuesValue": "Retard après {{late}} min · rappel après {{reminder}} min · avis à {{hour}} h · corrections {{days}} jours · certificat {{percent}} %"
+      "valuesValue": "Retard après (min) : {{late}} · rappel après (min) : {{reminder}} · avis à : {{hour}} h · corrections (jours) : {{days}} · certificat : {{percent}} %"
     },
     "admin": {
       "description": "Un cursus fixe les dates d'inscription, d'enseignement et les vacances ; les séries s'y rattachent.",

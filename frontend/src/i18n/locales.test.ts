@@ -1176,3 +1176,29 @@ describe("AF-049 W4 strings (the student's مقرر card and her progress in the
     expect(lookup(ar, "home.quranMapDescription")).toBe("١١٤ سورة. يمتلئ كل مربّع عند إتمام السورة مع أميرة سلسلة حلقاتك.");
   });
 });
+
+describe("AF-049 fix 1 strings (placeholder of the سورة picker, the values lines)", () => {
+  it("has the picker's placeholder in Arabic, English and French", () => {
+    expect(lookup(ar, "courses.fields.surahPlaceholder")).toBe("اختاري السورة");
+    expect(lookup(en, "courses.fields.surahPlaceholder")).toBe("Choose a surah");
+    expect(lookup(fr, "courses.fields.surahPlaceholder")).toBe("Choisissez une sourate");
+  });
+
+  it("writes the values as «label (unit): number», so no Arabic plural is needed", () => {
+    expect(lookup(ar, "courses.fields.valuesValue")).toBe(
+      "التأخر بعد (دقيقة): {{late}} · تذكير الأميرة بعد (دقيقة): {{reminder}} · ساعة تنبيه مشرفة الأميرات: {{hour}} · التعديل (يوم): {{days}} · الشهادة: {{percent}}٪",
+    );
+    expect(lookup(ar, "courses.fields.defaultsValue")).toBe("المقاعد: {{capacity}}، مدة الحلقة (دقيقة): {{minutes}}");
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of ["courses.fields.valuesValue", "courses.fields.defaultsValue"]) {
+        const value = String(lookup(dict, key));
+        // Every number follows a colon: nothing counts a noun after it.
+        expect(value, `${lang}: ${key}`).not.toMatch(/\}\}\s*[^\s·،,:%٪h]/u);
+        expect(value, `${lang}: ${key}`).not.toMatch(/(دقيقة|يومًا|مقعدًا)\s*$|\{\{\w+\}\} (دقيقة|يومًا|مقعدًا|min|days|seats|jours|places)/u);
+      }
+    }
+    for (const dict of [en, fr]) {
+      expect(String(lookup(dict, "courses.fields.defaultsValue"))).toMatch(/: ?{{capacity}}/);
+    }
+  });
+});

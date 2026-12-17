@@ -127,3 +127,48 @@ describe("SurahPicker with pinned (AF-049 T1)", () => {
     }
   });
 });
+
+describe("SurahPicker placeholder and focus (AF-049 fix 1, F2)", () => {
+  it("shows the placeholder in the trigger while nothing is chosen", () => {
+    render(<SurahPicker value={null} onChange={() => {}} riwaya="hafs" placeholder="اختاري السورة" />);
+    const trigger = screen.getByRole("button", { expanded: false });
+    expect(trigger).toHaveTextContent("اختاري السورة");
+    expect(screen.getByTestId("surah-picker-placeholder")).toHaveClass("text-[var(--color-text-muted)]");
+  });
+
+  it("shows the chosen سورة, not the placeholder, once one is chosen", () => {
+    render(<SurahPicker value={67} onChange={() => {}} riwaya="hafs" placeholder="اختاري السورة" />);
+    const trigger = screen.getByRole("button", { expanded: false });
+    expect(trigger).toHaveTextContent(/^67\. /);
+    expect(trigger).not.toHaveTextContent("اختاري السورة");
+    expect(screen.queryByTestId("surah-picker-placeholder")).toBeNull();
+  });
+
+  it("keeps «كل السور» in the filter variant (allowClear wins over the placeholder)", () => {
+    render(<SurahPicker value={null} onChange={() => {}} riwaya="hafs" allowClear placeholder="اختاري السورة" />);
+    expect(screen.getByRole("button", { expanded: false })).toHaveTextContent("recitations.allSurahs");
+    expect(screen.queryByTestId("surah-picker-placeholder")).toBeNull();
+  });
+
+  it("without the prop the trigger stays empty while nothing is chosen", () => {
+    render(<SurahPicker value={null} onChange={() => {}} riwaya="hafs" />);
+    expect(screen.getByRole("button", { expanded: false }).textContent).toBe("");
+    expect(screen.queryByTestId("surah-picker-placeholder")).toBeNull();
+  });
+
+  it("puts the focus in the search box when the list opens", () => {
+    render(<SurahPicker value={null} onChange={() => {}} riwaya="hafs" placeholder="اختاري السورة" />);
+    openPicker();
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+  });
+
+  it("does so without the prop too, and again on a second opening", () => {
+    render(<SurahPicker value={1} onChange={() => {}} riwaya="hafs" />);
+    openPicker();
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    openPicker();
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+  });
+});
