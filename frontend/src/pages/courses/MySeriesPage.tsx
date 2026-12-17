@@ -16,6 +16,9 @@
 // series lists (the same cache the blocks use); `my_series_count` (which
 // counts drafts too) only orders the blocks. With one open مقرر the page is
 // today's.
+// AF-049 W2 (SM3: M12, M14; T6): under one مقرر a year (`isOneCourseMode` on
+// the open list) the one-مقرر card reads «مقرر سورة الملك · عدد آياتها ٣٠» with
+// the description, and the approval note shows there too (an أميرة only).
 
 import { useEffect, useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
@@ -27,11 +30,13 @@ import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { SeriesCard } from "../../components/courses/SeriesCard";
 import { SeriesForm, type SeriesFormCourse } from "../../components/courses/SeriesForm";
+import { OneCourseTitle } from "../../components/courses/OneCourseTitle";
 import {
   courseDay,
   courseDescription,
   courseName,
   courseSeriesQuery,
+  isOneCourseMode,
   severalOpen,
   useCourseSeries,
   useCurrentCourse,
@@ -76,11 +81,25 @@ export function MySeriesPage() {
       </PageShell>
     );
   }
-  return <OneCourse current={current} />;
+  return (
+    <OneCourse
+      current={current}
+      one={isOneCourseMode(open.data?.parallel_courses, open.data?.courses ?? [])}
+      approval={open.data?.series_approval === true}
+    />
+  );
 }
 
-/** Today's page: the current مقرر. */
-function OneCourse({ current }: { current: ReturnType<typeof useCurrentCourse> }) {
+/** Today's page: the current مقرر. AF-049: `one` = one مقرر a year (D18). */
+function OneCourse({
+  current,
+  one,
+  approval,
+}: {
+  current: ReturnType<typeof useCurrentCourse>;
+  one: boolean;
+  approval: boolean;
+}) {
   const { t } = useTranslation();
   const { medium } = useLocaleDate();
   const user = useAuthStore((s) => s.user);
@@ -108,8 +127,18 @@ function OneCourse({ current }: { current: ReturnType<typeof useCurrentCourse> }
         />
       ) : (
         <>
+          {/* AF-049 (M12): the approval binds the role «الأميرة» only, as in the blocks. */}
+          {one && approval && user?.role === "teacher" ? (
+            <p className="rounded-xl bg-sky-50 p-3 text-sm text-sky-950" role="note" data-testid="approval-on">
+              {t("courses.mySeries.approvalOn")}
+            </p>
+          ) : null}
           <PageCard data-testid="current-course">
-            <h2 className="text-lg font-semibold text-[var(--color-text)]">{course.name_ar}</h2>
+            {one ? (
+              <OneCourseTitle course={course} description={course} />
+            ) : (
+              <h2 className="text-lg font-semibold text-[var(--color-text)]">{course.name_ar}</h2>
+            )}
             <dl className="mt-2 grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
               <div className="flex flex-wrap gap-2">
                 <dt className="text-[var(--color-text-muted)]">{t("courses.fields.teaching")}</dt>

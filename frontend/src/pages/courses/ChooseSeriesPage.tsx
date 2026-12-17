@@ -18,6 +18,10 @@
 // «الانتقال إلى هذا المقرر» (both windows open, `can_move_here`) behind a
 // confirmation naming both, else a line that her مشرفة moves her. With one open
 // مقرر (or an answer without a list) the page is today's, unchanged.
+// AF-049 W2 (SM3: M2, M3, M6; ST3): plainer texts for one مقرر a year; under
+// one مقرر a year (`isOneCourseMode` on the open list) the one-مقرر card reads
+// «مقرر سورة الملك · عدد آياتها ٣٠» with the description from the open list
+// (the series-choice answer carries none).
 
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -29,6 +33,7 @@ import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Modal } from "../../components/ui/Modal";
 import { BackLink } from "../../components/navigation/BackLink";
+import { OneCourseTitle } from "../../components/courses/OneCourseTitle";
 import {
   WEEKDAY_KEYS,
   WEEKDAY_ORDER,
@@ -36,6 +41,7 @@ import {
   courseDay,
   courseDescription,
   courseName,
+  isOneCourseMode,
   severalOpen,
   useOpenCourses,
   type OpenCourse,
@@ -86,7 +92,15 @@ export function ChooseSeriesPage() {
     );
   }
   // One open مقرر (or no list): today's page, from `courses/current/series-choice`.
-  if (!several) return <ChoiceList courseId={null} />;
+  // AF-049 (D18): under one مقرر a year its card names the سورة.
+  if (!several)
+    return (
+      <ChoiceList
+        courseId={null}
+        one={isOneCourseMode(open.data?.parallel_courses, open.data?.courses ?? [])}
+        openCourses={open.data?.courses ?? []}
+      />
+    );
   const picked = wanted ? several.find((c) => c.id === wanted) : undefined;
   if (picked) return <ChoiceList key={picked.id} courseId={picked.id} picked={picked} />;
   return (
@@ -204,7 +218,18 @@ function CoursePicker({ courses }: { courses: OpenCourse[] }) {
  * The series of one مقرر: today's page. `courseId` null reads the current
  * مقرر (one open مقرر); otherwise that مقرر (step two, `picked` is its card).
  */
-function ChoiceList({ courseId, picked }: { courseId: string | null; picked?: OpenCourse }) {
+function ChoiceList({
+  courseId,
+  picked,
+  one = false,
+  openCourses = [],
+}: {
+  courseId: string | null;
+  picked?: OpenCourse;
+  /** AF-049: the one-مقرر card of one مقرر a year. */
+  one?: boolean;
+  openCourses?: OpenCourse[];
+}) {
   const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const locale = i18n.language || "ar";
@@ -284,7 +309,13 @@ function ChoiceList({ courseId, picked }: { courseId: string | null; picked?: Op
         />
       ) : (
         <>
-          <WindowCard data={data} userTz={user?.timezone} locale={locale} />
+          <WindowCard
+            data={data}
+            userTz={user?.timezone}
+            locale={locale}
+            one={one && !picked}
+            entry={openCourses.find((c) => c.id === data.course?.id) ?? null}
+          />
 
           {notice ? (
             <p
@@ -655,7 +686,20 @@ function ChoiceList({ courseId, picked }: { courseId: string | null; picked?: Op
 }
 
 /** The course and where registration stands (before: the opening date, read-only). */
-function WindowCard({ data, userTz, locale }: { data: SeriesChoice; userTz?: string | null; locale: string }) {
+function WindowCard({
+  data,
+  userTz,
+  locale,
+  one,
+  entry,
+}: {
+  data: SeriesChoice;
+  userTz?: string | null;
+  locale: string;
+  one: boolean;
+  /** The same مقرر on the open list (its description). */
+  entry: OpenCourse | null;
+}) {
   const { t } = useTranslation();
   const course = data.course;
   if (!course) return null;
@@ -665,7 +709,11 @@ function WindowCard({ data, userTz, locale }: { data: SeriesChoice; userTz?: str
   };
   return (
     <PageCard data-testid="choose-window">
-      <h2 className="text-lg font-semibold text-[var(--color-text)]">{course.name_ar}</h2>
+      {one ? (
+        <OneCourseTitle course={course} description={entry} />
+      ) : (
+        <h2 className="text-lg font-semibold text-[var(--color-text)]">{course.name_ar}</h2>
+      )}
       <p className="mt-1 flex items-start gap-2 text-sm text-[var(--color-text)]">
         <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-primary)]" aria-hidden />
         <span>
