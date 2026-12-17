@@ -23,6 +23,7 @@ import { riwayaBadgeClass } from "../lib/riwayaUi";
 import { PageShell } from "../components/layout/PageShell";
 import { EmptyState } from "../components/ui/EmptyState";
 import { LiveNowDashboardCard } from "../components/home/LiveNowDashboardCard";
+import { YearCourseCard } from "../components/home/YearCourseCard";
 import { WhatsNewStrip } from "../components/home/WhatsNewStrip";
 import { SupervisorHome } from "./supervision/SupervisorHome";
 import { CombinedStreakCard } from "../components/home/CombinedStreakCard";
@@ -126,6 +127,8 @@ function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
       <StartHereCard state={startHere} />
       <WhatsNewStrip role="admin" />
       <LiveNowDashboardCard />
+      {/* AF-049 WZ3: «مقرر العام». Its set-up states wait while «ابدئي من هنا» is shown (AF-050). */}
+      <YearCourseCard hideSetup={startHere.shown || guidance.isPending === true} />
       <div>
         <h2 className="mb-4 text-lg font-semibold text-[var(--color-text)]">{t("home.adminStatsTitle")}</h2>
         {loading ? (

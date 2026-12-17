@@ -336,6 +336,20 @@
     }
   },
   "home": {
+    "yearCourse": {
+      "title": "مقرر العام",
+      "none": "لم يُعدّ مقرر هذا العام بعد.",
+      "draft": "{{course}} مسودة لم تُنشر.",
+      "continue": "أكملي المراجعة والنشر",
+      "preparing": "تضيف الأميرات سلاسلهن حتى {{date}} · أضافت {{done}} من {{total}}",
+      "preparingNoCount": "تضيف الأميرات سلاسلهن حتى {{date}}",
+      "registration": "التسجيل مفتوح حتى {{date}} · المسجّلات: {{n}}",
+      "running": "قيد التدريس حتى {{date}}",
+      "ending": "ينتهي مقرر العام في {{date}}. ابدئي إعداد مقرر العام القادم.",
+      "finished": "انتهى مقرر العام في {{date}}. ابدئي إعداد مقرر العام القادم.",
+      "several": "مقررات العام {{year}}: {{n}}",
+      "openCourses": "فتح المقررات"
+    },
     "welcome": "مرحبًا {{name}}",
     "welcomeSubtitle": "مرحبًا بك في منصة تعليم القرآن الكريم",
     "dashboardSubtitle": "لوحة التحكم — نظرة عامة على المنصة",
@@ -1255,6 +1269,8 @@
     "studentScheduledSubtitle": "تبدأ في {{datetime}}"
   },
   "recitations": {
+    "fromAyahTotal": "من {{total}}",
+    "fromAyahLastStop": "آخر موضع وقفت عنده: الآية {{ayah}}",
     "title": "سجل التلاوات",
     "addRecitation": "إضافة تلاوة",
     "editRecitation": "تعديل التلاوة",
@@ -2278,6 +2294,8 @@
       "course_surah_changed": "تغيير سورة مقرر"
     },
     "details": {
+      "perYearOne": "مقرر واحد",
+      "perYearSeveral": "عدة مقررات",
       "venueChanged": "من {{from}} إلى {{to}}",
       "venueFollowSeries": "طريقة السلسلة",
       "venueWholeSeries": "على السلسلة كلها",
@@ -3293,6 +3311,7 @@
       "slotEditHint": "تتبع حلقات السلسلة اليوم والوقت الجديدين."
     },
     "mySeries": {
+      "yearBlock": "العام الدراسي {{year}} · {{course}}",
       "title": "أضيفي حلقاتكِ",
       "description": "اختاري اليوم والوقت، وتُنشأ حلقة كل أسبوع من بداية التدريس إلى نهايته.",
       "noCourse": "لا مقرر مفتوح الآن",
@@ -3426,6 +3445,8 @@
       "noPlace": "لم يُحدَّد المكان بعد."
     },
     "choose": {
+      "otherYear": "التسجيل للعام {{year}} ({{course}}) يبدأ {{date}}",
+      "otherYearOpen": "التسجيل للعام {{year}} ({{course}}) مفتوح حتى {{date}}",
       "title": "اختاري حلقتك",
       "description": "اختاري سلسلة الحلقات التي تناسبكِ.",
       "noCourse": "لم يُفتح مقرر هذا العام بعد",

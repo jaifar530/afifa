@@ -336,6 +336,20 @@
     }
   },
   "home": {
+    "yearCourse": {
+      "title": "Le cours de l'année",
+      "none": "Le cours de cette année n'est pas encore préparé.",
+      "draft": "{{course}} : un brouillon non publié.",
+      "continue": "Terminer la relecture et publier",
+      "preparing": "Les enseignantes ajoutent leurs séries jusqu'au {{date}} · {{done}} sur {{total}} l'ont fait",
+      "preparingNoCount": "Les enseignantes ajoutent leurs séries jusqu'au {{date}}",
+      "registration": "Inscriptions ouvertes jusqu'au {{date}} · Inscrites : {{n}}",
+      "running": "Enseignement jusqu'au {{date}}",
+      "ending": "Le cours de l'année se termine le {{date}}. Préparez celui de l'année suivante.",
+      "finished": "Le cours de l'année s'est terminé le {{date}}. Préparez celui de l'année suivante.",
+      "several": "Cours de l'année {{year}} : {{n}}",
+      "openCourses": "Ouvrir les cours"
+    },
     "welcome": "Bienvenue {{name}}",
     "welcomeSubtitle": "Bienvenue sur la plateforme d'apprentissage du Coran",
     "dashboardSubtitle": "Tableau de bord — aperçu de la plateforme",
@@ -1223,6 +1237,8 @@
     "studentScheduledSubtitle": "Commence le {{datetime}}"
   },
   "recitations": {
+    "fromAyahTotal": "sur {{total}}",
+    "fromAyahLastStop": "Son dernier arrêt : verset {{ayah}}",
     "title": "Journal des récitations",
     "addRecitation": "Ajouter une récitation",
     "editRecitation": "Modifier la récitation",
@@ -2246,6 +2262,8 @@
       "course_surah_changed": "Sourate du cours modifiée"
     },
     "details": {
+      "perYearOne": "Un seul cours",
+      "perYearSeveral": "Plusieurs cours",
       "venueChanged": "De {{from}} à {{to}}",
       "venueFollowSeries": "le mode de la série",
       "venueWholeSeries": "pour toute la série",
@@ -3209,6 +3227,7 @@
       "slotEditHint": "Les séances de la série suivent le nouveau jour et la nouvelle heure."
     },
     "mySeries": {
+      "yearBlock": "Année {{year}} · {{course}}",
       "title": "Ajoutez vos séances",
       "description": "Choisissez le jour et l'heure ; une séance est créée chaque semaine du début à la fin de l'enseignement.",
       "noCourse": "Aucun cursus ouvert",
@@ -3342,6 +3361,8 @@
       "noPlace": "Le lieu n'est pas encore fixé."
     },
     "choose": {
+      "otherYear": "Inscriptions pour {{year}} ({{course}}) : ouverture le {{date}}",
+      "otherYearOpen": "Inscriptions pour {{year}} ({{course}}) ouvertes jusqu'au {{date}}",
       "title": "Choisir ma série",
       "description": "Choisissez la série qui vous convient.",
       "noCourse": "Le cursus de cette année n'est pas encore ouvert",

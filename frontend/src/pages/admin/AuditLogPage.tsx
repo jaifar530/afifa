@@ -46,7 +46,8 @@ function settingWord(t: TFunction, key: unknown): string {
 }
 
 const AF046_SETTING_LABELS: Record<string, string> = {
-  "courses.parallel": "courses.settings.parallel",
+  // AF-049 W5: the setting reads «عدد المقررات في العام» (W2's label on the card).
+  "courses.parallel": "courses.settings.perYear",
   "courses.teacher_course_limit": "courses.settings.limit",
   "courses.series_approval": "courses.settings.approval",
 };
@@ -70,6 +71,9 @@ const AF035_SETTING_LABELS: Record<string, string> = {
 /** AF-035: a setting's value in words (enums by name, numbers as they are, lists by size). */
 function settingValueWord(t: TFunction, key: unknown, value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
+  // AF-049 W5: «مقرر واحد» / «عدة مقررات» (on = several).
+  if (key === "courses.parallel" && typeof value === "boolean")
+    return t(value ? "auditLog.details.perYearSeveral" : "auditLog.details.perYearOne");
   if (typeof value === "number") return String(value);
   if (Array.isArray(value)) return String(value.length);
   if (typeof value === "string") {
@@ -105,7 +109,8 @@ export function auditDetails(t: TFunction, e: AuditEntry): string {
     case "setting_changed":
       // AF-031: the support number and address are text, not a switch.
       // AF-035 / AF-036: also modes, numbers (minutes, hours) and the testers list.
-      if (typeof d.to !== "boolean") {
+      // AF-049 W5: «عدد المقررات في العام» reads as a value, not on/off.
+      if (typeof d.to !== "boolean" || d.key === "courses.parallel") {
         return t("auditLog.details.settingValue", {
           name: settingWord(t, d.key),
           from: settingValueWord(t, d.key, d.from),

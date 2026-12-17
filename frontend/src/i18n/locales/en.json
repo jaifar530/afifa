@@ -336,6 +336,20 @@
     }
   },
   "home": {
+    "yearCourse": {
+      "title": "The year's course",
+      "none": "This year's course has not been set up yet.",
+      "draft": "{{course}}: an unpublished draft.",
+      "continue": "Finish the review and publish",
+      "preparing": "The teachers add their series until {{date}} · {{done}} of {{total}} have added theirs",
+      "preparingNoCount": "The teachers add their series until {{date}}",
+      "registration": "Registration is open until {{date}} · Registered: {{n}}",
+      "running": "Teaching until {{date}}",
+      "ending": "The year's course ends on {{date}}. Start setting up next year's.",
+      "finished": "The year's course ended on {{date}}. Start setting up next year's.",
+      "several": "Courses of {{year}}: {{n}}",
+      "openCourses": "Open the courses"
+    },
     "welcome": "Welcome, {{name}}",
     "welcomeSubtitle": "Welcome to the Quran learning platform",
     "dashboardSubtitle": "Dashboard — platform overview",
@@ -1223,6 +1237,8 @@
     "studentScheduledSubtitle": "Starts {{datetime}}"
   },
   "recitations": {
+    "fromAyahTotal": "of {{total}}",
+    "fromAyahLastStop": "Her last stop: ayah {{ayah}}",
     "title": "Recitation log",
     "addRecitation": "Add recitation",
     "editRecitation": "Edit recitation",
@@ -2246,6 +2262,8 @@
       "course_surah_changed": "Course surah changed"
     },
     "details": {
+      "perYearOne": "One course",
+      "perYearSeveral": "Several courses",
       "venueChanged": "From {{from}} to {{to}}",
       "venueFollowSeries": "the series mode",
       "venueWholeSeries": "for the whole series",
@@ -3209,6 +3227,7 @@
       "slotEditHint": "The series' sessions follow the new day and time."
     },
     "mySeries": {
+      "yearBlock": "Academic year {{year}} · {{course}}",
       "title": "Add your sessions",
       "description": "Choose the day and time; a session is created every week from the start of teaching to its end.",
       "noCourse": "No course is open now",
@@ -3342,6 +3361,8 @@
       "noPlace": "The place is not set yet."
     },
     "choose": {
+      "otherYear": "Registration for {{year}} ({{course}}) opens {{date}}",
+      "otherYearOpen": "Registration for {{year}} ({{course}}) is open until {{date}}",
       "title": "Choose your series",
       "description": "Choose the series that suits you.",
       "noCourse": "This year's course is not open yet",

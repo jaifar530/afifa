@@ -2204,6 +2204,7 @@ function LiveSessionPageInner() {
           roomId={sessionDetail.room_id}
           riwaya={room.riwaya}
           courseSurah={courseSurah}
+          studentMemory={studentMemoryQuery.data}
           onSuccess={(rec) => {
             patchSessionRecitations((prev = []) => {
               if (prev.some((p) => p.id === rec.id)) {

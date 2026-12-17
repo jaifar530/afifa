@@ -71,8 +71,9 @@ describe("AF-046 audit actions", () => {
     expect(auditDetails(t, entry("setting_changed", { key: "courses.teacher_course_limit", from: 1, to: 2 }))).toBe(
       "auditLog.details.settingValue(name=courses.settings.limit,from=1,to=2)",
     );
+    // AF-049 W5 (brief item 3): «عدد المقررات في العام»: من عدة مقررات إلى مقرر واحد.
     expect(auditDetails(t, entry("setting_changed", { key: "courses.parallel", from: true, to: false }))).toBe(
-      "auditLog.details.settingOff(name=courses.settings.parallel)",
+      "auditLog.details.settingValue(name=courses.settings.perYear,from=auditLog.details.perYearSeveral,to=auditLog.details.perYearOne)",
     );
   });
 });
