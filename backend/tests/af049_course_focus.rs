@@ -23,7 +23,8 @@
 //!
 //! Courses are global, so every test holds one lock and starts by deleting
 //! every course and course series and resetting the course settings (as the
-//! other AF-046 and AF-049 suites do). The handlers read the real clock, so
+//! other AF-046 and AF-049 suites do); it does so again at its end, so a
+//! suite run alone after this one finds no مقرر and no course setting. The handlers read the real clock, so
 //! the dates are set around `Utc::now()`. Needs `TEST_DATABASE_URL`; without
 //! it the tests pass without checking.
 
@@ -468,6 +469,7 @@ async fn t_focus_null_without_an_approved_seat() {
         .execute(&f.pool)
         .await
         .unwrap();
+    clean(&f.pool).await;
 }
 
 /// A seat in a مقرر with no سورة (made by name): its name, ids, year and
@@ -500,6 +502,7 @@ async fn t_focus_course_without_surah() {
     for k in &FOCUS_KEYS[6..] {
         assert_eq!(cf[*k], Value::Null, "{k}: {cf}");
     }
+    clean(&f.pool).await;
 }
 
 /// The counting rule: graded or completed rows of the مقرر's سورة in its
@@ -609,6 +612,7 @@ async fn t_focus_counts_the_surah_in_its_series() {
             r.text
         );
     }
+    clean(&f.pool).await;
 }
 
 /// The four states of the card's data, as JSON examples: not started,
@@ -683,6 +687,7 @@ async fn t_focus_not_started_partly_complete() {
     );
     assert_eq!(grades(&cf), (2, 2, 1, 0));
     assert_eq!(cf["last_grade"], json!("excellent"));
+    clean(&f.pool).await;
 }
 
 /// A student moved to another مقرر of the year (several a year): the card
@@ -764,6 +769,7 @@ async fn t_focus_follows_her_seat() {
     let cf = f.focus(s2, s2).await;
     assert_eq!(cf["course_id"], json!(newer), "{cf}");
     assert_eq!(cf["state"], json!("archived"));
+    clean(&f.pool).await;
 }
 
 /// The viewer's existing scope: staff and the student see every counted
@@ -852,6 +858,7 @@ async fn t_focus_viewer_scope() {
         .execute(&f.pool)
         .await
         .unwrap();
+    clean(&f.pool).await;
 }
 
 // ------------------------------------------------------------------ series choice
@@ -914,6 +921,7 @@ async fn t_series_choice_under_one_prefers_in_order() {
     // One open: that one, whatever her seat.
     f.set_course(e, "archived_at = NOW()").await;
     assert_eq!(f.choice(s_none).await, json!(a));
+    clean(&f.pool).await;
 }
 
 /// Several a year: today's order (her seat's مقرر, else the first), even
@@ -944,4 +952,5 @@ async fn t_series_choice_under_several_keeps_todays_order() {
     let next = f.course("سورة الكهف", Some(18), When::Preparing(20)).await;
     f.set_course(next, "sort_order = 3").await;
     assert_eq!(f.choice(s_none).await, json!(a));
+    clean(&f.pool).await;
 }
