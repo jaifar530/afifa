@@ -5,10 +5,11 @@
 // the snapshots below were taken on the code before W4.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type { RecitationPublic, User } from "../../types";
 import { roleUser } from "../../test/guidanceFixture";
+import { focusComplete, focusNoSurah, focusNotStarted, focusPartly } from "../../test/courseFocusFixture";
 
 let currentUser: User = roleUser("student");
 let progress: Record<string, unknown> = {};
@@ -158,5 +159,93 @@ describe("her progress page without course_focus is exactly as before AF-049", (
     currentUser = roleUser("platform_staff");
     const absent = draw();
     expect(absent.container.innerHTML).toMatchSnapshot();
+  });
+});
+
+describe("«تقدّمكِ في سورة المقرر» on her progress page (ST2)", () => {
+  it("her own page: the section first, the آيات tile, the ringed square, other سور", () => {
+    progress = progressBefore({ course_focus: focusPartly() });
+    const { container } = draw();
+    const section = screen.getByTestId("course-progress");
+    expect(section.dataset.stage).toBe("partly");
+    expect(within(section).getByRole("heading", { name: "recitations.progressInCourse" })).toBeInTheDocument();
+    expect(section).toHaveTextContent("courses.courseTitleWithYear سورة الملك | 1448");
+    expect(within(section).getByTestId("course-progress-figures")).toHaveTextContent(
+      "studentHome.course.progress ١٤ | ٣٠ · recitations.reachedAyah ١٤ · studentHome.course.lastGrade recitations.good",
+    );
+    const grades = within(section).getByTestId("course-progress-grades");
+    expect(grades).toHaveTextContent("recitations.progressInCourseGrades:");
+    expect(grades).toHaveTextContent("recitations.excellent: ١");
+    expect(grades).toHaveTextContent("recitations.good: ٢");
+    expect(grades).toHaveTextContent("recitations.needsWork: ٠");
+    expect(grades).toHaveTextContent("recitations.weak: ٠");
+    expect(within(section).getByTestId("course-progress-other")).toHaveTextContent("recitations.otherSurahs ١");
+    expect(within(section).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "14");
+    expect(within(section).queryByTestId("course-progress-note")).toBeNull();
+    // The tile «السور المقروءة N / 114» becomes the آيات of the سورة.
+    const tile = screen.getByTestId("tile-course-ayahs");
+    expect(tile).toHaveTextContent("recitations.ayahsOfSurah الملك");
+    expect(tile).toHaveTextContent("14 / 30");
+    expect(container.textContent).not.toContain("3 / 114");
+    // The section comes before the tiles.
+    expect(section.compareDocumentPosition(tile) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The whole-Quran figures stay below: the grades of all time and the 114 map with the مقرر's square ringed.
+    expect(screen.getByText("recitations.excellent: 2")).toBeInTheDocument();
+    const ringed = container.querySelectorAll("[data-course-surah]");
+    expect(ringed).toHaveLength(1);
+    expect(ringed[0]).toHaveTextContent("67");
+  });
+
+  it("staff open her page: «تقدّمها», the آية of the total", () => {
+    currentUser = roleUser("platform_staff");
+    progress = progressBefore({ course_focus: focusPartly() });
+    draw();
+    const section = screen.getByTestId("course-progress");
+    expect(within(section).getByRole("heading", { name: "recitations.progressInCourseHers" })).toBeInTheDocument();
+    expect(within(section).getByTestId("course-progress-figures")).toHaveTextContent("recitations.reachedAyahHers ١٤ | ٣٠");
+  });
+
+  it("not started, no recitation at all: the section above the empty state", () => {
+    progress = progressBefore({
+      total_recitations: 0,
+      surahs_covered: [],
+      surah_best_grades: [],
+      last_recitation_date: null,
+      course_focus: focusNotStarted({ state: "running" }),
+    });
+    recent = [];
+    draw();
+    const section = screen.getByTestId("course-progress");
+    expect(section.dataset.stage).toBe("notStarted");
+    expect(within(section).getByTestId("course-progress-note")).toHaveTextContent("recitations.progressInCourseNotStarted");
+    expect(within(section).getByTestId("course-progress-figures")).toHaveTextContent("studentHome.course.progress ٠ | ٣٠");
+    expect(within(section).getByTestId("course-progress-figures")).not.toHaveTextContent("reachedAyah");
+    expect(screen.getByText("recitations.progressEmptyTitle")).toBeInTheDocument();
+    expect(screen.getByTestId("tile-course-ayahs")).toHaveTextContent("0 / 30");
+  });
+
+  it("not started, seen by staff: her wording", () => {
+    currentUser = roleUser("platform_staff");
+    progress = progressBefore({ course_focus: focusNotStarted({ state: "running" }) });
+    draw();
+    expect(screen.getByTestId("course-progress-note")).toHaveTextContent("recitations.progressInCourseNotStartedHers");
+  });
+
+  it("complete: the whole سورة", () => {
+    progress = progressBefore({ course_focus: focusComplete() });
+    draw();
+    const section = screen.getByTestId("course-progress");
+    expect(section.dataset.stage).toBe("complete");
+    expect(within(section).getByTestId("course-progress-note")).toHaveTextContent("recitations.progressInCourseDone");
+    expect(screen.getByTestId("tile-course-ayahs")).toHaveTextContent("30 / 30");
+  });
+
+  it("a مقرر with no سورة: the page as before", () => {
+    progress = progressBefore({ course_focus: null });
+    const none = draw();
+    const html = none.container.innerHTML;
+    none.unmount();
+    progress = progressBefore({ course_focus: focusNoSurah() });
+    expect(draw().container.innerHTML).toBe(html);
   });
 });
