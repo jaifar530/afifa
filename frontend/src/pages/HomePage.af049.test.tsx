@@ -334,3 +334,23 @@ describe("the ring and the map with a مقرر (ST2 on the home)", () => {
     expect(within(container).queryByText("home.quranMapDescriptionCourse")).toBeNull();
   });
 });
+
+describe("ST4: «خارج المقرر» on her last recitation", () => {
+  it("a recitation of another سورة in her series is marked", () => {
+    recent = [{ ...REC, surah: 18 }];
+    progress = progressBefore({ course_focus: focusPartly() });
+    draw();
+    expect(screen.getByTestId("outside-course-mark")).toHaveTextContent("recitations.outsideCourseMark");
+  });
+
+  it("the مقرر's سورة, or no مقرر: no mark", () => {
+    progress = progressBefore({ course_focus: focusPartly() });
+    const r = draw();
+    expect(screen.queryByTestId("outside-course-mark")).toBeNull();
+    r.unmount();
+    recent = [{ ...REC, surah: 18 }];
+    progress = progressBefore();
+    draw();
+    expect(screen.queryByTestId("outside-course-mark")).toBeNull();
+  });
+});

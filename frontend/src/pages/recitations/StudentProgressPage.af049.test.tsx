@@ -249,3 +249,22 @@ describe("«تقدّمكِ في سورة المقرر» on her progress page (ST
     expect(draw().container.innerHTML).toBe(html);
   });
 });
+
+describe("ST4: «خارج المقرر» in «آخر التلاوات»", () => {
+  it("marks her rows of another سورة in her series, for her and for staff", () => {
+    recent = [REC, { ...REC, id: "rec2", surah: 18 }, { ...REC, id: "rec3", surah: 18, room_id: "free" }];
+    progress = progressBefore({ course_focus: focusPartly() });
+    const r = draw();
+    expect(screen.getAllByTestId("outside-course-mark")).toHaveLength(1);
+    r.unmount();
+    currentUser = roleUser("platform_staff");
+    draw();
+    expect(screen.getAllByTestId("outside-course-mark")).toHaveLength(1);
+  });
+
+  it("no مقرر: no mark", () => {
+    recent = [{ ...REC, surah: 18 }];
+    draw();
+    expect(screen.queryByTestId("outside-course-mark")).toBeNull();
+  });
+});

@@ -33,6 +33,9 @@ import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { cn } from "@/lib/utils";
 import { useTeacherScopedStudents } from "../../data/rooms";
 import { useDeleteRecitation, useRecitationsList, useRecitationsStats } from "../../data/recitations";
+import { useStudentProgress } from "../../data/users";
+import { courseRowsOf, focusOf, isOutsideCourse } from "../../lib/courseFocus";
+import { OutsideCourseMark } from "../../components/recitations/RecentRecitationsList";
 
 /** Align with SurahPicker + native date inputs (Radix trigger defaults include `sm:text-base`). */
 const FILTER_FIELD_CLASS =
@@ -66,6 +69,14 @@ export function RecitationsPage() {
   const ownRecordsOnly = !!user && !can(user, "students_list");
   const seesStudents = can(user, "students_list");
   const canAdd = can(user, "records_write");
+  // AF-049 (ST4, D13): a student's own rows of another سورة in her مقرر's
+  // series carry «خارج المقرر». One request (her progress, cached with her
+  // home), never one per row.
+  const ownProgressQuery = useStudentProgress(user?.id, ownRecordsOnly);
+  const courseRows = useMemo(
+    () => (ownRecordsOnly ? courseRowsOf(focusOf(ownProgressQuery.data)) : null),
+    [ownRecordsOnly, ownProgressQuery.data],
+  );
 
   const activeFilterCount = useMemo(
     () =>
@@ -157,11 +168,21 @@ export function RecitationsPage() {
       {
         key: "surah",
         header: t("recitations.surah"),
-        render: (r: RecitationPublic) => (
-          <span style={{ fontFamily: "var(--font-quran)" }}>
-            {r.surah}. {getSurahNameWithArabic(r.surah, loc)}
-          </span>
-        ),
+        render: (r: RecitationPublic) => {
+          const surah = (
+            <span style={{ fontFamily: "var(--font-quran)" }}>
+              {r.surah}. {getSurahNameWithArabic(r.surah, loc)}
+            </span>
+          );
+          return isOutsideCourse(r, courseRows) ? (
+            <div className="flex flex-col items-start">
+              {surah}
+              <OutsideCourseMark />
+            </div>
+          ) : (
+            surah
+          );
+        },
       },
       {
         key: "ayah",
@@ -237,7 +258,7 @@ export function RecitationsPage() {
       },
     ];
     return base;
-  }, [t, ownRecordsOnly, loc, medium, canEditRow]);
+  }, [t, ownRecordsOnly, loc, medium, canEditRow, courseRows]);
 
   const deleteMutation = useDeleteRecitation(() => setDeleteRec(null));
 

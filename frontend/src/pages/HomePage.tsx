@@ -28,7 +28,7 @@ import { SupervisorHome } from "./supervision/SupervisorHome";
 import { CombinedStreakCard } from "../components/home/CombinedStreakCard";
 import { StartHereCard } from "../components/home/StartHereCard";
 import { StudentCourseCard } from "../components/home/StudentCourseCard";
-import { focusOf, focusReplacesChooseCard, surahFocus } from "../lib/courseFocus";
+import { courseRowsOf, focusOf, focusReplacesChooseCard, surahFocus } from "../lib/courseFocus";
 import { formatLocaleNumber } from "../lib/formatLocaleNumber";
 import { useStartHere } from "../hooks/useStartHere";
 import { useGuidance } from "../data/guidance";
@@ -558,7 +558,7 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
           <h2 className="mb-3 text-sm font-semibold text-[var(--color-text)]">
             {t("studentHome.lastRecitation")}
           </h2>
-          <RecentRecitationsList items={[lastRecitation]} />
+          <RecentRecitationsList items={[lastRecitation]} courseRows={courseRowsOf(focus, rooms)} />
           {nextTarget ? (
             <p className="mt-3 text-sm font-semibold" style={{ color: "var(--color-gold-text)" }}>
               {t("memory.nextTarget", {

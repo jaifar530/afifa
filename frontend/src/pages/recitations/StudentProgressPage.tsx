@@ -18,7 +18,7 @@ import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { roleTranslationKey } from "../../lib/roleLabels";
 import { useStudentProgress, useStudentRecitations } from "../../data/users";
 import { courseTitleWithYear, surahPlainName } from "../../data/courses";
-import { focusOf, focusStage, surahFocus, type SurahFocus } from "../../lib/courseFocus";
+import { courseRowsOf, focusOf, focusStage, surahFocus, type SurahFocus } from "../../lib/courseFocus";
 import { formatLocaleNumber } from "../../lib/formatLocaleNumber";
 import type { CourseFocus, RecitationGrade } from "../../types";
 
@@ -175,7 +175,7 @@ export function StudentProgressPage() {
 
           <PageCard>
             <h2 className="mb-4 text-lg font-semibold text-[var(--color-text)]">{t("recitations.recentList")}</h2>
-            <RecentRecitationsList items={recent} />
+            <RecentRecitationsList items={recent} courseRows={courseRowsOf(focus)} />
           </PageCard>
         </>
       )}
