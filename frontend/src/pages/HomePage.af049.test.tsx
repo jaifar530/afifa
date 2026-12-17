@@ -5,11 +5,12 @@
 // as before AF-049: the snapshots below were taken on the code before W4.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { GuidanceFacts } from "../data/guidance";
 import type { RecitationPublic, Room, User } from "../types";
-import { roleUser } from "../test/guidanceFixture";
+import { course, emptyFacts, roleUser, zeroStudent } from "../test/guidanceFixture";
+import { focusComplete, focusNoSurah, focusNotStarted, focusPartly } from "../test/courseFocusFixture";
 
 let currentUser: User = roleUser("student");
 let facts: GuidanceFacts | undefined;
@@ -202,5 +203,134 @@ describe("the student's home without course_focus is exactly as before AF-049", 
     absent.unmount();
     progress = progressBefore({ total_recitations: 0, surahs_covered: [], surah_best_grades: [], course_focus: null });
     expect(draw().container.innerHTML).toBe(html);
+  });
+});
+
+/** Facts of a seated student who has not attended yet: «ابدئي من هنا» is shown. */
+function seatedFacts(): GuidanceFacts {
+  return emptyFacts("student", {
+    open_courses: 1,
+    course: course({ state: "registration" }),
+    student: {
+      ...zeroStudent(),
+      ever_seated: true,
+      seat: { status: "approved", room_id: "r1", room_name: "سلسلة الأحد", course_id: "c1" },
+    },
+  });
+}
+
+const before = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+describe("the card «مقرركِ هذا العام» on her home (ST1)", () => {
+  it("sits under «ابدئي من هنا» when that card is shown (contract 7)", () => {
+    facts = seatedFacts();
+    progress = progressBefore({ total_recitations: 0, surahs_covered: [], surah_best_grades: [], course_focus: focusNotStarted() });
+    recent = [];
+    draw();
+    const start = screen.getByTestId("start-here");
+    const card = screen.getByTestId("student-course-card");
+    expect(before(start, card)).toBe(true);
+  });
+
+  it("leads the action zone without «ابدئي من هنا»", () => {
+    progress = progressBefore({ course_focus: focusPartly() });
+    draw();
+    const card = screen.getByTestId("student-course-card");
+    expect(card.dataset.stage).toBe("partly");
+    // First block of the page body after the header actions.
+    const zone = card.parentElement as HTMLElement;
+    expect(zone.children[1]).toBe(card);
+  });
+
+  it("renders in each state: no سورة, not started, partly, complete", () => {
+    for (const [f, stage] of [
+      [focusNoSurah(), "noSurah"],
+      [focusNotStarted({ state: "running" }), "notStarted"],
+      [focusPartly(), "partly"],
+      [focusComplete(), "complete"],
+    ] as const) {
+      progress = progressBefore({ course_focus: f });
+      const r = draw();
+      expect(screen.getByTestId("student-course-card").dataset.stage, stage).toBe(stage);
+      r.unmount();
+    }
+  });
+
+  it("no seat: no card", () => {
+    progress = progressBefore({ course_focus: null });
+    draw();
+    expect(screen.queryByTestId("student-course-card")).toBeNull();
+  });
+});
+
+describe("M8: the card replaces «اختاري حلقتك» while her مقرر is offered", () => {
+  it("registration or preparing: no choose card", () => {
+    for (const state of ["registration", "preparing"] as const) {
+      progress = progressBefore({ total_recitations: 0, surahs_covered: [], surah_best_grades: [], course_focus: focusNotStarted({ state }) });
+      recent = [];
+      const r = draw();
+      expect(screen.getByTestId("student-course-card")).toBeInTheDocument();
+      expect(screen.queryByTestId("choose-card"), state).toBeNull();
+      r.unmount();
+    }
+  });
+
+  it("running: the choose card stays (it may speak of next year's مقرر)", () => {
+    progress = progressBefore({ course_focus: focusPartly({ state: "running" }) });
+    draw();
+    expect(screen.getByTestId("choose-card")).toBeInTheDocument();
+  });
+
+  it("last year's finished مقرر, no series this year: the card, the hero and the choose card", () => {
+    rooms = [];
+    recent = [];
+    progress = progressBefore({ course_focus: focusComplete({ state: "finished" }) });
+    draw();
+    expect(screen.getByTestId("student-course-card")).toBeInTheDocument();
+    expect(screen.getByTestId("student-hero")).toBeInTheDocument();
+    expect(screen.getByTestId("choose-card")).toBeInTheDocument();
+  });
+
+  it("a seat in the offered مقرر, no series in the list: the card, no hero, no choose card", () => {
+    rooms = [];
+    recent = [];
+    progress = progressBefore({ total_recitations: 0, surahs_covered: [], surah_best_grades: [], course_focus: focusNotStarted() });
+    draw();
+    expect(screen.getByTestId("student-course-card")).toBeInTheDocument();
+    expect(screen.queryByTestId("student-hero")).toBeNull();
+    expect(screen.queryByTestId("choose-card")).toBeNull();
+  });
+});
+
+describe("the ring and the map with a مقرر (ST2 on the home)", () => {
+  it("the ring counts the آيات of the سورة and the map rings its square", () => {
+    progress = progressBefore({ course_focus: focusPartly() });
+    const { container } = draw();
+    const ring = screen.getByTestId("home-course-ring");
+    expect(ring).toHaveTextContent("recitations.ayahsOfSurah الملك");
+    expect(ring).toHaveTextContent("studentHome.course.progress ١٤ | ٣٠");
+    expect(container.querySelector("svg text")).toHaveTextContent("14/30");
+    expect(screen.queryByText("home.surahsCoveredCount 3")).toBeNull();
+    const ringed = container.querySelectorAll("[data-course-surah]");
+    expect(ringed).toHaveLength(1);
+    expect(ringed[0]).toHaveTextContent("67");
+  });
+
+  it("before her first recitation: «خريطتك للقرآن» names the ringed square", () => {
+    progress = progressBefore({ total_recitations: 0, surahs_covered: [], surah_best_grades: [], course_focus: focusNotStarted({ state: "running" }) });
+    recent = [];
+    const { container } = draw();
+    expect(screen.getByText("home.quranMapDescriptionCourse")).toBeInTheDocument();
+    expect(screen.queryByText("home.quranMapDescription")).toBeNull();
+    expect(container.querySelector("[data-course-surah]")).toHaveTextContent("67");
+  });
+
+  it("a مقرر with no سورة: the ring, the map and its text as before", () => {
+    progress = progressBefore({ course_focus: focusNoSurah() });
+    const { container } = draw();
+    expect(screen.queryByTestId("home-course-ring")).toBeNull();
+    expect(screen.getByText("home.surahsCoveredCount 3")).toBeInTheDocument();
+    expect(container.querySelector("[data-course-surah]")).toBeNull();
+    expect(within(container).queryByText("home.quranMapDescriptionCourse")).toBeNull();
   });
 });
