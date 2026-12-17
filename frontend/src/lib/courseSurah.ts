@@ -23,6 +23,23 @@ export function pickCourseSurah(
 }
 
 /**
+ * T8 («سورة المقرر فقط» in «سجل التلاوات»): the one سورة of the مقررات of the
+ * active series in hand, or null when there is none or more than one (a
+ * filter by one سورة would then hide the rows of the others' series).
+ */
+export function singleCourseSurah(
+  rooms: readonly { course_surah?: number | null; is_active?: boolean }[],
+): number | null {
+  const seen = new Set<number>();
+  for (const r of rooms) {
+    if (r.is_active === false) continue;
+    const n = courseSurahOf(r.course_surah);
+    if (n != null) seen.add(n);
+  }
+  return seen.size === 1 ? [...seen][0]! : null;
+}
+
+/**
  * The سورة a NEW recitation starts on (D11): the مقرر's سورة when there is one,
  * else سورة 1 as before. An edit never calls this; it keeps the row's own سورة.
  */

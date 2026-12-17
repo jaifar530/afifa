@@ -38,7 +38,7 @@ vi.mock("../../data/users", () => ({
     return q(enabled ? progress : undefined);
   },
 }));
-vi.mock("../../data/rooms", () => ({ useTeacherScopedStudents: () => q([]) }));
+vi.mock("../../data/rooms", () => ({ useTeacherScopedStudents: () => q([]), useRoomsList: () => q([]) }));
 vi.mock("../../components/recitations/AyahRangeAudioButton", () => ({ AyahRangeAudioButton: () => null }));
 vi.mock("../../components/recitations/RecitationFormModal", () => ({ RecitationFormModal: () => null }));
 vi.mock("../../components/recitations/DeleteRecitationModal", () => ({ DeleteRecitationModal: () => null }));
