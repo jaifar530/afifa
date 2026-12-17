@@ -95,6 +95,9 @@ struct Rec {
     to: i32,
     grade: Option<&'static str>,
     plan: Option<&'static str>,
+    /// `created_at` this many minutes before the database's `now()`, so an
+    /// order between rows does not hang on consecutive `now()` values.
+    minutes_ago: i32,
 }
 
 fn rec(room: Option<Uuid>, teacher: U, surah: i32, from: i32, to: i32) -> Rec {
@@ -106,6 +109,7 @@ fn rec(room: Option<Uuid>, teacher: U, surah: i32, from: i32, to: i32) -> Rec {
         to,
         grade: None,
         plan: None,
+        minutes_ago: 0,
     }
 }
 
@@ -117,6 +121,11 @@ impl Rec {
 
     fn plan(mut self, p: &'static str) -> Rec {
         self.plan = Some(p);
+        self
+    }
+
+    fn ago(mut self, minutes: i32) -> Rec {
+        self.minutes_ago = minutes;
         self
     }
 }
@@ -267,7 +276,8 @@ impl Fx {
     async fn add(&self, st: U, r: Rec) {
         sqlx::query(
             "INSERT INTO recitations (student_id, room_id, teacher_id, surah, ayah_start, ayah_end, grade, \
-             plan_status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+             plan_status, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW() - make_interval(mins => $9::int))",
         )
         .bind(st.id)
         .bind(r.room)
@@ -277,6 +287,7 @@ impl Fx {
         .bind(r.to)
         .bind(r.grade)
         .bind(r.plan)
+        .bind(r.minutes_ago)
         .execute(&self.pool)
         .await
         .unwrap();
@@ -591,12 +602,20 @@ async fn t_s2_memory_and_supervision_rows() {
     f.seat(r1, fresh, "approved").await;
     f.seat(free, in_free, "approved").await;
     f.seat(r_name, in_name, "approved").await;
-    f.add(going, rec(Some(r1), f.t1, 67, 1, 5).graded("good"))
+    // Times set apart, so the last stop (the latest counted row: الفاتحة)
+    // does not hang on consecutive `now()` values.
+    f.add(going, rec(Some(r1), f.t1, 67, 1, 5).graded("good").ago(30))
         .await;
-    f.add(going, rec(Some(r1), f.t1, 67, 6, 12).plan("completed"))
-        .await;
-    f.add(going, rec(Some(r1), f.t1, 67, 13, 20).plan("planned"))
-        .await;
+    f.add(
+        going,
+        rec(Some(r1), f.t1, 67, 6, 12).plan("completed").ago(20),
+    )
+    .await;
+    f.add(
+        going,
+        rec(Some(r1), f.t1, 67, 13, 20).plan("planned").ago(15),
+    )
+    .await;
     f.add(going, rec(Some(r1), f.t1, 1, 1, 7).graded("excellent"))
         .await;
     f.add(in_free, rec(Some(free), f.t1, 67, 1, 30).graded("good"))
