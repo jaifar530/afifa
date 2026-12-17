@@ -36,8 +36,10 @@ describe("StudentCourseCard", () => {
     draw(focusNoSurah({ state: "running" }));
     const card = screen.getByTestId("student-course-card");
     expect(card.dataset.stage).toBe("noSurah");
-    expect(within(card).getByRole("heading", { name: "مقرركِ هذا العام" })).toBeInTheDocument();
-    expect(within(card).getByTestId("course-card-name")).toHaveTextContent("مقرركِ هذا العام: مقرر الحفظ");
+    expect(within(card).getByRole("heading", { name: "مقرركِ هذا العام: مقرر الحفظ" })).toBeInTheDocument();
+    // The line is the title: not said twice.
+    expect(card.textContent?.match(/مقرركِ هذا العام/g)).toHaveLength(1);
+    expect(within(card).queryByTestId("course-card-name")).toBeNull();
     expect(within(card).queryByRole("progressbar")).toBeNull();
     expect(within(card).queryByText(/تقييمكِ هذا العام/)).toBeNull();
     expect(within(card).queryByRole("link", { name: "افتحي السورة في المصحف" })).toBeNull();
@@ -77,7 +79,7 @@ describe("StudentCourseCard", () => {
     const bar = within(card).getByRole("progressbar", { name: "آيات سورة الملك" });
     expect(bar).toHaveAttribute("aria-valuenow", "14");
     expect(bar).toHaveAttribute("aria-valuemax", "30");
-    expect((bar.firstElementChild as HTMLElement).style.width).toBe("47%");
+    expect(parseFloat((bar.firstElementChild as HTMLElement).style.width)).toBeCloseTo((14 / 30) * 100, 3);
     // Running: «اختاري حلقتك» is not replaced here (M8 only while offered).
     expect(within(card).queryByRole("link", { name: "عرض مقرري" })).toBeNull();
   });
@@ -109,6 +111,23 @@ describe("StudentCourseCard", () => {
     const card = screen.getByTestId("student-course-card");
     expect(within(card).getByRole("heading", { name: "مقرركِ للعام ١٤٤٧" })).toBeInTheDocument();
     expect(within(card).getByTestId("course-card-assessment")).toHaveTextContent("كان تقييمكِ في سورة الملك.");
+  });
+
+  it("D16 with no سورة: last year's title, then the name (never «هذا العام»)", () => {
+    draw(focusNoSurah({ state: "archived", academic_year: "١٤٤٧" }));
+    const card = screen.getByTestId("student-course-card");
+    expect(within(card).getByRole("heading", { name: "مقرركِ للعام ١٤٤٧" })).toBeInTheDocument();
+    expect(within(card).getByTestId("course-card-name")).toHaveTextContent("مقرر الحفظ");
+    expect(card).not.toHaveTextContent("هذا العام");
+  });
+
+  it("the bar is not rounded: 1 of 286 is not empty, 285 of 286 is not full", () => {
+    const r = draw(focusPartly({ surah: 2, course_name: "سورة البقرة", ayahs_total: 286, ayahs_covered: 1, furthest_ayah: 1 }));
+    const fill = () => parseFloat((screen.getByRole("progressbar").firstElementChild as HTMLElement).style.width);
+    expect(fill()).toBeGreaterThan(0);
+    r.unmount();
+    draw(focusPartly({ surah: 2, course_name: "سورة البقرة", ayahs_total: 286, ayahs_covered: 285, furthest_ayah: 286 }));
+    expect(fill()).toBeLessThan(100);
   });
 
   it("a custom name keeps its name under the سورة", () => {

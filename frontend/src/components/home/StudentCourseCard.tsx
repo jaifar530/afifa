@@ -44,7 +44,8 @@ export function StudentCourseCard({ focus }: { focus: CourseFocus | null }) {
   const ended = focusEnded(focus);
   const surahName = s ? surahPlainName(s.surah, locale) : "";
   const graded = s ? GRADE_ORDER.reduce((sum, g) => sum + s.grades[g], 0) : 0;
-  const pct = s ? Math.round((s.covered / s.total) * 100) : 0;
+  // Not rounded: 1 of 286 must not read 0 %, nor 285 of 286 read 100 %.
+  const pct = s ? (s.covered / s.total) * 100 : 0;
   const progressText = s ? t("studentHome.course.progress", { covered: num(s.covered), total: num(s.total) }) : "";
 
   return (
@@ -56,10 +57,13 @@ export function StudentCourseCard({ focus }: { focus: CourseFocus | null }) {
       <div className="flex min-w-0 items-start gap-3">
         <BookOpen className="mt-0.5 h-6 w-6 shrink-0 text-[var(--color-primary)]" aria-hidden />
         <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold text-[var(--color-text)]">
+          {/* A مقرر with no سورة: its name is the title («مقرركِ هذا العام: …»), or under last year's title. */}
+          <h2 className="break-words text-sm font-semibold text-[var(--color-text)]">
             {ended
               ? t("studentHome.course.titleEnded", { year: focus.academic_year })
-              : t("studentHome.course.title")}
+              : s
+                ? t("studentHome.course.title")
+                : t("studentHome.course.noSurah", { course: focus.course_name })}
           </h2>
           {s ? (
             <>
@@ -77,11 +81,11 @@ export function StudentCourseCard({ focus }: { focus: CourseFocus | null }) {
                   : t("studentHome.course.assessment", { surah: surahName })}
               </p>
             </>
-          ) : (
+          ) : ended ? (
             <p className="mt-1 break-words text-sm text-[var(--color-text)]" data-testid="course-card-name">
-              {t("studentHome.course.noSurah", { course: focus.course_name })}
+              {focus.course_name}
             </p>
-          )}
+          ) : null}
           {focus.room_name ? (
             <p className="mt-0.5 break-words text-xs text-[var(--color-text-muted)]">
               {t("studentHome.course.series", { series: focus.room_name })}

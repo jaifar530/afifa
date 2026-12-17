@@ -204,7 +204,8 @@ function CourseProgressSection({
   const num = (n: number) => formatLocaleNumber(n, locale);
   const stage = focusStage(focus);
   const surahName = surahPlainName(s.surah, locale);
-  const pct = Math.round((s.covered / s.total) * 100);
+  // Not rounded: 1 of 286 must not read 0 %, nor 285 of 286 read 100 %.
+  const pct = (s.covered / s.total) * 100;
   const progressText = t("studentHome.course.progress", { covered: num(s.covered), total: num(s.total) });
   return (
     <PageCard data-testid="course-progress" data-stage={stage}>
