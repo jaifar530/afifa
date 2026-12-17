@@ -33,7 +33,9 @@
 //! clone, update and the year copy, with the derived names; `ayahs_total` on
 //! every course answer; one مقرر a year while `courses.parallel` is off
 //! (`409 year_has_course`, D17) on create, clone, the year copy, update when
-//! the year changes, unarchive and the year merge.
+//! the year changes, unarchive and the year merge. Phase B3 (A4): `totals`
+//! adds `surah_students`, `surah_done`, `surah_average_percent` (null without
+//! a سورة; [`courses::focus::surah_totals`]).
 //!
 //! Errors: `{"error": code, "code": code}`. Codes: `course_overlap` (409),
 //! `course_read_only` (409), `registration_order`, `teaching_order`,
@@ -187,6 +189,17 @@ pub struct CourseTotals {
     pub requests_total: i64,
     /// AF-046 (1.6): series waiting for approval.
     pub series_pending_approval: i64,
+    /// AF-049 phase B3 (A4): students with an approved seat in the مقرر;
+    /// null when the مقرر has no سورة (so are the two below).
+    #[sqlx(skip)]
+    pub surah_students: Option<i64>,
+    /// Of those, the ones who covered every آية of the سورة (D12 rule).
+    #[sqlx(skip)]
+    pub surah_done: Option<i64>,
+    /// The mean of each seated student's covered / total, whole percent
+    /// (half up); null also with no student.
+    #[sqlx(skip)]
+    pub surah_average_percent: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -419,7 +432,12 @@ async fn replace_breaks(conn: &mut PgConnection, course_id: Uuid, breaks: &[Brea
     Ok(())
 }
 
-async fn totals(db: &sqlx::PgPool, course_id: Uuid, now: DateTime<Utc>) -> Result<CourseTotals, sqlx::Error> {
+async fn totals(
+    db: &sqlx::PgPool,
+    course_id: Uuid,
+    surah: Option<i16>,
+    now: DateTime<Utc>,
+) -> Result<CourseTotals, sqlx::Error> {
     // AF-046 (1.3): with more than one open course the أميرات of this one are
     // those invited to it or with a series in it.
     let several_open = courses::open_courses(db, now).await?.len() > 1;
@@ -466,6 +484,12 @@ async fn totals(db: &sqlx::PgPool, course_id: Uuid, now: DateTime<Utc>) -> Resul
     .fetch_one(db)
     .await?;
     t.attendance_percent = attendance_percent(t.attendance_attended, t.attendance_counted);
+    // AF-049 phase B3 (A4): one more query, only for a مقرر with a سورة.
+    if let Some(s) = courses::focus::surah_totals(db, course_id, surah).await? {
+        t.surah_students = Some(s.students);
+        t.surah_done = Some(s.done);
+        t.surah_average_percent = s.average_percent;
+    }
     Ok(t)
 }
 
@@ -476,7 +500,7 @@ fn attendance_percent(attended: i64, counted: i64) -> Option<i64> {
 
 async fn view(db: &sqlx::PgPool, course: Course, with_totals: bool, now: DateTime<Utc>) -> Result<CourseView, CodedError> {
     let breaks = load_breaks(db, course.id).await?;
-    let totals = if with_totals { Some(totals(db, course.id, now).await?) } else { None };
+    let totals = if with_totals { Some(totals(db, course.id, course.surah, now).await?) } else { None };
     Ok(CourseView {
         ayahs_total: courses::surah::ayahs_total(course.surah),
         state: course_state(&course, now),

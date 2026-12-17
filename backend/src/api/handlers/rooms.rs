@@ -1355,6 +1355,14 @@ pub struct StudentMemoryRow {
     pub last_stop: Option<StudentMemoryLastStop>,
     pub recurring_error: Option<String>,
     pub next_target: Option<StudentMemoryNextTarget>,
+    /// AF-049 phase B3 (S2): in a course series whose مقرر has a سورة, the
+    /// highest آية of that سورة her graded or completed recitations in the
+    /// مقرر's series cover (D12; the viewer's record scope, as
+    /// `course_focus`); null while nothing is counted, and outside such a
+    /// series.
+    pub surah_furthest_ayah: Option<i32>,
+    /// The آيات of that سورة; null outside a course series with a سورة.
+    pub surah_ayahs_total: Option<i32>,
 }
 
 #[derive(FromRow)]
@@ -1377,13 +1385,13 @@ pub async fn student_memory(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<StudentMemoryRow>>, StatusCode> {
-    let teacher_id: Option<Uuid> =
-        sqlx::query_scalar("SELECT teacher_id FROM rooms WHERE id = $1")
+    let room: Option<(Uuid, Option<Uuid>)> =
+        sqlx::query_as("SELECT teacher_id, course_id FROM rooms WHERE id = $1")
             .bind(id)
             .fetch_optional(&state.db)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let teacher_id = teacher_id.ok_or(StatusCode::NOT_FOUND)?;
+    let (teacher_id, course_id) = room.ok_or(StatusCode::NOT_FOUND)?;
     // Her supervisor sees it too (phase 4); 404 outside a supervisor's scope.
     authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsView, teacher_id)
         .await
@@ -1436,9 +1444,21 @@ pub async fn student_memory(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
+    // AF-049 phase B3 (S2): her place in the سورة of this series' مقرر.
+    let progress = match course_id {
+        Some(course) => {
+            let pairs: Vec<(Uuid, Uuid)> = rows.iter().map(|r| (r.student_id, course)).collect();
+            crate::courses::focus::progress_of(&state.db, auth.actor(), &pairs)
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        }
+        None => Default::default(),
+    };
+
     let out = rows
         .into_iter()
         .map(|r| {
+            let surah = course_id.and_then(|c| progress.get(&(r.student_id, c)));
             let last_stop = match (r.last_stop_surah, r.last_stop_ayah_end, r.last_stop_at) {
                 (Some(surah), Some(ayah_end), Some(at)) => Some(StudentMemoryLastStop {
                     surah,
@@ -1469,6 +1489,8 @@ pub async fn student_memory(
                 last_stop,
                 recurring_error: r.recurring_error,
                 next_target,
+                surah_furthest_ayah: surah.and_then(|p| p.coverage.furthest),
+                surah_ayahs_total: surah.map(|p| p.ayahs_total),
             }
         })
         .collect();
