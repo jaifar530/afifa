@@ -2213,7 +2213,8 @@
       "series_returned": "Série renvoyée pour modification",
       "series_approved_all": "Toutes les séries en attente approuvées",
       "academic_year_copied": "Année scolaire copiée",
-      "academic_year_merged": "Années scolaires fusionnées"
+      "academic_year_merged": "Années scolaires fusionnées",
+      "course_surah_changed": "Sourate du cours modifiée"
     },
     "details": {
       "venueChanged": "De {{from}} à {{to}}",
@@ -2263,7 +2264,11 @@
       "approvalNote": "Motif : {{note}}",
       "approvedAll": "Approuvées : {{n}}",
       "yearCopied": "Cursus : {{courses}} · brouillons : {{drafts}} · dates décalées de {{weeks}} semaines",
-      "yearMerged": "Depuis « {{from}} » · cursus déplacés : {{courses}}"
+      "yearMerged": "Depuis « {{from}} » · cursus déplacés : {{courses}}",
+      "courseSurahChanged": "De la sourate {{from}} à la sourate {{to}}",
+      "courseSurahSet": "Sourate {{to}} définie",
+      "courseSurahCleared": "Sourate {{from}} retirée",
+      "seriesRenamed": "Séries renommées : {{n}}"
     },
     "system": "Afifa (automatiquement)"
   },
@@ -3065,7 +3070,19 @@
       "descriptionAr": "Description en arabe (une ligne pour l'étudiante)",
       "descriptionEn": "Description en anglais (facultatif)",
       "sortOrder": "Ordre d'affichage",
-      "sortOrderHelp": "Le plus petit en premier dans la liste de l'étudiante."
+      "sortOrderHelp": "Le plus petit en premier dans la liste de l'étudiante.",
+      "surah": "Sourate du cours",
+      "customName": "Nom personnalisé (facultatif)",
+      "customNameHelp": "Laissez vide pour afficher le cours sous le nom de sa sourate.",
+      "willShow": "Il apparaîtra sous le nom : {{title}}",
+      "surahLine": "Sourate {{surah}} · {{n}} versets",
+      "attendanceValues": "Valeurs de présence",
+      "lateAfter": "Une étudiante est en retard si elle arrive plus de ce nombre de minutes après le début",
+      "reminderAfter": "E-mail de rappel à l'enseignante pour les présences, minutes après la fin de la halaqa",
+      "noticeHour": "Heure de l'avis à la superviseure pour les présences non prises (le lendemain de la halaqa, de 0 à 23)",
+      "editDays": "Jours pendant lesquels l'enseignante peut corriger les présences après confirmation",
+      "certificatePercent": "Présence requise pour le certificat de présence (%)",
+      "valuesValue": "Retard après {{late}} min · rappel après {{reminder}} min · avis à {{hour}} h · corrections {{days}} jours · certificat {{percent}} %"
     },
     "admin": {
       "description": "Un cursus fixe les dates d'inscription, d'enseignement et les vacances ; les séries s'y rattachent.",
@@ -3080,7 +3097,13 @@
       "allSeries": "Séries ({{n}})",
       "noSeries": "Aucune série dans ce cursus.",
       "archivedNote": "Le cours est archivé : lecture seule, ses chiffres sont conservés.",
-      "finishedNote": "Le cours est terminé : lecture seule, les présences non saisies peuvent encore être complétées."
+      "finishedNote": "Le cours est terminé : lecture seule, les présences non saisies peuvent encore être complétées.",
+      "noSurah": "Aucune sourate définie pour ce cours",
+      "chooseSurah": "Choisir la sourate",
+      "surahChangeConfirm": "Changer la sourate du cours de la sourate {{old}} à la sourate {{new}} ? La progression des étudiantes sera comptée à nouveau dans la sourate {{new}} ; les récitations précédentes restent dans l'historique.",
+      "emptyOne": "Aucun cours n'a encore été préparé.",
+      "emptyOneHint": "Choisissez la sourate du cours et ses dates en quelques étapes, puis publiez-le pour que les enseignantes ajoutent leurs halaqat.",
+      "startSetup": "Commencer la préparation du cours de l'année"
     },
     "totals": {
       "teachers": "Enseignantes",
@@ -3275,7 +3298,10 @@
       "invalid_note": "Un motif est requis, 500 caractères au plus.",
       "invalid_description": "La description dépasse 300 caractères.",
       "same_year": "Choisissez une autre année que celle-ci.",
-      "year_not_found": "Année introuvable. Rechargez la page puis réessayez."
+      "year_not_found": "Année introuvable. Rechargez la page puis réessayez.",
+      "year_has_course": "Cette année a déjà son cours. Chaque année a un seul cours.",
+      "surah_required": "Choisissez la sourate du cours.",
+      "invalid_surah": "Sourate invalide. Choisissez-en une dans la liste."
     },
     "inPerson": {
       "at": "Séance en présentiel : {{place}}",
@@ -3541,6 +3567,86 @@
       "loadError": "Impossible de charger les séries des enseignantes.",
       "openTeacher": "Page de l'enseignante",
       "teachersTitle": "Enseignantes ({{count}})"
+    },
+    "courseTitle": "Cours {{course}}",
+    "courseTitleWithYear": "Cours {{course}} · {{year}}",
+    "setup": {
+      "title": "Préparer le cours de l'année",
+      "titleSeveral": "Préparer un cours",
+      "description": "Cinq étapes courtes. Rien n'est enregistré avant la dernière.",
+      "step": "Étape {{n}} sur {{total}} · {{name}}",
+      "back": "Précédent",
+      "forward": "Suivant",
+      "cancel": "Annuler la préparation",
+      "cancelConfirm": "Annuler la préparation ? Les valeurs saisies sont effacées.",
+      "steps": {
+        "year": "Année scolaire",
+        "surah": "Sourate du cours",
+        "calendar": "Calendrier et inscription",
+        "values": "Valeurs",
+        "review": "Vérification et publication",
+        "next": "Et ensuite"
+      },
+      "year": {
+        "question": "Pour quelle année scolaire est ce cours ?",
+        "required": "Choisissez l'année scolaire.",
+        "newPending": "Nouvelle année : {{name}} (créée avec le cours à la dernière étape)",
+        "startFrom": "Partir de",
+        "fromLast": "Le cours de l'an dernier : {{course}} ({{year}})",
+        "fromLastHelp": "Les dates et les pauses avancent de 52 semaines et les valeurs sont copiées ; vous les vérifiez aux étapes suivantes.",
+        "fresh": "Une nouvelle préparation",
+        "freshHelp": "Des dates à saisir et les valeurs par défaut.",
+        "hasCourse": "Cette année a déjà son cours : {{course}}. Chaque année a un seul cours.",
+        "openCourse": "Ouvrir le cours"
+      },
+      "surah": {
+        "choose": "Choisissez la sourate du cours",
+        "lastYear": "Sourate de l'an dernier : {{surah}}",
+        "description": "Une ligne pour les étudiantes (facultatif)",
+        "descriptionEn": "La ligne en anglais (facultatif)"
+      },
+      "calendar": {
+        "zone": "Fuseau horaire : {{zone}}",
+        "missing": "Complétez les dates d'inscription et d'enseignement.",
+        "lastDayToAdd": "Dernier jour pour que les enseignantes ajoutent leurs séries : {{date}}",
+        "afterLast": "L'inscription doit ouvrir après la fin du cours {{year}}, le {{date}}.",
+        "lastStillRuns": "Le cours {{year}} continue jusqu'au {{date}}. Après publication, les enseignantes voient les deux années.",
+        "moved": "Les dates sont celles de l'an dernier avancées de 52 semaines. Vérifiez-les."
+      },
+      "values": {
+        "copied": "Copiées de l'an dernier",
+        "copiedSameYear": "Copiées du cours de cette année",
+        "defaults": "Les valeurs par défaut conviennent à la plupart des années.",
+        "copySeries": "Copier les séries des enseignantes de l'an dernier en brouillons",
+        "copySeriesHelp": "Chaque enseignante retrouve ses séries, mêmes jour, heure et lieu, en brouillons à vérifier et confirmer.",
+        "invalid": "{{field}} : saisissez un nombre entier de {{min}} à {{max}}."
+      },
+      "review": {
+        "intro": "Vérifiez, puis publiez.",
+        "edit": "Modifier",
+        "afterPublish": "Après publication, les enseignantes voient le cours et ajoutent leurs séries jusqu'au {{lastDay}}. Les étudiantes s'inscrivent à partir du {{opens}}.",
+        "publish": "Créer et publier le cours",
+        "draft": "Enregistrer un brouillon sans publier",
+        "copySeriesYes": "Les séries de l'an dernier sont copiées en brouillons",
+        "copySeriesNo": "Aucune série n'est copiée"
+      },
+      "done": {
+        "published": "{{course}} pour {{year}} a été créé et publié.",
+        "draft": "{{course}} pour {{year}} a été enregistré en brouillon.",
+        "publishFailed": "Le cours a été enregistré en brouillon mais n'a pas pu être publié. Réessayez de le publier.",
+        "invite": "Envoyer l'e-mail de lancement aux enseignantes ({{n}})",
+        "inviteManual": "L'e-mail de lancement n'est jamais envoyé automatiquement ; envoyez-le quand vous êtes prête.",
+        "follow": "Suivre les séries des enseignantes",
+        "registration": "Les étudiantes s'inscrivent du {{opens}} au {{closes}}.",
+        "drafts": "Séries des enseignantes copiées en brouillons : {{n}}.",
+        "openCourse": "Ouvrir la page du cours"
+      },
+      "several": {
+        "inYear": "Cette année : {{list}}",
+        "fromSameYear": "Un cours de cette année (dates et valeurs)",
+        "sourceInYear": "Le cours dont les dates et valeurs sont copiées",
+        "sameSurah": "La sourate {{surah}} est déjà un cours de cette année. C'est permis ; donnez-lui un nom personnalisé."
+      }
     }
   },
   "attendance": {

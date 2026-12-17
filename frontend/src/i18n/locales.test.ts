@@ -960,3 +960,66 @@ describe("AF-049 W3 strings (the سورة when teaching)", () => {
     expect(lookup(ar, "mushaf.navigator.courseSurah")).toBe("سورة المقرر: {{surah}}");
   });
 });
+
+describe("AF-049 W1 strings (the set-up wizard and the سورة of a مقرر)", () => {
+  const setupKeys = (prefix: string, node: unknown): string[] =>
+    node && typeof node === "object"
+      ? Object.entries(node as Record<string, unknown>).flatMap(([k, v]) => setupKeys(`${prefix}.${k}`, v))
+      : [prefix];
+  const keys = [
+    "courses.courseTitle",
+    "courses.courseTitleWithYear",
+    ...setupKeys("courses.setup", (ar as { courses: { setup: unknown } }).courses.setup),
+    ...["surah", "customName", "customNameHelp", "willShow", "surahLine", "attendanceValues", "lateAfter", "reminderAfter", "noticeHour", "editDays", "certificatePercent", "valuesValue"].map(
+      (k) => `courses.fields.${k}`,
+    ),
+    ...["noSurah", "chooseSurah", "surahChangeConfirm", "emptyOne", "emptyOneHint", "startSetup"].map((k) => `courses.admin.${k}`),
+    ...["year_has_course", "surah_required", "invalid_surah"].map((k) => `courses.errors.${k}`),
+    "auditLog.actions.course_surah_changed",
+    ...["courseSurahChanged", "courseSurahSet", "courseSurahCleared", "seriesRenamed"].map((k) => `auditLog.details.${k}`),
+  ];
+
+  it("has every new key in Arabic, English and French", () => {
+    expect(keys.length).toBeGreaterThan(70);
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const key of keys) {
+        const value = lookup(dict, key);
+        expect(typeof value === "string" && value.length > 0, `${lang}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it("keeps the placeholders of every key in every language", () => {
+    const holes = (s: string) => [...s.matchAll(/{{(\w+)}}/g)].map((m) => m[1]).sort();
+    for (const key of keys) {
+      const want = holes(String(lookup(ar, key)));
+      for (const [lang, dict] of Object.entries({ en, fr })) expect(holes(String(lookup(dict, key))), `${lang}: ${key}`).toEqual(want);
+    }
+  });
+
+  it("the new refusals carry no placeholder (some screens show them through t(key) alone)", () => {
+    for (const [lang, dict] of Object.entries({ ar, en, fr })) {
+      for (const code of ["year_has_course", "surah_required", "invalid_surah"]) {
+        expect(String(lookup(dict, `courses.errors.${code}`)), `${lang}: ${code}`).not.toContain("{{");
+      }
+    }
+  });
+
+  it("takes the plan's Arabic (5.4) for the title and the wizard's key lines", () => {
+    expect(lookup(ar, "courses.courseTitle")).toBe("مقرر {{course}}");
+    expect(lookup(ar, "courses.courseTitleWithYear")).toBe("مقرر {{course}} · {{year}}");
+    expect(lookup(en, "courses.courseTitle")).toBe("{{course}} course");
+    expect(lookup(ar, "courses.setup.title")).toBe("إعداد مقرر العام");
+    expect(lookup(ar, "courses.setup.titleSeveral")).toBe("إعداد مقرر");
+    expect(lookup(ar, "courses.setup.step")).toBe("الخطوة {{n}} من {{total}} · {{name}}");
+    expect(lookup(ar, "courses.setup.calendar.afterLast")).toBe("يجب أن يبدأ التسجيل بعد انتهاء مقرر العام {{year}} في {{date}}.");
+    expect(lookup(ar, "courses.setup.calendar.lastStillRuns")).toBe("مقرر العام {{year}} قائم حتى {{date}}. بعد النشر ترى الأميرات العامين معًا.");
+    expect(lookup(ar, "courses.setup.year.hasCourse")).toBe("لهذا العام مقرره: {{course}}. لكل عام مقرر واحد.");
+    expect(lookup(ar, "courses.setup.done.publishFailed")).toBe("أُنشئ المقرر مسودة وتعذّر نشره. حاولي النشر مرة أخرى.");
+    expect(lookup(ar, "courses.setup.review.publish")).toBe("إنشاء ونشر المقرر");
+    expect(lookup(ar, "courses.setup.review.draft")).toBe("حفظ مسودة دون نشر");
+    expect(lookup(ar, "courses.fields.surahLine")).toBe("سورة {{surah}} · عدد آياتها {{n}}");
+    expect(lookup(ar, "courses.admin.emptyOne")).toBe("لم يُعدّ مقرر بعد.");
+    expect(lookup(ar, "courses.admin.startSetup")).toBe("ابدئي إعداد مقرر العام");
+  });
+});

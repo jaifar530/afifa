@@ -2213,7 +2213,8 @@
       "series_returned": "Series returned for changes",
       "series_approved_all": "All waiting series approved",
       "academic_year_copied": "Academic year copied",
-      "academic_year_merged": "Academic years merged"
+      "academic_year_merged": "Academic years merged",
+      "course_surah_changed": "Course surah changed"
     },
     "details": {
       "venueChanged": "From {{from}} to {{to}}",
@@ -2263,7 +2264,11 @@
       "approvalNote": "Reason: {{note}}",
       "approvedAll": "Approved: {{n}}",
       "yearCopied": "Courses: {{courses}} · drafts: {{drafts}} · dates moved by {{weeks}} weeks",
-      "yearMerged": "From “{{from}}” · courses moved: {{courses}}"
+      "yearMerged": "From “{{from}}” · courses moved: {{courses}}",
+      "courseSurahChanged": "From Surah {{from}} to Surah {{to}}",
+      "courseSurahSet": "Surah {{to}} set",
+      "courseSurahCleared": "Surah {{from}} removed",
+      "seriesRenamed": "Series renamed: {{n}}"
     },
     "system": "Afifa (automatically)"
   },
@@ -3065,7 +3070,19 @@
       "descriptionAr": "Description in Arabic (one line for the student)",
       "descriptionEn": "Description in English (optional)",
       "sortOrder": "Display order",
-      "sortOrderHelp": "Smaller first in the student's list."
+      "sortOrderHelp": "Smaller first in the student's list.",
+      "surah": "Course surah",
+      "customName": "Custom name (optional)",
+      "customNameHelp": "Leave it empty to show the course by its surah.",
+      "willShow": "It will appear as: {{title}}",
+      "surahLine": "Surah {{surah}} · {{n}} ayahs",
+      "attendanceValues": "Attendance values",
+      "lateAfter": "A student is late when she joins more than this many minutes after the start",
+      "reminderAfter": "E-mail reminding the teacher to take attendance, minutes after the halaqah ends",
+      "noticeHour": "Hour of the supervisor's notice of attendance not taken (the day after the halaqah, 0 to 23)",
+      "editDays": "Days the teacher may correct attendance after confirming it",
+      "certificatePercent": "Attendance needed for the attendance certificate (%)",
+      "valuesValue": "Late after {{late}} min · teacher reminder after {{reminder}} min · supervisor notice at {{hour}}:00 · corrections {{days}} days · certificate {{percent}}%"
     },
     "admin": {
       "description": "A course sets the registration and teaching dates and the breaks; series are built on it.",
@@ -3080,7 +3097,13 @@
       "allSeries": "Series ({{n}})",
       "noSeries": "No series in this course yet.",
       "archivedNote": "The course is archived: read only, its figures are kept.",
-      "finishedNote": "The course has finished: read only, attendance not yet taken can still be completed."
+      "finishedNote": "The course has finished: read only, attendance not yet taken can still be completed.",
+      "noSurah": "No surah set for this course",
+      "chooseSurah": "Choose the surah",
+      "surahChangeConfirm": "Change the course surah from Surah {{old}} to Surah {{new}}? Students' progress will be counted afresh in Surah {{new}}; earlier recitations stay in the record.",
+      "emptyOne": "No course has been set up yet.",
+      "emptyOneHint": "Choose the course surah and its dates in a few short steps, then publish it so the teachers can add their halaqat.",
+      "startSetup": "Start setting up the year's course"
     },
     "totals": {
       "teachers": "Teachers",
@@ -3275,7 +3298,10 @@
       "invalid_note": "A reason is required, at most 500 characters.",
       "invalid_description": "The description is longer than 300 characters.",
       "same_year": "Pick a year other than this one.",
-      "year_not_found": "This year was not found. Reload the page and try again."
+      "year_not_found": "This year was not found. Reload the page and try again.",
+      "year_has_course": "This year already has its course. Each year has one course.",
+      "surah_required": "Choose the course surah.",
+      "invalid_surah": "Invalid surah. Choose one from the list."
     },
     "inPerson": {
       "at": "In-person session at: {{place}}",
@@ -3541,6 +3567,86 @@
       "loadError": "Could not load the teachers' series.",
       "openTeacher": "Teacher's page",
       "teachersTitle": "Teachers ({{count}})"
+    },
+    "courseTitle": "{{course}} course",
+    "courseTitleWithYear": "{{course}} course · {{year}}",
+    "setup": {
+      "title": "Set up the year's course",
+      "titleSeveral": "Set up a course",
+      "description": "Five short steps. Nothing is saved before the last one.",
+      "step": "Step {{n}} of {{total}} · {{name}}",
+      "back": "Back",
+      "forward": "Next",
+      "cancel": "Cancel the set-up",
+      "cancelConfirm": "Cancel the set-up? The values you entered are cleared.",
+      "steps": {
+        "year": "Academic year",
+        "surah": "Course surah",
+        "calendar": "Calendar and registration",
+        "values": "Values",
+        "review": "Review and publish",
+        "next": "What happens next"
+      },
+      "year": {
+        "question": "Which academic year is this course for?",
+        "required": "Choose the academic year.",
+        "newPending": "New year: {{name}} (made with the course at the last step)",
+        "startFrom": "Start from",
+        "fromLast": "Last year's course: {{course}} ({{year}})",
+        "fromLastHelp": "Dates and breaks move 52 weeks and the values are copied; you review them in the next steps.",
+        "fresh": "A fresh set-up",
+        "freshHelp": "Dates you enter and the default values.",
+        "hasCourse": "This year already has its course: {{course}}. Each year has one course.",
+        "openCourse": "Open the course"
+      },
+      "surah": {
+        "choose": "Choose the course surah",
+        "lastYear": "Last year's surah: {{surah}}",
+        "description": "A line for the students (optional)",
+        "descriptionEn": "The line in English (optional)"
+      },
+      "calendar": {
+        "zone": "Time zone: {{zone}}",
+        "missing": "Complete the registration and teaching dates.",
+        "lastDayToAdd": "Last day for the teachers to add their series: {{date}}",
+        "afterLast": "Registration must open after the {{year}} course ends on {{date}}.",
+        "lastStillRuns": "The {{year}} course runs until {{date}}. After publishing, the teachers see both years.",
+        "moved": "The dates are last year's moved 52 weeks. Review them."
+      },
+      "values": {
+        "copied": "Copied from last year",
+        "copiedSameYear": "Copied from this year's course",
+        "defaults": "The default values suit most years.",
+        "copySeries": "Copy last year's series of the teachers as drafts",
+        "copySeriesHelp": "Each teacher finds her series with the same day, time and place as drafts to review and confirm.",
+        "invalid": "{{field}}: enter a whole number from {{min}} to {{max}}."
+      },
+      "review": {
+        "intro": "Review, then publish.",
+        "edit": "Edit",
+        "afterPublish": "After publishing, the teachers see the course and add their series until {{lastDay}}. Students register from {{opens}}.",
+        "publish": "Create and publish the course",
+        "draft": "Save a draft without publishing",
+        "copySeriesYes": "Last year's series are copied as drafts",
+        "copySeriesNo": "No series are copied"
+      },
+      "done": {
+        "published": "{{course}} for {{year}} was created and published.",
+        "draft": "{{course}} for {{year}} was saved as a draft.",
+        "publishFailed": "The course was saved as a draft but could not be published. Try publishing again.",
+        "invite": "Send the launch e-mail to the teachers ({{n}})",
+        "inviteManual": "The launch e-mail is never sent by itself; send it when you are ready.",
+        "follow": "Follow the teachers' series",
+        "registration": "Students register from {{opens}} to {{closes}}.",
+        "drafts": "Teachers' series copied as drafts: {{n}}.",
+        "openCourse": "Open the course page"
+      },
+      "several": {
+        "inYear": "In this year: {{list}}",
+        "fromSameYear": "A course of this year (dates and values)",
+        "sourceInYear": "The course whose dates and values are copied",
+        "sameSurah": "Surah {{surah}} is already a course of this year. This is allowed; give it a custom name."
+      }
     }
   },
   "attendance": {
