@@ -3646,6 +3646,14 @@
         "fromSameYear": "Un cours de cette année (dates et valeurs)",
         "sourceInYear": "Le cours dont les dates et valeurs sont copiées",
         "sameSurah": "La sourate {{surah}} est déjà un cours de cette année. C'est permis ; donnez-lui un nom personnalisé."
+      },
+      "next": {
+        "draft": "Le cours est un brouillon non publié ; les enseignantes ne le voient pas avant sa publication.",
+        "published": "Le cours est publié ; les enseignantes ajoutent leurs séries jusqu'au {{date}}.",
+        "notInvited": "L'e-mail de lancement n'a pas encore été envoyé aux enseignantes.",
+        "invited": "E-mail de lancement : envoyé à {{n}} sur {{total}}.",
+        "series": "Séries des enseignantes : {{done}} sur {{total}} ont ajouté les leurs.",
+        "toInvite": "Aller à l'e-mail de lancement"
       }
     }
   },

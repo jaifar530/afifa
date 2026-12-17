@@ -3646,6 +3646,14 @@
         "fromSameYear": "A course of this year (dates and values)",
         "sourceInYear": "The course whose dates and values are copied",
         "sameSurah": "Surah {{surah}} is already a course of this year. This is allowed; give it a custom name."
+      },
+      "next": {
+        "draft": "The course is an unpublished draft; the teachers do not see it before it is published.",
+        "published": "The course is published; the teachers add their series until {{date}}.",
+        "notInvited": "The launch e-mail has not been sent to the teachers yet.",
+        "invited": "Launch e-mail: sent to {{n}} of {{total}}.",
+        "series": "Teachers' series: {{done}} of {{total}} have added theirs.",
+        "toInvite": "Go to the launch e-mail"
       }
     }
   },

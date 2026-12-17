@@ -4,7 +4,8 @@
 // M29); it shows the سورة and the five attendance values; a مقرر with no سورة
 // says «لم تُحدَّد سورة المقرر» with «اختاري السورة» (A2); the edit form takes
 // the one-مقرر layout from the setting and the مقررات in hand (D18); under
-// "one" «نسخ إلى سنة جديدة» opens the wizard filled from this مقرر.
+// "one" «نسخ إلى سنة جديدة» opens the wizard filled from this مقرر. WZ2:
+// «ما التالي» heads the page until teaching starts.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -42,6 +43,22 @@ const base = {
 };
 let course = { ...base };
 let parallel: boolean | "error" = false;
+const teacher = (id: string, invites: number, series: number) => ({
+  teacher_id: id,
+  name: id,
+  email: `${id}@example.com`,
+  role: "teacher",
+  institution_code: null,
+  institution_name: null,
+  supervisor_id: null,
+  supervisor_name: null,
+  invited_first_at: null,
+  invited_last_at: null,
+  invite_count: invites,
+  confirmed_series: series,
+  draft_series: 0,
+});
+let teachers: ReturnType<typeof teacher>[] = [];
 
 const get = vi.fn(async (url: string) => {
   if (url === "admin/courses/c1") return { data: course };
@@ -50,7 +67,7 @@ const get = vi.fn(async (url: string) => {
     if (parallel === "error") return Promise.reject(new Error("no settings"));
     return { data: { parallel_courses: parallel, teacher_course_limit: 1, series_approval: false, can_change_parallel: false } };
   }
-  if (url === "admin/courses/c1/teachers") return { data: [] };
+  if (url === "admin/courses/c1/teachers") return { data: teachers };
   if (url === "courses/c1/series") return { data: [] };
   if (url === "admin/academic-years") return { data: [{ id: "y1", name: "1448", courses_count: 1, series_count: 0, enrolled_count: 0, created_at: "" }] };
   return Promise.reject(new Error(`unexpected ${url}`));
@@ -86,6 +103,7 @@ describe("the مقرر page (AF-049 W1)", () => {
   beforeEach(() => {
     course = { ...base };
     parallel = false;
+    teachers = [];
     useAuthStore.setState({ user: { id: "a1", name: "Admin", role: "admin", permissions: ["courses_manage"] } as User });
   });
 
@@ -141,5 +159,36 @@ describe("the مقرر page (AF-049 W1)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "courses.clone.action" }));
     expect(screen.getByTestId("clone-form")).toBeInTheDocument();
     expect(screen.queryByTestId("clone-to-wizard")).toBeNull();
+  });
+
+  it("WZ2: «ما التالي» while the أميرات add their series: published, the launch e-mail, the series, registration", async () => {
+    teachers = [teacher("t1", 1, 2), teacher("t2", 0, 0), teacher("t3", 2, 0)];
+    renderPage();
+    const next = await screen.findByTestId("course-next");
+    expect(within(next).getByTestId("next-published")).toHaveTextContent("courses.setup.next.published");
+    expect(await within(next).findByTestId("next-invite")).toHaveTextContent("courses.setup.next.invited 2 | 3");
+    expect(within(next).getByRole("link", { name: "courses.setup.next.toInvite" })).toHaveAttribute("href", "#course-teachers");
+    expect(within(next).getByTestId("next-series")).toHaveTextContent("courses.setup.next.series 1 | 3");
+    expect(within(next).getByTestId("next-registration")).toHaveTextContent("courses.setup.done.registration");
+    expect(within(next).getByRole("link", { name: "courses.setup.done.follow" })).toHaveAttribute("href", "/supervision/series");
+    expect(document.getElementById("course-teachers")).not.toBeNull();
+  });
+
+  it("WZ2: a draft says it is not published (no e-mail line); none sent says so; gone once teaching starts", async () => {
+    course = { ...base, published_at: null, state: "draft" };
+    renderPage();
+    const next = await screen.findByTestId("course-next");
+    expect(within(next).getByTestId("next-published")).toHaveTextContent("courses.setup.next.draft");
+    expect(within(next).queryByTestId("next-invite")).toBeNull();
+    cleanup();
+    course = { ...base };
+    teachers = [teacher("t1", 0, 0)];
+    renderPage();
+    expect(await screen.findByTestId("next-invite")).toHaveTextContent("courses.setup.next.notInvited");
+    cleanup();
+    course = { ...base, state: "running" };
+    renderPage();
+    await screen.findByRole("heading", { name: /courseTitleWithYear/ });
+    expect(screen.queryByTestId("course-next")).toBeNull();
   });
 });

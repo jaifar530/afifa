@@ -12,6 +12,9 @@
 // one-مقرر layout when `isOneCourseMode` says so (A1, D25); a مقرر with no
 // سورة says so and offers «اختاري السورة» (A2); under "one", «نسخ إلى سنة
 // جديدة» opens the wizard filled from this مقرر (no typed names, D4).
+// WZ2: until teaching starts, «ما التالي» heads the page: published or not,
+// the launch e-mail sent or not, how many أميرات added their series, the
+// registration dates, and the series to follow.
 
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -188,6 +191,48 @@ export function CloneSummary({ result, notesOnly = false }: { result: CloneResul
   );
 }
 
+/** WZ2: «ما التالي» until teaching starts (plan 5.1). */
+function NextSteps({ course }: { course: Course }) {
+  const { t } = useTranslation();
+  const { medium, mediumTime } = useLocaleDate();
+  const teachers = useCourseTeachers(course.id);
+  const list = teachers.data ?? [];
+  const invited = list.filter((x) => x.invite_count > 0).length;
+  const withSeries = list.filter((x) => x.confirmed_series + x.draft_series > 0).length;
+  const published = Boolean(course.published_at);
+  return (
+    <PageCard data-testid="course-next">
+      <h2 className="text-base font-semibold text-[var(--color-text)]">{t("courses.setup.steps.next")}</h2>
+      <ul className="mt-2 list-inside list-disc space-y-1.5 text-sm text-[var(--color-text)]">
+        <li className="break-words" data-testid="next-published">
+          {published ? t("courses.setup.next.published", { date: medium(courseDay(course.last_day_to_add)) }) : t("courses.setup.next.draft")}
+        </li>
+        {published && !teachers.isPending ? (
+          <li className="break-words" data-testid="next-invite">
+            {invited === 0 ? t("courses.setup.next.notInvited") : t("courses.setup.next.invited", { n: invited, total: list.length })}{" "}
+            <a className="font-semibold text-[var(--color-primary)] underline underline-offset-2" href="#course-teachers">
+              {t("courses.setup.next.toInvite")}
+            </a>
+          </li>
+        ) : null}
+        {published && list.length > 0 ? (
+          <li className="break-words" data-testid="next-series">
+            {t("courses.setup.next.series", { done: withSeries, total: list.length })}
+          </li>
+        ) : null}
+        <li className="break-words" data-testid="next-registration">
+          {t("courses.setup.done.registration", { opens: mediumTime(course.registration_opens_at), closes: mediumTime(course.registration_closes_at) })}
+        </li>
+        <li>
+          <Link className="font-semibold text-[var(--color-primary)] underline underline-offset-2" to="/supervision/series">
+            {t("courses.setup.done.follow")}
+          </Link>
+        </li>
+      </ul>
+    </PageCard>
+  );
+}
+
 function ScheduleChange({ course }: { course: Course }) {
   const { t } = useTranslation();
   const [from, setFrom] = useState(course.teaching_starts_on);
@@ -335,7 +380,7 @@ function Teachers({ course }: { course: Course }) {
   }
 
   return (
-    <PageCard data-testid="course-teachers">
+    <PageCard data-testid="course-teachers" id="course-teachers">
       <h2 className="text-base font-semibold text-[var(--color-text)]">{t("courses.invite.title")}</h2>
       <p className="mt-1 text-sm text-[var(--color-text-muted)]">
         {published ? t("courses.invite.hint") : t("courses.invite.publishFirst")}
@@ -601,6 +646,7 @@ export function CourseDetailPage() {
       }
     >
       <Notice message={message} />
+      {["draft", "preparing", "registration"].includes(course.state) ? <NextSteps course={course} /> : null}
       {cloned ? <CloneSummary result={cloned} /> : null}
       {cloning ? (
         <PageCard data-testid="clone-form">
