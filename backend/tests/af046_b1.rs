@@ -1119,6 +1119,7 @@ async fn t_parallel_switch_skips_overlap() {
         .post(&format!("/api/admin/courses/{first}/clone"), clone, f.a)
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let cloned = id_of(&r);
     let r = f
         .put(
             &format!("/api/admin/courses/{second}"),
@@ -1127,6 +1128,19 @@ async fn t_parallel_switch_skips_overlap() {
         )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    // AF-049 (D19): "one" is refused while a year holds two, so the second
+    // course and the copy move to years of their own first (their periods
+    // still meet the first course's).
+    for c in [second, cloned] {
+        let r = f
+            .put(
+                &format!("/api/admin/courses/{c}"),
+                json!({ "academic_year": year_text() }),
+                f.a,
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    }
 
     // Off again: the update of a course that meets another is refused.
     let r = f

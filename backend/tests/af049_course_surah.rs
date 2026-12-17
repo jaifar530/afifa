@@ -594,6 +594,30 @@ async fn t_update_surah_and_renames() {
         })
     );
 
+    // A form that sends the names back unchanged with a new سورة: the derived
+    // names still follow (an unchanged name is not a name given), and back.
+    let r = f
+        .put(
+            &uri,
+            json!({ "surah": 19, "name_ar": "سورة الملك", "name_en": "Surah Al-Mulk" }),
+            f.a,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["name_ar"], json!("سورة مريم"));
+    assert_eq!(r.json["name_en"], json!("Surah Maryam"));
+    assert_eq!(f.room_name(s1).await, "سورة مريم · الأحد 20:00");
+    let r = f
+        .put(
+            &uri,
+            json!({ "surah": 67, "name_ar": "سورة مريم", "name_en": "Surah Maryam" }),
+            f.a,
+        )
+        .await;
+    assert_eq!(r.json["name_ar"], json!("سورة الملك"), "{}", r.text);
+    assert_eq!(r.json["name_en"], json!("Surah Al-Mulk"));
+    assert_eq!(f.room_name(s1).await, "سورة الملك · الأحد 20:00");
+
     // Null clears it; the names stay.
     let r = f.put(&uri, json!({ "surah": null }), f.a).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
@@ -638,6 +662,8 @@ async fn t_update_surah_and_renames() {
     assert_eq!(
         surahs,
         vec![
+            json!({ "from": 19, "to": 67 }),
+            json!({ "from": 67, "to": 19 }),
             json!({ "from": 19, "to": 67 }),
             json!({ "from": 67, "to": null }),
             json!({ "from": null, "to": 18 }),
