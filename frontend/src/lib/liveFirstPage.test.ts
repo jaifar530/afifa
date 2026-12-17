@@ -5,7 +5,7 @@
 // no jump on reconnect or after a page was sent.
 
 import { describe, expect, it } from "vitest";
-import { liveFirstPage } from "./liveFirstPage";
+import { liveFirstPage, teacherSeed } from "./liveFirstPage";
 import { courseSurahOf, defaultSurahFor, pickCourseSurah } from "./courseSurah";
 import { getPageForAyah, getPageForSurahStart } from "./quranService";
 
@@ -83,5 +83,40 @@ describe("courseSurah helpers", () => {
     expect(defaultSurahFor(67)).toBe(67);
     expect(defaultSurahFor(null)).toBe(1);
     expect(defaultSurahFor(undefined)).toBe(1);
+  });
+});
+
+describe("teacherSeed (the أميرة's one-shot seed)", () => {
+  it("a fresh حلقة of سورة الملك: her untouched page 1 moves to الملك and is sent", () => {
+    expect(teacherSeed({ serverPage: null, teacherPage: 1, pageChosen: false, courseSurah: 67, riwaya: "hafs" })).toEqual({
+      action: "send",
+      page: MULK_HAFS,
+    });
+  });
+
+  it("a fresh free حلقة: nothing changes, page 1 is sent as before", () => {
+    expect(teacherSeed({ serverPage: null, teacherPage: 1, pageChosen: false, courseSurah: null, riwaya: "hafs" })).toEqual({
+      action: "keep",
+    });
+  });
+
+  it("a page sent earlier in the حلقة wins (her reload, a second device)", () => {
+    expect(teacherSeed({ serverPage: 300, teacherPage: 1, pageChosen: false, courseSurah: 67, riwaya: "hafs" })).toEqual({
+      action: "adoptServer",
+      page: 300,
+    });
+    expect(teacherSeed({ serverPage: 300, teacherPage: 1, pageChosen: false, courseSurah: null, riwaya: "hafs" })).toEqual({
+      action: "adoptServer",
+      page: 300,
+    });
+  });
+
+  it("a page she turned to before the room state came stays", () => {
+    expect(teacherSeed({ serverPage: null, teacherPage: 40, pageChosen: true, courseSurah: 67, riwaya: "hafs" })).toEqual({
+      action: "keep",
+    });
+    expect(teacherSeed({ serverPage: null, teacherPage: 1, pageChosen: true, courseSurah: 67, riwaya: "hafs" })).toEqual({
+      action: "keep",
+    });
   });
 });

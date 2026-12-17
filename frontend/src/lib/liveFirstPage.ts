@@ -71,3 +71,36 @@ export function liveFirstPage({
 
   return 1;
 }
+
+export type TeacherSeed =
+  /** A page was sent earlier in this حلقة: her tab takes it, nothing is sent (as before AF-049). */
+  | { action: "adoptServer"; page: number }
+  /** No page yet: her tab moves to `page` (the مقرر's سورة) and sends it. */
+  | { action: "send"; page: number }
+  /** No page yet and nothing to change: her current page is sent as before. */
+  | { action: "keep" };
+
+/**
+ * The أميرة's one-shot seed when the room state first reaches her tab in a
+ * حلقة. The live page calls it once per حلقة (a ref guards it), so a reconnect
+ * or a later room state never moves her page.
+ */
+export function teacherSeed({
+  serverPage,
+  teacherPage,
+  pageChosen,
+  courseSurah,
+  riwaya,
+}: {
+  serverPage: number | null | undefined;
+  /** The page her tab shows now (1 until she turns a page). */
+  teacherPage: number;
+  /** She turned a page herself before the room state came. */
+  pageChosen: boolean;
+  courseSurah: number | null | undefined;
+  riwaya: Riwaya;
+}): TeacherSeed {
+  if (serverPage != null) return { action: "adoptServer", page: serverPage };
+  const first = liveFirstPage({ localPage: teacherPage, localPageChosen: pageChosen, courseSurah, riwaya });
+  return first !== teacherPage ? { action: "send", page: first } : { action: "keep" };
+}

@@ -26,10 +26,12 @@ import {
   getPageForSurahStart,
   getSurahAyahAtPageStart,
   getSurahRangeOnPage,
+  getSurahName,
   getSurahNameWithArabic,
   searchSurahs,
 } from "../../lib/quranService";
 import type { HizbInfo, JuzInfo, Riwaya, SurahInfo } from "../../lib/quranService";
+import { courseSurahOf } from "../../lib/courseSurah";
 
 export interface MushafNavigatorSheetProps {
   open: boolean;
@@ -43,6 +45,8 @@ export interface MushafNavigatorSheetProps {
   onNavigateToPage: (page: number) => void;
   /** Sheet edge: LTR → left, RTL → right. */
   side?: "left" | "right";
+  /** AF-049 T2: the حلقة's مقرر سورة; the سورة tab then starts with a row «سورة المقرر: …». */
+  courseSurah?: number | null;
 }
 
 function filterJuz(list: JuzInfo[], query: string): JuzInfo[] {
@@ -83,6 +87,7 @@ export function MushafNavigatorSheet({
   canNavigate,
   onNavigateToPage,
   side = "left",
+  courseSurah,
 }: MushafNavigatorSheetProps) {
   const { t, i18n } = useTranslation();
   const loc = i18n.language === "ar" ? "ar" : i18n.language === "fr" ? "fr" : "en";
@@ -122,6 +127,7 @@ export function MushafNavigatorSheet({
   };
 
   const surahRowActive = (s: SurahInfo) => s.number >= startSurah && s.number <= endSurah;
+  const pinnedSurah = courseSurahOf(courseSurah);
 
   return (
     <Sheet
@@ -180,6 +186,24 @@ export function MushafNavigatorSheet({
 
           <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-6">
             <TabsContent value="surah" className="m-0 flex flex-col gap-0">
+              {pinnedSurah != null && query.trim() === "" ? (
+                <div className="mb-1 border-b border-border pb-1">
+                  <button
+                    type="button"
+                    disabled={!canNavigate}
+                    onClick={() => go(getPageForSurahStart(pinnedSurah, riwaya))}
+                    className={cn(
+                      "w-full rounded-md px-3 py-2.5 text-start text-sm font-medium text-[var(--color-primary)] transition-colors",
+                      "hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                      pinnedSurah >= startSurah && pinnedSurah <= endSurah && "bg-muted",
+                      !canNavigate && "cursor-not-allowed opacity-50",
+                    )}
+                    style={{ fontFamily: "var(--font-ui)" }}
+                  >
+                    {t("mushaf.navigator.courseSurah", { surah: getSurahName(pinnedSurah, loc) })}
+                  </button>
+                </div>
+              ) : null}
               <ul className="flex flex-col gap-0.5" role="listbox">
                 {surahs.map((s) => (
                   <li key={s.number}>
