@@ -813,6 +813,7 @@ mod tests {
             description_ar: None,
             description_en: None,
             sort_order: 0,
+            surah: None,
             created_at: utc("2026-11-01T00:00:00Z"),
             updated_at: utc("2026-11-01T00:00:00Z"),
         }

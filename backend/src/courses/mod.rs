@@ -16,11 +16,13 @@
 
 pub mod approval;
 pub mod emails;
+pub mod one_course;
 pub mod registration;
 pub mod requests;
 pub mod schedule;
 pub mod series;
 pub mod settings;
+pub mod surah;
 pub mod teaching;
 pub mod years;
 
@@ -66,6 +68,9 @@ pub struct Course {
     pub description_en: Option<String>,
     /// AF-046: first key of the open courses' order ([`OPEN_ORDER`]).
     pub sort_order: i32,
+    /// AF-049 (migration 100): the one سورة of the مقرر (1..114), or null for
+    /// a مقرر made by name only ([`mod@surah`]).
+    pub surah: Option<i16>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -79,7 +84,7 @@ pub const COURSE_COLUMNS: &str = "c.id, c.name_ar, c.name_en, c.academic_year, c
      c.default_capacity, c.default_duration_minutes, c.late_after_minutes, \
      c.attendance_reminder_after_minutes, c.attendance_notice_hour, c.teacher_attendance_edit_days, \
      c.attendance_certificate_percent, c.meet_min_presence_percent, c.published_at, c.archived_at, c.cloned_from_id, \
-     c.description_ar, c.description_en, c.sort_order, c.created_at, c.updated_at";
+     c.description_ar, c.description_en, c.sort_order, c.surah, c.created_at, c.updated_at";
 
 /// Where a course stands (study 4.2): never stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -533,6 +538,56 @@ pub fn default_series_name(course_name: &str, slot: Slot) -> String {
     format!("{course_name} · {day} {}", clock(slot.start_minute))
 }
 
+/// The name of a series whose course goes from `old_course` to `new_course`
+/// (the clone, AF-049 D8): the new course's default name when the series
+/// still carries the old course's default name; `None` for a name given by
+/// hand (it stays).
+pub fn series_name_after_rename(
+    series_name: &str,
+    old_course: &str,
+    new_course: &str,
+    slot: Slot,
+) -> Option<String> {
+    (series_name == default_series_name(old_course, slot))
+        .then(|| default_series_name(new_course, slot))
+}
+
+/// AF-049 (D8): after a course was renamed from `old_course` to `new_course`,
+/// every series of it that still carries the old default name takes the new
+/// one ([`series_name_after_rename`]). Returns how many were renamed.
+pub async fn rename_default_series(
+    conn: &mut sqlx::PgConnection,
+    course_id: Uuid,
+    old_course: &str,
+    new_course: &str,
+) -> Result<u64, sqlx::Error> {
+    let rows: Vec<(Uuid, String, i16, i16, i32)> = sqlx::query_as(
+        "SELECT id, name, series_weekday, series_start_minute, series_duration_minutes FROM rooms \
+         WHERE course_id = $1 AND series_weekday IS NOT NULL AND series_start_minute IS NOT NULL \
+         AND series_duration_minutes IS NOT NULL ORDER BY id FOR UPDATE",
+    )
+    .bind(course_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut renamed = 0;
+    for (id, name, weekday, start_minute, duration_minutes) in rows {
+        let slot = Slot {
+            weekday,
+            start_minute,
+            duration_minutes,
+        };
+        if let Some(new_name) = series_name_after_rename(&name, old_course, new_course, slot) {
+            sqlx::query("UPDATE rooms SET name = $2 WHERE id = $1")
+                .bind(id)
+                .bind(&new_name)
+                .execute(&mut *conn)
+                .await?;
+            renamed += 1;
+        }
+    }
+    Ok(renamed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -573,6 +628,7 @@ mod tests {
             description_ar: None,
             description_en: None,
             sort_order: 0,
+            surah: None,
             created_at: utc("2026-12-01T00:00:00Z"),
             updated_at: utc("2026-12-01T00:00:00Z"),
         }
@@ -693,5 +749,24 @@ mod tests {
     fn names() {
         let slot = Slot { weekday: 6, start_minute: 20 * 60 + 5, duration_minutes: 60 };
         assert_eq!(default_series_name("سورة مريم", slot), "سورة مريم · الأحد 20:05");
+    }
+
+    /// AF-049 (D8): a series that still carries the old course's default
+    /// name takes the new one; any other name stays.
+    #[test]
+    fn series_names_after_a_course_rename() {
+        let slot = Slot {
+            weekday: 6,
+            start_minute: 20 * 60 + 5,
+            duration_minutes: 60,
+        };
+        let after = |name: &str| series_name_after_rename(name, "سورة مريم", "سورة الملك", slot);
+        assert_eq!(
+            after("سورة مريم · الأحد 20:05").as_deref(),
+            Some("سورة الملك · الأحد 20:05")
+        );
+        assert_eq!(after("حلقة الفجر"), None);
+        // Another slot's default name is a name given by hand for this one.
+        assert_eq!(after("سورة مريم · السبت 20:05"), None);
     }
 }

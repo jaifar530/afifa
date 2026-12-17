@@ -362,3 +362,78 @@ pub fn surah_name(surah: i32, locale: &str) -> &'static str {
         _ => SURAH_NAMES_EN.get(idx).copied().unwrap_or(""),
     }
 }
+
+/// AF-049 (D6): is `c` a mark that the plain spelling drops? The harakat and
+/// the other combining marks U+064B..U+065F, the dagger alif U+0670 and the
+/// tatweel U+0640. Letters (hamza seats, alif madda, alif maqsura) stay.
+pub fn is_tashkeel(c: char) -> bool {
+    matches!(c, '\u{064B}'..='\u{065F}' | '\u{0670}' | '\u{0640}')
+}
+
+/// AF-049 (D6): the Arabic name of `surah` (1..114) without تشكيل, from the
+/// table above (the website's spelling) with [`is_tashkeel`] marks removed:
+/// «المُلك» → «الملك», «يسٓ» → «يس», «الرَّحمٰن» → «الرحمن». One spelling fix
+/// over the table: 42 is written there «الشُّوري» with a final yā'; the مصحف
+/// writes «الشورى» (alif maqsura), so the plain name is «الشورى». `None`
+/// outside 1..114.
+pub fn surah_name_plain_ar(surah: i32) -> Option<String> {
+    if !(1..=114).contains(&surah) {
+        return None;
+    }
+    if surah == 42 {
+        return Some("الشورى".to_string());
+    }
+    Some(
+        SURAH_NAMES_AR[surah as usize]
+            .chars()
+            .filter(|c| !is_tashkeel(*c))
+            .collect(),
+    )
+}
+
+/// AF-049 (D4): the English name of `surah` (1..114), the website's `nameEn`
+/// spelling («Al-Mulk»). `None` outside 1..114.
+pub fn surah_name_en(surah: i32) -> Option<&'static str> {
+    if !(1..=114).contains(&surah) {
+        return None;
+    }
+    Some(SURAH_NAMES_EN[surah as usize])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_names_drop_marks_and_keep_letters() {
+        assert_eq!(surah_name_plain_ar(67).as_deref(), Some("الملك"));
+        assert_eq!(surah_name_plain_ar(1).as_deref(), Some("الفاتحة"));
+        assert_eq!(surah_name_plain_ar(3).as_deref(), Some("آل عمران"));
+        assert_eq!(surah_name_plain_ar(17).as_deref(), Some("الإسراء"));
+        assert_eq!(surah_name_plain_ar(20).as_deref(), Some("طه"));
+        assert_eq!(surah_name_plain_ar(36).as_deref(), Some("يس"));
+        assert_eq!(surah_name_plain_ar(38).as_deref(), Some("ص"));
+        assert_eq!(surah_name_plain_ar(50).as_deref(), Some("ق"));
+        assert_eq!(surah_name_plain_ar(55).as_deref(), Some("الرحمن"));
+        assert_eq!(surah_name_plain_ar(42).as_deref(), Some("الشورى"));
+        assert_eq!(surah_name_plain_ar(34).as_deref(), Some("سبإ"));
+        assert_eq!(surah_name_plain_ar(78).as_deref(), Some("النبإ"));
+        assert_eq!(surah_name_plain_ar(0), None);
+        assert_eq!(surah_name_plain_ar(115), None);
+        assert_eq!(surah_name_en(67), Some("Al-Mulk"));
+        assert_eq!(surah_name_en(0), None);
+        assert_eq!(surah_name_en(115), None);
+        for n in 1..=114 {
+            let plain = surah_name_plain_ar(n).unwrap();
+            assert!(!plain.is_empty(), "{n}");
+            assert!(!plain.chars().any(is_tashkeel), "{n}: {plain}");
+            assert!(
+                plain
+                    .chars()
+                    .all(|c| c == ' ' || ('\u{0621}'..='\u{064A}').contains(&c)),
+                "{n}: {plain}"
+            );
+            assert!(!surah_name_en(n).unwrap().is_empty(), "{n}");
+        }
+    }
+}

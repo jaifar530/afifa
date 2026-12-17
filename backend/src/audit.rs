@@ -120,10 +120,15 @@ pub enum Action {
     /// AF-046: a year's courses moved into another year and the year deleted:
     /// `{from_id, from_name, courses}` (target: the year kept).
     AcademicYearMerged,
+    /// AF-049: the سورة of a مقرر changed on its edit: `{surah: {from, to},
+    /// name_ar: {from, to}, series_renamed}` (D8: a derived name and the
+    /// default-named series follow). The clone's row carries `surah: {from,
+    /// to}` too.
+    CourseSurahChanged,
 }
 
 impl Action {
-    pub const ALL: [Action; 32] = [
+    pub const ALL: [Action; 33] = [
         Action::RoleChanged,
         Action::StaffInvited,
         Action::SettingChanged,
@@ -156,6 +161,7 @@ impl Action {
         Action::SeriesApprovedAll,
         Action::AcademicYearCopied,
         Action::AcademicYearMerged,
+        Action::CourseSurahChanged,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -192,6 +198,7 @@ impl Action {
             Action::SeriesApprovedAll => "series_approved_all",
             Action::AcademicYearCopied => "academic_year_copied",
             Action::AcademicYearMerged => "academic_year_merged",
+            Action::CourseSurahChanged => "course_surah_changed",
         }
     }
 

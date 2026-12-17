@@ -16,9 +16,14 @@
 //!   turned off: every pending or returned one, with one
 //!   `series_approved_all` audit row `{count}`).
 //!
-//! `courses.parallel` acts at once (`course_overlap` is skipped while on);
-//! the limit and the approval are enforced in `courses::teaching` and
-//! `courses::approval` (phase B2).
+//! `courses.parallel` acts at once (`course_overlap` and, AF-049,
+//! `year_has_course` are skipped while on); the limit and the approval are
+//! enforced in `courses::teaching` and `courses::approval` (phase B2).
+//!
+//! AF-049 (D19): turning `parallel_courses` off while a year holds two or
+//! more non-archived مقررات → `409 several_courses_in_year` with `years:
+//! [{id, name, courses: [name_ar, ...]}]`; nothing written. Checked under the
+//! courses' lock, so no مقرر is made in between.
 
 use axum::{extract::State, http::StatusCode, Json};
 use serde::Serialize;
@@ -30,6 +35,7 @@ use crate::api::AppState;
 use crate::app_settings;
 use crate::audit;
 use crate::authz::{self, Permission};
+use crate::courses::one_course;
 use crate::courses::settings::{
     self as cs, CourseSettings, PARALLEL_KEY, SERIES_APPROVAL_KEY, TEACHER_COURSE_LIMIT_KEY,
     TEACHER_COURSE_LIMIT_MAX, TEACHER_COURSE_LIMIT_MIN,
@@ -153,6 +159,14 @@ pub async fn put_course_settings(
         ));
     }
     let mut tx = state.db.begin().await?;
+    if changes.parallel_courses.is_some() {
+        // AF-049: the courses' lock first (as every course write takes it),
+        // so the check below and the course writes see one state.
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(crate::courses::COURSE_WRITE_LOCK)
+            .execute(&mut *tx)
+            .await?;
+    }
     // Serialises concurrent changes, so `from` is exact.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext('courses.settings'))")
         .execute(&mut *tx)
@@ -162,6 +176,13 @@ pub async fn put_course_settings(
         .parallel_courses
         .filter(|v| *v != before.parallel_courses)
     {
+        if !on {
+            // AF-049 (D19): not to "one" while a year holds several.
+            let years = one_course::years_with_several(&mut tx).await?;
+            if !years.is_empty() {
+                return Err(one_course::several_courses_in_year(&years));
+            }
+        }
         app_settings::set_bool(&mut *tx, PARALLEL_KEY, on, auth.id).await?;
         audit_change(
             &mut tx,
