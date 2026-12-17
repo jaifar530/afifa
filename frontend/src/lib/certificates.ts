@@ -187,6 +187,10 @@ export const PLACEHOLDER_KEYS = [
   "teacher_full_name",
   "teacher_name",
   "room_name",
+  // AF-049 A5 (B3, `requires: "course"`): the series' مقرر, its سورة and year.
+  "course_name",
+  "course_surah",
+  "academic_year",
   "achievement",
   "grade",
   "date_hijri",
@@ -199,6 +203,13 @@ export type PlaceholderKey = (typeof PLACEHOLDER_KEYS)[number];
 
 /** Placeholders that need a halaqah chosen when issuing. */
 export const ROOM_PLACEHOLDERS: readonly PlaceholderKey[] = ["teacher_full_name", "teacher_name", "room_name"];
+/**
+ * AF-049 A5: the مقرر's fields. Like the room's they need a halaqah (the
+ * server answers `room_required`, `reason: "template"`, without one); in a
+ * free halaqah they print empty, and `course_surah` is empty for a مقرر with
+ * no سورة.
+ */
+export const COURSE_PLACEHOLDERS: readonly PlaceholderKey[] = ["course_name", "course_surah", "academic_year"];
 /** Placeholders that hold a person's name (shrink is on by default for these blocks). */
 export const NAME_PLACEHOLDERS: readonly PlaceholderKey[] = [
   "student_full_name",
@@ -216,6 +227,10 @@ export const PLACEHOLDER_SAMPLES: Record<Exclude<PlaceholderKey, "date_hijri" | 
   teacher_full_name: "نورة بنت سيف الحارثية",
   teacher_name: "نورة الحارثية",
   room_name: "حلقة نور البيان",
+  // AF-049 A5: the server's builder samples (`sample_values`).
+  course_name: "مقرر سورة الملك",
+  course_surah: "سورة الملك",
+  academic_year: "1448هـ",
   achievement: "حفظ جزء عمّ",
   grade: "ممتاز",
   serial: SAMPLE_SERIAL,
@@ -261,10 +276,46 @@ export interface IssueNeeds {
 /** What the issue form must ask for, from the placeholder keys a template uses (plan section 4). */
 export function needsFromPlaceholders(used: readonly string[]): IssueNeeds {
   return {
-    room: used.some((k) => (ROOM_PLACEHOLDERS as readonly string[]).includes(k)),
+    room: used.some(
+      (k) => (ROOM_PLACEHOLDERS as readonly string[]).includes(k) || (COURSE_PLACEHOLDERS as readonly string[]).includes(k),
+    ),
     achievement: used.includes("achievement"),
     grade: used.includes("grade"),
   };
+}
+
+/** AF-049 A5: which of the مقرر's fields a template prints. */
+export interface CourseFieldsUse {
+  /** Any of «اسم المقرر», «سورة المقرر», «العام الدراسي». */
+  any: boolean;
+  /** «سورة المقرر». */
+  surah: boolean;
+  /** Only course fields need the halaqah (no room or أميرة field). */
+  only: boolean;
+}
+
+export function courseFieldsIn(used: readonly string[]): CourseFieldsUse {
+  const any = used.some((k) => (COURSE_PLACEHOLDERS as readonly string[]).includes(k));
+  return {
+    any,
+    surah: used.includes("course_surah"),
+    only: any && !used.some((k) => (ROOM_PLACEHOLDERS as readonly string[]).includes(k)),
+  };
+}
+
+/**
+ * AF-049 A5: what the issue page says of the مقرر's fields for the chosen
+ * series: `courseFieldsEmpty` in a free halaqah (no مقرر), `courseSurahEmpty`
+ * when the template prints the سورة and the مقرر has none, else nothing.
+ */
+export function courseFieldsNote(
+  use: CourseFieldsUse,
+  room: { course_id?: string | null; course_surah?: number | null } | null | undefined,
+): "courseFieldsEmpty" | "courseSurahEmpty" | null {
+  if (!use.any || !room) return null;
+  if (!room.course_id) return "courseFieldsEmpty";
+  if (use.surah && (room.course_surah == null || room.course_surah < 1 || room.course_surah > 114)) return "courseSurahEmpty";
+  return null;
 }
 
 export function docNeeds(doc: CertificateDoc): IssueNeeds {
@@ -646,6 +697,12 @@ export interface IssueCandidate {
   existing: { id: string; serial: string; issued_on: string; status: CertificateStatus }[];
   /** AF-024 phase D (D36): an attendance template in a course series. */
   attendance?: CandidateAttendance;
+  /**
+   * AF-049 A5 (B3): the الإنجاز the server writes when none is typed, for this
+   * template's kind and this series («حفظ سورة الملك», «مقرر سورة الملك»); null
+   * without a halaqah, in a free one, or in a مقرر with no سورة.
+   */
+  achievement_default?: string | null;
 }
 
 /** Confirmed حلقات only; `open_sessions` counts the series' open sheets. */

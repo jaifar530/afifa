@@ -31,8 +31,12 @@ import { getAvailableRiwayat, getSurahNameWithArabic } from "../../lib/quranServ
 import { riwayaBadgeClass } from "../../lib/riwayaUi";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { cn } from "@/lib/utils";
-import { useTeacherScopedStudents } from "../../data/rooms";
+import { useRoomsList, useTeacherScopedStudents } from "../../data/rooms";
+import { courseSurahOf, singleCourseSurah } from "../../lib/courseSurah";
 import { useDeleteRecitation, useRecitationsList, useRecitationsStats } from "../../data/recitations";
+import { useStudentProgress } from "../../data/users";
+import { courseRowsOf, focusOf, isOutsideCourse } from "../../lib/courseFocus";
+import { OutsideCourseMark } from "../../components/recitations/RecentRecitationsList";
 
 /** Align with SurahPicker + native date inputs (Radix trigger defaults include `sm:text-base`). */
 const FILTER_FIELD_CLASS =
@@ -66,6 +70,26 @@ export function RecitationsPage() {
   const ownRecordsOnly = !!user && !can(user, "students_list");
   const seesStudents = can(user, "students_list");
   const canAdd = can(user, "records_write");
+  // AF-049 (ST4, D13): a student's own rows of another سورة in her مقرر's
+  // series carry «خارج المقرر». One request (her progress, cached with her
+  // home), never one per row.
+  const ownProgressQuery = useStudentProgress(user?.id, ownRecordsOnly);
+  const courseRows = useMemo(
+    () => (ownRecordsOnly ? courseRowsOf(focusOf(ownProgressQuery.data)) : null),
+    [ownRecordsOnly, ownProgressQuery.data],
+  );
+  // AF-049 T8: «سورة المقرر فقط», one tap, when her series share one سورة:
+  // the أميرة's or the مشرفة's series in scope (the rooms list the recitation
+  // form reads, same key), the student's own مقرر. Several سور: no chip.
+  const seesAllRooms = can(user, "scope_all");
+  const scopeRoomsQuery = useRoomsList(seesAllRooms ? "admin-all" : `teacher:${user?.id ?? ""}`, undefined, {
+    enabled: !!user && !ownRecordsOnly,
+    staleTime: 60_000,
+  });
+  const courseSurah = ownRecordsOnly
+    ? courseSurahOf(focusOf(ownProgressQuery.data)?.surah)
+    : singleCourseSurah(scopeRoomsQuery.data ?? []);
+  const onlyCourseSurah = courseSurah != null && surahFilter === courseSurah;
 
   const activeFilterCount = useMemo(
     () =>
@@ -157,11 +181,21 @@ export function RecitationsPage() {
       {
         key: "surah",
         header: t("recitations.surah"),
-        render: (r: RecitationPublic) => (
-          <span style={{ fontFamily: "var(--font-quran)" }}>
-            {r.surah}. {getSurahNameWithArabic(r.surah, loc)}
-          </span>
-        ),
+        render: (r: RecitationPublic) => {
+          const surah = (
+            <span style={{ fontFamily: "var(--font-quran)" }}>
+              {r.surah}. {getSurahNameWithArabic(r.surah, loc)}
+            </span>
+          );
+          return isOutsideCourse(r, courseRows) ? (
+            <div className="flex flex-col items-start">
+              {surah}
+              <OutsideCourseMark />
+            </div>
+          ) : (
+            surah
+          );
+        },
       },
       {
         key: "ayah",
@@ -237,7 +271,7 @@ export function RecitationsPage() {
       },
     ];
     return base;
-  }, [t, ownRecordsOnly, loc, medium, canEditRow]);
+  }, [t, ownRecordsOnly, loc, medium, canEditRow, courseRows]);
 
   const deleteMutation = useDeleteRecitation(() => setDeleteRec(null));
 
@@ -338,6 +372,24 @@ export function RecitationsPage() {
             </span>
           </Button>
         </div>
+
+        {courseSurah != null ? (
+          <div className="mt-3 md:mb-4 md:mt-0">
+            <button
+              type="button"
+              aria-pressed={onlyCourseSurah}
+              data-testid="only-course-surah"
+              onClick={() => setSurahFilter(onlyCourseSurah ? "" : courseSurah)}
+              className={`inline-flex min-h-9 items-center rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                onlyCourseSurah
+                  ? "bg-[var(--color-primary)] text-white"
+                  : "border border-[var(--color-primary)]/30 bg-[var(--color-primary)]/5 text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10"
+              }`}
+            >
+              {t("recitations.onlyCourseSurah")}
+            </button>
+          </div>
+        ) : null}
 
         <FilterSheet
           open={filterSheetOpen}

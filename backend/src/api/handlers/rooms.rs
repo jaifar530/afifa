@@ -514,7 +514,7 @@ pub async fn list_rooms(
                  e_my.status AS my_status, \
                  r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-                 r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+                 r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, (SELECT c.surah FROM courses c WHERE c.id = r.course_id) AS course_surah, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
                  FROM rooms r \
                  INNER JOIN users u ON u.id = r.teacher_id \
                  LEFT JOIN enrollments e_my ON e_my.room_id = r.id AND e_my.student_id = ",
@@ -533,7 +533,7 @@ pub async fn list_rooms(
              CAST(NULL AS TEXT) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+             r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, (SELECT c.surah FROM courses c WHERE c.id = r.course_id) AS course_surah, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE 1=1",
@@ -594,7 +594,7 @@ pub async fn get_room(
              (SELECT e.status FROM enrollments e WHERE e.room_id = r.id AND e.student_id = $2 LIMIT 1) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+             r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, (SELECT c.surah FROM courses c WHERE c.id = r.course_id) AS course_surah, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE r.id = $1",
@@ -613,7 +613,7 @@ pub async fn get_room(
              CAST(NULL AS TEXT) AS my_status, \
              r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-             r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+             r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, (SELECT c.surah FROM courses c WHERE c.id = r.course_id) AS course_surah, r.delivery_mode, r.series_state, r.join_code, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
              FROM rooms r \
              INNER JOIN users u ON u.id = r.teacher_id \
              WHERE r.id = $1",
@@ -792,7 +792,7 @@ pub async fn create_room(
          CAST(NULL AS TEXT) AS my_status, \
          r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-         r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+         r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, (SELECT c.surah FROM courses c WHERE c.id = r.course_id) AS course_surah, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
          FROM rooms r \
          INNER JOIN users u ON u.id = r.teacher_id \
          WHERE r.id = $1",
@@ -833,7 +833,7 @@ pub async fn update_room(
          CAST(NULL AS TEXT) AS my_status, \
          r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-         r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+         r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, (SELECT c.surah FROM courses c WHERE c.id = r.course_id) AS course_surah, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
          FROM rooms r \
          INNER JOIN users u ON u.id = r.teacher_id \
          WHERE r.id = $1",
@@ -1018,7 +1018,7 @@ pub async fn update_room(
          CAST(NULL AS TEXT) AS my_status, \
          r.description, r.enrollment_deadline_at, r.setup_completed_at, \
              COALESCE((SELECT COUNT(*)::bigint FROM sessions s WHERE s.room_id = r.id AND s.status = 'completed'), 0) AS completed_sessions_count, \
-         r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
+         r.timezone, r.venue, r.website_listed, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, (SELECT c.surah FROM courses c WHERE c.id = r.course_id) AS course_surah, r.delivery_mode, r.series_state, \n             (SELECT p.name_ar FROM places p WHERE p.id = r.place_id) AS place_name \
          FROM rooms r \
          INNER JOIN users u ON u.id = r.teacher_id \
          WHERE r.id = $1",
@@ -1355,6 +1355,14 @@ pub struct StudentMemoryRow {
     pub last_stop: Option<StudentMemoryLastStop>,
     pub recurring_error: Option<String>,
     pub next_target: Option<StudentMemoryNextTarget>,
+    /// AF-049 phase B3 (S2): in a course series whose مقرر has a سورة, the
+    /// highest آية of that سورة her graded or completed recitations in the
+    /// مقرر's series cover (D12; the viewer's record scope, as
+    /// `course_focus`); null while nothing is counted, and outside such a
+    /// series.
+    pub surah_furthest_ayah: Option<i32>,
+    /// The آيات of that سورة; null outside a course series with a سورة.
+    pub surah_ayahs_total: Option<i32>,
 }
 
 #[derive(FromRow)]
@@ -1377,13 +1385,13 @@ pub async fn student_memory(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<StudentMemoryRow>>, StatusCode> {
-    let teacher_id: Option<Uuid> =
-        sqlx::query_scalar("SELECT teacher_id FROM rooms WHERE id = $1")
+    let room: Option<(Uuid, Option<Uuid>)> =
+        sqlx::query_as("SELECT teacher_id, course_id FROM rooms WHERE id = $1")
             .bind(id)
             .fetch_optional(&state.db)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let teacher_id = teacher_id.ok_or(StatusCode::NOT_FOUND)?;
+    let (teacher_id, course_id) = room.ok_or(StatusCode::NOT_FOUND)?;
     // Her supervisor sees it too (phase 4); 404 outside a supervisor's scope.
     authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsView, teacher_id)
         .await
@@ -1436,9 +1444,21 @@ pub async fn student_memory(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
+    // AF-049 phase B3 (S2): her place in the سورة of this series' مقرر.
+    let progress = match course_id {
+        Some(course) => {
+            let pairs: Vec<(Uuid, Uuid)> = rows.iter().map(|r| (r.student_id, course)).collect();
+            crate::courses::focus::progress_of(&state.db, auth.actor(), &pairs)
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        }
+        None => Default::default(),
+    };
+
     let out = rows
         .into_iter()
         .map(|r| {
+            let surah = course_id.and_then(|c| progress.get(&(r.student_id, c)));
             let last_stop = match (r.last_stop_surah, r.last_stop_ayah_end, r.last_stop_at) {
                 (Some(surah), Some(ayah_end), Some(at)) => Some(StudentMemoryLastStop {
                     surah,
@@ -1469,6 +1489,8 @@ pub async fn student_memory(
                 last_stop,
                 recurring_error: r.recurring_error,
                 next_target,
+                surah_furthest_ayah: surah.and_then(|p| p.coverage.furthest),
+                surah_ayahs_total: surah.map(|p| p.ayahs_total),
             }
         })
         .collect();

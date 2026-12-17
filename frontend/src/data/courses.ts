@@ -7,12 +7,15 @@
 // AF-046: several مقررات in one academic year. Every signed-in user:
 // `/api/courses/open`. Staff: `/api/admin/academic-years*` (list, create,
 // rename, merge, copy, archive) and `/api/admin/course-settings`.
+// AF-049: the سورة of a مقرر (`surah`, `ayahs_total`), the one-مقرر mode
+// (D18), the derived names and the titles «مقرر سورة الملك» (D4, D5).
 
 import axios from "axios";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { courseKeys, roomKeys, sessionKeys, supervisionKeys } from "../lib/queryKeys";
 import { useApiMutation } from "../lib/useApiMutation";
+import surahsJson from "./quran/surahs.json";
 
 export type CourseState = "draft" | "preparing" | "registration" | "running" | "finished" | "archived";
 
@@ -41,6 +44,39 @@ export interface CourseTotals {
   requests_total?: number;
   /** AF-046 (B2): series of this مقرر waiting for the مشرفة's approval. */
   series_pending_approval?: number;
+  /** AF-049 A4 (B3): students with an approved seat in the مقرر (distinct, any
+   * of its series). Null when the مقرر has no سورة; absent from an older server. */
+  surah_students?: number | null;
+  /** AF-049 A4: of those, the ones whose covered آيات equal the سورة's. */
+  surah_done?: number | null;
+  /** AF-049 A4: mean of each student's covered / total, whole percent; null with no student. */
+  surah_average_percent?: number | null;
+}
+
+/** AF-049 A4: the مقرر's figures in its سورة, read safely. */
+export interface SurahFigures {
+  students: number;
+  done: number;
+  /** Whole percent, or null when the server gives none. */
+  average: number | null;
+}
+
+/**
+ * A4: «أتممن السورة» and «متوسط التقدّم في السورة» from a مقرر's totals, or
+ * null when there is nothing to show: no سورة (the keys are null), an older
+ * server (absent), or no student seated yet (no «٠ من ٠»).
+ */
+export function surahFiguresOf(totals: CourseTotals | null | undefined): SurahFigures | null {
+  const students = totals?.surah_students;
+  const done = totals?.surah_done;
+  if (typeof students !== "number" || !Number.isInteger(students) || students <= 0) return null;
+  if (typeof done !== "number" || !Number.isInteger(done) || done < 0) return null;
+  const avg = totals?.surah_average_percent;
+  return {
+    students,
+    done: Math.min(done, students),
+    average: typeof avg === "number" && Number.isFinite(avg) ? Math.min(100, Math.max(0, Math.round(avg))) : null,
+  };
 }
 
 export interface Course {
@@ -77,6 +113,10 @@ export interface Course {
   last_day_to_add: string;
   breaks: CourseBreak[];
   totals?: CourseTotals;
+  /** AF-049 (D1, D15): the مقرر's سورة (1..114) and its آيات (حفص); null when it
+   * has none, absent from an older server. */
+  surah?: number | null;
+  ayahs_total?: number | null;
 }
 
 export interface CurrentCourse {
@@ -85,8 +125,13 @@ export interface CurrentCourse {
 }
 
 export interface CourseInput {
-  name_ar: string;
+  /** AF-049: optional with a `surah` (the server derives the names, D4);
+   * on an update a blank one with a سورة asks for the derived names. */
+  name_ar?: string;
   name_en?: string | null;
+  /** AF-049: 1..114; on an update `null` clears it, absent keeps it. */
+  surah?: number | null;
+  timezone?: string;
   /** The year's name; AF-046 sends `academic_year_id` as well (the server
    * still matches a name by its key for older clients). */
   academic_year?: string;
@@ -102,7 +147,15 @@ export interface CourseInput {
   default_duration_minutes?: number;
   /** AF-035 (0..100, default 50). */
   meet_min_presence_percent?: number;
+  /** AF-049 (SM4, M25): the five attendance values (server ranges). */
+  late_after_minutes?: number;
+  attendance_reminder_after_minutes?: number;
+  attendance_notice_hour?: number;
+  teacher_attendance_edit_days?: number;
+  attendance_certificate_percent?: number;
   breaks?: CourseBreak[];
+  /** Clone only (AF-046): copy the source's confirmed series as drafts (default true). */
+  copy_series?: boolean;
 }
 
 /** A source series the clone skipped (`teacher_not_teaching`), copied with
@@ -387,6 +440,12 @@ const ERROR_CODES = new Set([
   "invalid_description",
   "same_year",
   "year_not_found",
+  // AF-049: the سورة of a مقرر and one مقرر a year.
+  "year_has_course",
+  "surah_required",
+  "invalid_surah",
+  // AF-049 W2: the setting turned to one while a year holds two (D19).
+  "several_courses_in_year",
 ]);
 
 /** The code of an API refusal (`{"error": code, "code": code, …}`), else null. */
@@ -424,7 +483,27 @@ export function courseErrorText(
   const count = data.count;
   if (key.endsWith(".two_seats_in_year") && typeof count === "number")
     return `${t(key)} ${t("courses.years.twoSeatsCount", { n: count })}`;
+  // AF-049 W2 (D19): the years that hold two and their مقررات, from `years`.
+  if (key.endsWith(".several_courses_in_year")) {
+    const years = severalYearsList(t, data.years);
+    if (years) return t("courses.settings.severalRefused", { years });
+  }
   return t(key);
+}
+
+/** «في العام ١٤٤٨هـ أكثر من مقرر (سورة مريم، سورة الحج)» per year of a
+ * `several_courses_in_year` refusal (`years: [{id, name, courses: [name_ar]}]`),
+ * joined by «؛ »; null when the answer carries no usable list. */
+function severalYearsList(t: (key: string, opts?: Record<string, unknown>) => string, years: unknown): string | null {
+  if (!Array.isArray(years)) return null;
+  const parts = years.flatMap((y) => {
+    if (!y || typeof y !== "object") return [];
+    const { name, courses } = y as { name?: unknown; courses?: unknown };
+    if (typeof name !== "string" || !name) return [];
+    const names = Array.isArray(courses) ? courses.filter((c): c is string => typeof c === "string" && c.length > 0) : [];
+    return [t("courses.settings.severalYear", { year: name, courses: names.length > 0 ? names.join("، ") : "—" })];
+  });
+  return parts.length > 0 ? parts.join("؛ ") : null;
 }
 
 /**
@@ -779,6 +858,9 @@ export interface OpenCourse {
   /** Phase R (plan M8a), a student: the earlier year she studied the مقرر this
    * one was copied from, else null. */
   earlier_year?: string | null;
+  /** AF-049: the مقرر's سورة and its آيات (null without one). */
+  surah?: number | null;
+  ayahs_total?: number | null;
 }
 
 export interface OpenCourses {
@@ -1021,4 +1103,180 @@ export function useSaveCourseSettings(onSuccess?: (r: CourseSettingsResult) => v
     onSuccess: (r) => onSuccess?.(r),
     onError: (m, e) => onError?.(m, e),
   });
+}
+
+// ─── AF-049: the مقرر is one سورة ─────────────────────────────────────────
+
+/** The server's create defaults (`handlers/courses.rs`, the `COALESCE`s of
+ * the insert), in the wizard's order. */
+export const COURSE_DEFAULTS = {
+  default_capacity: 15,
+  default_duration_minutes: 60,
+  late_after_minutes: 10,
+  attendance_reminder_after_minutes: 60,
+  attendance_notice_hour: 8,
+  teacher_attendance_edit_days: 7,
+  attendance_certificate_percent: 75,
+  meet_min_presence_percent: 50,
+} as const;
+
+export type CourseValueKey = keyof typeof COURSE_DEFAULTS;
+
+/** The server's bounds for each value (`check_numbers`), and the display order. */
+export const COURSE_VALUE_RANGES: Record<CourseValueKey | "sort_order", readonly [number, number]> = {
+  default_capacity: [1, 500],
+  default_duration_minutes: [10, 300],
+  late_after_minutes: [0, 120],
+  attendance_reminder_after_minutes: [0, 1440],
+  attendance_notice_hour: [0, 23],
+  teacher_attendance_edit_days: [0, 365],
+  attendance_certificate_percent: [0, 100],
+  meet_min_presence_percent: [0, 100],
+  sort_order: [-9999, 9999],
+};
+
+/** A whole number inside `[lo, hi]` typed in a box (Arabic-Indic digits too), else null. */
+export function parseWhole(raw: string, [lo, hi]: readonly [number, number]): number | null {
+  const v = raw.trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+  if (!/^-?\d{1,5}$/.test(v)) return null;
+  const n = Number(v);
+  return n >= lo && n <= hi ? n : null;
+}
+
+/**
+ * D18: the one-مقرر layout is used when the setting is one (`parallel` is
+ * exactly `false`) **and** no academic year among `courses` holds two
+ * non-archived مقررات. An unknown setting (still loading, an error, an older
+ * server) gives the AF-046 layout, which hides nothing.
+ */
+export function isOneCourseMode(
+  parallel: boolean | null | undefined,
+  courses: readonly {
+    academic_year: string;
+    academic_year_id?: string | null;
+    state?: CourseState;
+    archived_at?: string | null;
+  }[],
+): boolean {
+  if (parallel !== false) return false;
+  const seen = new Set<string>();
+  for (const c of courses) {
+    if (c.state === "archived" || c.archived_at) continue;
+    const year = c.academic_year_id || `name:${yearKey(c.academic_year)}`;
+    if (seen.has(year)) return false;
+    seen.add(year);
+  }
+  return true;
+}
+
+const SURAHS = surahsJson as { number: number; nameAr: string; nameEn: string; totalAyahs: number }[];
+
+/** Tashkeel (U+064B..U+065F), the superscript alef (U+0670) and tatweel, as
+ * the server strips them for the derived names (D6). */
+const TASHKEEL = /[\u064B-\u065F\u0670\u0640]/g;
+
+/** A valid سورة number 1..114, else null. */
+export function surahNumberOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 114 ? value : null;
+}
+
+/**
+ * The سورة's name as the derived مقرر names write it: Arabic without تشكيل
+ * («الملك»; 42 is «الشورى», as the server writes it), English as the
+ * website's table ("Al-Mulk"). Empty for an invalid number.
+ */
+export function surahPlainName(surah: number, locale: string): string {
+  const s = surahNumberOf(surah) ? SURAHS[surah - 1] : undefined;
+  if (!s) return "";
+  if (!locale.startsWith("ar")) return s.nameEn;
+  if (surah === 42) return "الشورى";
+  return s.nameAr.replace(TASHKEEL, "");
+}
+
+/** آيات of a سورة (حفص, the website's table), else null. */
+export function surahAyahs(surah: number | null | undefined): number | null {
+  const n = surahNumberOf(surah);
+  return n ? (SURAHS[n - 1]?.totalAyahs ?? null) : null;
+}
+
+/** D4: the stored Arabic name the server derives from a سورة («سورة الملك»). */
+export function derivedCourseNameAr(surah: number): string {
+  return `سورة ${surahPlainName(surah, "ar")}`;
+}
+
+/** D4: the stored English name the server derives ("Surah Al-Mulk"). */
+export function derivedCourseNameEn(surah: number): string {
+  return `Surah ${surahPlainName(surah, "en")}`;
+}
+
+/** Does the مقرر carry the derived name of its سورة (not a custom one)? */
+export function hasDerivedName(c: { name_ar: string; surah?: number | null }): boolean {
+  const s = surahNumberOf(c.surah);
+  return s !== null && c.name_ar === derivedCourseNameAr(s);
+}
+
+type T = (key: string, opts?: Record<string, unknown>) => string;
+
+/**
+ * D5: a مقرر standing alone: «مقرر سورة الملك» / "Surah Al-Mulk course"
+ * (`courses.courseTitle`) when it carries the derived name of its سورة. A
+ * custom name, or a مقرر with no سورة, is shown as stored (no «مقرر مقرر …»).
+ */
+export function courseTitle(
+  t: T,
+  c: { name_ar: string; name_en?: string | null; surah?: number | null },
+  locale = "ar",
+): string {
+  const name = derivedTitleName(c, locale);
+  return name === null ? courseName(c, locale) : t("courses.courseTitle", { course: name });
+}
+
+/** `courseTitle` with the year: «مقرر سورة الملك · ١٤٤٨» (`courses.courseTitleWithYear`);
+ * a custom or name-only مقرر: «<name> · <year>», as before AF-049. */
+export function courseTitleWithYear(
+  t: T,
+  c: { name_ar: string; name_en?: string | null; surah?: number | null; academic_year: string },
+  locale = "ar",
+): string {
+  const name = derivedTitleName(c, locale);
+  return name === null
+    ? `${courseName(c, locale)} · ${c.academic_year}`
+    : t("courses.courseTitleWithYear", { course: name, year: c.academic_year });
+}
+
+/** The name the title wraps, or null when the stored name is shown as is. */
+function derivedTitleName(c: { name_ar: string; name_en?: string | null; surah?: number | null }, locale: string): string | null {
+  if (!hasDerivedName(c)) return null;
+  const s = c.surah as number;
+  if (locale.startsWith("ar")) return c.name_ar;
+  const en = c.name_en?.trim();
+  if (!en || en === derivedCourseNameEn(s)) return derivedCourseNameEn(s);
+  return null;
+}
+
+/** The title of a would-be مقرر of `surah` (the wizard's «سيظهر باسم»). */
+export function surahCourseTitle(t: T, surah: number, locale = "ar"): string {
+  return courseTitle(t, { name_ar: derivedCourseNameAr(surah), name_en: derivedCourseNameEn(surah), surah }, locale);
+}
+
+/**
+ * The next year's name when `name` is a number or a pair of numbers, keeping
+ * its digits (ASCII, Arabic-Indic or Persian) and what surrounds them:
+ * «١٤٤٨» → «١٤٤٩», «1448هـ» → «1449هـ», «2026/2027» → «2027/2028». Else null.
+ */
+export function suggestNextYearName(name: string): string | null {
+  const v = name.trim();
+  const num = "([0-9]+|[٠-٩]+|[۰-۹]+)";
+  const tail = "(\\s*(?:هـ|ه)?)";
+  const pair = new RegExp(`^${num}(\\s*[/\\-–—]\\s*)${num}${tail}$`, "u").exec(v);
+  if (pair) return `${bump(pair[1]!)}${pair[2]}${bump(pair[3]!)}${pair[4]}`;
+  const one = new RegExp(`^${num}${tail}$`, "u").exec(v);
+  return one ? `${bump(one[1]!)}${one[2]}` : null;
+}
+
+/** +1 on a run of digits of one script, in that script. */
+function bump(digits: string): string {
+  const zero = /[٠-٩]/.test(digits) ? 0x0660 : /[۰-۹]/.test(digits) ? 0x06f0 : 0x30;
+  const value = [...digits].reduce((n, d) => n * 10n + BigInt(d.charCodeAt(0) - zero), 0n) + 1n;
+  return [...value.toString()].map((d) => String.fromCharCode(zero + Number(d))).join("");
 }

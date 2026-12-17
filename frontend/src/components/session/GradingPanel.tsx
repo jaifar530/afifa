@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, X } from "lucide-react";
 import type { RecitationGrade, RecitationPublic } from "../../types";
@@ -9,11 +9,23 @@ import type { SessionParticipant } from "../../hooks/useSessionState";
 import {
   getAllSurahs,
   getSurahAyahCount,
+  getSurahName,
   getSurahNameWithArabic,
 } from "../../lib/quranService";
 import type { Riwaya } from "../../lib/quranService";
 import { cn } from "@/lib/utils";
-import { FormSelect } from "@/components/ui/select";
+import {
+  FormSelect,
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { courseSurahOf, defaultSurahFor } from "../../lib/courseSurah";
 import { GradeBadge } from "../recitations/GradeBadge";
 import {
   useCompletePlanRecitation,
@@ -53,6 +65,130 @@ export interface GradingPanelProps {
   openAnnotationsCount?: number;
   onDismiss?: () => void;
   className?: string;
+  /**
+   * AF-049 (T1): the حلقة's مقرر سورة. It replaces the fallback to سورة 1 (a
+   * highlighted range or the current آية still wins) and is pinned first in
+   * the سورة lists.
+   */
+  courseSurah?: number | null;
+}
+
+/** AF-049: the second copy of the pinned سورة in «كل السور» (Radix needs distinct values). */
+const ALL_GROUP_PREFIX = "all:";
+
+function CourseMark() {
+  const { t } = useTranslation();
+  return (
+    <span className="ms-1.5 rounded-full bg-[var(--color-primary)]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-primary)]">
+      {t("recitations.courseSurahMark")}
+    </span>
+  );
+}
+
+/**
+ * The grading panel's سورة drop-down (plan C4). Without a مقرر سورة it is the
+ * same select as before AF-049; with one it starts with the group «سورة المقرر»
+ * and then «كل السور» (the pinned سورة stays there too).
+ */
+function GradingSurahSelect({
+  value,
+  onChange,
+  pinned,
+  options,
+  dir,
+  ariaLabel,
+  triggerClassName,
+  triggerStyle,
+}: {
+  value: number;
+  onChange: (surah: number) => void;
+  pinned: number | null;
+  options: { value: string; label: string }[];
+  dir: "rtl" | "ltr";
+  ariaLabel?: string;
+  triggerClassName: string;
+  triggerStyle: React.CSSProperties;
+}) {
+  const { t } = useTranslation();
+  if (pinned == null) {
+    return (
+      <FormSelect
+        value={String(value)}
+        onValueChange={(v) => onChange(Number(v))}
+        dir={dir}
+        aria-label={ariaLabel}
+        triggerClassName={triggerClassName}
+        triggerStyle={triggerStyle}
+        contentClassName="max-h-[min(22rem,70vh)]"
+        options={options}
+      />
+    );
+  }
+  const pinnedValue = String(pinned);
+  const pinnedOption = options.find((o) => o.value === pinnedValue);
+  const selectedLabel = options.find((o) => o.value === String(value))?.label ?? String(value);
+  return (
+    <Select
+      value={String(value)}
+      onValueChange={(v) => onChange(Number(v.startsWith(ALL_GROUP_PREFIX) ? v.slice(ALL_GROUP_PREFIX.length) : v))}
+      dir={dir}
+    >
+      <SelectTrigger aria-label={ariaLabel} className={triggerClassName} style={triggerStyle}>
+        <SelectValue>{selectedLabel}</SelectValue>
+      </SelectTrigger>
+      <SelectContent position="popper" className="max-h-[min(22rem,70vh)]">
+        <SelectGroup>
+          <SelectLabel>{t("recitations.courseSurah")}</SelectLabel>
+          <SelectItem value={pinnedValue} style={triggerStyle}>
+            {pinnedOption?.label ?? pinnedValue}
+            <CourseMark />
+          </SelectItem>
+        </SelectGroup>
+        <SelectSeparator />
+        <SelectGroup>
+          <SelectLabel>{t("recitations.allSurahs")}</SelectLabel>
+          {options.map((o) => (
+            <SelectItem
+              key={o.value}
+              value={o.value === pinnedValue ? `${ALL_GROUP_PREFIX}${o.value}` : o.value}
+              style={triggerStyle}
+            >
+              {o.label}
+              {o.value === pinnedValue ? <CourseMark /> : null}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** AF-049 (T1, T5): another سورة than the مقرر's is allowed; a quiet line says so. */
+function OutsideCourseLine({
+  surah,
+  pinned,
+  locale,
+  onBack,
+}: {
+  surah: number;
+  pinned: number | null;
+  locale: string;
+  onBack: () => void;
+}) {
+  const { t } = useTranslation();
+  if (pinned == null || surah === pinned) return null;
+  return (
+    <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-[var(--color-text-muted)]">
+      <p className="min-w-0">{t("recitations.outsideCourse", { surah: getSurahName(pinned, locale) })}</p>
+      <button
+        type="button"
+        className="font-semibold text-[var(--color-primary)] underline-offset-2 hover:underline"
+        onClick={onBack}
+      >
+        {t("recitations.backToCourseSurah")}
+      </button>
+    </div>
+  );
 }
 
 export function GradingPanel({
@@ -73,14 +209,17 @@ export function GradingPanel({
   openAnnotationsCount = 0,
   onDismiss,
   className,
+  courseSurah,
 }: GradingPanelProps) {
   const { t, i18n } = useTranslation();
   const isRtl = i18n.language === "ar";
   const riwayaTyped = riwaya as Riwaya;
+  const pinnedSurah = courseSurahOf(courseSurah);
   const [surah, setSurah] = useState(() => {
     if (highlightRange) return highlightRange.surah;
     if (currentAyah) return currentAyah.surah;
-    return 1;
+    // AF-049 (D11): the مقرر's سورة, else سورة 1 as before.
+    return defaultSurahFor(pinnedSurah);
   });
   const [ayahStart, setAyahStart] = useState(() => {
     if (highlightRange) return highlightRange.ayahStart;
@@ -96,11 +235,19 @@ export function GradingPanel({
   const [error, setError] = useState<string | null>(null);
   const [okFlash, setOkFlash] = useState(false);
   const [targetOpen, setTargetOpen] = useState(false);
-  const [targetSurah, setTargetSurah] = useState(1);
+  const [targetSurah, setTargetSurah] = useState(() => defaultSurahFor(pinnedSurah));
   const [targetAyahStart, setTargetAyahStart] = useState(1);
   const [targetAyahEnd, setTargetAyahEnd] = useState(1);
   const [targetOk, setTargetOk] = useState(false);
   const [lastGradedStudentId, setLastGradedStudentId] = useState<string | null>(null);
+  /** AF-049: she chose the سورة herself. */
+  const surahTouchedRef = useRef(false);
+
+  // AF-049: a مقرر سورة that arrives after mount replaces only the plain fallback.
+  useEffect(() => {
+    if (surahTouchedRef.current || highlightRange || currentAyah || gradingMode === "completePlan") return;
+    setSurah(defaultSurahFor(pinnedSurah));
+  }, [pinnedSurah]);
 
   useEffect(() => {
     if (gradingMode === "completePlan" && planToComplete) {
@@ -155,6 +302,24 @@ export function GradingPanel({
   const surahSelectStyle = { fontFamily: "var(--font-ui)", color: "var(--color-text)" } as const;
 
   const isCompletePlan = gradingMode === "completePlan" && planToComplete != null;
+
+  const changeSurah = (n: number) => {
+    if (n < 1 || n > 114) return;
+    setSurah(n);
+    const max = getSurahAyahCount(n, riwayaTyped);
+    const clamp = (x: number) => Math.max(1, Math.min(x, max));
+    setAyahStart((a) => clamp(a));
+    setAyahEnd((a) => clamp(a));
+  };
+
+  const changeTargetSurah = (n: number) => {
+    if (n < 1 || n > 114) return;
+    setTargetSurah(n);
+    const max = getSurahAyahCount(n, riwayaTyped);
+    const clamp = (x: number) => Math.max(1, Math.min(x, max));
+    setTargetAyahStart((a) => clamp(a));
+    setTargetAyahEnd((a) => clamp(a));
+  };
 
   const completePlanMutation = useCompletePlanRecitation(
     sessionId,
@@ -290,22 +455,17 @@ export function GradingPanel({
             <div className="mb-3 grid grid-cols-3 gap-2 text-xs items-end">
               <label className="col-span-1 flex min-w-0 flex-col gap-1.5">
                 <span className="leading-tight text-[var(--color-text-muted)]">{t("recitations.surah")}</span>
-                <FormSelect
-                  value={String(surah)}
-                  onValueChange={(v) => {
-                    const n = Number(v);
-                    if (n < 1 || n > 114) return;
-                    setSurah(n);
-                    const max = getSurahAyahCount(n, riwayaTyped);
-                    const clamp = (x: number) => Math.max(1, Math.min(x, max));
-                    setAyahStart((a) => clamp(a));
-                    setAyahEnd((a) => clamp(a));
+                <GradingSurahSelect
+                  value={surah}
+                  onChange={(n) => {
+                    surahTouchedRef.current = true;
+                    changeSurah(n);
                   }}
+                  pinned={pinnedSurah}
                   dir={isRtl ? "rtl" : "ltr"}
-                  aria-label={t("recitations.selectSurah")}
+                  ariaLabel={t("recitations.selectSurah")}
                   triggerClassName={surahSelectTriggerClass}
                   triggerStyle={surahSelectStyle}
-                  contentClassName="max-h-[min(22rem,70vh)]"
                   options={surahSelectOptions}
                 />
               </label>
@@ -330,6 +490,16 @@ export function GradingPanel({
                 />
               </label>
             </div>
+          ) : null}
+          {!isCompletePlan ? (
+            <OutsideCourseLine
+              surah={surah}
+              pinned={pinnedSurah}
+              locale={locale}
+              onBack={() => {
+                if (pinnedSurah != null) changeSurah(pinnedSurah);
+              }}
+            />
           ) : null}
 
           <div className="mb-3 flex flex-wrap gap-2">
@@ -378,21 +548,13 @@ export function GradingPanel({
                   <div className="grid grid-cols-3 gap-2 text-xs items-end">
                     <label className="col-span-1 flex min-w-0 flex-col gap-1">
                       <span className="text-[var(--color-text-muted)]">{t("recitations.surah")}</span>
-                      <FormSelect
-                        value={String(targetSurah)}
-                        onValueChange={(v) => {
-                          const n = Number(v);
-                          if (n < 1 || n > 114) return;
-                          setTargetSurah(n);
-                          const max = getSurahAyahCount(n, riwayaTyped);
-                          const clamp = (x: number) => Math.max(1, Math.min(x, max));
-                          setTargetAyahStart((a) => clamp(a));
-                          setTargetAyahEnd((a) => clamp(a));
-                        }}
+                      <GradingSurahSelect
+                        value={targetSurah}
+                        onChange={changeTargetSurah}
+                        pinned={pinnedSurah}
                         dir={isRtl ? "rtl" : "ltr"}
                         triggerClassName={surahSelectTriggerClass}
                         triggerStyle={surahSelectStyle}
-                        contentClassName="max-h-[min(22rem,70vh)]"
                         options={surahSelectOptions}
                       />
                     </label>
@@ -417,6 +579,14 @@ export function GradingPanel({
                       />
                     </label>
                   </div>
+                  <OutsideCourseLine
+                    surah={targetSurah}
+                    pinned={pinnedSurah}
+                    locale={locale}
+                    onBack={() => {
+                      if (pinnedSurah != null) changeTargetSurah(pinnedSurah);
+                    }}
+                  />
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"

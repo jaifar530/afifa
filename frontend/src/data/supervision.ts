@@ -120,6 +120,11 @@ export interface TeacherStudent {
   /** Percentage (0–100) over the completed sessions of this teacher's halaqat. */
   attendance_rate: number | null;
   last_recitation_at: string | null;
+  /** AF-049 S2 (B3): the furthest آية in the سورة of the مقرر of her seat in one
+   * of this أميرة's series (null while nothing is counted, or with no such مقرر). */
+  surah_furthest_ayah?: number | null;
+  /** AF-049 S2: that سورة's آيات; null when there is no such مقرر with a سورة. */
+  surah_ayahs_total?: number | null;
 }
 
 /** A teacher needs a look: no session in 14 days, or requests waiting. */

@@ -218,10 +218,12 @@ describe("مشرفة المنصة and the admin", () => {
         "series:locked",
         "registration:locked",
       ]);
+      // AF-049 (contract 7): no draft → the set-up wizard.
       expect(byId(r, "year_setup").action).toEqual({
         labelKey: "guidance.steps.staff.year.actionCreate",
-        to: "/admin/courses",
+        to: "/admin/courses/setup",
       });
+      expect(yearSetupHref(emptyFacts(role))).toBe("/admin/courses/setup");
       expect(byId(r, "team").action?.to).toBe("/users?invite=1");
     });
   }
@@ -233,7 +235,7 @@ describe("مشرفة المنصة and the admin", () => {
     expect(adminLinks).toEqual(["/admin/settings", "/admin/certificates", "/admin/roles", "/users?invite=1"]);
   });
 
-  it("a draft: open it and publish (the link the wizard will later take over)", () => {
+  it("a draft: open it and publish (AF-049: a draft keeps its page, not the wizard)", () => {
     const platform = { ...zeroPlatform(), courses_draft: 1, draft_course_id: "d1" };
     const f = emptyFacts("platform_staff", { platform });
     const r = steps("platform_staff", f);

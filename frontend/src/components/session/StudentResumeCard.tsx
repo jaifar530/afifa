@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import type { StudentMemoryRow } from "../../data/rooms";
 import { getSurahNameWithArabic } from "../../lib/quranService";
+import { surahProgressOf } from "../../lib/surahProgress";
 import { cn } from "@/lib/utils";
 
 export interface StudentResumeCardProps {
@@ -34,6 +35,17 @@ export function StudentResumeCard({ memory, locale, onDismiss, className }: Stud
           surah: getSurahNameWithArabic(memory.last_stop.surah, loc),
           ayah: memory.last_stop.ayah_end,
         })}
+      </span>,
+    );
+  }
+  // AF-049 S2: her furthest آية in the series' مقرر's سورة, beside the last stop.
+  const progress = surahProgressOf(memory);
+  if (progress) {
+    parts.push(
+      <span key="surah" data-testid="resume-surah-progress">
+        {progress.furthest === null
+          ? t("recitations.surahProgressNotStarted")
+          : t("recitations.surahProgressLine", { n: progress.furthest, total: progress.total })}
       </span>,
     );
   }

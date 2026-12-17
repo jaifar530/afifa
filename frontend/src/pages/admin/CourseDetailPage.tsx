@@ -8,6 +8,15 @@
 // AF-046 (build notes 1.8 W1): with several open مقررات the invitations start
 // on "choose" (the chosen ones first; «الكل» asks first), and the series
 // waiting for approval are counted when there are any.
+// AF-049: the title «مقرر سورة الملك · ١٤٤٨» (D5); the edit form in the
+// one-مقرر layout when `isOneCourseMode` says so (A1, D25); a مقرر with no
+// سورة says so and offers «اختاري السورة» (A2); under "one", «نسخ إلى سنة
+// جديدة» opens the wizard filled from this مقرر (no typed names, D4).
+// WZ2: until teaching starts, «ما التالي» heads the page: published or not,
+// the launch e-mail sent or not, how many أميرات added their series, the
+// registration dates, and the series to follow.
+// W6 (A4): with a سورة and seated students, «أتممن السورة» and «متوسط التقدّم
+// في السورة» from the totals.
 
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -19,12 +28,19 @@ import { CourseStateBadge } from "../../components/courses/CourseStateBadge";
 import { BreaksEditor, CourseForm, cleanBreaks, courseInputClass } from "../../components/courses/CourseForm";
 import { SeriesCard } from "../../components/courses/SeriesCard";
 import { SeriesForm } from "../../components/courses/SeriesForm";
+import { SurahLine } from "../../components/courses/setup/SurahField";
 import {
   courseDay,
   courseErrorKey,
+  courseTitleWithYear,
+  isOneCourseMode,
   mayArchive,
   severalOpen,
+  surahFiguresOf,
+  surahNumberOf,
   useAdminCourse,
+  useAdminCourses,
+  useCourseSettings,
   useOpenCourses,
   useCourseAction,
   useCourseSeries,
@@ -88,6 +104,9 @@ function Totals({ course }: { course: Course }) {
         ];
   const tile = "rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-3 shadow-sm";
   const pendingApproval = totals.series_pending_approval ?? 0;
+  // AF-049 A4: how far the seated students are in the مقرر's سورة (nothing
+  // without a سورة or before any student is seated).
+  const surah = surahFiguresOf(totals);
   return (
     <div className="space-y-3">
       {pendingApproval > 0 ? (
@@ -113,18 +132,39 @@ function Totals({ course }: { course: Course }) {
           ))}
         </div>
       ) : null}
+      {surah ? (
+        <div className="grid grid-cols-2 gap-3" data-testid="course-surah-figures">
+          <div className={tile} data-testid="figure-surah-done">
+            <p className="text-xs text-[var(--color-text-muted)]">{t("courses.totals.surahDone")}</p>
+            <p className="break-words text-xl font-semibold tabular-nums text-[var(--color-text)]">
+              {t("courses.totals.surahDoneValue", { done: surah.done, students: surah.students })}
+            </p>
+          </div>
+          <div className={tile} data-testid="figure-surah-average">
+            <p className="text-xs text-[var(--color-text-muted)]">{t("courses.totals.surahAverage")}</p>
+            <p className="break-words text-xl font-semibold tabular-nums text-[var(--color-text)]">
+              {surah.average == null ? "—" : t("courses.totals.surahAverageValue", { n: surah.average })}
+            </p>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-/** Phase E: «نسخ إلى سنة جديدة» — what the copy made and what needs a look. */
-function CloneSummary({ result }: { result: CloneResult }) {
+/** Phase E: «نسخ إلى سنة جديدة» — what the copy made and what needs a look.
+ * AF-049: the wizard's «ما التالي» shows only what needs a look (`notesOnly`). */
+export function CloneSummary({ result, notesOnly = false }: { result: CloneResult; notesOnly?: boolean }) {
   const { t } = useTranslation();
+  const changed = result.institution_changed ?? [];
+  if (notesOnly && result.skipped.length + result.needs_place.length + changed.length === 0) return null;
   return (
     <div className="rounded-xl border border-[#1B5E20]/30 bg-[#E8F5E9] p-3 text-sm text-[#1B5E20]" data-testid="clone-result" role="status">
-      <p className="font-semibold">
-        {t("courses.clone.done", { name: result.name_ar, year: result.academic_year, drafts: result.drafts })}
-      </p>
+      {notesOnly ? null : (
+        <p className="font-semibold">
+          {t("courses.clone.done", { name: result.name_ar, year: result.academic_year, drafts: result.drafts })}
+        </p>
+      )}
       {result.skipped.length > 0 ? (
         <div className="mt-2">
           <p>{t("courses.clone.skipped", { n: result.skipped.length })}</p>
@@ -161,11 +201,57 @@ function CloneSummary({ result }: { result: CloneResult }) {
           </ul>
         </div>
       ) : null}
-      <p className="mt-2">{t("courses.clone.next")}</p>
-      <Link className="mt-2 inline-block font-semibold underline underline-offset-2" to={`/admin/courses/${result.id}`}>
-        {t("courses.clone.open")}
-      </Link>
+      {notesOnly ? null : (
+        <>
+          <p className="mt-2">{t("courses.clone.next")}</p>
+          <Link className="mt-2 inline-block font-semibold underline underline-offset-2" to={`/admin/courses/${result.id}`}>
+            {t("courses.clone.open")}
+          </Link>
+        </>
+      )}
     </div>
+  );
+}
+
+/** WZ2: «ما التالي» until teaching starts (plan 5.1). */
+function NextSteps({ course }: { course: Course }) {
+  const { t } = useTranslation();
+  const { medium, mediumTime } = useLocaleDate();
+  const teachers = useCourseTeachers(course.id);
+  const list = teachers.data ?? [];
+  const invited = list.filter((x) => x.invite_count > 0).length;
+  const withSeries = list.filter((x) => x.confirmed_series + x.draft_series > 0).length;
+  const published = Boolean(course.published_at);
+  return (
+    <PageCard data-testid="course-next">
+      <h2 className="text-base font-semibold text-[var(--color-text)]">{t("courses.setup.steps.next")}</h2>
+      <ul className="mt-2 list-inside list-disc space-y-1.5 text-sm text-[var(--color-text)]">
+        <li className="break-words" data-testid="next-published">
+          {published ? t("courses.setup.next.published", { date: medium(courseDay(course.last_day_to_add)) }) : t("courses.setup.next.draft")}
+        </li>
+        {published && !teachers.isPending ? (
+          <li className="break-words" data-testid="next-invite">
+            {invited === 0 ? t("courses.setup.next.notInvited") : t("courses.setup.next.invited", { n: invited, total: list.length })}{" "}
+            <a className="font-semibold text-[var(--color-primary)] underline underline-offset-2" href="#course-teachers">
+              {t("courses.setup.next.toInvite")}
+            </a>
+          </li>
+        ) : null}
+        {published && list.length > 0 ? (
+          <li className="break-words" data-testid="next-series">
+            {t("courses.setup.next.series", { done: withSeries, total: list.length })}
+          </li>
+        ) : null}
+        <li className="break-words" data-testid="next-registration">
+          {t("courses.setup.done.registration", { opens: mediumTime(course.registration_opens_at), closes: mediumTime(course.registration_closes_at) })}
+        </li>
+        <li>
+          <Link className="font-semibold text-[var(--color-primary)] underline underline-offset-2" to="/supervision/series">
+            {t("courses.setup.done.follow")}
+          </Link>
+        </li>
+      </ul>
+    </PageCard>
   );
 }
 
@@ -316,7 +402,7 @@ function Teachers({ course }: { course: Course }) {
   }
 
   return (
-    <PageCard data-testid="course-teachers">
+    <PageCard data-testid="course-teachers" id="course-teachers">
       <h2 className="text-base font-semibold text-[var(--color-text)]">{t("courses.invite.title")}</h2>
       <p className="mt-1 text-sm text-[var(--color-text-muted)]">
         {published ? t("courses.invite.hint") : t("courses.invite.publishFirst")}
@@ -483,6 +569,12 @@ export function CourseDetailPage() {
   const action = useCourseAction(id ?? "", () => setMessage({ kind: "ok", text: t("courses.admin.saved") }), onError);
   const remove = useDeleteCourse(id ?? "", () => void navigate("/admin/courses"), onError);
   const backTo = { to: "/admin/courses", label: t("courses.nav.courses") };
+  // AF-049 (D18): the layout of the edit form; known once both answers are in
+  // (an error counts as known: the AF-046 layout).
+  const settings = useCourseSettings();
+  const allCourses = useAdminCourses();
+  const modeKnown = !settings.isPending && !allCourses.isPending;
+  const oneCourse = isOneCourseMode(settings.data?.parallel_courses, allCourses.data ?? []);
 
   if (query.isPending) {
     return (
@@ -511,7 +603,7 @@ export function CourseDetailPage() {
     <PageShell
       helpScreen="course"
       backTo={backTo}
-      title={`${course.name_ar} · ${course.academic_year}`}
+      title={courseTitleWithYear(t, course, i18n.language)}
       titleAside={<CourseStateBadge state={course.state} />}
       actions={
         <div className="flex flex-wrap gap-2">
@@ -525,7 +617,13 @@ export function CourseDetailPage() {
               {t("common.edit")}
             </Button>
           ) : null}
-          {!cloning ? (
+          {!cloning && modeKnown && oneCourse ? (
+            <Button asChild variant="outline">
+              <Link to={`/admin/courses/setup?from=${encodeURIComponent(course.id)}`} data-testid="clone-to-wizard">
+                {t("courses.clone.action")}
+              </Link>
+            </Button>
+          ) : !cloning && modeKnown ? (
             <Button
               type="button"
               variant="outline"
@@ -570,6 +668,7 @@ export function CourseDetailPage() {
       }
     >
       <Notice message={message} />
+      {["draft", "preparing", "registration"].includes(course.state) ? <NextSteps course={course} /> : null}
       {cloned ? <CloneSummary result={cloned} /> : null}
       {cloning ? (
         <PageCard data-testid="clone-form">
@@ -585,16 +684,37 @@ export function CourseDetailPage() {
           />
         </PageCard>
       ) : null}
+      {!readOnly && !editing && surahNumberOf(course.surah) === null ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+          data-testid="no-surah"
+        >
+          <p className="font-medium">{t("courses.admin.noSurah")}</p>
+          <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>
+            {t("courses.admin.chooseSurah")}
+          </Button>
+        </div>
+      ) : null}
       {!readOnly ? null : (
         <p className="rounded-xl bg-gray-50 p-3 text-sm text-[var(--color-text-muted)]" role="note" data-testid="read-only-note">
           {course.state === "archived" ? t("courses.admin.archivedNote") : t("courses.admin.finishedNote")}
         </p>
       )}
       <PageCard>
-        {editing ? (
-          <CourseForm course={course} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
+        {editing && !modeKnown ? (
+          <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>
+        ) : editing ? (
+          <CourseForm course={course} oneCourse={oneCourse} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
         ) : (
           <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+            {surahNumberOf(course.surah) !== null ? (
+              <div data-testid="course-surah">
+                <dt className="text-[var(--color-text-muted)]">{t("courses.fields.surah")}</dt>
+                <dd>
+                  <SurahLine surah={course.surah as number} />
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt className="text-[var(--color-text-muted)]">{t("courses.fields.registration")}</dt>
               <dd>
@@ -623,6 +743,18 @@ export function CourseDetailPage() {
                 {t("courses.fields.defaultsValue", {
                   capacity: course.default_capacity,
                   minutes: course.default_duration_minutes,
+                })}
+              </dd>
+            </div>
+            <div data-testid="course-values">
+              <dt className="text-[var(--color-text-muted)]">{t("courses.fields.attendanceValues")}</dt>
+              <dd className="break-words">
+                {t("courses.fields.valuesValue", {
+                  late: course.late_after_minutes,
+                  reminder: course.attendance_reminder_after_minutes,
+                  hour: course.attendance_notice_hour,
+                  days: course.teacher_attendance_edit_days,
+                  percent: course.attendance_certificate_percent,
                 })}
               </dd>
             </div>

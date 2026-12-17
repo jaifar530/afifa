@@ -273,7 +273,8 @@ describe("«إعدادات المقررات» (AF-046)", () => {
   });
 
   it("platform staff: parallel is read-only and never sent; a limit out of 1..10 is refused before sending", async () => {
-    settings = { parallel_courses: false, teacher_course_limit: 1, series_approval: false, can_change_parallel: false };
+    // AF-049 (D25, M20): the limit shows under "several" only, so the stored setting is several here.
+    settings = { parallel_courses: true, teacher_course_limit: 1, series_approval: false, can_change_parallel: false };
     useAuthStore.setState({ user: staff });
     renderPage();
     const card = await screen.findByTestId("course-settings");
@@ -319,7 +320,8 @@ describe("«إعدادات المقررات» (AF-046)", () => {
   });
 
   it("a save that does not turn approval off says only saved (the server answers approved_now: 0)", async () => {
-    settings = { parallel_courses: false, teacher_course_limit: 1, series_approval: false, can_change_parallel: false };
+    // AF-049 (D25, M20): the limit shows under "several" only.
+    settings = { parallel_courses: true, teacher_course_limit: 1, series_approval: false, can_change_parallel: false };
     useAuthStore.setState({ user: staff });
     put.mockResolvedValueOnce({ data: { ...settings, teacher_course_limit: 2, approved_now: 0 } });
     renderPage();
@@ -332,7 +334,8 @@ describe("«إعدادات المقررات» (AF-046)", () => {
   });
 
   it("without operations_settings the card is read-only with no save button", async () => {
-    settings = { parallel_courses: false, teacher_course_limit: 1, series_approval: false, can_change_parallel: false };
+    // AF-049 (D25, M20): the limit shows under "several" only.
+    settings = { parallel_courses: true, teacher_course_limit: 1, series_approval: false, can_change_parallel: false };
     useAuthStore.setState({ user: { id: "x", role: "supervisor", permissions: ["courses_manage"] } as unknown as User });
     renderPage();
     const card = await screen.findByTestId("course-settings");

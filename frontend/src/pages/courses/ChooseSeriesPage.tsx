@@ -18,6 +18,17 @@
 // «الانتقال إلى هذا المقرر» (both windows open, `can_move_here`) behind a
 // confirmation naming both, else a line that her مشرفة moves her. With one open
 // مقرر (or an answer without a list) the page is today's, unchanged.
+// AF-049 W2 (SM3: M2, M3, M6; ST3): plainer texts for one مقرر a year; under
+// one مقرر a year (`isOneCourseMode` on the open list) the one-مقرر card reads
+// «مقرر سورة الملك · عدد آياتها ٣٠» with the description from the open list
+// (the series-choice answer carries none).
+// AF-049 W5 (SM5, plan 4.2, M4): under one مقرر a year with two open (next
+// year's published while this year's still teaches) there is no «اختاري
+// المقرر» step: she lands on the مقرر the server picks (B2: her seat's, else
+// the one in registration, else the next to open), the card names its year,
+// and one line links to the other year while she may still register there.
+// `?course=` of an open مقرر shows that one the same way. Under several the
+// AF-046 step is unchanged.
 
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -29,6 +40,7 @@ import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Modal } from "../../components/ui/Modal";
 import { BackLink } from "../../components/navigation/BackLink";
+import { OneCourseTitle } from "../../components/courses/OneCourseTitle";
 import {
   WEEKDAY_KEYS,
   WEEKDAY_ORDER,
@@ -36,6 +48,8 @@ import {
   courseDay,
   courseDescription,
   courseName,
+  courseTitle,
+  isOneCourseMode,
   severalOpen,
   useOpenCourses,
   type OpenCourse,
@@ -59,6 +73,7 @@ import { seriesSlotText } from "../../lib/seriesSlot";
 import { useAuthStore } from "../../stores/authStore";
 import { CopyJoinLinkButton } from "../../components/join/JoinLinkCard";
 import { joinUrl } from "../../lib/joinLink";
+import { otherYearCourse } from "../../lib/twoYearsOpen";
 
 type Pending = { kind: "subscribe" | "switch" | "leave" | "move"; row: ChoiceSeries };
 
@@ -85,8 +100,15 @@ export function ChooseSeriesPage() {
       </PageShell>
     );
   }
+  const one = isOneCourseMode(open.data?.parallel_courses, open.data?.courses ?? []);
   // One open مقرر (or no list): today's page, from `courses/current/series-choice`.
-  if (!several) return <ChoiceList courseId={null} />;
+  // AF-049 (D18): under one مقرر a year its card names the سورة.
+  if (!several) return <ChoiceList courseId={null} one={one} openCourses={open.data?.courses ?? []} />;
+  // AF-049 SM5: two years open under one مقرر a year: no step.
+  if (one) {
+    const shown = wanted ? several.find((c) => c.id === wanted) : undefined;
+    return <ChoiceList key={shown?.id ?? "landing"} courseId={shown?.id ?? null} one twoYears openCourses={several} />;
+  }
   const picked = wanted ? several.find((c) => c.id === wanted) : undefined;
   if (picked) return <ChoiceList key={picked.id} courseId={picked.id} picked={picked} />;
   return (
@@ -204,7 +226,21 @@ function CoursePicker({ courses }: { courses: OpenCourse[] }) {
  * The series of one مقرر: today's page. `courseId` null reads the current
  * مقرر (one open مقرر); otherwise that مقرر (step two, `picked` is its card).
  */
-function ChoiceList({ courseId, picked }: { courseId: string | null; picked?: OpenCourse }) {
+function ChoiceList({
+  courseId,
+  picked,
+  one = false,
+  twoYears = false,
+  openCourses = [],
+}: {
+  courseId: string | null;
+  picked?: OpenCourse;
+  /** AF-049: the one-مقرر card of one مقرر a year. */
+  one?: boolean;
+  /** AF-049 SM5: two years open under one مقرر a year (the year on the card, the other year's line). */
+  twoYears?: boolean;
+  openCourses?: OpenCourse[];
+}) {
   const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const locale = i18n.language || "ar";
@@ -284,7 +320,17 @@ function ChoiceList({ courseId, picked }: { courseId: string | null; picked?: Op
         />
       ) : (
         <>
-          <WindowCard data={data} userTz={user?.timezone} locale={locale} />
+          <WindowCard
+            data={data}
+            userTz={user?.timezone}
+            locale={locale}
+            one={one && !picked}
+            entry={openCourses.find((c) => c.id === data.course?.id) ?? null}
+            yearShown={twoYears}
+          />
+          {twoYears ? (
+            <OtherYearLine other={otherYearCourse(openCourses, data.course.id)} userTz={user?.timezone} locale={locale} />
+          ) : null}
 
           {notice ? (
             <p
@@ -655,7 +701,23 @@ function ChoiceList({ courseId, picked }: { courseId: string | null; picked?: Op
 }
 
 /** The course and where registration stands (before: the opening date, read-only). */
-function WindowCard({ data, userTz, locale }: { data: SeriesChoice; userTz?: string | null; locale: string }) {
+function WindowCard({
+  data,
+  userTz,
+  locale,
+  one,
+  entry,
+  yearShown = false,
+}: {
+  data: SeriesChoice;
+  userTz?: string | null;
+  locale: string;
+  one: boolean;
+  /** The same مقرر on the open list (its description). */
+  entry: OpenCourse | null;
+  /** AF-049 SM5: two years are open; say which one this is. */
+  yearShown?: boolean;
+}) {
   const { t } = useTranslation();
   const course = data.course;
   if (!course) return null;
@@ -665,7 +727,16 @@ function WindowCard({ data, userTz, locale }: { data: SeriesChoice; userTz?: str
   };
   return (
     <PageCard data-testid="choose-window">
-      <h2 className="text-lg font-semibold text-[var(--color-text)]">{course.name_ar}</h2>
+      {one ? (
+        <OneCourseTitle course={course} description={entry} />
+      ) : (
+        <h2 className="text-lg font-semibold text-[var(--color-text)]">{course.name_ar}</h2>
+      )}
+      {yearShown ? (
+        <p className="mt-0.5 text-sm font-medium text-[var(--color-primary)]" data-testid="choose-year">
+          {t("courses.overview.year", { name: course.academic_year })}
+        </p>
+      ) : null}
       <p className="mt-1 flex items-start gap-2 text-sm text-[var(--color-text)]">
         <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-primary)]" aria-hidden />
         <span>
@@ -678,6 +749,41 @@ function WindowCard({ data, userTz, locale }: { data: SeriesChoice; userTz?: str
       </p>
       <p className="mt-2 text-sm text-[var(--color-text-muted)]">{t("courses.choose.oneSeries")}</p>
     </PageCard>
+  );
+}
+
+/**
+ * AF-049 SM5: the one line to the other open year while she may still
+ * register there: «التسجيل للعام ١٤٤٩ (مقرر سورة يس) يبدأ …», or a plain link
+ * when its registration is open. Nothing when there is no such year.
+ */
+function OtherYearLine({
+  other,
+  userTz,
+  locale,
+}: {
+  other: OpenCourse | null;
+  userTz?: string | null;
+  locale: string;
+}) {
+  const { t } = useTranslation();
+  if (!other) return null;
+  const when = (iso: string) => formatSessionTime(iso, DEFAULT_TIMEZONE, userTz, locale).primary;
+  const params = { year: other.academic_year, course: courseTitle(t, other, locale) };
+  return (
+    <p className="text-sm" data-testid="choose-other-year">
+      <Link
+        to={chooseSeriesHref(other.id, true)}
+        className="inline-flex max-w-full items-start gap-1 break-words font-medium text-[var(--color-primary)] underline-offset-4 hover:underline"
+      >
+        <span className="min-w-0">
+          {other.state === "registration"
+            ? t("courses.choose.otherYearOpen", { ...params, date: when(other.registration_closes_at) })
+            : t("courses.choose.otherYear", { ...params, date: when(other.registration_opens_at) })}
+        </span>
+        <ChevronLeft className="mt-0.5 h-4 w-4 shrink-0 ltr:rotate-180" aria-hidden />
+      </Link>
+    </p>
   );
 }
 

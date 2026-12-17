@@ -28,6 +28,7 @@ import { MushafCanvas } from "../../components/mushaf/MushafCanvas";
 import { MushafNavigatorSheet } from "../../components/mushaf/MushafNavigatorSheet";
 import { MushafReader } from "../../components/mushaf/MushafReader";
 import {
+  LiveCourseSurahMark,
   LiveSessionMobileBottomBar,
   LiveSessionMobileTopBar,
   LiveSessionOverflowSheet,
@@ -76,7 +77,7 @@ import {
   getJuz,
   getJuzForAyah,
   getNextAyah,
-  getPageForAyah,
+  getPageForSurahStart,
   getPrevAyah,
   getSurahAyahAtPageStart,
   getSurahName,
@@ -117,6 +118,8 @@ import {
 import { usePatchSessionStatus, useSessionDetail, useLivePublicSessions, useLiveSessionsPolling } from "../../data/sessions";
 import { useAnnotations } from "../../data/annotations";
 import { sessionTitle } from "../../lib/sessionTitle";
+import { pickCourseSurah } from "../../lib/courseSurah";
+import { liveFirstPage, pageShowsSurah, teacherSeed } from "../../lib/liveFirstPage";
 function formatElapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
   const m = Math.floor(s / 60);
@@ -198,9 +201,12 @@ function LiveSessionPageInner() {
   const hadServerCurrentAyahRef = useRef(false);
   const teacherSeededFromServer = useRef(false);
   const lastBroadcastPageRef = useRef<number | null>(null);
+  /** AF-049 T2: she turned a page herself; the first page of the مقرر's سورة no longer applies. */
+  const teacherPageChosenRef = useRef(false);
   useEffect(() => {
     teacherSeededFromServer.current = false;
     lastBroadcastPageRef.current = null;
+    teacherPageChosenRef.current = false;
   }, [id]);
   const [anotherTab, setAnotherTab] = useState(false);
   const [authExpired, setAuthExpired] = useState(false);
@@ -410,6 +416,8 @@ function LiveSessionPageInner() {
   const room = roomQuery.data ?? null;
   const riwaya = (room?.riwaya ?? "hafs") as Riwaya;
   const totalPages = getTotalPages(riwaya);
+  /** AF-049: the سورة of this حلقة's مقرر (null for a free حلقة), from the answers already loaded. */
+  const courseSurah = pickCourseSurah(sessionDetail, room);
   const loading = sessionDetailQuery.isPending || (!!sessionDetail?.room_id && roomQuery.isPending);
 
   useEffect(() => {
@@ -803,13 +811,18 @@ function LiveSessionPageInner() {
     }
   }, [wsStatus]);
 
-  const followedPage = useMemo(() => {
-    const led = roomCurrentPage;
-    if (led != null) return led;
-    const ayah = sessionState.state.currentAyah;
-    if (ayah) return getPageForAyah(ayah.surah, ayah.ayah, riwaya);
-    return 1;
-  }, [roomCurrentPage, sessionState.state.currentAyah, riwaya]);
+  // AF-049 T2: the page sent wins, then the current آية; with neither, the
+  // first page of the مقرر's سورة (page 1 in a free حلقة, as before).
+  const followedPage = useMemo(
+    () =>
+      liveFirstPage({
+        serverPage: roomCurrentPage,
+        serverAyah: sessionState.state.currentAyah,
+        courseSurah,
+        riwaya,
+      }),
+    [roomCurrentPage, sessionState.state.currentAyah, courseSurah, riwaya],
+  );
 
   const page = isTeacher
     ? teacherPage
@@ -828,6 +841,7 @@ function LiveSessionPageInner() {
         );
         // Mark as already broadcast so the seed/reconnect effect does not send a second time.
         lastBroadcastPageRef.current = next;
+        teacherPageChosenRef.current = true;
         setTeacherPage(next);
         syncdbg(`setCurrentPage callSite=goPage page=${next}`);
         setCurrentPage(next);
@@ -1007,19 +1021,35 @@ function LiveSessionPageInner() {
     }
 
     // One-shot seed from room-state before any broadcast (avoids overwriting
-    // a restored page with the local default of 1).
+    // a restored page with the local default of 1). AF-049 T2: with no page
+    // sent yet, a حلقة of a مقرر with a سورة opens on that سورة's first page
+    // unless she already turned a page; a free حلقة keeps page 1. A reconnect
+    // never comes back here.
     if (!teacherSeededFromServer.current) {
-      if (roomCurrentPage != null) {
+      teacherSeededFromServer.current = true;
+      const seed = teacherSeed({
+        serverPage: roomCurrentPage,
+        teacherPage,
+        pageChosen: teacherPageChosenRef.current,
+        courseSurah,
+        riwaya,
+      });
+      if (seed.action === "adoptServer") {
         syncdbg(
-          `teacherPage-effect decision=skipped-other reason=seed-from-server page=${roomCurrentPage}`,
+          `teacherPage-effect decision=skipped-other reason=seed-from-server page=${seed.page}`,
         );
-        setTeacherPage(roomCurrentPage);
-        lastBroadcastPageRef.current = roomCurrentPage;
-        teacherSeededFromServer.current = true;
+        setTeacherPage(seed.page);
+        lastBroadcastPageRef.current = seed.page;
+        return;
+      }
+      if (seed.action === "send") {
+        syncdbg(`teacherPage-effect decision=sent reason=course-surah page=${seed.page}`);
+        setTeacherPage(seed.page);
+        lastBroadcastPageRef.current = seed.page;
+        setCurrentPage(seed.page);
         return;
       }
       syncdbg(`teacherPage-effect decision=skipped-other reason=seed-mark-only`);
-      teacherSeededFromServer.current = true;
     }
 
     if (lastBroadcastPageRef.current === teacherPage) {
@@ -1039,6 +1069,8 @@ function LiveSessionPageInner() {
     teacherPage,
     roomCurrentPage,
     setCurrentPage,
+    courseSurah,
+    riwaya,
   ]);
 
   const broadcastAyahToRoom = useCallback(
@@ -1189,12 +1221,13 @@ function LiveSessionPageInner() {
   const handleAutoFollowToggle = useCallback(() => {
     setAutoFollow((prev) => {
       if (prev) {
-        setStudentBrowsePage(sessionState.state.currentPage ?? 1);
+        // AF-049 T2: with no page sent yet, the مقرر's سورة (else 1, as before).
+        setStudentBrowsePage(sessionState.state.currentPage ?? liveFirstPage({ courseSurah, riwaya }));
         return false;
       }
       return true;
     });
-  }, [sessionState.state.currentPage]);
+  }, [sessionState.state.currentPage, courseSurah, riwaya]);
 
   const navCornerLabels = useMemo(() => {
     const { startSurah, endSurah } = getSurahRangeOnPage(page, riwaya);
@@ -1208,6 +1241,22 @@ function LiveSessionPageInner() {
     const hizbN = getHizbForAyah(s, a, riwaya);
     return { surahLabel, juzN: juz?.number ?? 0, hizbN };
   }, [page, riwaya, loc]);
+
+  // AF-049 T4: «المقرر: سورة …» in the live chrome. For the أميرة, while the
+  // page on screen is outside the سورة, it becomes «العودة إلى سورة المقرر».
+  const courseMark = useMemo(() => {
+    if (courseSurah == null) return null;
+    const outside = !pageShowsSurah(page, courseSurah, riwaya);
+    const label = t("liveSession.courseSurah", { surah: getSurahName(courseSurah, loc) });
+    if (outside && isTeacher && mushafNavigate) {
+      return {
+        label,
+        backLabel: t("recitations.backToCourseSurah"),
+        onBack: () => goPage(getPageForSurahStart(courseSurah, riwaya)),
+      };
+    }
+    return { label };
+  }, [courseSurah, page, riwaya, loc, isTeacher, mushafNavigate, goPage, t]);
 
   useEffect(() => {
     if (!sessionDetail?.scheduled_at) return;
@@ -1807,6 +1856,7 @@ function LiveSessionPageInner() {
               role="student"
             />
           ) : null}
+          {courseMark && contentSurfaceReady ? <LiveCourseSurahMark {...courseMark} variant="pill" /> : null}
         </div>
 
         <div
@@ -1821,6 +1871,7 @@ function LiveSessionPageInner() {
             page={page}
             juzN={navCornerLabels.juzN}
             hizbN={navCornerLabels.hizbN}
+            courseMark={courseMark}
             statusSlot={
               <SessionStatusCorner
                 wsStatus={sessionState.wsStatus}
@@ -2078,6 +2129,7 @@ function LiveSessionPageInner() {
         totalPages={totalPages}
         canNavigate={mushafNavigate}
         onNavigateToPage={goPage}
+        courseSurah={courseSurah}
         side={navigatorSide}
       />
 
@@ -2151,6 +2203,8 @@ function LiveSessionPageInner() {
           sessionId={id}
           roomId={sessionDetail.room_id}
           riwaya={room.riwaya}
+          courseSurah={courseSurah}
+          studentMemory={studentMemoryQuery.data}
           onSuccess={(rec) => {
             patchSessionRecitations((prev = []) => {
               if (prev.some((p) => p.id === rec.id)) {
@@ -2220,6 +2274,7 @@ function LiveSessionPageInner() {
               }}
               riwaya={riwaya}
               locale={loc}
+              courseSurah={courseSurah}
               gradingMode="completePlan"
               planToComplete={planEndGradePlan}
               onPlanCompleted={(rec) => {

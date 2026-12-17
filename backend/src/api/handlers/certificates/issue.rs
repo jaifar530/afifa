@@ -196,6 +196,32 @@ pub(crate) struct RoomInfo {
     pub name: String,
     pub teacher_full_name: String,
     pub teacher_name: String,
+    /// AF-049 phase B3 (A5): `rooms.halaqah_type` (`hifz` is the column's default).
+    pub halaqah_type: String,
+    /// AF-049 phase B3 (A5): the مقرر of a course series; `None` in a free halaqah.
+    pub course: Option<CourseInfo>,
+}
+
+/// AF-049 phase B3 (A5): the مقرر of a course series, as a certificate prints it.
+#[derive(Debug, Clone)]
+pub(crate) struct CourseInfo {
+    /// `course_name`: «مقرر سورة الملك» for a derived name, else the stored name (D5).
+    pub title: String,
+    /// The سورة, `None` for a مقرر made by name only.
+    pub surah: Option<i16>,
+    /// `academic_year`: the year's name.
+    pub academic_year: String,
+}
+
+impl RoomInfo {
+    /// AF-049 phase B3 (A5): the الإنجاز used when none is typed, in a course series of a
+    /// مقرر with a سورة: «حفظ سورة الملك» in a حفظ series, «مقرر سورة الملك» otherwise and
+    /// for an attendance certificate (its wording reads «قد حضرت …»). `None` elsewhere.
+    pub fn achievement_prefill(&self, kind: Option<Kind>) -> Option<String> {
+        let surah = self.course.as_ref()?.surah?;
+        let memorise = self.halaqah_type == "hifz" && kind != Some(Kind::Attendance);
+        Some(crate::courses::surah::achievement_prefill(surah, memorise))
+    }
 }
 
 /// One student to issue to, with the effective texts.
@@ -255,18 +281,39 @@ pub(crate) async fn issuing_room(
     .await
     .map_err(CodedError::from)?;
     let full = sql_full_name("tu.");
-    let (name, teacher_full_name, teacher_name): (String, String, String) = sqlx::query_as(&format!(
-        "SELECT r.name, {full}, tu.name FROM rooms r JOIN users tu ON tu.id = r.teacher_id WHERE r.id = $1"
+    #[allow(clippy::type_complexity)]
+    let (name, teacher_full_name, teacher_name, halaqah_type, course_name, surah, academic_year): (
+        String,
+        String,
+        String,
+        String,
+        Option<String>,
+        Option<i16>,
+        Option<String>,
+    ) = sqlx::query_as(&format!(
+        "SELECT r.name, {full}, tu.name, r.halaqah_type::text, c.name_ar, c.surah, c.academic_year \
+         FROM rooms r JOIN users tu ON tu.id = r.teacher_id LEFT JOIN courses c ON c.id = r.course_id \
+         WHERE r.id = $1"
     ))
     .bind(room_id)
     .fetch_optional(&state.db)
     .await?
     .ok_or_else(not_found)?;
+    let course = match (course_name, academic_year) {
+        (Some(n), Some(year)) => Some(CourseInfo {
+            title: crate::courses::surah::course_title(&n, surah),
+            surah,
+            academic_year: year,
+        }),
+        _ => None,
+    };
     Ok(RoomInfo {
         id: room_id,
         name,
         teacher_full_name,
         teacher_name,
+        halaqah_type,
+        course,
     })
 }
 
@@ -326,7 +373,8 @@ pub(crate) async fn plan_issue(
             if authz::issuer_needs_room(user.role) {
                 return Err(bad_request("room_required"));
             }
-            if needs(Requirement::Room) {
+            // AF-049 phase B3 (A5): the مقرر's fields need a halaqah as the room's do.
+            if needs(Requirement::Room) || needs(Requirement::Course) {
                 return Err(bad_request("room_required").with("reason", "template"));
             }
             None
@@ -350,13 +398,18 @@ pub(crate) async fn plan_issue(
             .with("days", days),
     })?;
 
-    // Texts: the defaults, then each student's override.
+    // Texts: the defaults, then each student's override. AF-049 phase B3 (A5): with no
+    // achievement typed, a course series of a مقرر with a سورة gets its pre-fill.
     let default_achievement = text_field(
         state,
         body.achievement.as_deref(),
         MAX_ACHIEVEMENT_CHARS,
         "achievement",
-    )?;
+    )?
+    .or_else(|| {
+        room.as_ref()
+            .and_then(|r| r.achievement_prefill(Some(kind)))
+    });
     let default_grade = text_field(state, body.grade.as_deref(), MAX_GRADE_CHARS, "grade")?;
 
     // Students: who they are, and that each may receive this certificate from this issuer.
@@ -558,6 +611,14 @@ pub(crate) fn certificate_values(
         v.set("room_name", room.name.clone());
         v.set("teacher_full_name", room.teacher_full_name.clone());
         v.set("teacher_name", room.teacher_name.clone());
+        // AF-049 phase B3 (A5): a free halaqah leaves the مقرر's fields unset (empty).
+        if let Some(course) = &room.course {
+            v.set("course_name", course.title.clone());
+            if let Some(s) = course.surah {
+                v.set("course_surah", crate::courses::surah::course_name_ar(s));
+            }
+            v.set("academic_year", course.academic_year.clone());
+        }
     }
     if let Some(a) = &s.achievement {
         v.set("achievement", a.clone());
@@ -834,22 +895,29 @@ const CANDIDATE_SEARCH_LIMIT: i64 = 20;
 /// `GET /api/certificates/issue-candidates?template_id=&room_id=&q=`: the approved students of
 /// the halaqah (in her scope), or for the admin without a halaqah a search by name or e-mail
 /// (`q`, two characters at least). Each with `full_name`, `short_name`, `email` (admin only),
-/// `name_parts_pending` and her `existing` certificates from this template.
+/// `name_parts_pending` and her `existing` certificates from this template. AF-049 phase B3
+/// (A5): each also carries `achievement_default`, the الإنجاز issuing writes when none is typed
+/// (the pre-fill of a course series of a مقرر with a سورة, for this template's kind), else null.
 pub async fn issue_candidates(
     State(state): State<AppState>,
     user: AuthenticatedUser,
     Query(q): Query<CandidatesQuery>,
 ) -> ApiResult<Json<Value>> {
     require(&user, Permission::CertificatesIssue)?;
+    let mut kind: Option<Kind> = None;
     if let Some(tid) = q.template_id {
         let t = load_template(&state.db, tid).await?;
         check_template_open(&user, &t)?;
+        kind = Kind::parse(&t.kind);
     }
     let full = sql_full_name("u.");
     let has = sql_has_parts("u.");
+    // AF-049 phase B3 (A5): the الإنجاز issuing writes when none is typed.
+    let mut achievement_default: Option<String> = None;
     let rows: Vec<(Uuid, String, String, String, bool)> = match q.room_id {
         Some(room_id) => {
-            issuing_room(&state, &user, room_id).await?;
+            let room = issuing_room(&state, &user, room_id).await?;
+            achievement_default = room.achievement_prefill(kind);
             sqlx::query_as(&format!(
                 "SELECT u.id, {full}, u.name, u.email, {has} FROM enrollments e JOIN users u ON u.id = e.student_id \
                  WHERE e.room_id = $1 AND e.status = 'approved' ORDER BY {full}"
@@ -931,6 +999,7 @@ pub async fn issue_candidates(
                 "short_name": short_name,
                 "name_parts_pending": !has_parts,
                 "existing": mine,
+                "achievement_default": achievement_default,
             });
             if show_email {
                 v["email"] = json!(email);

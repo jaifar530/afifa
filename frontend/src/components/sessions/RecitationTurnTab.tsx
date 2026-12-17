@@ -9,6 +9,7 @@ import { Button } from "../ui/Button";
 import { SurahPicker } from "../recitations/SurahPicker";
 import { AyahRangeAudioButton } from "../recitations/AyahRangeAudioButton";
 import { useSaveRecitationTurn } from "../../data/recitations";
+import { courseSurahOf, defaultSurahFor } from "../../lib/courseSurah";
 
 interface RecitationTurnTabProps {
   turnType: TurnType;
@@ -18,6 +19,8 @@ interface RecitationTurnTabProps {
   riwaya: QuranRiwaya;
   existing: RecitationPublic | null;
   onSaved: () => void;
+  /** AF-049: the حلقة's مقرر سورة; a turn with no row yet opens on it. */
+  courseSurah?: number | null;
 }
 
 export function RecitationTurnTab({
@@ -28,12 +31,15 @@ export function RecitationTurnTab({
   riwaya,
   existing,
   onSaved,
+  courseSurah,
 }: RecitationTurnTabProps) {
   const { t, i18n } = useTranslation();
   const isEdit = existing != null;
   const loc = i18n.language === "ar" ? "ar" : i18n.language === "fr" ? "fr" : "en";
 
-  const [surah, setSurah] = useState(existing?.surah ?? 1);
+  const pinnedSurah = courseSurahOf(courseSurah);
+  // AF-049 (D11): a turn with no row opens on the مقرر's سورة (else سورة 1); a row keeps its own.
+  const [surah, setSurah] = useState(existing?.surah ?? defaultSurahFor(pinnedSurah));
   const [ayahStart, setAyahStart] = useState(existing?.ayah_start ?? 1);
   const [ayahEnd, setAyahEnd] = useState(existing?.ayah_end ?? 1);
   const [pagesCount, setPagesCount] = useState<string>(existing?.pages_count?.toString() ?? "");
@@ -44,7 +50,7 @@ export function RecitationTurnTab({
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
-    setSurah(existing?.surah ?? 1);
+    setSurah(existing?.surah ?? defaultSurahFor(pinnedSurah));
     setAyahStart(existing?.ayah_start ?? 1);
     setAyahEnd(existing?.ayah_end ?? 1);
     setPagesCount(existing?.pages_count?.toString() ?? "");
@@ -53,7 +59,7 @@ export function RecitationTurnTab({
     setGrade(existing?.grade ?? "");
     setError(null);
     setSuccess(false);
-  }, [existing, turnType]);
+  }, [existing, turnType, pinnedSurah]);
 
   const maxAyah = getSurahAyahCount(surah, riwaya);
 
@@ -141,7 +147,7 @@ export function RecitationTurnTab({
         </label>
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
-            <SurahPicker value={surah} onChange={(s) => s && setSurah(s)} riwaya={riwaya} />
+            <SurahPicker value={surah} onChange={(s) => s && setSurah(s)} riwaya={riwaya} pinned={pinnedSurah} />
           </div>
           <div className="w-24 shrink-0">
             <label className="mb-1 block text-xs text-[var(--color-text-muted)]">{t("recitations.ayahStart")}</label>

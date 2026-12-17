@@ -58,6 +58,9 @@ export interface ChoiceCourse {
   teaching_starts_on: string;
   teaching_ends_on: string;
   state: CourseState;
+  /** AF-049: the مقرر's سورة and its آيات (null without one; absent from an older server). */
+  surah?: number | null;
+  ayahs_total?: number | null;
 }
 
 export interface SeriesChoice {

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router-dom";
+import { createBrowserRouter, Outlet, RouterProvider } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Direction } from "radix-ui";
 import { LoginPage } from "./pages/auth/LoginPage";
@@ -18,6 +18,7 @@ import { UniversityEmailGuard } from "./components/auth/UniversityEmailGuard";
 import { RequirePermission } from "./components/ui/RequirePermission";
 import { CoursesPage } from "./pages/admin/CoursesPage";
 import { CourseDetailPage } from "./pages/admin/CourseDetailPage";
+import { CourseSetupPage } from "./pages/admin/CourseSetupPage";
 import { MySeriesPage } from "./pages/courses/MySeriesPage";
 import { ChooseSeriesPage } from "./pages/courses/ChooseSeriesPage";
 import { SeriesTitlesPage } from "./pages/courses/SeriesTitlesPage";
@@ -65,6 +66,7 @@ import { UniversityEmailPage } from "./pages/profile/UniversityEmailPage";
 import { ShareAcceptPage } from "./pages/share/ShareAcceptPage";
 import { JoinLinkPage } from "./pages/join/JoinLinkPage";
 import { MushafPage } from "./pages/mushaf/MushafPage";
+import { MushafStart } from "./pages/mushaf/MushafStart";
 import { VerifyCertificatePage } from "./pages/certificates/VerifyCertificatePage";
 import { CertificatesPage } from "./pages/certificates/CertificatesPage";
 import { IssueCertificatesPage } from "./pages/certificates/IssueCertificatesPage";
@@ -340,6 +342,15 @@ const router = createBrowserRouter([
           </RequirePermission>
         ),
       },
+      // AF-049 (WZ1): the set-up wizard «إعداد مقرر العام».
+      {
+        path: "admin/courses/setup",
+        element: (
+          <RequirePermission need="courses_manage">
+            <CourseSetupPage />
+          </RequirePermission>
+        ),
+      },
       {
         path: "admin/courses/:id",
         element: (
@@ -469,7 +480,8 @@ const router = createBrowserRouter([
       { path: "live", element: <LiveSessionsPage /> },
       { path: "profile", element: <ProfilePage /> },
       { path: "students/:id/progress", element: <StudentProgressPage /> },
-      { path: "mushaf", element: <Navigate to="/mushaf/1" replace /> },
+      // AF-049 ST5: the student opens on her مقرر's سورة; everyone else on page 1.
+      { path: "mushaf", element: <MushafStart /> },
       { path: "mushaf/:page", element: <MushafPage /> },
     ],
   },

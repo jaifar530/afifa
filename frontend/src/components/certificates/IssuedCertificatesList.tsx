@@ -8,6 +8,9 @@
 // platform team) مقرر; whoever holds `certificates_release` hands over one, a
 // selection, a whole series or a whole مقرر, and may revoke or re-issue a
 // held certificate of her scope (an أميرة's she has to refuse).
+// AF-049 W2 (SM6, M28): the «مقرر» filter names each مقرر with its year
+// («مقرر سورة الملك · 1448»). It stays with a single مقرر: it is the way to
+// hand over a whole مقرر.
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -21,7 +24,7 @@ import { ReissueCertificateDialog, RevokeCertificateDialog } from "./Certificate
 import { ReleaseCertificatesDialog, type ReleaseRequest } from "./ReleaseCertificatesDialog";
 import { useCertificatesList, useHeldCertificates } from "../../data/certificates";
 import { useRoomsList } from "../../data/rooms";
-import { useAdminCourses } from "../../data/courses";
+import { courseTitle, courseTitleWithYear, useAdminCourses } from "../../data/courses";
 import { useAuthStore } from "../../stores/authStore";
 import { can } from "../../lib/permissions";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
@@ -163,7 +166,9 @@ export function IssuedCertificatesList({
             setCourseId,
             (courses.data ?? []).map((c) => ({
               value: c.id,
-              label: i18n.language.startsWith("ar") ? c.name_ar : c.name_en || c.name_ar,
+              label: c.academic_year
+                ? courseTitleWithYear(t, c, i18n.language || "ar")
+                : courseTitle(t, c, i18n.language || "ar"),
             })),
             "filter-course",
           )

@@ -23,6 +23,7 @@ pub use provider::build_provider;
 pub use queue::{enqueue, enqueue_in_tx, enqueue_in_tx_returning_id, enqueue_in_tx_until};
 pub use scheduler::{run_jobs, spawn_scheduler, JobReport};
 pub use session_summary::enqueue_session_summaries;
+pub use surah_names::{surah_name_en, surah_name_plain_ar};
 pub use templates::{join_sentence, render, TemplateVars};
 pub use worker::spawn_worker;
 

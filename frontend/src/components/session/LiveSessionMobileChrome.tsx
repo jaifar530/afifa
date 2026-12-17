@@ -26,6 +26,51 @@ import { recordLabelKey } from "@/lib/recordingFormat";
 import { cn } from "@/lib/utils";
 import { MEET_ICON_BTN_BASE, MENU_ICON_BUTTON_CLASS } from "./sessionMeetButtonStyles";
 
+export interface LiveCourseSurahMarkProps {
+  /** «المقرر: سورة الملك». */
+  label: string;
+  /** The أميرة only, while the page on screen is outside the سورة: the mark becomes this button. */
+  onBack?: () => void;
+  /** «العودة إلى سورة المقرر». */
+  backLabel?: string;
+  /** `pill` in the desktop mode row, `line` under the mobile location line. */
+  variant: "pill" | "line";
+}
+
+/** AF-049 T4: the حلقة's مقرر سورة in the live chrome. */
+export function LiveCourseSurahMark({ label, onBack, backLabel, variant }: LiveCourseSurahMarkProps) {
+  if (onBack && backLabel) {
+    return (
+      <button
+        type="button"
+        onClick={onBack}
+        title={label}
+        className={cn(
+          "font-semibold text-[var(--color-primary)] transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          variant === "pill"
+            ? "rounded-full border border-[var(--color-primary)]/40 bg-white px-3 py-1 text-xs shadow-sm"
+            : "block max-w-full truncate text-start text-[11px] leading-4",
+        )}
+        style={{ fontFamily: "var(--font-ui)" }}
+      >
+        {backLabel}
+      </button>
+    );
+  }
+  return (
+    <span
+      className={cn(
+        variant === "pill"
+          ? "rounded-full bg-[var(--color-primary)]/10 px-3 py-1 text-xs font-semibold text-[var(--color-primary)]"
+          : "block truncate text-[11px] leading-4 text-[var(--color-text-muted)]",
+      )}
+      style={{ fontFamily: "var(--font-ui)" }}
+    >
+      {label}
+    </span>
+  );
+}
+
 export interface LiveSessionMobileTopBarProps {
   surahLabel: string;
   page: number;
@@ -33,6 +78,8 @@ export interface LiveSessionMobileTopBarProps {
   hizbN: number;
   statusSlot?: ReactNode;
   onOpenMenu: () => void;
+  /** AF-049 T4: the مقرر سورة line under the location (absent in a free حلقة). */
+  courseMark?: Omit<LiveCourseSurahMarkProps, "variant"> | null;
 }
 
 export function LiveSessionMobileTopBar({
@@ -42,6 +89,7 @@ export function LiveSessionMobileTopBar({
   hizbN,
   statusSlot,
   onOpenMenu,
+  courseMark,
 }: LiveSessionMobileTopBarProps) {
   const { t } = useTranslation();
   const pageBits: string[] = [t("mushaf.pageOf", { n: page })];
@@ -60,13 +108,26 @@ export function LiveSessionMobileTopBar({
       >
         <Menu className="h-5 w-5" strokeWidth={2.25} />
       </button>
-      <p
-        className="min-w-0 flex-1 truncate text-sm font-semibold text-[#2c5f7c]"
-        style={{ fontFamily: "var(--font-ui)" }}
-        title={locationLine}
-      >
-        {locationLine}
-      </p>
+      {courseMark ? (
+        <div className="min-w-0 flex-1">
+          <p
+            className="truncate text-sm font-semibold leading-5 text-[#2c5f7c]"
+            style={{ fontFamily: "var(--font-ui)" }}
+            title={locationLine}
+          >
+            {locationLine}
+          </p>
+          <LiveCourseSurahMark {...courseMark} variant="line" />
+        </div>
+      ) : (
+        <p
+          className="min-w-0 flex-1 truncate text-sm font-semibold text-[#2c5f7c]"
+          style={{ fontFamily: "var(--font-ui)" }}
+          title={locationLine}
+        >
+          {locationLine}
+        </p>
+      )}
       {statusSlot ? <div className="flex items-center gap-2">{statusSlot}</div> : null}
     </header>
   );

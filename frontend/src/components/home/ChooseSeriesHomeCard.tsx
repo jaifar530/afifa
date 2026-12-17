@@ -6,6 +6,10 @@
 // مقرر and series when she holds a seat this year («مقرركِ وسلسلتكِ»), else
 // lists the open مقررات («اختاري مقرركِ وحلقتكِ»); every link carries
 // `?course=`. With one open مقرر it is today's card.
+// AF-049 W5 (SM5, M5): under one مقرر a year with two open (this year's and
+// next year's) it is the one-مقرر card «اختاري حلقتك», for the مقرر the page
+// lands on (her seat's, else the one in registration, else the next to open);
+// no «اختاري مقرركِ وحلقتكِ» / «مقرركِ وسلسلتكِ».
 
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -14,25 +18,33 @@ import { Button } from "../ui/Button";
 import {
   chooseSeriesHref,
   courseName,
+  isOneCourseMode,
   severalOpen,
   useCurrentCourse,
   useOpenCourses,
   type OpenCourse,
 } from "../../data/courses";
 import { DEFAULT_TIMEZONE, formatSessionTime } from "../../lib/sessionTime";
+import { preferredOpenCourse } from "../../lib/twoYearsOpen";
 import { useAuthStore } from "../../stores/authStore";
 
 export function ChooseSeriesHomeCard() {
   const open = useOpenCourses();
   const several = severalOpen(open);
   if (open.isPending) return null;
+  if (several && isOneCourseMode(open.data?.parallel_courses, several))
+    return <ChooseCard course={preferredOpenCourse(several)} />;
   return several ? <SeveralCard courses={several} /> : <OneCourseCard />;
 }
 
 function OneCourseCard() {
-  const { t } = useTranslation();
   const current = useCurrentCourse();
-  const course = current.data?.course ?? null;
+  return <ChooseCard course={current.data?.course ?? null} />;
+}
+
+/** «اختاري حلقتك» for one مقرر, while it prepares or registers. */
+function ChooseCard({ course }: { course: { name_ar: string; state: string } | null }) {
+  const { t } = useTranslation();
   if (!course || (course.state !== "registration" && course.state !== "preparing")) return null;
   const open = course.state === "registration";
   return (

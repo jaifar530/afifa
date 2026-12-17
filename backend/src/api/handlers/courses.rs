@@ -29,11 +29,20 @@
 //!   one year is refused (`409 two_seats_in_year`, with `count`);
 //!   `course_overlap` only while `courses.parallel` is off.
 //!
+//! AF-049 (plan 4.1, 6.3): the سورة of a مقرر (`surah`, D1-D8) on create,
+//! clone, update and the year copy, with the derived names; `ayahs_total` on
+//! every course answer; one مقرر a year while `courses.parallel` is off
+//! (`409 year_has_course`, D17) on create, clone, the year copy, update when
+//! the year changes, unarchive and the year merge. Phase B3 (A4): `totals`
+//! adds `surah_students`, `surah_done`, `surah_average_percent` (null without
+//! a سورة; [`courses::focus::surah_totals`]).
+//!
 //! Errors: `{"error": code, "code": code}`. Codes: `course_overlap` (409),
 //! `course_read_only` (409), `registration_order`, `teaching_order`,
 //! `registration_after_teaching`, `break_order`, `invalid_name`,
 //! `invalid_value`, `use_schedule_change` (400), `course_not_published`,
-//! `course_not_empty`, `course_has_series` (409).
+//! `course_not_empty`, `course_has_series` (409); AF-049: `surah_required`,
+//! `invalid_surah` (400), `year_has_course` (409).
 
 use axum::{
     extract::{Path, State},
@@ -135,6 +144,11 @@ pub struct CourseBody {
     /// AF-046, clone only: copy the source's confirmed series as drafts
     /// (default true). «نسخ داخل العام» sends `false`.
     pub copy_series: Option<bool>,
+    /// AF-049 (D1-D8): the سورة, 1..114 (`400 invalid_surah` otherwise).
+    /// Create and clone: with no (or a blank) `name_ar` the names are derived
+    /// from it. Update: absent = unchanged, `null` = cleared, a number = set.
+    #[serde(default, deserialize_with = "some")]
+    pub surah: Option<Option<serde_json::Value>>,
 }
 
 #[derive(Serialize, sqlx::FromRow, Clone)]
@@ -175,12 +189,25 @@ pub struct CourseTotals {
     pub requests_total: i64,
     /// AF-046 (1.6): series waiting for approval.
     pub series_pending_approval: i64,
+    /// AF-049 phase B3 (A4): students with an approved seat in the مقرر;
+    /// null when the مقرر has no سورة (so are the two below).
+    #[sqlx(skip)]
+    pub surah_students: Option<i64>,
+    /// Of those, the ones who covered every آية of the سورة (D12 rule).
+    #[sqlx(skip)]
+    pub surah_done: Option<i64>,
+    /// The mean of each seated student's covered / total, whole percent
+    /// (half up); null also with no student.
+    #[sqlx(skip)]
+    pub surah_average_percent: Option<i64>,
 }
 
 #[derive(Serialize)]
 pub struct CourseView {
     #[serde(flatten)]
     pub course: Course,
+    /// AF-049 (D15): the آيات of its سورة (رواية حفص); null without one.
+    pub ayahs_total: Option<i32>,
     pub state: CourseState,
     pub last_day_to_add: NaiveDate,
     pub breaks: Vec<BreakView>,
@@ -217,6 +244,41 @@ fn description(v: &Option<Option<String>>) -> Result<Option<Option<String>>, Cod
             crate::text_policy::check(t).map_err(bad)?;
             Ok(Some(Some(t.to_string())))
         }
+    }
+}
+
+/// AF-049: the `surah` of a body: `None` not given, `Some(None)` null,
+/// `Some(Some(n))` for a whole number 1..114; anything else (another number,
+/// a text, a fraction) → `400 invalid_surah`.
+fn surah_of(b: &CourseBody) -> Result<Option<Option<i16>>, CodedError> {
+    match &b.surah {
+        None => Ok(None),
+        Some(None) => Ok(Some(None)),
+        Some(Some(v)) => {
+            let n = v
+                .as_i64()
+                .ok_or_else(|| bad(courses::surah::CODE_INVALID_SURAH))?;
+            Ok(Some(Some(courses::surah::check(n)?)))
+        }
+    }
+}
+
+/// AF-049 (D4, D7): a given, non-blank `name_ar`.
+fn given_name_ar(b: &CourseBody) -> Option<&str> {
+    b.name_ar
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+}
+
+/// AF-049: a given `name_en`: `None` not given, `Some(None)` null or blank,
+/// `Some(Some(text))` (2..120, `400 invalid_name`).
+fn given_name_en(b: &CourseBody) -> Result<Option<Option<String>>, CodedError> {
+    match &b.name_en {
+        None => Ok(None),
+        Some(None) => Ok(Some(None)),
+        Some(Some(n)) if n.trim().is_empty() => Ok(Some(None)),
+        Some(Some(n)) => Ok(Some(Some(text(n, 2, 120)?))),
     }
 }
 
@@ -370,7 +432,12 @@ async fn replace_breaks(conn: &mut PgConnection, course_id: Uuid, breaks: &[Brea
     Ok(())
 }
 
-async fn totals(db: &sqlx::PgPool, course_id: Uuid, now: DateTime<Utc>) -> Result<CourseTotals, sqlx::Error> {
+async fn totals(
+    db: &sqlx::PgPool,
+    course_id: Uuid,
+    surah: Option<i16>,
+    now: DateTime<Utc>,
+) -> Result<CourseTotals, sqlx::Error> {
     // AF-046 (1.3): with more than one open course the أميرات of this one are
     // those invited to it or with a series in it.
     let several_open = courses::open_courses(db, now).await?.len() > 1;
@@ -417,6 +484,12 @@ async fn totals(db: &sqlx::PgPool, course_id: Uuid, now: DateTime<Utc>) -> Resul
     .fetch_one(db)
     .await?;
     t.attendance_percent = attendance_percent(t.attendance_attended, t.attendance_counted);
+    // AF-049 phase B3 (A4): one more query, only for a مقرر with a سورة.
+    if let Some(s) = courses::focus::surah_totals(db, course_id, surah).await? {
+        t.surah_students = Some(s.students);
+        t.surah_done = Some(s.done);
+        t.surah_average_percent = s.average_percent;
+    }
     Ok(t)
 }
 
@@ -427,8 +500,9 @@ fn attendance_percent(attended: i64, counted: i64) -> Option<i64> {
 
 async fn view(db: &sqlx::PgPool, course: Course, with_totals: bool, now: DateTime<Utc>) -> Result<CourseView, CodedError> {
     let breaks = load_breaks(db, course.id).await?;
-    let totals = if with_totals { Some(totals(db, course.id, now).await?) } else { None };
+    let totals = if with_totals { Some(totals(db, course.id, course.surah, now).await?) } else { None };
     Ok(CourseView {
+        ayahs_total: courses::surah::ayahs_total(course.surah),
         state: course_state(&course, now),
         last_day_to_add: course.last_day_to_add(),
         breaks,
@@ -478,9 +552,16 @@ pub async fn create_course(
     Json(b): Json<CourseBody>,
 ) -> Result<(StatusCode, Json<CourseView>), CodedError> {
     authz::require(auth.actor(), Permission::CoursesManage)?;
-    let name_ar = text(b.name_ar.as_deref().unwrap_or(""), 2, 120)?;
-    let name_en = match b.name_en.clone().flatten() {
-        Some(n) if !n.trim().is_empty() => Some(text(&n, 2, 120)?),
+    // AF-049 (D2, D4, D7): a سورة, a name, or both; a given name wins.
+    let surah = surah_of(&b)?.flatten();
+    let (name_ar, derived) = match (given_name_ar(&b), surah) {
+        (Some(n), _) => (text(n, 2, 120)?, false),
+        (None, Some(s)) => (courses::surah::course_name_ar(s), true),
+        (None, None) => return Err(bad(courses::surah::CODE_SURAH_REQUIRED)),
+    };
+    let name_en = match given_name_en(&b)? {
+        Some(Some(n)) => Some(n),
+        _ if derived => surah.map(courses::surah::course_name_en),
         _ => None,
     };
     let timezone = match b.timezone.as_deref() {
@@ -514,15 +595,17 @@ pub async fn create_course(
     // AF-046: the year by id, else the text matched by key.
     let year = required_year(&mut tx, &b, auth.id).await?;
     check_overlap(&mut tx, None, &dates).await?;
+    // AF-049 (D17): one مقرر a year while `courses.parallel` is off.
+    courses::one_course::check(&mut tx, year.id, None).await?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO courses (name_ar, name_en, academic_year, timezone, registration_opens_at, \
          registration_closes_at, teaching_starts_on, teaching_ends_on, default_capacity, default_duration_minutes, \
          late_after_minutes, attendance_reminder_after_minutes, attendance_notice_hour, \
          teacher_attendance_edit_days, attendance_certificate_percent, created_by, meet_min_presence_percent, \
-         academic_year_id, description_ar, description_en, sort_order) \
+         academic_year_id, description_ar, description_en, sort_order, surah) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, 15), COALESCE($10, 60), COALESCE($11, 10), \
          COALESCE($12, 60), COALESCE($13, 8), COALESCE($14, 7), COALESCE($15, 75), $16, COALESCE($17, 50), $18, \
-         $19, $20, COALESCE($21, 0)) \
+         $19, $20, COALESCE($21, 0), $22) \
          RETURNING id",
     )
     .bind(&name_ar)
@@ -546,6 +629,7 @@ pub async fn create_course(
     .bind(&description_ar)
     .bind(&description_en)
     .bind(b.sort_order)
+    .bind(surah)
     .fetch_one(&mut *tx)
     .await?;
     replace_breaks(&mut tx, id, &breaks).await?;
@@ -569,6 +653,8 @@ pub async fn update_course(
         return Err(bad("use_schedule_change"));
     }
     check_numbers(&b)?;
+    let surah_given = surah_of(&b)?;
+    let given_en = given_name_en(&b)?;
     let now = Utc::now();
     let mut tx = state.db.begin().await?;
     lock_courses(&mut tx).await?;
@@ -576,15 +662,32 @@ pub async fn update_course(
     if courses::read_only(&c, now) {
         return Err(CodedError::new(StatusCode::CONFLICT, courses::CODE_COURSE_READ_ONLY));
     }
-    let name_ar = match &b.name_ar {
-        Some(n) => text(n, 2, 120)?,
-        None => c.name_ar.clone(),
+    // AF-049: `surah` absent = unchanged, null = cleared, a number = set.
+    let surah = surah_given.unwrap_or(c.surah);
+    let surah_changed = surah != c.surah;
+    // D7, D8: a name given in the body wins; a derived name follows a new
+    // سورة (a name given by hand stays, and clearing the سورة keeps the
+    // names); a blank `name_ar` with a سورة asks for the derived names. A
+    // name sent back unchanged (a form that sends every field) is not a
+    // name given.
+    let follows = surah_changed && courses::surah::is_derived_name(&c.name_ar, c.surah);
+    let given_ar = b
+        .name_ar
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| *n != c.name_ar);
+    let (name_ar, derived) = match (given_ar, surah) {
+        (Some(""), Some(s)) => (courses::surah::course_name_ar(s), true),
+        (Some(n), _) => (text(n, 2, 120)?, false),
+        (None, Some(s)) if follows => (courses::surah::course_name_ar(s), true),
+        (None, _) => (c.name_ar.clone(), false),
     };
-    let name_en = match &b.name_en {
-        None => c.name_en.clone(),
+    let given_en = given_en.filter(|n| *n != c.name_en);
+    let name_en = match given_en {
+        Some(Some(n)) => Some(n),
+        _ if derived => surah.map(courses::surah::course_name_en),
         Some(None) => None,
-        Some(Some(n)) if n.trim().is_empty() => None,
-        Some(Some(n)) => Some(text(n, 2, 120)?),
+        None => c.name_en.clone(),
     };
     let description_ar = description(&b.description_ar)?.unwrap_or(c.description_ar.clone());
     let description_en = description(&b.description_en)?.unwrap_or(c.description_en.clone());
@@ -628,6 +731,11 @@ pub async fn update_course(
     };
     courses::validate_dates(&dates).map_err(bad)?;
     check_overlap(&mut tx, Some(id), &dates).await?;
+    // AF-049 (D17): only a move into another year can make two in one year;
+    // an edit that keeps the year is never refused for this.
+    if academic_year_id != c.academic_year_id {
+        courses::one_course::check(&mut tx, academic_year_id, Some(id)).await?;
+    }
     sqlx::query(
         "UPDATE courses SET name_ar = $2, name_en = $3, academic_year = $4, timezone = $5, \
          registration_opens_at = $6, registration_closes_at = $7, \
@@ -640,7 +748,7 @@ pub async fn update_course(
          attendance_certificate_percent = COALESCE($14, attendance_certificate_percent), \
          meet_min_presence_percent = COALESCE($15, meet_min_presence_percent), \
          academic_year_id = $16, description_ar = $17, description_en = $18, \
-         sort_order = COALESCE($19, sort_order), updated_at = NOW() WHERE id = $1",
+         sort_order = COALESCE($19, sort_order), surah = $20, updated_at = NOW() WHERE id = $1",
     )
     .bind(id)
     .bind(&name_ar)
@@ -661,9 +769,32 @@ pub async fn update_course(
     .bind(&description_ar)
     .bind(&description_en)
     .bind(b.sort_order)
+    .bind(surah)
     .execute(&mut *tx)
     .await
     .map_err(year_move_error)?;
+    // D8: the series that still carry the old default name follow a derived
+    // rename; one audit row for a changed سورة.
+    let series_renamed = if derived && name_ar != c.name_ar {
+        courses::rename_default_series(&mut tx, id, &c.name_ar, &name_ar).await?
+    } else {
+        0
+    };
+    if surah_changed {
+        audit::record(
+            &mut tx,
+            audit::Who::from(&auth),
+            audit::Action::CourseSurahChanged,
+            audit::Target::course(id, &name_ar),
+            json!({
+                "surah": { "from": c.surah, "to": surah },
+                "name_ar": { "from": c.name_ar, "to": name_ar },
+                "series_renamed": series_renamed,
+            }),
+            None,
+        )
+        .await?;
+    }
     if timezone != c.timezone {
         sqlx::query("UPDATE rooms SET timezone = $2 WHERE course_id = $1")
             .bind(id)
@@ -784,6 +915,8 @@ pub async fn unarchive_course(
     if c.archived_at.is_some() {
         let dates = dates_of(&c);
         check_overlap(&mut tx, Some(id), &dates).await?;
+        // AF-049 (D17): one مقرر a year while `courses.parallel` is off.
+        courses::one_course::check(&mut tx, c.academic_year_id, Some(id)).await?;
         sqlx::query("UPDATE courses SET archived_at = NULL, updated_at = NOW() WHERE id = $1")
             .bind(id)
             .execute(&mut *tx)
@@ -887,11 +1020,14 @@ struct CloneSpec {
     description_ar: Option<String>,
     description_en: Option<String>,
     sort_order: i32,
+    /// AF-049: the copy's سورة.
+    surah: Option<i16>,
     year: courses::years::AcademicYear,
 }
 
 /// Makes the clone of `src` in `tx` (the courses' lock held by the caller):
-/// `course_overlap` while `courses.parallel` is off, the course (a draft with
+/// `course_overlap` and (AF-049) `year_has_course` while `courses.parallel`
+/// is off, the course (a draft with
 /// `cloned_from_id`), its breaks, and with `copy_series` every confirmed,
 /// active series of the source as a draft; one `course_cloned` audit row.
 async fn clone_into(
@@ -902,14 +1038,15 @@ async fn clone_into(
     copy_series: bool,
 ) -> Result<CloneOutcome, CodedError> {
     check_overlap(&mut *tx, None, &spec.dates).await?;
+    courses::one_course::check(&mut *tx, spec.year.id, None).await?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO courses (name_ar, name_en, academic_year, timezone, registration_opens_at, \
          registration_closes_at, teaching_starts_on, teaching_ends_on, default_capacity, default_duration_minutes, \
          late_after_minutes, attendance_reminder_after_minutes, attendance_notice_hour, \
          teacher_attendance_edit_days, attendance_certificate_percent, cloned_from_id, created_by, \
-         meet_min_presence_percent, academic_year_id, description_ar, description_en, sort_order) \
+         meet_min_presence_percent, academic_year_id, description_ar, description_en, sort_order, surah) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, \
-         $22) RETURNING id",
+         $22, $23) RETURNING id",
     )
     .bind(&spec.name_ar)
     .bind(&spec.name_en)
@@ -933,6 +1070,7 @@ async fn clone_into(
     .bind(&spec.description_ar)
     .bind(&spec.description_en)
     .bind(spec.sort_order)
+    .bind(spec.surah)
     .fetch_one(&mut *tx)
     .await?;
     replace_breaks(&mut *tx, id, &spec.breaks).await?;
@@ -975,11 +1113,8 @@ async fn clone_into(
             start_minute: s.series_start_minute,
             duration_minutes: s.series_duration_minutes,
         };
-        let name = if s.name == courses::default_series_name(&src.name_ar, slot) {
-            courses::default_series_name(&spec.name_ar, slot)
-        } else {
-            s.name.clone()
-        };
+        let name = courses::series_name_after_rename(&s.name, &src.name_ar, &spec.name_ar, slot)
+            .unwrap_or_else(|| s.name.clone());
         if s.institution_code != s.teacher_institution {
             institution_changed.push(note(s, "institution_changed"));
         }
@@ -1021,7 +1156,10 @@ async fn clone_into(
         audit::Who::from(auth),
         audit::Action::CourseCloned,
         audit::Target::course(id, &spec.name_ar),
-        json!({ "source_id": src.id, "drafts": drafts, "skipped": skipped.len(), "copy_series": copy_series }),
+        json!({
+            "source_id": src.id, "drafts": drafts, "skipped": skipped.len(), "copy_series": copy_series,
+            "surah": { "from": src.surah, "to": spec.surah },
+        }),
         None,
     )
     .await?;
@@ -1049,11 +1187,20 @@ pub async fn clone_course(
 ) -> Result<(StatusCode, Json<CloneResult>), CodedError> {
     authz::require(auth.actor(), Permission::CoursesManage)?;
     let src = load_or_404(&state.db, source_id).await?;
-    let name_ar = text(b.name_ar.as_deref().unwrap_or(""), 2, 120)?;
-    let name_en = match b.name_en.clone() {
+    // AF-049: the copy keeps the source's سورة unless the body gives one
+    // (`null` clears it); a body name wins, else the names are derived from
+    // the copy's سورة, else (no سورة) a name is required as before.
+    let surah = surah_of(&b)?.unwrap_or(src.surah);
+    let (name_ar, derived) = match (given_name_ar(&b), surah) {
+        (Some(n), _) => (text(n, 2, 120)?, false),
+        (None, Some(s)) => (courses::surah::course_name_ar(s), true),
+        (None, None) => (text(b.name_ar.as_deref().unwrap_or(""), 2, 120)?, false),
+    };
+    let name_en = match given_name_en(&b)? {
+        Some(Some(n)) => Some(n),
+        _ if derived => surah.map(courses::surah::course_name_en),
         None => src.name_en.clone(),
-        Some(Some(n)) if !n.trim().is_empty() => Some(text(&n, 2, 120)?),
-        Some(_) => None,
+        Some(None) => None,
     };
     let timezone = match b.timezone.as_deref() {
         None => src.timezone.clone(),
@@ -1102,6 +1249,7 @@ pub async fn clone_course(
         description_ar,
         description_en,
         sort_order: b.sort_order.unwrap_or(src.sort_order),
+        surah,
         year,
     };
     let out = clone_into(&mut tx, &auth, &src, &spec, b.copy_series.unwrap_or(true)).await?;
@@ -1144,7 +1292,9 @@ pub struct CopyYearResult {
 /// weeks, its values, description and sort order kept, every confirmed
 /// series copied as a draft (the clone's rules). The same year → `400
 /// same_year`; while `courses.parallel` is off the copies may meet each other
-/// or another course (`409 course_overlap`; nothing written). One
+/// or another course (`409 course_overlap`; nothing written), and (AF-049)
+/// the target year may not end with two non-archived courses
+/// (`409 year_has_course`; nothing written). Each copy keeps its سورة. One
 /// `academic_year_copied` audit row plus the clone's row per course.
 pub async fn copy_year(
     State(state): State<AppState>,
@@ -1213,6 +1363,7 @@ pub async fn copy_year(
             description_ar: src.description_ar.clone(),
             description_en: src.description_en.clone(),
             sort_order: src.sort_order,
+            surah: src.surah,
             year: target.clone(),
         };
         let out = clone_into(&mut tx, &auth, src, &spec, true).await?;
@@ -1319,7 +1470,9 @@ pub struct MergeYearResult {
 /// every course of the year moves to `into_id` (their text takes its name)
 /// and the year is deleted. Refused while a student holds a seat in both
 /// (`409 two_seats_in_year` with `count`); the same year → `400 same_year`;
-/// an unknown `into_id` → `400 year_not_found`. One `academic_year_merged`
+/// an unknown `into_id` → `400 year_not_found`; AF-049: while
+/// `courses.parallel` is off, a merge that would leave the year with two
+/// non-archived courses → `409 year_has_course`. One `academic_year_merged`
 /// audit row.
 pub async fn merge_year(
     State(state): State<AppState>,
@@ -1343,6 +1496,8 @@ pub async fn merge_year(
     if count > 0 {
         return Err(CodedError::new(StatusCode::CONFLICT, courses::years::CODE_TWO_SEATS_IN_YEAR).with("count", count));
     }
+    // AF-049 (D17): one مقرر a year while `courses.parallel` is off.
+    courses::one_course::check_merge(&mut tx, id, into_id).await?;
     let moved = sqlx::query(
         "UPDATE courses SET academic_year_id = $2, academic_year = $3, updated_at = NOW() WHERE academic_year_id = $1",
     )
@@ -1407,6 +1562,9 @@ pub struct OpenCourse {
     /// Migration 099 (phase B2).
     pub description_ar: Option<String>,
     pub description_en: Option<String>,
+    /// AF-049: its سورة (1..114, or null) and the آيات of it.
+    pub surah: Option<i16>,
+    pub ayahs_total: Option<i32>,
     pub academic_year_id: Uuid,
     pub academic_year: String,
     pub state: CourseState,
@@ -1545,6 +1703,8 @@ pub async fn open_courses(
             name_en: c.name_en.clone(),
             description_ar: c.description_ar.clone(),
             description_en: c.description_en.clone(),
+            surah: c.surah,
+            ayahs_total: courses::surah::ayahs_total(c.surah),
             academic_year_id: c.academic_year_id,
             academic_year: c.academic_year.clone(),
             state: course_state(&c, now),

@@ -4,11 +4,21 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getSurahDisplayMeta, getSurahNameWithArabic, QURAN_SURAHS } from "../../lib/quranService";
+import { courseSurahOf } from "../../lib/courseSurah";
 import type { RecitationGrade } from "../../types";
 
 interface SurahProgressGridProps {
   surahBestGrades: { surah: number; best_grade: string | null }[];
+  /**
+   * AF-049 (ST2): the سورة of her مقرر. Its square gets a frame, a name for
+   * screen readers and a key line under the grid. Without it the grid is
+   * exactly as before.
+   */
+  courseSurah?: number | null;
 }
+
+/** The frame around the مقرر's square (on top of its neighbours). */
+const COURSE_CELL = "relative z-10 outline-2 outline-offset-1 outline-[var(--color-gold-text)]";
 
 const cellColors: Record<RecitationGrade, string> = {
   excellent: "bg-[#1B5E20] text-white border-[#145a18]",
@@ -23,7 +33,7 @@ function parseGrade(g: string | null | undefined): RecitationGrade | null {
   return null;
 }
 
-export function SurahProgressGrid({ surahBestGrades }: SurahProgressGridProps) {
+export function SurahProgressGrid({ surahBestGrades, courseSurah }: SurahProgressGridProps) {
   const { t, i18n } = useTranslation();
   const [hover, setHover] = useState<number | null>(null);
   const loc = i18n.language === "ar" ? "ar" : i18n.language === "fr" ? "fr" : "en";
@@ -35,6 +45,8 @@ export function SurahProgressGrid({ surahBestGrades }: SurahProgressGridProps) {
     }
     return m;
   }, [surahBestGrades]);
+
+  const ringed = courseSurahOf(courseSurah);
 
   const coveredSet = useMemo(
     () => new Set(surahBestGrades.map((x) => x.surah)),
@@ -62,6 +74,10 @@ export function SurahProgressGrid({ surahBestGrades }: SurahProgressGridProps) {
                 g ? ` — ${t(`recitations.${g === "needs_work" ? "needsWork" : g}`)}` : ""
               }`
             : String(s.number);
+          const className = `flex h-7 min-h-[28px] min-w-[28px] items-center justify-center rounded border text-[0.65rem] font-semibold transition hover:scale-105 hover:shadow ${cls} ${
+            hover === s.number ? "ring-2 ring-[var(--color-primary)]/40" : ""
+          }`;
+          const isCourse = ringed === s.number;
           return (
             <button
               key={s.number}
@@ -69,15 +85,27 @@ export function SurahProgressGrid({ surahBestGrades }: SurahProgressGridProps) {
               title={title}
               onMouseEnter={() => setHover(s.number)}
               onMouseLeave={() => setHover(null)}
-              className={`flex h-7 min-h-[28px] min-w-[28px] items-center justify-center rounded border text-[0.65rem] font-semibold transition hover:scale-105 hover:shadow ${cls} ${
-                hover === s.number ? "ring-2 ring-[var(--color-primary)]/40" : ""
-              }`}
+              className={isCourse ? `${className} ${COURSE_CELL}` : className}
+              {...(isCourse
+                ? { "aria-label": `${title} · ${t("recitations.courseSurah")}`, "data-course-surah": "true" }
+                : {})}
             >
               {s.number}
             </button>
           );
         })}
       </div>
+      {ringed ? (
+        <p className="mt-3 flex items-center gap-2 text-xs text-[var(--color-text-muted)]" data-testid="course-surah-key">
+          <span
+            aria-hidden
+            className={`inline-block h-3 w-3 shrink-0 rounded-sm border border-gray-300 bg-gray-200 ${COURSE_CELL}`}
+          />
+          <span className="min-w-0 break-words">
+            {t("recitations.courseSurah")}: {getSurahNameWithArabic(ringed, loc)}
+          </span>
+        </p>
+      ) : null}
     </div>
   );
 }

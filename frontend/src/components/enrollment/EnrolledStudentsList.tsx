@@ -5,6 +5,7 @@ import { ArrowLeftRight, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Enrollment } from "../../types";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
+import type { SurahProgress } from "../../lib/surahProgress";
 
 interface EnrolledStudentsListProps {
   enrollments: Enrollment[];
@@ -13,6 +14,21 @@ interface EnrolledStudentsListProps {
   onRemove: (e: Enrollment) => void;
   /** AF-019 phase 5: «نقل إلى حلقة أخرى» (the admin; a supervisor with the switch on). */
   onMove?: (e: Enrollment) => void;
+  /** AF-049 S2: per student id, her furthest آية in the series' مقرر's سورة. */
+  surahProgress?: ReadonlyMap<string, SurahProgress>;
+}
+
+/** AF-049 S2: «التقدّم في السورة: الآية 12 من 30», or «… لم تبدأ بعد». */
+function SurahProgressLine({ studentId, progress }: { studentId: string; progress: SurahProgress | undefined }) {
+  const { t } = useTranslation();
+  if (!progress) return null;
+  return (
+    <p className="mt-0.5 text-xs text-[var(--color-text)]" data-testid={`student-surah-progress-${studentId}`}>
+      {progress.furthest === null
+        ? t("recitations.surahProgressNotStarted")
+        : t("recitations.surahProgressLine", { n: progress.furthest, total: progress.total })}
+    </p>
+  );
 }
 
 export function EnrolledStudentsList({
@@ -21,6 +37,7 @@ export function EnrolledStudentsList({
   canManage,
   onRemove,
   onMove,
+  surahProgress,
 }: EnrolledStudentsListProps) {
   const { t } = useTranslation();
   const { medium } = useLocaleDate();
@@ -58,6 +75,7 @@ export function EnrolledStudentsList({
                 <p className="mt-1 text-xs text-[var(--color-text-muted)]">
                   {t("enrollment.enrolledOn")}: {medium(e.enrolled_at)}
                 </p>
+                <SurahProgressLine studentId={e.student_id} progress={surahProgress?.get(e.student_id)} />
               </div>
               {onMove || canManage ? (
                 <div className="flex shrink-0 items-center gap-1">

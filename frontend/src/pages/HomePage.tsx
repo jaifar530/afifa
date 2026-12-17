@@ -23,10 +23,14 @@ import { riwayaBadgeClass } from "../lib/riwayaUi";
 import { PageShell } from "../components/layout/PageShell";
 import { EmptyState } from "../components/ui/EmptyState";
 import { LiveNowDashboardCard } from "../components/home/LiveNowDashboardCard";
+import { YearCourseCard } from "../components/home/YearCourseCard";
 import { WhatsNewStrip } from "../components/home/WhatsNewStrip";
 import { SupervisorHome } from "./supervision/SupervisorHome";
 import { CombinedStreakCard } from "../components/home/CombinedStreakCard";
 import { StartHereCard } from "../components/home/StartHereCard";
+import { StudentCourseCard } from "../components/home/StudentCourseCard";
+import { courseRowsOf, focusOf, focusReplacesChooseCard, surahFocus } from "../lib/courseFocus";
+import { formatLocaleNumber } from "../lib/formatLocaleNumber";
 import { useStartHere } from "../hooks/useStartHere";
 import { useGuidance } from "../data/guidance";
 import { TodayAgenda } from "../components/home/TodayAgenda";
@@ -52,6 +56,7 @@ import {
 import { getSurahNameWithArabic } from "../lib/quranService";
 import { useOpenErrorAnnotations } from "../data/annotations";
 import { useRoomsList, useRoomsStats } from "../data/rooms";
+import { surahPlainName } from "../data/courses";
 import {
   useCreateInstantSession,
   useSessionStats,
@@ -122,6 +127,8 @@ function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
       <StartHereCard state={startHere} />
       <WhatsNewStrip role="admin" />
       <LiveNowDashboardCard />
+      {/* AF-049 WZ3: «مقرر العام». Its set-up states wait while «ابدئي من هنا» is shown (AF-050). */}
+      <YearCourseCard hideSetup={startHere.shown || guidance.isPending === true} />
       <div>
         <h2 className="mb-4 text-lg font-semibold text-[var(--color-text)]">{t("home.adminStatsTitle")}</h2>
         {loading ? (
@@ -528,11 +535,17 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
   const surahCount = progress?.surahs_covered.length ?? 0;
   const gradeSum =
     (gd?.excellent ?? 0) + (gd?.good ?? 0) + (gd?.needs_work ?? 0) + (gd?.weak ?? 0);
+  // AF-049 W4 (ST1, ST2, M8): her مقرر of this year (an approved seat), and its
+  // سورة when it has one. Without them every block below is as before.
+  const focus = focusOf(progress);
+  const courseSurah = surahFocus(focus);
+  const seatedInOffered = focusReplacesChooseCard(focus);
 
   const actionZone = (
     <>
       <StartHereCard state={startHere} />
-      {startHere.shown ? null : <ChooseSeriesHomeCard />}
+      <StudentCourseCard focus={focus} />
+      {startHere.shown || seatedInOffered ? null : <ChooseSeriesHomeCard />}
       <StudentNextSessionCard
         liveSession={liveSession}
         nextSession={nextSession}
@@ -548,7 +561,7 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
           <h2 className="mb-3 text-sm font-semibold text-[var(--color-text)]">
             {t("studentHome.lastRecitation")}
           </h2>
-          <RecentRecitationsList items={[lastRecitation]} />
+          <RecentRecitationsList items={[lastRecitation]} courseRows={courseRowsOf(focus, rooms)} />
           {nextTarget ? (
             <p className="mt-3 text-sm font-semibold" style={{ color: "var(--color-gold-text)" }}>
               {t("memory.nextTarget", {
@@ -584,8 +597,9 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
         contentClassName="space-y-8"
       >
         <StartHereCard state={startHere} />
+        <StudentCourseCard focus={focus} />
         <WhatsNewStrip role="student" />
-        {startHere.shown ? null : (
+        {startHere.shown || seatedInOffered ? null : (
           <>
             <ChooseSeriesHomeCard />
             <StudentEmptyHero />
@@ -661,9 +675,11 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
         <section className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-6 shadow-sm">
           <div className="mb-4">
             <h2 className="text-lg font-semibold text-[var(--color-text)]">{t("home.quranMapTitle")}</h2>
-            <p className="mt-0.5 text-sm text-[var(--color-text-muted)]">{t("home.quranMapDescription")}</p>
+            <p className="mt-0.5 text-sm text-[var(--color-text-muted)]">
+              {courseSurah ? t("home.quranMapDescriptionCourse") : t("home.quranMapDescription")}
+            </p>
           </div>
-          <SurahProgressGrid surahBestGrades={progress?.surah_best_grades ?? []} />
+          <SurahProgressGrid surahBestGrades={progress?.surah_best_grades ?? []} courseSurah={courseSurah?.surah} />
         </section>
       </PageShell>
     );
@@ -697,13 +713,32 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <div className="flex items-center gap-4 rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm">
-              <SurahProgressRing covered={surahCount} />
-              <div>
-                <p className="text-sm text-[var(--color-text-muted)]">{t("recitations.surahsCovered")}</p>
-                <p className="mt-1 text-lg font-semibold text-[var(--color-text)]">
-                  {t("home.surahsCoveredCount", { count: surahCount })}
-                </p>
-              </div>
+              {courseSurah ? (
+                <>
+                  <SurahProgressRing covered={courseSurah.covered} total={courseSurah.total} />
+                  <div className="min-w-0" data-testid="home-course-ring">
+                    <p className="text-sm text-[var(--color-text-muted)]">
+                      {t("recitations.ayahsOfSurah", { surah: surahPlainName(courseSurah.surah, loc) })}
+                    </p>
+                    <p className="mt-1 text-lg font-semibold text-[var(--color-text)]">
+                      {t("studentHome.course.progress", {
+                        covered: formatLocaleNumber(courseSurah.covered, loc),
+                        total: formatLocaleNumber(courseSurah.total, loc),
+                      })}
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <SurahProgressRing covered={surahCount} />
+                  <div>
+                    <p className="text-sm text-[var(--color-text-muted)]">{t("recitations.surahsCovered")}</p>
+                    <p className="mt-1 text-lg font-semibold text-[var(--color-text)]">
+                      {t("home.surahsCoveredCount", { count: surahCount })}
+                    </p>
+                  </div>
+                </>
+              )}
             </div>
             <CombinedStreakCard maqraaStreakDays={progress.streak_days} />
             <div className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm">
@@ -745,7 +780,7 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
               {t("home.viewFullProgress")}
             </Link>
           </div>
-          <SurahProgressGrid surahBestGrades={progress.surah_best_grades} />
+          <SurahProgressGrid surahBestGrades={progress.surah_best_grades} courseSurah={courseSurah?.surah} />
         </section>
       ) : null}
 

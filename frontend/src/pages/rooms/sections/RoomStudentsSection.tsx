@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { UserPlus, Users } from "lucide-react";
 import type { Enrollment, Room, User } from "../../../types";
 import { roomCan } from "../../../lib/permissions";
+import { courseSurahOf } from "../../../lib/courseSurah";
+import { surahProgressOf, type SurahProgress } from "../../../lib/surahProgress";
+import { useRoomStudentMemory } from "../../../data/rooms";
 import { MoveStudentModal } from "../../../components/enrollment/MoveStudentModal";
 import { Button } from "../../../components/ui/Button";
 import { PageCard } from "../../../components/layout/PageCard";
@@ -58,6 +61,20 @@ export function RoomStudentsSection({
   const mayMove = roomCan(user, "enrollment_move", room) && !isArchived;
   const [moving, setMoving] = useState<Enrollment | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
+  // AF-049 S2: in a series of a مقرر with a سورة, each student's furthest آية
+  // in it (the series' student memory, the answer the live page reads too).
+  // No request in a free حلقة or for whoever does not see the list.
+  const readsMemory = manage && showActions && courseSurahOf(room.course_surah) !== null;
+  const memoryQuery = useRoomStudentMemory(room.id, readsMemory);
+  const surahProgress = useMemo(() => {
+    if (!readsMemory || !memoryQuery.data) return undefined;
+    const out = new Map<string, SurahProgress>();
+    for (const m of memoryQuery.data) {
+      const p = surahProgressOf(m);
+      if (p) out.set(m.student_id, p);
+    }
+    return out;
+  }, [readsMemory, memoryQuery.data]);
 
   useEffect(() => {
     if (!moved) return;
@@ -129,6 +146,7 @@ export function RoomStudentsSection({
               canManage={manage && mayDecide}
               onRemove={(e) => onRemoveEnrollment(e)}
               onMove={mayMove ? (e) => setMoving(e) : undefined}
+              surahProgress={surahProgress}
             />
           )
         ) : (

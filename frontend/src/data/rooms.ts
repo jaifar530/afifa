@@ -548,6 +548,11 @@ export interface StudentMemoryRow {
   last_stop: StudentMemoryLastStop | null;
   recurring_error: string | null;
   next_target: StudentMemoryNextTarget | null;
+  /** AF-049 S2 (B3): the furthest آية she covered in the سورة of this series'
+   * مقرر (null while nothing is counted, or outside such a series). */
+  surah_furthest_ayah?: number | null;
+  /** AF-049 S2: that سورة's آيات; null in a free حلقة or a مقرر with no سورة. */
+  surah_ayahs_total?: number | null;
 }
 
 /** Teacher/admin: per-enrollee last stop, recurring error, next planned target. */

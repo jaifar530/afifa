@@ -686,6 +686,7 @@ export function RoomDetailPage() {
         recitation={null}
         defaultRoomId={room.id}
         defaultRoomName={room.name}
+        courseSurah={room.course_surah ?? null}
         onClose={() => setRecitationFormOpen(false)}
         onSaved={() => {
           void invalidateRoomRecitations();

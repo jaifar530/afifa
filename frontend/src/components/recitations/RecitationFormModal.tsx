@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   getAvailableRiwayat,
@@ -23,6 +23,7 @@ import { AyahRangeAudioButton } from "./AyahRangeAudioButton";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 import { useRoomSessionsList, useRoomsList, useTeacherScopedStudents } from "../../data/rooms";
 import { useCreateRecitationFromForm, useUpdateRecitationFromForm } from "../../data/recitations";
+import { courseSurahOf, defaultSurahFor } from "../../lib/courseSurah";
 
 interface RecitationFormModalProps {
   open: boolean;
@@ -35,6 +36,11 @@ interface RecitationFormModalProps {
   defaultSessionId?: string;
   /** Shown for readonly session row when list may omit this session (e.g. cancelled). */
   defaultSessionSummary?: string;
+  /**
+   * AF-049: the مقرر's سورة of `defaultRoomId`, known before the rooms list
+   * loads. Any other series takes its سورة from the rooms list.
+   */
+  courseSurah?: number | null;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -54,6 +60,7 @@ export function RecitationFormModal({
   defaultRoomName,
   defaultSessionId,
   defaultSessionSummary,
+  courseSurah,
   onClose,
   onSaved,
 }: RecitationFormModalProps) {
@@ -70,6 +77,8 @@ export function RecitationFormModal({
   const [notes, setNotes] = useState("");
   const [riwaya, setRiwaya] = useState<QuranRiwaya>("hafs");
   const [error, setError] = useState<string | null>(null);
+  /** AF-049: she chose the سورة or its آيات herself; the مقرر's سورة no longer replaces them. */
+  const surahTouchedRef = useRef(false);
 
   const maxAyah = getSurahAyahCount(surah, riwaya);
 
@@ -86,6 +95,7 @@ export function RecitationFormModal({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    surahTouchedRef.current = false;
     if (mode === "edit" && recitation) {
       setStudentId(recitation.student_id ?? "");
       setRoomId(recitation.room_id ?? "");
@@ -132,6 +142,24 @@ export function RecitationFormModal({
     const r = rooms.find((x) => x.id === roomId);
     if (r) setRiwaya(r.riwaya);
   }, [roomId, rooms]);
+
+  // AF-049 (T1, D11): the series' مقرر سورة. The rooms list carries it for
+  // every series; the page's own room passes it in so it shows before the
+  // list loads. A free series (or none chosen) has none.
+  const selectedRoomSurah = courseSurahOf(rooms.find((r) => r.id === roomId)?.course_surah);
+  const pinnedSurah = roomId
+    ? (selectedRoomSurah ?? (roomId === defaultRoomId ? courseSurahOf(courseSurah) : null))
+    : null;
+
+  // A NEW recitation starts on that سورة, آية 1 to 1; picking a series later
+  // moves it there too, unless she already chose a سورة or its آيات by hand
+  // (e.g. الفاتحة 1-7 set before the series). An edit keeps the row's own سورة.
+  useEffect(() => {
+    if (!open || mode !== "create" || surahTouchedRef.current) return;
+    setSurah(defaultSurahFor(pinnedSurah));
+    setAyahStart(1);
+    setAyahEnd(1);
+  }, [open, mode, pinnedSurah]);
 
   const studentsQuery = useTeacherScopedStudents(user, open);
 
@@ -252,7 +280,16 @@ export function RecitationFormModal({
             {t("recitations.selectSurah")}
           </label>
           <div id="rec-surah-picker">
-            <SurahPicker value={surah} onChange={(n) => n != null && setSurah(n)} riwaya={riwaya} />
+            <SurahPicker
+              value={surah}
+              onChange={(n) => {
+                if (n == null) return;
+                surahTouchedRef.current = true;
+                setSurah(n);
+              }}
+              riwaya={riwaya}
+              pinned={pinnedSurah}
+            />
           </div>
         </div>
 
@@ -289,7 +326,10 @@ export function RecitationFormModal({
               triggerClassName="w-full rounded-xl border border-gray-200 bg-[var(--color-surface)] py-2.5 text-sm text-[var(--color-text)] shadow-sm focus-visible:ring-[var(--color-primary)]"
               triggerStyle={{ color: "var(--color-text)" }}
               value={String(ayahStart)}
-              onValueChange={(v) => setAyahStart(Number(v))}
+              onValueChange={(v) => {
+                surahTouchedRef.current = true;
+                setAyahStart(Number(v));
+              }}
               options={ayahStartOptions.map((n) => ({ value: String(n), label: String(n) }))}
             />
           </div>
@@ -304,7 +344,10 @@ export function RecitationFormModal({
               triggerClassName="w-full rounded-xl border border-gray-200 bg-[var(--color-surface)] py-2.5 text-sm text-[var(--color-text)] shadow-sm focus-visible:ring-[var(--color-primary)]"
               triggerStyle={{ color: "var(--color-text)" }}
               value={String(ayahEnd)}
-              onValueChange={(v) => setAyahEnd(Number(v))}
+              onValueChange={(v) => {
+                surahTouchedRef.current = true;
+                setAyahEnd(Number(v));
+              }}
               options={ayahEndOptions.map((n) => ({ value: String(n), label: String(n) }))}
             />
           </div>

@@ -344,6 +344,9 @@ fn every_documented_placeholder_is_listed() {
             "teacher_full_name",
             "teacher_name",
             "room_name",
+            "course_name",
+            "course_surah",
+            "academic_year",
             "achievement",
             "grade",
             "date_hijri",
@@ -378,6 +381,17 @@ fn registries_serialise_as_plain_data() {
     assert_eq!(v[0]["isolation"], "first_strong");
     assert_eq!(v[2]["requires"], "room");
     assert!(v[0].get("requires").is_none());
+    // AF-049 phase B3 (A5): the مقرر's three fields need a course series.
+    for key in ["course_name", "course_surah", "academic_year"] {
+        let p = v
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["key"] == key)
+            .unwrap();
+        assert_eq!(p["requires"], "course", "{key}");
+        assert_eq!(p["isolation"], "first_strong", "{key}");
+    }
     let f = serde_json::to_value(FONT_FAMILIES).unwrap();
     assert_eq!(f[0]["family"], "Amiri");
     assert_eq!(f[0]["weights"], json!([400, 700]));

@@ -14,6 +14,7 @@ import { useRecitationsList } from "../../data/recitations";
 import { useRoom } from "../../data/rooms";
 import { useSessionDetail, useSessionsList } from "../../data/sessions";
 import { sessionTitle as listTitle } from "../../lib/sessionTitle";
+import { pickCourseSurah } from "../../lib/courseSurah";
 
 export function StudentRecitationPage() {
   const { sessionId, studentId } = useParams<{ sessionId: string; studentId: string }>();
@@ -247,6 +248,7 @@ export function StudentRecitationPage() {
         roomId={room.id}
         riwaya={room.riwaya}
         existing={existingByType[activeTab]}
+        courseSurah={pickCourseSurah(session, room)}
         onSaved={() => sessionRecitationsQuery.refetch()}
       />
     </PageShell>
