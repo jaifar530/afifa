@@ -546,6 +546,11 @@ export interface StudentMemoryRow {
   student_id: string;
   student_name: string;
   last_stop: StudentMemoryLastStop | null;
+  /** AF-052: her newest graded or completed recitation of the series' مقرر's
+   * سورة in this room (the rule of `last_stop`, filtered to that سورة); null
+   * in a free حلقة, a مقرر with no سورة, or while she has none. Absent on an
+   * older server. */
+  surah_last_stop?: StudentMemoryLastStop | null;
   recurring_error: string | null;
   next_target: StudentMemoryNextTarget | null;
   /** AF-049 S2 (B3): the furthest آية she covered in the سورة of this series'
