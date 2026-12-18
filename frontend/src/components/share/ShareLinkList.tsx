@@ -68,7 +68,10 @@ function ShareLinkRow({
         </Badge>
         {usesLeft != null && status === "active" ? (
           <p className="mt-1 text-xs text-[#6B7280]">
-            {usesLeft} / {link.max_uses}
+            {/* AF-052 (fix 3): LTR isolate, the uses left first in RTL. */}
+            <bdi dir="ltr">
+              {usesLeft} / {link.max_uses}
+            </bdi>
           </p>
         ) : null}
         {link.expires_at ? (

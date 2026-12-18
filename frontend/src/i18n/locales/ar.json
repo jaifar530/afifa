@@ -793,7 +793,7 @@
     "roomNotFound": "سلسلة الحلقات غير موجودة",
     "forbiddenRoom": "لا يمكنك عرض هذه السلسلة.",
     "backToRooms": "العودة إلى سلاسل الحلقات",
-    "enrolledFraction": "{{enrolled}}/{{max}} طالب",
+    "enrolledFraction": "\u2066{{enrolled}}/{{max}}\u2069 طالب",
     "descriptionLabel": "الوصف",
     "descriptionPlaceholder": "لمن هذه السلسلة؟ ولأي مستوى؟",
     "descriptionHint": "اختياري. حتى 2000 حرف.",
@@ -909,7 +909,7 @@
     "juzOf": "الجزء {{n}}",
     "totalPages": "{{n}} صفحة",
     "bookPageNumberAria": "صفحة {{n}} — الانتقال إلى حقل الصفحة",
-    "miniViewerPage": "صفحة {{page}} / {{total}}",
+    "miniViewerPage": "صفحة \u2066{{page}} / {{total}}\u2069",
     "autoFollow": "متابعة تلقائية",
     "autoFollowOn": "المتابعة مفعّلة",
     "autoFollowOff": "المتابعة متوقفة",
@@ -939,7 +939,7 @@
     "studentCount": "{{count}} طالب مسجل",
     "selectStudent": "اختر طالبًا",
     "availableStudents": "الطلاب المتاحون",
-    "headerCount": "الطلاب المسجلون ({{count}}/{{max}})",
+    "headerCount": "الطلاب المسجلون (\u2066{{count}}/{{max}}\u2069)",
     "pendingCountChip": "{{count}} معلّق",
     "removeTitle": "إزالة طالب",
     "searchStudents": "ابحث بالاسم...",
@@ -1499,7 +1499,7 @@
       "clearConfirmBody": "سيتم مسح رسومات هذه الصفحة لجميع المشاركين."
     },
     "tour": {
-      "progress": "{{current}} / {{total}}",
+      "progress": "\u2066{{current}} / {{total}}\u2069",
       "next": "التالي",
       "finish": "حسنًا",
       "skip": "تخطّي الجولة",
@@ -1742,7 +1742,7 @@
     "card": "البطاقة",
     "qrOnly": "QR فقط",
     "inviteByEmail": "دعوة بالبريد",
-    "stats": "{{joined}}/{{max}} انضمّوا · {{visits}} زيارة للرابط",
+    "stats": "\u2066{{joined}}/{{max}}\u2069 انضمّوا · {{visits}} زيارة للرابط",
     "inviteMessageDated": "انضمّ إلى سلسلة حلقات {{name}} ({{type}} · {{riwaya}}) على منصة عفيفة. الحلقة الأولى {{date}}."
   },
   "instanceInvite": {
@@ -1988,7 +1988,7 @@
     "studentName": "أنس",
     "elapsedLabel": "تجريبي",
     "tour": {
-      "progress": "{{current}} / {{total}}",
+      "progress": "\u2066{{current}} / {{total}}\u2069",
       "next": "التالي",
       "finish": "جرّب الآن",
       "skip": "تخطّي الجولة",
@@ -4061,7 +4061,7 @@
     "newDate": "التاريخ الجديد",
     "newTime": "الوقت الجديد",
     "cancelHint": "إن قُبل الطلب أُلغيت الحلقة وأُبلغت طالباتها.",
-    "chars": "{{n}} / {{max}}",
+    "chars": "\u2066{{n}} / {{max}}\u2069",
     "send": "إرسال الطلب",
     "withdraw": "سحب الطلب",
     "sentToSupervisor": "أُرسل الطلب إلى مشرفتك.",

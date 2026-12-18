@@ -194,7 +194,10 @@ export function StudentRecitationPage() {
               <div>
                 <p className="text-xs text-[var(--color-text-muted)]">{t("sessions.attendance")}</p>
                 <p className="mt-1 text-lg font-bold text-[var(--color-text)]">
-                  {periodStats.totalRecitations} / {periodStats.totalSessions}
+                  {/* AF-052 (fix 3): LTR isolate, recitations first in RTL. */}
+                  <bdi dir="ltr">
+                    {periodStats.totalRecitations} / {periodStats.totalSessions}
+                  </bdi>
                 </p>
               </div>
               <div>

@@ -380,7 +380,11 @@ export function AdminDashboardPage() {
                       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2 text-sm">
                         <span className="font-medium text-[var(--color-text)]">{row.name}</span>
                         <span className="text-[var(--color-text-muted)]">
-                          {row.teacher_name} · {row.enrolled}/{row.max_students}
+                          {row.teacher_name} ·{" "}
+                          {/* AF-052 (fix 3): LTR isolate, enrolled first in RTL. */}
+                          <bdi dir="ltr">
+                            {row.enrolled}/{row.max_students}
+                          </bdi>
                         </span>
                       </div>
                       <div className="h-2 overflow-hidden rounded-full bg-[#F3F4F6]">
