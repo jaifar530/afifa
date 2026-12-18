@@ -406,7 +406,7 @@
     "weekRecitations": "تلاوات الأسبوع",
     "stats": {
       "myHalaqat": "حلقاتي",
-      "rooms": "الحلقات",
+      "rooms": "نشطة",
       "students": "طالبات",
       "thisWeek": "هذا الأسبوع",
       "recitationsLabel": "تلاوات",
@@ -479,7 +479,7 @@
   "roomTabs": {
     "overview": "نظرة عامة",
     "students": "الطالبات",
-    "sessions": "الحلقات",
+    "sessions": "جدول الحلقات",
     "progress": "التقدم",
     "next3": "الحلقات القادمة",
     "viewCalendar": "عرض التقويم",
@@ -1838,7 +1838,7 @@
         "students": "الطالبات",
         "teachers": "الأميرات",
         "rooms_active": "الحلقات النشطة",
-        "sessions_completed": "الحلقات المكتملة",
+        "sessions_completed": "حلقات انعقدت",
         "recitations": "التلاوات",
         "pages": "الصفحات المتلوّة",
         "annotations_open": "تعليقات مفتوحة",
@@ -1920,7 +1920,7 @@
         "surahs": "السور",
         "teachers": "الأميرات",
         "signups": "التسجيلات",
-        "sessions": "الحلقات",
+        "sessions": "انعقاد الحلقات",
         "recitations": "التلاوات",
         "annotations": "التعليقات"
       },
@@ -1928,7 +1928,7 @@
       "total": "المجموع",
       "minutes_short": "د",
       "teachers": {
-        "sessions": "الحلقات"
+        "sessions": "حلقات انعقدت"
       }
     },
     "google": {
@@ -2065,7 +2065,7 @@
     "completeLater": "أكملي لاحقًا"
   },
   "tz": {
-    "roomTime": "بتوقيت الحلقات ({{city}})",
+    "roomTime": "بتوقيت {{city}}",
     "yourTime": "بتوقيتك: {{time}}",
     "timezoneLabel": "المنطقة الزمنية",
     "detected": "تم اكتشافها تلقائيًا — يمكنك تغييرها"
@@ -2440,7 +2440,7 @@
       "tabs": {
         "rooms": "الحلقات",
         "students": "الطالبات",
-        "sessions": "الحلقات"
+        "sessions": "جدول الحلقات"
       },
       "rooms": {
         "empty": "لا حلقات لها بعد.",
@@ -3255,7 +3255,7 @@
       "archiveConfirm": "أرشفة هذا المقرر؟ يصبح للقراءة فقط.",
       "deleteConfirm": "حذف هذا المقرر نهائيًا؟",
       "saved": "تم الحفظ.",
-      "allSeries": "الحلقات ({{n}})",
+      "allSeries": "حلقات الأميرات ({{n}})",
       "noSeries": "لا حلقات في هذا المقرر بعد.",
       "archivedNote": "المقرر مؤرشف: للقراءة فقط، وأرقامه محفوظة.",
       "finishedNote": "انتهى المقرر: للقراءة فقط، ويبقى إكمال الحضور الذي لم يؤخذ.",
@@ -3334,7 +3334,7 @@
       "minutes": "{{n}} د",
       "students": "الطالبات",
       "seats": "{{enrolled}} من {{max}}",
-      "sessions": "الحلقات",
+      "sessions": "عدد الحلقات",
       "untitled": "بلا عنوان: {{n}}",
       "capacity": "عدد المقاعد",
       "editCapacity": "تعديل المقاعد",

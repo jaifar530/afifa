@@ -647,7 +647,7 @@ fn render_halaqah_body(
     let room_tz_label = match locale.lang {
         "en" => format!("halaqah time ({city})"),
         "fr" => format!("heure de la halaqa ({city})"),
-        _ => format!("بتوقيت الحلقات ({city})"),
+        _ => format!("بتوقيت {city}"),
     };
     let session_block = match card_data.and_then(|c| c.first_session_at) {
         Some(at) => {
@@ -779,7 +779,7 @@ fn render_session_body(
         let room_tz_label = match locale.lang {
             "en" => format!("halaqah time ({city})"),
             "fr" => format!("heure de la halaqa ({city})"),
-            _ => format!("بتوقيت الحلقات ({city})"),
+            _ => format!("بتوقيت {city}"),
         };
         let duration = format!("{} {}", teaser.duration_minutes, t(locale.lang, "teaser.minutes"));
         let base = state.config.public_base_url.trim_end_matches('/');

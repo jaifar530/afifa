@@ -129,6 +129,19 @@ describe("AF-053: «الحلقات» for the group, «الحلقة» for one mee
     expect(offenders).toEqual([]);
   });
 
+  it("where groups and meetings share a screen, the meetings read «جدول الحلقات» or are counted, never a bare «الحلقات»", () => {
+    expect(lookup(ar, "roomTabs.sessions")).toBe("جدول الحلقات");
+    expect(lookup(ar, "supervision.teacher.tabs.sessions")).toBe("جدول الحلقات");
+    expect(lookup(ar, "supervision.teacher.tabs.rooms")).toBe("الحلقات");
+    expect(lookup(ar, "courses.series.sessions")).toBe("عدد الحلقات");
+    expect(lookup(ar, "courses.admin.allSeries")).toBe("حلقات الأميرات ({{n}})");
+    expect(lookup(ar, "admin.dashboard.kpi.sessions_completed")).toBe("حلقات انعقدت");
+    expect(lookup(ar, "admin.dashboard.tabs.sessions")).not.toBe(lookup(ar, "admin.dashboard.halaqat.title"));
+    // The home card shows «{n} {label}» after the heading «حلقاتي»: the label must not be «الحلقات».
+    expect(lookup(ar, "home.stats.rooms")).toBe("نشطة");
+    expect(lookup(ar, "tz.roomTime")).toBe("بتوقيت {{city}}");
+  });
+
   it("help-video groups have distinct names", () => {
     const groups = Object.values(lookup(ar, "help.groups") as Record<string, string>);
     expect(new Set(groups).size).toBe(groups.length);
