@@ -54,11 +54,10 @@ describe("N / M figures are LTR isolates (AF-052 fix 3)", () => {
         "mushaf.miniViewerPage",
         "share.stats",
         "liveSession.tour.progress",
-        "rooms.enrolledFraction",
         "enrollment.headerCount",
       ].sort(),
     );
-    const isolated = /⁦\{\{\w+\}\}\s*\/\s*\{\{\w+\}\}⁩/;
+    const isolated = /\u2066\{\{\w+\}\}\s*\/\s*\{\{\w+\}\}\u2069/;
     for (const [k, v] of pairs) expect(v, k).toMatch(isolated);
     expect((ar as { mushaf: { miniViewerPage: string } }).mushaf.miniViewerPage).toBe(`صفحة ${LRI}{{page}} / {{total}}${PDI}`);
   });

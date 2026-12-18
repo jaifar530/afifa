@@ -94,8 +94,9 @@ describe("AF-049 W6 strings (the second pass)", () => {
       "liveSession.adHocTitle": "إعطاء الميكروفون — حدّدي السورة والآية",
     };
     for (const [key, text] of Object.entries(reworded)) expect(lookup(ar, key), key).toBe(text);
-    // Outside the recitation screens nothing was reworded (the enrolment dialog keeps its text).
-    expect(lookup(ar, "enrollment.selectStudent")).toBe("اختر طالبًا");
+    // Outside the recitation screens nothing was reworded by W1. AF-052 (fix 6)
+    // then put the enrolment dialog of the حلقة pages in the feminine.
+    expect(lookup(ar, "enrollment.selectStudent")).toBe("اختاري طالبة");
     // English and French keep theirs.
     expect(lookup(en, "recitations.selectSurah")).toBe("Select surah");
   });
