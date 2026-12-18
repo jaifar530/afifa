@@ -43,6 +43,10 @@ describe("AF-052 fix 6: feminine texts in the live room and the حلقة screens
       "liveSession.grading.openAnnotationsNote_other": "{{count}} ملاحظة مفتوحة ستُحفظ واجبًا للطالبة",
       "liveSession.userJoinedAnnounce": "انضمت {{name}} إلى الحلقة",
       "liveSession.userLeftAnnounce": "غادرت {{name}} الحلقة",
+      "liveSession.notConnectedBadge": "غائبة",
+      "invite.inviteStudents": "دعوة الطالبات",
+      "invite.adminDirectAdd": "إضافة طالبة مباشرة",
+      "invite.joinsViaLink": "انضممن عبر الرابط: {{count}}",
     };
     for (const [key, text] of Object.entries(named)) expect(lookup(ar, key), key).toBe(text);
   });
@@ -64,6 +68,7 @@ describe("AF-052 fix 6: feminine texts in the live room and the حلقة screens
       "home",
       "studentHome",
       "agenda",
+      "invite",
     ];
     const masculine =
       /(^|[^\u0621-\u064A])(ابدأ|أضف|اختر|اضغط|أكمل|اكتب|شارك|استخدم|اسمح|سجّل|حدّد|أنشئ|ادعُ|انضم|غيّر|جرّب|ابحث|حرّك|صحّح|فعّل|طالب|الطالب|للطالب|الطلاب|طلاب|طلابك|المسجلون|أنت|يمكنك|لديك|ملفك|حلقتك|صفحتك|تريد)(?!\u0650)(?=[^\u0621-\u064A]|$)/;
