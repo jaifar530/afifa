@@ -123,6 +123,12 @@ describe("AF-053: «الحلقات» for the group, «الحلقة» for one mee
     expect(all.filter(([, v]) => /«اختاري حلقتك/.test(v)).map(([k]) => k)).toEqual([]);
   });
 
+  it("a meeting is «حلقة», never «جلسة» (the owner rejected it); only the sign-in «جلسة الدخول» stays", () => {
+    const meeting = /(?<!\p{L})(?:ال|و|ب|ل|ف)*جلس(?:ة|ات|تها|تكِ|تك)(?!\p{L})/u;
+    const offenders = all.filter(([, v]) => meeting.test(v.replace(/جلسة الدخول/g, ""))).map(([k]) => k);
+    expect(offenders).toEqual([]);
+  });
+
   it("help-video groups have distinct names", () => {
     const groups = Object.values(lookup(ar, "help.groups") as Record<string, string>);
     expect(new Set(groups).size).toBe(groups.length);
