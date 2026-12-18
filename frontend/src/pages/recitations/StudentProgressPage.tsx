@@ -211,7 +211,7 @@ function CourseProgressSection({
   const surahName = surahPlainName(s.surah, locale);
   // Not rounded: 1 of 286 must not read 0 %, nor 285 of 286 read 100 %.
   const pct = (s.covered / s.total) * 100;
-  const progressText = t("studentHome.course.progress", { covered: num(s.covered), total: num(s.total) });
+  const progressText = t("studentHome.course.progress", { covered: num(s.covered), total: num(s.total), count: s.total });
   return (
     <PageCard data-testid="course-progress" data-stage={stage}>
       <h2 className="text-lg font-semibold text-[var(--color-text)]">

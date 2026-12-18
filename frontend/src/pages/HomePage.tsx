@@ -724,6 +724,8 @@ function StudentDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
                       {t("studentHome.course.progress", {
                         covered: formatLocaleNumber(courseSurah.covered, loc),
                         total: formatLocaleNumber(courseSurah.total, loc),
+                        // AF-052 (fix 4): «… من 7 آيات», «… من 30 آية».
+                        count: courseSurah.total,
                       })}
                     </p>
                   </div>

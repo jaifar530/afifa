@@ -171,7 +171,7 @@ describe("«تقدّمكِ في سورة المقرر» on her progress page (ST
     expect(within(section).getByRole("heading", { name: "recitations.progressInCourse" })).toBeInTheDocument();
     expect(section).toHaveTextContent("courses.courseTitleWithYear سورة الملك | 1448");
     expect(within(section).getByTestId("course-progress-figures")).toHaveTextContent(
-      "studentHome.course.progress ١٤ | ٣٠ · recitations.reachedAyah ١٤ · studentHome.course.lastGrade recitations.good",
+      "studentHome.course.progress ١٤ | ٣٠ | 30 · recitations.reachedAyah ١٤ · studentHome.course.lastGrade recitations.good",
     );
     const grades = within(section).getByTestId("course-progress-grades");
     expect(grades).toHaveTextContent("recitations.progressInCourseGrades:");

@@ -42,8 +42,8 @@ export interface SurahPickerProps {
   placeholder?: string;
 }
 
-function surahRowLabel(s: SurahInfo, loc: string, riwaya: QuranRiwaya, ayahsWord: string): string {
-  return `${s.number}. ${getSurahNameWithArabic(s.number, loc)} · ${getSurahAyahCount(s.number, riwaya)} ${ayahsWord}`;
+function surahRowLabel(s: SurahInfo, loc: string, riwaya: QuranRiwaya, ayahCount: (n: number) => string): string {
+  return `${s.number}. ${getSurahNameWithArabic(s.number, loc)} · ${ayahCount(getSurahAyahCount(s.number, riwaya))}`;
 }
 
 export function SurahPicker({
@@ -71,7 +71,8 @@ export function SurahPicker({
   const allGroupId = `${listboxId}-all`;
   const pinnedSurah = courseSurahOf(pinned);
 
-  const ayahsWord = t("mushaf.ayahs");
+  // AF-052 (fix 4): the count agrees with its number («30 آية», «10 آيات»).
+  const ayahCount = (count: number) => t("mushaf.ayahCount", { count });
 
   const options = useMemo(() => {
     const list = searchSurahs(query, loc);
@@ -107,7 +108,7 @@ export function SurahPicker({
     value != null
       ? (() => {
           const s = getSurah(value);
-          return s ? surahRowLabel(s, loc, riwaya, ayahsWord) : String(value);
+          return s ? surahRowLabel(s, loc, riwaya, ayahCount) : String(value);
         })()
       : allowClear
         ? t("recitations.allSurahs")
@@ -122,7 +123,7 @@ export function SurahPicker({
 
   function renderRow(s: SurahInfo, key: string | number) {
     const selected = value === s.number;
-    const label = surahRowLabel(s, loc, riwaya, ayahsWord);
+    const label = surahRowLabel(s, loc, riwaya, ayahCount);
     return (
       <button
         key={key}
