@@ -44,22 +44,7 @@ let course = { ...base };
 let list: (typeof base)[] = [];
 let years = [{ id: "y1", name: "1448", courses_count: 1, series_count: 0, enrolled_count: 0, created_at: "" }];
 let parallel: boolean | "error" = false;
-const teacher = (id: string, invites: number, series: number) => ({
-  teacher_id: id,
-  name: id,
-  email: `${id}@example.com`,
-  role: "teacher",
-  institution_code: null,
-  institution_name: null,
-  supervisor_id: null,
-  supervisor_name: null,
-  invited_first_at: null,
-  invited_last_at: null,
-  invite_count: invites,
-  confirmed_series: series,
-  draft_series: 0,
-});
-let teachers: ReturnType<typeof teacher>[] = [];
+let teachers: unknown[] = [];
 
 const get = vi.fn(async (url: string) => {
   if (url === "admin/courses/c1") return { data: course };
