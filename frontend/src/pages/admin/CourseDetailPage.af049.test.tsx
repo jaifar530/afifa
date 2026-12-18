@@ -148,11 +148,12 @@ describe("the مقرر page (AF-049 W1)", () => {
     }
   });
 
-  it("under one, «نسخ إلى سنة جديدة» opens the wizard from this مقرر; under several the form as before", async () => {
+  // AF-052 (fix 1): under one the button reads «إعداد العام القادم».
+  it("under one, «إعداد العام القادم» opens the wizard from this مقرر; under several the form as before", async () => {
     renderPage();
     const link = await screen.findByTestId("clone-to-wizard");
     expect(link).toHaveAttribute("href", "/admin/courses/setup?from=c1");
-    expect(link).toHaveTextContent("courses.clone.action");
+    expect(link).toHaveTextContent("courses.years.setupNext");
     cleanup();
     parallel = true;
     renderPage();

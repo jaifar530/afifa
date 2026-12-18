@@ -43,11 +43,11 @@ import {
   useCourseSettings,
   useMergeYear,
   useRenameYear,
-  yearKey,
   type AcademicYear,
   type CloneResult,
   type Course,
 } from "../../data/courses";
+import { groupByYear, setupFromOf, yearCourseOf, type YearGroup } from "../../lib/yearCourse";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 
 type Message = { kind: "ok" | "error"; text: string; link?: string };
@@ -73,61 +73,14 @@ function Notice({ message }: { message: Message | null }) {
   );
 }
 
-interface YearGroup {
-  key: string;
-  /** The year record (absent without the years list or for a مقرر whose year is not in it). */
-  year: AcademicYear | null;
-  name: string;
-  courses: Course[];
-}
-
-/** Years newest first (the server's order); a مقرر joins its year by id, else by the year's key. */
-export function groupByYear(courses: Course[], years: AcademicYear[] | null): YearGroup[] {
-  if (years) {
-    const used = new Set<string>();
-    const groups: YearGroup[] = years.map((y) => {
-      const mine = courses.filter(
-        (c) => c.academic_year_id === y.id || (!c.academic_year_id && yearKey(c.academic_year) === yearKey(y.name)),
-      );
-      for (const c of mine) used.add(c.id);
-      return { key: y.id, year: y, name: y.name, courses: mine };
-    });
-    const rest = courses.filter((c) => !used.has(c.id));
-    return rest.length > 0 ? [...groups, ...groupByYear(rest, null)] : groups;
-  }
-  const byKey = new Map<string, YearGroup>();
-  for (const c of courses) {
-    const key = yearKey(c.academic_year);
-    const g = byKey.get(key) ?? { key: `text:${key}`, year: null, name: c.academic_year, courses: [] };
-    g.courses.push(c);
-    byKey.set(key, g);
-  }
-  return [...byKey.entries()].sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true })).map(([, g]) => g);
-}
+// AF-052: the year grouping and the rule of «إعداد العام القادم» moved to
+// `lib/yearCourse.ts` (the مقرر page shares it); re-exported for the tests.
+export { groupByYear, yearCourseOf };
 
 /** AF-049: the set-up wizard. */
 const SETUP_HREF = "/admin/courses/setup";
 
 const isArchived = (c: Course) => c.state === "archived" || Boolean(c.archived_at);
-
-/** AF-049 W2: the year's مقرر under one مقرر a year: its non-archived one,
- * else its latest archived one (latest teaching start); null without any. */
-export function yearCourseOf(courses: Course[]): Course | null {
-  const latest = (list: Course[]) =>
-    list.reduce<Course | null>((best, c) => (!best || c.teaching_starts_on > best.teaching_starts_on ? c : best), null);
-  return latest(courses.filter((c) => !isArchived(c))) ?? latest(courses);
-}
-
-/** AF-049 W2: «إعداد العام القادم» belongs to the newest year that has a
- * مقرر, once that مقرر is published (not a draft); its id goes to the wizard
- * as last year's (`?from=`). */
-function setupFromOf(groups: YearGroup[]): { key: string; courseId: string } | null {
-  for (const g of groups) {
-    const c = yearCourseOf(g.courses);
-    if (c) return c.state === "draft" ? null : { key: g.key, courseId: c.id };
-  }
-  return null;
-}
 
 export function CoursesPage() {
   const { t } = useTranslation();
