@@ -136,6 +136,8 @@ describe("AF-053: «الحلقات» for the group, «الحلقة» for one mee
     expect(lookup(ar, "courses.series.sessions")).toBe("عدد الحلقات");
     expect(lookup(ar, "courses.admin.allSeries")).toBe("حلقات الأميرات ({{n}})");
     expect(lookup(ar, "admin.dashboard.kpi.sessions_completed")).toBe("حلقات انعقدت");
+    // The أميرات table counts every meeting, held or not (admin/queries.rs).
+    expect(lookup(ar, "admin.dashboard.teachers.sessions")).toBe("عدد الحلقات");
     expect(lookup(ar, "admin.dashboard.tabs.sessions")).not.toBe(lookup(ar, "admin.dashboard.halaqat.title"));
     // The home card shows «{n} {label}» after the heading «حلقاتي»: the label must not be «الحلقات».
     expect(lookup(ar, "home.stats.rooms")).toBe("نشطة");
