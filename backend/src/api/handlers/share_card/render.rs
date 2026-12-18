@@ -207,10 +207,11 @@ pub fn build_svg(
     let mut svg = format.template().to_string();
 
     let name = truncate_chars(&halaqah.name, 40);
-    // The label grew by 7 characters with «سلسلة الحلقات» (AF-024); the name
-    // gives them back so the line keeps its old maximum length.
+    // AF-024 shortened the name to make room for a longer label; AF-053 made
+    // the label «أميرة الحلقات», which is shorter, so the line stays within
+    // its old maximum length.
     let teacher = truncate_chars(&halaqah.teacher_name, 23);
-    let teacher_line = format!("أميرة سلسلة الحلقات: {teacher}");
+    let teacher_line = format!("أميرة الحلقات: {teacher}");
     let htype = arabic_type_label(&halaqah.halaqah_type);
     let riwaya = arabic_riwaya_label(&halaqah.riwaya);
 
@@ -393,7 +394,7 @@ mod tests {
         };
         for format in [CardFormat::Square, CardFormat::Story, CardFormat::Og] {
             let svg = build_svg(&h, format, "https://afifa.example", "Asia/Muscat").unwrap();
-            assert!(svg.contains(">أميرة سلسلة الحلقات: مريم<"), "{}", format.as_str());
+            assert!(svg.contains(">أميرة الحلقات: مريم<"), "{}", format.as_str());
             assert!(!svg.contains("معلّم"), "{}", format.as_str());
         }
     }
