@@ -44,6 +44,8 @@ describe("AF-052 fix 6: feminine texts in the live room and the حلقة screens
       "liveSession.userJoinedAnnounce": "انضمت {{name}} إلى الحلقة",
       "liveSession.userLeftAnnounce": "غادرت {{name}} الحلقة",
       "liveSession.notConnectedBadge": "غائبة",
+      "liveSession.zoneNotConnected": "غير متصلات",
+      "invite.status.joined": "انضمّت",
       "invite.inviteStudents": "دعوة الطالبات",
       "invite.adminDirectAdd": "إضافة طالبة مباشرة",
       "invite.joinsViaLink": "انضممن عبر الرابط: {{count}}",
@@ -71,7 +73,7 @@ describe("AF-052 fix 6: feminine texts in the live room and the حلقة screens
       "invite",
     ];
     const masculine =
-      /(^|[^\u0621-\u064A])(ابدأ|أضف|اختر|اضغط|أكمل|اكتب|شارك|استخدم|اسمح|سجّل|حدّد|أنشئ|ادعُ|انضم|غيّر|جرّب|ابحث|حرّك|صحّح|فعّل|طالب|الطالب|للطالب|الطلاب|طلاب|طلابك|المسجلون|أنت|يمكنك|لديك|ملفك|حلقتك|صفحتك|تريد)(?!\u0650)(?=[^\u0621-\u064A]|$)/;
+      /(^|[^\u0621-\u064A])(ابدأ|أضف|اختر|اضغط|أكمل|اكتب|شارك|استخدم|اسمح|سجّل|حدّد|أنشئ|ادعُ|انضم|غيّر|جرّب|ابحث|حرّك|صحّح|فعّل|طالب|الطالب|للطالب|الطلاب|طلاب|طلابك|المسجلون|أنت|يمكنك|لديك|ملفك|حلقتك|صفحتك|تريد)(?!\u0650)[\u064B-\u064F\u0651\u0652]*(?=[^\u0621-\u0652]|$)/;
     const left = namespaces.flatMap((n) => strings(lookup(ar, n), n)).filter(([, v]) => masculine.test(v));
     // `rooms.forbiddenRoom` keeps the unvocalized «يمكنك» (gender-neutral in
     // writing; pinned by the AF-024 vocabulary test).

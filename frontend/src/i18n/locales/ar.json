@@ -1452,8 +1452,8 @@
     "zonePaused": "متوقفة مؤقتًا",
     "zoneNext": "التالية",
     "zoneNotInPlan": "خارج الخطة",
-    "zoneOnlineNotInPlan": "متصل — خارج الخطة",
-    "zoneNotConnected": "غير متصل",
+    "zoneOnlineNotInPlan": "متصلات — خارج الخطة",
+    "zoneNotConnected": "غير متصلات",
     "notConnectedBadge": "غائبة",
     "connectedBadge": "في الحلقة",
     "actionStart": "ابدئي",
@@ -1798,7 +1798,7 @@
     "resend": "إعادة الإرسال",
     "resent": "تم إعادة الإرسال",
     "status": {
-      "joined": "انضمت"
+      "joined": "انضمّت"
     },
     "noInvites": "لا توجد دعوات بعد",
     "shareCardButton": "بطاقة المشاركة",
