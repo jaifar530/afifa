@@ -3687,6 +3687,7 @@
       "surah": {
         "choose": "Choose the course surah",
         "lastYear": "Last year's surah: {{surah}}",
+        "suggested": "We suggest Surah {{surah}}, which follows last year's surah ({{last}}) in the Mushaf. You can choose another.",
         "description": "A line for the students (optional)",
         "descriptionEn": "The line in English (optional)"
       },

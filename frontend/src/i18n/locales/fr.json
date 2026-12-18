@@ -3687,6 +3687,7 @@
       "surah": {
         "choose": "Choisissez la sourate du cours",
         "lastYear": "Sourate de l'an dernier : {{surah}}",
+        "suggested": "Nous suggérons la sourate {{surah}}, qui suit celle de l'an dernier ({{last}}) dans le Mushaf. Vous pouvez en choisir une autre.",
         "description": "Une ligne pour les étudiantes (facultatif)",
         "descriptionEn": "La ligne en anglais (facultatif)"
       },

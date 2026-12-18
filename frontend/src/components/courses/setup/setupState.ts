@@ -47,6 +47,10 @@ export interface SetupDraft {
    * a change of «البدء من» fills them again, a refresh does not. */
   filledFrom: string | null;
   surah: number | null;
+  /** AF-052 (fix 2): the سورة the wizard suggested at step 2 (the one after
+   * last year's in مصحف order), kept while she has not picked one herself;
+   * null once she picks, or with no suggestion. */
+  suggestedSurah: number | null;
   customName: string;
   descriptionAr: string;
   descriptionEn: string;
@@ -80,6 +84,7 @@ export function emptyDraft(preferredSourceId: string | null = null): SetupDraft 
     preferredSourceId,
     filledFrom: null,
     surah: null,
+    suggestedSurah: null,
     customName: "",
     descriptionAr: "",
     descriptionEn: "",
@@ -114,6 +119,8 @@ export function readDraft(raw: string | null): SetupDraft | null {
   if (!isStrOrNull(o.yearId) || !isStrOrNull(o.newYearName) || !isStrOrNull(o.sourceId)) return null;
   if (!["last", "fresh", "same"].includes(o.start as string)) return null;
   const surah = o.surah === null || (typeof o.surah === "number" && Number.isInteger(o.surah) && o.surah >= 1 && o.surah <= 114) ? (o.surah as number | null) : null;
+  // AF-052: absent in a draft stored before the suggestion existed.
+  const suggestedSurah = surahNumber(o.suggestedSurah);
   const values = { ...base.values };
   if (o.values && typeof o.values === "object") {
     for (const k of Object.keys(values) as CourseValueKey[]) {
@@ -137,6 +144,7 @@ export function readDraft(raw: string | null): SetupDraft | null {
     preferredSourceId: isStrOrNull(o.preferredSourceId) ? o.preferredSourceId : null,
     filledFrom: isStrOrNull(o.filledFrom) ? o.filledFrom : null,
     surah,
+    suggestedSurah,
     customName: text("customName"),
     descriptionAr: text("descriptionAr"),
     descriptionEn: text("descriptionEn"),
@@ -150,6 +158,32 @@ export function readDraft(raw: string | null): SetupDraft | null {
     sortOrder: text("sortOrder"),
     copySeries: o.copySeries === true,
   };
+}
+
+/** A whole سورة number 1..114, else null. */
+function surahNumber(v: unknown): number | null {
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 114 ? v : null;
+}
+
+/** AF-052 (fix 2): the سورة after `last` in مصحف order; none after 114. */
+export function nextSurahAfter(last: number | null | undefined): number | null {
+  const n = surahNumber(last);
+  return n !== null && n < 114 ? n + 1 : null;
+}
+
+/**
+ * AF-052 (fix 2, owner-reversible): leaving step 1 with «البدء من» last
+ * year's مقرر, step 2 suggests the سورة after last year's. It never replaces
+ * a سورة she picked or one restored from the stored draft; a suggestion she
+ * has not touched follows a change of «البدء من» (and goes when there is
+ * nothing to suggest).
+ */
+export function suggestSurah(d: SetupDraft, start: SetupStart, source: Course | null): SetupDraft {
+  const suggestion = start === "last" && source ? nextSurahAfter(source.surah) : null;
+  const untouched = d.suggestedSurah !== null && d.surah === d.suggestedSurah;
+  if (untouched) return { ...d, surah: suggestion, suggestedSurah: suggestion };
+  if (d.surah === null && suggestion !== null) return { ...d, surah: suggestion, suggestedSurah: suggestion };
+  return d.suggestedSurah === null ? d : { ...d, suggestedSurah: null };
 }
 
 /** `sessionStorage` may be missing or full (private mode): never throw. */

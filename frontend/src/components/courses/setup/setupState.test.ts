@@ -15,6 +15,7 @@ import {
   lastDayToAdd,
   lastYearCourse,
   loadDraft,
+  nextSurahAfter,
   overlappingCourse,
   readDraft,
   saveDraft,
@@ -22,6 +23,7 @@ import {
   shiftDate,
   shiftLocalInput,
   stepOfCode,
+  suggestSurah,
 } from "./setupState";
 
 function course(over: Partial<Course> = {}): Course {
@@ -226,5 +228,42 @@ describe("refusals by step", () => {
     expect(stepOfCode("invalid_value")).toBe(4);
     expect(stepOfCode(null)).toBe(5);
     expect(stepOfCode("something_else")).toBe(5);
+  });
+});
+
+describe("the suggested سورة (AF-052 fix 2)", () => {
+  it("the سورة after last year's in مصحف order; none after 114 or without one", () => {
+    expect(nextSurahAfter(67)).toBe(68);
+    expect(nextSurahAfter(1)).toBe(2);
+    expect(nextSurahAfter(113)).toBe(114);
+    expect(nextSurahAfter(114)).toBeNull();
+    expect(nextSurahAfter(null)).toBeNull();
+    expect(nextSurahAfter(undefined)).toBeNull();
+    expect(nextSurahAfter(0)).toBeNull();
+  });
+
+  it("applied from last year's مقرر when she has none; never over hers; follows a change of start", () => {
+    const src = course({ surah: 67 });
+    const d = suggestSurah(emptyDraft(), "last", src);
+    expect([d.surah, d.suggestedSurah]).toEqual([68, 68]);
+    // Hers (picked, or restored without a suggestion) stays.
+    const mine = suggestSurah({ ...emptyDraft(), surah: 36 }, "last", src);
+    expect([mine.surah, mine.suggestedSurah]).toEqual([36, null]);
+    // A fresh start drops an untouched suggestion; a picked one stays.
+    const fresh = suggestSurah(d, "fresh", null);
+    expect([fresh.surah, fresh.suggestedSurah]).toEqual([null, null]);
+    expect(suggestSurah({ ...d, surah: 36, suggestedSurah: null }, "fresh", null).surah).toBe(36);
+    // After 114: nothing.
+    const last = suggestSurah(emptyDraft(), "last", course({ surah: 114 }));
+    expect([last.surah, last.suggestedSurah]).toEqual([null, null]);
+  });
+
+  it("a stored draft keeps the suggestion; an older one without it reads null", () => {
+    const d = { ...emptyDraft(), surah: 68, suggestedSurah: 68 };
+    expect(readDraft(JSON.stringify(d))?.suggestedSurah).toBe(68);
+    const old: Record<string, unknown> = { ...emptyDraft(), surah: 68 };
+    delete old.suggestedSurah;
+    expect(readDraft(JSON.stringify(old))?.suggestedSurah).toBeNull();
+    expect(readDraft(JSON.stringify({ ...d, suggestedSurah: 200 }))?.suggestedSurah).toBeNull();
   });
 });
