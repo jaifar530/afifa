@@ -124,7 +124,7 @@ describe("AF-019 phase 3 role names", () => {
     // AF-031: named in full (roleNames.test.ts checks every string).
     expect(lookup(ar, "auth.supervisor")).toBe("مشرفة الأميرات");
     expect(lookup(ar, "rolePermissions.switches.supervisor_manage.label")).toBe(
-      "إدارة مشرفات الأميرات لسلاسل حلقات أميراتهن",
+      "إدارة مشرفات الأميرات لحلقات أميراتهن",
     );
   });
 });
@@ -175,7 +175,7 @@ describe("AF-019 phase 5 strings", () => {
     expect(lookup(fr, "liveSession.supervisorBadge")).toBe("Superviseure des enseignantes");
     expect(lookup(ar, "liveSession.observerBadge")).toBe("الإدارة · استماع");
     expect(lookup(ar, "rolePermissions.groups.supervisors")).toBe("مشرفات الأميرات");
-    expect(lookup(ar, "enrollment.move.action")).toBe("نقل إلى سلسلة حلقات أخرى");
+    expect(lookup(ar, "enrollment.move.action")).toBe("نقل إلى حلقات أخرى");
   });
 });
 
@@ -245,7 +245,7 @@ describe("AF-024 course strings", () => {
       const err = { isAxiosError: true, response: { data: { code } } };
       expect(courseErrorKey(err), code).toBe(`courses.errors.${code}`);
     }
-    expect(lookup(ar, "courses.mySeries.closed")).toBe("إضافة سلسلة جديدة بعد بدء التسجيل تتم عن طريق مشرفتكِ");
+    expect(lookup(ar, "courses.mySeries.closed")).toBe("إضافة حلقات جديدة بعد بدء التسجيل تتم عن طريق مشرفتكِ");
     expect(lookup(ar, "courses.sessionN")).toBe("الحلقة {{n}}");
   });
 });
@@ -267,11 +267,11 @@ describe("AF-024 Arabic vocabulary", () => {
   });
 
   it("uses the new words for the session and the room", () => {
-    expect(lookup(ar, "nav.sessions")).toBe("الحلقات");
-    expect(lookup(ar, "nav.rooms")).toBe("سلاسل الحلقات");
-    expect(lookup(ar, "rooms.addRoom")).toBe("إضافة سلسلة حلقات");
+    expect(lookup(ar, "nav.sessions")).toBe("جدول الحلقات");
+    expect(lookup(ar, "nav.rooms")).toBe("الحلقات");
+    expect(lookup(ar, "rooms.addRoom")).toBe("إضافة حلقات");
     expect(lookup(ar, "sessions.start")).toBe("بدء الحلقة");
-    expect(lookup(ar, "rooms.forbiddenRoom")).toBe("لا يمكنك عرض هذه السلسلة.");
+    expect(lookup(ar, "rooms.forbiddenRoom")).toBe("لا يمكنك عرض هذه الحلقات.");
     // The live session keeps «الحلقة المباشرة» (it is a حلقة now).
     expect(lookup(ar, "rooms.liveSessionLinkAria")).toBe("الانضمام إلى الحلقة المباشرة — {{name}}");
     // English and French do not change.
@@ -354,10 +354,10 @@ describe("AF-024 phase C registration strings", () => {
   });
 
   it("uses the owner's words in Arabic", () => {
-    expect(lookup(ar, "courses.choose.title")).toBe("اختاري حلقتك");
-    expect(lookup(ar, "courses.nav.choose")).toBe("اختاري حلقتك");
+    expect(lookup(ar, "courses.choose.title")).toBe("اختاري حلقاتكِ");
+    expect(lookup(ar, "courses.nav.choose")).toBe("اختاري حلقاتكِ");
     expect(lookup(ar, "courses.choose.subscribe")).toBe("تأكيد الاشتراك");
-    expect(lookup(ar, "courses.choose.switch")).toBe("الانتقال إلى هذه السلسلة");
+    expect(lookup(ar, "courses.choose.switch")).toBe("الانتقال إلى هذه الحلقات");
     expect(lookup(ar, "courses.choose.full")).toBe("مكتملة");
   });
 });
@@ -584,7 +584,7 @@ describe("AF-019 phase 5 fix-ups (browser pass)", () => {
   });
 
   it("the setup wizard names the teacher's halaqah, not «حلقتي»", () => {
-    expect(lookup(ar, "wizard.shareTitleForTeacher")).toBe("سلسلة حلقات الأميرة {{teacher}} جاهزة — شاركيها الآن لتجدها طالباتها");
+    expect(lookup(ar, "wizard.shareTitleForTeacher")).toBe("حلقات الأميرة {{teacher}} جاهزة — شاركيها الآن لتجدها طالباتها");
     expect(lookup(ar, "share.inviteMessageForTeacher")).toContain("الأميرة {{teacher}}");
     for (const dict of [ar, en, fr]) {
       expect(lookup(dict, "wizard.shareTitleForTeacher")).toContain("{{teacher}}");
@@ -636,7 +636,7 @@ describe("AF-030 join link, delivery and switch strings", () => {
     expect(lookup(ar, "join.recorded")).toBe("تم تسجيل دخولكِ");
     expect(lookup(ar, "join.goMeet")).toBe("ادخلي إلى Google Meet");
     expect(lookup(ar, "join.teacherStartMeet")).toBe("ابدئي الحلقة وانتقلي إلى Google Meet");
-    expect(lookup(ar, "join.notEnrolled")).toBe("هذا الرابط لطالبات سلسلة أخرى.");
+    expect(lookup(ar, "join.notEnrolled")).toBe("هذا الرابط لطالبات حلقات أخرى.");
     expect(lookup(ar, "join.unknown")).toBe("الرابط غير صحيح.");
     expect(lookup(ar, "delivery.title")).toBe("طريقة الحلقة");
     expect(lookup(ar, "switch.toMeet")).toBe("التحويل إلى Google Meet");
@@ -755,13 +755,13 @@ describe("AF-035 W2 strings (attendance from Meet, join page, course field)", ()
       ["att.meet.unknownHeading", "في الاجتماع ولم نتعرّف عليهن ({{n}})", "In the meeting and not recognised ({{n}})"],
       ["att.meet.guest", "ضيفة بلا حساب Google", "Guest without a Google account"],
       ["att.meet.unregistered", "حساب Google غير مسجّل في عفيفة", "A Google account not registered in Afifa"],
-      ["att.meet.otherUser", "مسجّلة في عفيفة وليست من طالبات هذه السلسلة", "Registered in Afifa, not a student of this series"],
+      ["att.meet.otherUser", "مسجّلة في عفيفة وليست من طالبات هذه الحلقات", "Registered in Afifa, not a student of this series"],
       ["att.meet.maybe", "ربما: {{name}}", "Perhaps: {{name}}"],
       ["att.meet.yesHer", "نعم، هي", "Yes, that is her"],
       ["att.meet.choose", "اختاري طالبة", "Choose a student"],
       ["att.meet.notMine", "ليست من طالباتي", "Not one of my students"],
       ["att.meet.thisIsMe", "هذه أنا", "This is me"],
-      ["att.meet.remember", "تذكّري هذا الحساب لها في هذه السلسلة", "Remember this account for her in this series"],
+      ["att.meet.remember", "تذكّري هذا الحساب لها في هذه الحلقات", "Remember this account for her in this series"],
       ["att.meet.missingHeading", "طالبات لم يظهرن في الاجتماع ({{n}})", "Students not seen in the meeting ({{n}})"],
       ["att.meet.openedNotSeen", "فتحت رابط عفيفة {{time}} ولم تظهر في Meet", "Opened the Afifa link at {{time}} and was not seen in Meet"],
       ["att.meet.neverOpened", "لم تفتح الرابط", "Did not open the link"],
@@ -917,7 +917,7 @@ describe("AF-050 guidance strings", () => {
     expect(lookup(ar, "guidance.menu.noCertificates")).toBe("لا شهادات بعد");
     expect(lookup(ar, "guidance.menu.afterSeries")).toBe("بعد إضافة حلقاتكِ");
     expect(lookup(ar, "guidance.steps.staff.year.title")).toBe("جهّزي مقرر العام");
-    expect(lookup(ar, "home.studentEmptyCta")).toBe("اختاري حلقتكِ");
+    expect(lookup(ar, "home.studentEmptyCta")).toBe("اختاري حلقاتكِ");
     expect(lookup(ar, "recitations.emptyTeacherDescription")).toBe("سجّلي تلاوة طالباتكِ أثناء الحلقة أو بعدها لمتابعة تقدّمهن.");
   });
 });
@@ -1068,15 +1068,15 @@ describe("AF-049 W2 strings (one مقرر everywhere)", () => {
     expect(lookup(ar, "courses.settings.perYearSeveral")).toBe("عدة مقررات: لكل مقرر سورته، وتختار الطالبة أحدها");
     expect(lookup(ar, "courses.years.setupNext")).toBe("إعداد العام القادم");
     expect(lookup(ar, "courses.years.archiveOne")).toBe("أرشفة مقرر العام");
-    expect(lookup(ar, "courses.years.totalsOne")).toBe("السلاسل: {{series}} · المقاعد المشغولة: {{enrolled}}");
-    expect(lookup(ar, "courses.choose.description")).toBe("اختاري سلسلة الحلقات التي تناسبكِ.");
+    expect(lookup(ar, "courses.years.totalsOne")).toBe("الحلقات: {{series}} · المقاعد المشغولة: {{enrolled}}");
+    expect(lookup(ar, "courses.choose.description")).toBe("اختاري الحلقات التي تناسبكِ.");
     expect(lookup(ar, "courses.choose.oneSeries")).toBe(
-      "لكل طالبة سلسلة واحدة في العام الدراسي. يمكنكِ الانتقال إلى سلسلة أخرى أو المغادرة ما دامت فترة التسجيل مفتوحة.",
+      "لكل طالبة مقعد واحد في العام الدراسي. يمكنكِ الانتقال إلى حلقات أخرى أو المغادرة ما دامت فترة التسجيل مفتوحة.",
     );
     expect(lookup(ar, "courses.choose.noCourse")).toBe("لم يُفتح مقرر هذا العام بعد");
-    expect(lookup(ar, "courses.choose.noCourseHint")).toBe("ستظهر سلاسل الحلقات هنا عند فتحه.");
+    expect(lookup(ar, "courses.choose.noCourseHint")).toBe("ستظهر الحلقات هنا عند فتحه.");
     expect(lookup(ar, "courses.overview.noYear")).toBe("لم يُفتح مقرر هذا العام بعد.");
-    expect(lookup(ar, "courses.overview.seriesCount")).toBe("السلاسل: {{count}}");
+    expect(lookup(ar, "courses.overview.seriesCount")).toBe("الحلقات: {{count}}");
     expect(lookup(ar, "courses.oneCourse.ayahs")).toBe("عدد آياتها {{n}}");
     // The whole refusal for one year reads as the plan's 5.4 text.
     const year = String(lookup(ar, "courses.settings.severalYear"))
@@ -1173,7 +1173,7 @@ describe("AF-049 W4 strings (the student's مقرر card and her progress in the
   });
 
   it("keeps «خريطتك للقرآن» as it was for a student with no مقرر", () => {
-    expect(lookup(ar, "home.quranMapDescription")).toBe("١١٤ سورة. يمتلئ كل مربّع عند إتمام السورة مع أميرة سلسلة حلقاتك.");
+    expect(lookup(ar, "home.quranMapDescription")).toBe("١١٤ سورة. يمتلئ كل مربّع عند إتمام السورة مع أميرة حلقاتكِ.");
   });
 });
 

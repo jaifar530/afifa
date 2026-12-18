@@ -166,11 +166,11 @@ describe("SessionDeliveryCard (one حلقة)", () => {
     put.mockResolvedValue({ data: session({ venue_override: "google_meet", venue: "google_meet", room_meet_link: LINK }) });
     wrap(<SessionDeliveryCard sessionId="s1" roomId="r1" seriesVenue="livekit" />);
     expect(await screen.findByText("طريقة هذه الحلقة")).toBeInTheDocument();
-    expect(screen.getByTestId("mode-follow")).toHaveTextContent("كما في السلسلة (غرفة عفيفة)");
+    expect(screen.getByTestId("mode-follow")).toHaveTextContent("كما في بقية الحلقات (غرفة عفيفة)");
     expect(screen.getByTestId("session-delivery-save")).toBeDisabled();
     fireEvent.click(screen.getByTestId("mode-google_meet"));
     // The series' link is used when the field stays empty.
-    expect(screen.getByText(/رابط السلسلة:/)).toBeInTheDocument();
+    expect(screen.getByText(/رابط الحلقات:/)).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("session-delivery-save"));
     await waitFor(() => expect(put).toHaveBeenCalledWith("sessions/s1/venue", { venue: "google_meet", meet_link: null }));
   });

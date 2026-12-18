@@ -24,7 +24,7 @@ function sessionJoinUrl(sessionId: string): string {
   return `${window.location.origin}${sessionDetailPath(sessionId)}`;
 }
 
-/** Secondary WhatsApp nudge for teachers — never competes with بدء الحصة. */
+/** Secondary WhatsApp nudge for teachers — never competes with بدء الحلقة. */
 export function WhatsAppReminderButton({
   session,
   room,

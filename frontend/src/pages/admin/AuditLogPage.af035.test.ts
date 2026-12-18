@@ -40,7 +40,7 @@ describe("audit lines (AF-039, AF-035, AF-036)", () => {
 
   it("a room made by Afifa, written as venue_changed with link_source google", () => {
     expect(auditDetails(t, entry("venue_changed", { scope: "room", link_changed: true, link_source: "google", replaced: false }))).toBe(
-      "إنشاء غرفة Meet · للسلسلة",
+      "إنشاء غرفة Meet · للحلقات كلها",
     );
     expect(auditDetails(t, entry("venue_changed", { scope: "session", link_changed: true, link_source: "google", replaced: true }))).toBe(
       "استبدال غرفة Meet · لحلقة واحدة",
@@ -92,15 +92,15 @@ describe("audit lines (AF-039, AF-035, AF-036)", () => {
   it("W3: a room the server replaced (lost) or made for a new أميرة, from venue_changed's reason", () => {
     const made = { scope: "room", link_changed: true, link_source: "google", replaced: true };
     expect(auditDetails(t, entry("venue_changed", { ...made, reason: "lost" }))).toBe(
-      "استُبدلت غرفة Meet لأن Google لم يعد يجدها · للسلسلة",
+      "استُبدلت غرفة Meet لأن Google لم يعد يجدها · للحلقات كلها",
     );
     expect(auditDetails(t, entry("venue_changed", { ...made, scope: "session", reason: "lost" }))).toBe(
       "استُبدلت غرفة Meet لأن Google لم يعد يجدها · لحلقة واحدة",
     );
     expect(auditDetails(t, entry("venue_changed", { ...made, reason: "teacher_changed" }))).toBe(
-      "أُنشئت غرفة Meet للأميرة الجديدة · للسلسلة",
+      "أُنشئت غرفة Meet للأميرة الجديدة · للحلقات كلها",
     );
     // «رابط جديد» by a person has no reason: unchanged.
-    expect(auditDetails(t, entry("venue_changed", made))).toBe("استبدال غرفة Meet · للسلسلة");
+    expect(auditDetails(t, entry("venue_changed", made))).toBe("استبدال غرفة Meet · للحلقات كلها");
   });
 });
