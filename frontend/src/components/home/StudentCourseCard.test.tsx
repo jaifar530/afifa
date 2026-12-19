@@ -61,7 +61,7 @@ describe("StudentCourseCard", () => {
     // The derived name: no extra name line.
     expect(within(card).queryByTestId("course-card-name")).toBeNull();
     // Her series.
-    expect(within(card).getByText("سلسلتكِ: سلسلة الأحد")).toBeInTheDocument();
+    expect(within(card).getByText("حلقاتكِ: سلسلة الأحد")).toBeInTheDocument();
   });
 
   it("partly done: 14 of 30, the last grade, the grades inside the سورة, no final mark", () => {

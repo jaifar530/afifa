@@ -14,6 +14,8 @@
 // A phone gets one column and a bar at the bottom with «السابق» / «التالي»;
 // the bar leaves room for the floating support button on its inline-end side
 // (fix 1, F1), so «التالي» is never under it.
+// AF-052 (fix 2): from last year's مقرر, step 2 suggests the سورة after last
+// year's in مصحف order (`suggestSurah`), never over one she has.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -48,6 +50,7 @@ import {
   saveDraft,
   setupBody,
   stepOfCode,
+  suggestSurah,
   teachingEnd,
   valuesToCheck,
   type SetupDraft,
@@ -177,6 +180,8 @@ export function CourseSetupPage() {
       const key = start === "fresh" ? "fresh" : `${start}:${source!.id}`;
       d = { ...d, start, sourceId: source?.id ?? null };
       if (d.filledFrom !== key) d = fillFrom(d, start, source);
+      // AF-052 (fix 2): the سورة after last year's, unless she has one.
+      d = suggestSurah(d, start, source);
     }
     setStepError(null);
     setDraft({ ...d, step: (d.step + 1) as SetupStep });

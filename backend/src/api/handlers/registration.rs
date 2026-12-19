@@ -685,7 +685,7 @@ async fn before_seat(state: &AppState, auth: &AuthenticatedUser, room_id: Uuid) 
         .map_err(db_error)?;
     match course {
         None => Err(coded(StatusCode::NOT_FOUND, "not_found", "غير موجود")),
-        Some(None) => Err(coded(StatusCode::BAD_REQUEST, registration::CODE_NOT_A_SERIES, "ليست سلسلة حلقات في مقرر")),
+        Some(None) => Err(coded(StatusCode::BAD_REQUEST, registration::CODE_NOT_A_SERIES, "ليست حلقات في مقرر")),
         Some(Some(_)) => Ok(()),
     }
 }

@@ -56,7 +56,7 @@ describe("AF-049 W5 strings (the staff card, two years open, the audit label, th
     expect(lookup(ar, "home.yearCourse.title")).toBe("مقرر العام");
     expect(lookup(ar, "home.yearCourse.none")).toBe("لم يُعدّ مقرر هذا العام بعد.");
     expect(lookup(ar, "home.yearCourse.continue")).toBe("أكملي المراجعة والنشر");
-    expect(lookup(ar, "home.yearCourse.preparing")).toBe("تضيف الأميرات سلاسلهن حتى {{date}} · أضافت {{done}} من {{total}}");
+    expect(lookup(ar, "home.yearCourse.preparing")).toBe("تضيف الأميرات حلقاتهن حتى {{date}} · أضافت {{done}} من {{total}}");
     expect(lookup(ar, "home.yearCourse.registration")).toBe("التسجيل مفتوح حتى {{date}} · المسجّلات: {{n}}");
     expect(lookup(ar, "home.yearCourse.running")).toBe("قيد التدريس حتى {{date}}");
     expect(lookup(ar, "home.yearCourse.ending")).toBe("ينتهي مقرر العام في {{date}}. ابدئي إعداد مقرر العام القادم.");

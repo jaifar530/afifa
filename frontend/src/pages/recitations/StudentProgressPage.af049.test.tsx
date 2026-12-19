@@ -171,7 +171,7 @@ describe("«تقدّمكِ في سورة المقرر» on her progress page (ST
     expect(within(section).getByRole("heading", { name: "recitations.progressInCourse" })).toBeInTheDocument();
     expect(section).toHaveTextContent("courses.courseTitleWithYear سورة الملك | 1448");
     expect(within(section).getByTestId("course-progress-figures")).toHaveTextContent(
-      "studentHome.course.progress ١٤ | ٣٠ · recitations.reachedAyah ١٤ · studentHome.course.lastGrade recitations.good",
+      "studentHome.course.progress ١٤ | ٣٠ | 30 · recitations.reachedAyah ١٤ · studentHome.course.lastGrade recitations.good",
     );
     const grades = within(section).getByTestId("course-progress-grades");
     expect(grades).toHaveTextContent("recitations.progressInCourseGrades:");
@@ -266,5 +266,28 @@ describe("ST4: «خارج المقرر» in «آخر التلاوات»", () => 
     recent = [{ ...REC, surah: 18 }];
     draw();
     expect(screen.queryByTestId("outside-course-mark")).toBeNull();
+  });
+});
+
+// AF-052 fix 3: the "N / M" tiles are LTR isolates so an RTL page shows
+// «24 / 30», covered first. jsdom cannot lay out bidi text: these tests pin
+// the markup; only a browser confirms the visual order.
+describe("the tiles' N / M figures are LTR isolates (AF-052 fix 3)", () => {
+  it("«آيات سورة …»: covered / total inside <bdi dir=ltr>", () => {
+    progress = progressBefore({ course_focus: focusPartly() });
+    draw();
+    const fraction = within(screen.getByTestId("tile-course-ayahs")).getByTestId("fraction");
+    expect(fraction.tagName).toBe("BDI");
+    expect(fraction).toHaveAttribute("dir", "ltr");
+    expect(fraction.textContent).toBe("14 / 30");
+  });
+
+  it("«السور المقروءة … / 114» too", () => {
+    progress = progressBefore({ course_focus: null });
+    draw();
+    const fraction = screen.getByTestId("fraction");
+    expect(fraction.tagName).toBe("BDI");
+    expect(fraction).toHaveAttribute("dir", "ltr");
+    expect(fraction.textContent).toMatch(/^\d+ \/ 114$/);
   });
 });

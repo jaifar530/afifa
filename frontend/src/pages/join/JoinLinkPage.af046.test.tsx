@@ -85,7 +85,7 @@ describe("JoinLinkPage with several مقررات", () => {
       now: "2027-01-12T00:00:00Z",
     };
     renderPage();
-    expect(await screen.findByRole("link", { name: "حلقتي" })).toHaveAttribute("href", "/choose-series?course=c2");
+    expect(await screen.findByRole("link", { name: "حلقاتي" })).toHaveAttribute("href", "/choose-series?course=c2");
   });
 
   it("without a seat, to the مقرر cards", async () => {
@@ -97,6 +97,6 @@ describe("JoinLinkPage with several مقررات", () => {
       now: "2027-01-12T00:00:00Z",
     };
     renderPage();
-    expect(await screen.findByRole("link", { name: "حلقتي" })).toHaveAttribute("href", "/choose-series");
+    expect(await screen.findByRole("link", { name: "حلقاتي" })).toHaveAttribute("href", "/choose-series");
   });
 });

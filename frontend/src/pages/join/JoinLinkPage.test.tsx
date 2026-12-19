@@ -310,7 +310,7 @@ describe("JoinLinkPage: nothing to enter", () => {
     openJoinLink.mockResolvedValue(answer({ state: "none", session: null }));
     renderAt();
     await flush();
-    expect(screen.getByTestId("join-none")).toHaveTextContent("لا توجد حلقة قادمة في هذه السلسلة.");
+    expect(screen.getByTestId("join-none")).toHaveTextContent("لا توجد حلقة قادمة.");
   });
 
   it("in person: the place and the time", async () => {
@@ -328,8 +328,8 @@ describe("JoinLinkPage: refusals", () => {
     openJoinLink.mockRejectedValue(refusal(403, "not_enrolled"));
     renderAt();
     await flush();
-    expect(screen.getByRole("alert")).toHaveTextContent("هذا الرابط لطالبات سلسلة أخرى.");
-    expect(screen.getByRole("link", { name: "حلقتي" })).toHaveAttribute("href", "/choose-series");
+    expect(screen.getByRole("alert")).toHaveTextContent("هذا الرابط لطالبات حلقات أخرى.");
+    expect(screen.getByRole("link", { name: "حلقاتي" })).toHaveAttribute("href", "/choose-series");
     expect(screen.queryByText("سلسلة الأربعاء")).toBeNull();
   });
 

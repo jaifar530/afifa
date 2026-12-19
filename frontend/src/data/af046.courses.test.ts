@@ -231,13 +231,13 @@ describe("AF-046 strings", () => {
     expect(lookup(ar, "courses.choose.moveCourse")).toBe("الانتقال إلى هذا المقرر");
     expect(lookup(ar, "courses.choose.inOtherCourse")).toBe("أنتِ مسجّلة في مقرر «{{course}}»");
     expect(lookup(ar, "courses.choose.back")).toBe("المقررات");
-    expect(lookup(ar, "courses.choose.home.pickTitle")).toBe("اختاري مقرركِ وحلقتكِ");
+    expect(lookup(ar, "courses.choose.home.pickTitle")).toBe("اختاري مقرركِ وحلقاتكِ");
     expect(lookup(ar, "courses.cloneInYear.action")).toBe("نسخ داخل العام");
     expect(lookup(ar, "courses.years.copy")).toBe("نسخ العام إلى عام جديد");
     expect(lookup(ar, "courses.years.archive")).toBe("أرشفة المقررات المنتهية");
     expect(lookup(ar, "courses.settings.title")).toBe("إعدادات المقررات");
     expect(lookup(ar, "courses.years.new")).toBe("عام جديد");
-    expect(String(lookup(ar, "enrollment.move.courseChanged"))).toContain("ستبدأ نسبة حضورها من جديد في الحلقة الجديدة");
+    expect(String(lookup(ar, "enrollment.move.courseChanged"))).toContain("ستبدأ نسبة حضورها من جديد في الحلقات الجديدة");
   });
 
   it("no longer says «المقرر الحالي» on the student's page", () => {

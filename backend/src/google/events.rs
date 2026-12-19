@@ -23,7 +23,7 @@ pub fn rtl_line(line: &str) -> String {
     }
 }
 
-/// `"{room name} — {session title or حصة}"`.
+/// `"{room name} — {session title or حلقة}"`.
 pub fn event_summary(room_name: &str, title: Option<&str>) -> String {
     let title = title.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("حلقة");
     format!("{} — {}", room_name.trim(), title)
@@ -59,7 +59,7 @@ pub fn event_description(input: &DescriptionInput<'_>) -> String {
     }
     let teacher = input.teacher_name.trim();
     if !teacher.is_empty() {
-        ar.push(format!("أميرة سلسلة الحلقات: {teacher}"));
+        ar.push(format!("أميرة الحلقات: {teacher}"));
         en.push(format!("Teacher: {teacher}"));
     }
     ar.push("تُعدَّل الحلقات من عفيفة؛ التعديل هنا في التقويم لا يصل إلى عفيفة.".to_string());
@@ -172,8 +172,8 @@ mod tests {
         assert!(lines[0].starts_with("رابط الانضمام في عفيفة"));
         assert!(lines[0].ends_with("https://afifa.example/j/k7m2-p9xd"));
         assert_eq!(lines[1], crate::notifications::join_sentence("ar"));
-        // AF-019 phase 3: the teacher is «أميرة الحلقة».
-        assert!(lines.contains(&"أميرة سلسلة الحلقات: مريم"));
+        // AF-019 phase 3 named the teacher; AF-053: «أميرة الحلقات».
+        assert!(lines.contains(&"أميرة الحلقات: مريم"));
         assert!(lines.contains(&"Teacher: مريم"));
         let sep = lines.iter().position(|l| *l == "—").unwrap();
         assert!(lines[sep + 1].starts_with("Afifa join link"));
@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn rlm_only_for_latin_starting_lines() {
-        assert_eq!(rtl_line("Fajr — حصة"), "\u{200F}Fajr — حصة");
+        assert_eq!(rtl_line("Fajr — حلقة"), "\u{200F}Fajr — حلقة");
         assert_eq!(rtl_line("حلقة"), "حلقة");
         assert_eq!(rtl_line("123 حلقة"), "123 حلقة");
     }
@@ -233,5 +233,34 @@ mod tests {
         let b = vec!["a@x.org".to_string(), "b@x.org".to_string()];
         assert_eq!(attendees_hash(&a), attendees_hash(&b));
         assert_ne!(hash_parts(&["a", "bc"]), hash_parts(&["ab", "c"]));
+    }
+
+    /// AF-053: the Calendar event's title and description say «الحلقات» /
+    /// «الحلقة», never «سلسلة / سلاسل» or «حصة / حصص».
+    #[test]
+    fn af053_event_text_has_no_series_or_hissa() {
+        use crate::notifications::af053_banned_word;
+        assert_eq!(event_summary("حلقات الفجر", None), "حلقات الفجر — حلقة");
+        let mut texts = vec![
+            event_summary("حلقات الفجر", None),
+            event_summary("حلقات الفجر", Some("مراجعة")),
+        ];
+        for place in [None, Some("قاعة النور")] {
+            for teacher in ["", "مريم"] {
+                texts.push(event_description(&DescriptionInput {
+                    join_link: "https://afifa.example/j/k7m2-p9xd",
+                    place_name: place,
+                    teacher_name: teacher,
+                }));
+            }
+        }
+        for text in &texts {
+            assert_eq!(af053_banned_word(text), None, "{text}");
+        }
+        let src = include_str!("events.rs");
+        let code = src.split("#[cfg(test)]").next().unwrap();
+        for line in code.lines().filter(|l| !l.trim_start().starts_with("//")) {
+            assert_eq!(af053_banned_word(line), None, "{line}");
+        }
     }
 }

@@ -165,11 +165,11 @@ fn t(lang: &str, key: &str) -> &'static str {
     match (lang, key) {
         ("en", "teaser.join_halaqah") => "Join the circle",
         ("fr", "teaser.join_halaqah") => "Rejoindre le cercle",
-        (_, "teaser.join_halaqah") => "انضمّ إلى سلسلة الحلقات",
+        (_, "teaser.join_halaqah") => "انضمّي إلى الحلقات",
 
         ("en", "teaser.teacher") => "Teacher",
         ("fr", "teaser.teacher") => "Enseignant",
-        (_, "teaser.teacher") => "أميرة سلسلة الحلقات",
+        (_, "teaser.teacher") => "أميرة الحلقات",
 
         ("en", "teaser.available") => "Available",
         ("fr", "teaser.available") => "Disponible",
@@ -209,7 +209,7 @@ fn t(lang: &str, key: &str) -> &'static str {
 
         ("en", "teaser.room") => "Circle",
         ("fr", "teaser.room") => "Cercle",
-        (_, "teaser.room") => "سلسلة الحلقات",
+        (_, "teaser.room") => "الحلقات",
 
         ("en", "share.liveNow") => "Live now",
         ("fr", "share.liveNow") => "En direct",
@@ -647,7 +647,7 @@ fn render_halaqah_body(
     let room_tz_label = match locale.lang {
         "en" => format!("halaqah time ({city})"),
         "fr" => format!("heure de la halaqa ({city})"),
-        _ => format!("بتوقيت سلسلة الحلقات ({city})"),
+        _ => format!("بتوقيت {city}"),
     };
     let session_block = match card_data.and_then(|c| c.first_session_at) {
         Some(at) => {
@@ -708,7 +708,7 @@ fn render_halaqah_body(
         .map(|at| format_session_ar(at, tz))
         .unwrap_or_else(|| "قريبًا".to_string());
     let meta_desc = format!(
-        "أميرة سلسلة الحلقات: {} · الحلقة الأولى {} بتوقيت {} · {} مقعدًا متاحًا",
+        "أميرة الحلقات: {} · الحلقة الأولى {} بتوقيت {} · {} مقعدًا متاحًا",
         teaser.teacher_name,
         date_for_og,
         city,
@@ -779,7 +779,7 @@ fn render_session_body(
         let room_tz_label = match locale.lang {
             "en" => format!("halaqah time ({city})"),
             "fr" => format!("heure de la halaqa ({city})"),
-            _ => format!("بتوقيت سلسلة الحلقات ({city})"),
+            _ => format!("بتوقيت {city}"),
         };
         let duration = format!("{} {}", teaser.duration_minutes, t(locale.lang, "teaser.minutes"));
         let base = state.config.public_base_url.trim_end_matches('/');

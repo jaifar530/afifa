@@ -91,7 +91,7 @@ describe("W3: meet_space_replaced (B2)", () => {
     items = [entry("meet_space_replaced", lost)];
     const { container } = renderList();
     const row = await screen.findByTestId("inbox-entry-meet_space_replaced");
-    expect(row).toHaveTextContent("لم يعد Google يجد غرفة Meet لسلسلة «سلسلة الفجر»، فأنشأت عفيفة غرفة جديدة. رابط عفيفة لم يتغيّر");
+    expect(row).toHaveTextContent("لم يعد Google يجد غرفة Meet لـ«سلسلة الفجر»، فأنشأت عفيفة غرفة جديدة. رابط عفيفة لم يتغيّر");
     expect(container.innerHTML).not.toContain("meet.google.com");
     expect(screen.queryByTestId("inbox-actions-meet_space_replaced")).toBeNull();
     fireEvent.click(row);
@@ -121,7 +121,7 @@ describe("W3: meet_space_replaced (B2)", () => {
     items = [entry("meet_space_replaced", { ...teacherChanged, made: true })];
     renderList();
     const row = await screen.findByTestId("inbox-entry-meet_space_replaced");
-    expect(row).toHaveTextContent("أصبحتِ أميرة سلسلة «سلسلة الفجر»، وأنشأت عفيفة لها غرفة Meet في حسابكِ على Google");
+    expect(row).toHaveTextContent("أصبحتِ أميرة «سلسلة الفجر»، وأنشأت عفيفة لها غرفة Meet في حسابكِ على Google");
     fireEvent.click(row);
     expect(await screen.findByText("series page")).toBeInTheDocument();
   });

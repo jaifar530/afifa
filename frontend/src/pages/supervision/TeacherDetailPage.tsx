@@ -3,7 +3,7 @@
 // AF-019 phase 4: one of her teachers (`/supervision/teachers/:id`), for the
 // supervisor (in scope) and the admin. Header: contact, last seen, Calendar,
 // qiraat, supervisor. Tabs: الحلقات (to the existing room page), الطالبات
-// (to the existing progress page), الحصص (last and next 30 days).
+// (to the existing progress page), الحلقات (last and next 30 days).
 // Phase 5: «إنشاء حلقة لها» (`supervision_manage`) and «استماع» on a live
 // session.
 // AF-049 S2: each student's furthest آية in her مقرر's سورة («الآية 12 من 30»).

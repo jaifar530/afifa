@@ -45,7 +45,7 @@ function isSameLocalDay(iso: string, ref: Date): boolean {
   );
 }
 
-/** True when a scheduled session is today or starts within the next hour (cockpit “بدء الحصة”). */
+/** True when a scheduled session is today or starts within the next hour (cockpit “بدء الحلقة”). */
 export function isSessionTodayOrSoon(scheduledAtIso: string, now = new Date()): boolean {
   const at = new Date(scheduledAtIso).getTime();
   const untilStart = at - now.getTime();

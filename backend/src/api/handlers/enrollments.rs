@@ -288,7 +288,8 @@ async fn direct_add_allowed(
             return Err((
                 StatusCode::FORBIDDEN,
                 Json(ApiMessage {
-                    message: "إضافة الطالبات مباشرة متاحة للإدارة فقط. ادعي طالباتك عبر رابط سلسلة الحلقات.",
+                    message:
+                        "إضافة الطالبات مباشرة متاحة للإدارة فقط. ادعي طالباتكِ عبر رابط الحلقات.",
                     code: "teacher_enroll_forbidden",
                 }),
             ));
@@ -618,7 +619,7 @@ pub async fn delete_enrollment(
             return Err(move_error(
                 StatusCode::FORBIDDEN,
                 "use_supervisor",
-                "بعد بدء التسجيل تُخرج مشرفةُ الأميرات أو الإدارةُ الطالبةَ من السلسلة؛ تواصلي مع مشرفتكِ",
+                "بعد بدء التسجيل تُخرج مشرفةُ الأميرات أو الإدارةُ الطالبةَ من الحلقات؛ تواصلي مع مشرفتكِ",
             ));
         }
     }
@@ -763,7 +764,7 @@ pub async fn move_enrollment(
         return Err(move_error(
             StatusCode::BAD_REQUEST,
             "same_room",
-            "الطالبة في هذه السلسلة",
+            "الطالبة في هذه الحلقات",
         ));
     }
     let to_teacher = teacher_of(req.to_room_id).await?.ok_or_else(not_found)?;
@@ -818,7 +819,7 @@ pub async fn move_enrollment(
         ));
     }
     if !target_active {
-        return Err(move_error(StatusCode::CONFLICT, "room_inactive", "سلسلة الحلقات مؤرشفة"));
+        return Err(move_error(StatusCode::CONFLICT, "room_inactive", "الحلقات مؤرشفة"));
     }
     let there: Option<String> =
         sqlx::query_scalar("SELECT status FROM enrollments WHERE room_id = $1 AND student_id = $2 FOR UPDATE")
@@ -832,7 +833,7 @@ pub async fn move_enrollment(
             return Err(move_error(
                 StatusCode::CONFLICT,
                 "already_enrolled",
-                "الطالبة مسجّلة في تلك السلسلة",
+                "الطالبة مسجّلة في تلك الحلقات",
             ));
         }
         // An old rejection there is replaced by the move.
@@ -859,7 +860,7 @@ pub async fn move_enrollment(
         if to_room.course_id.is_some() {
             return Err(registration::series_full().into());
         }
-        return Err(move_error(StatusCode::CONFLICT, "room_full", "سلسلة الحلقات ممتلئة"));
+        return Err(move_error(StatusCode::CONFLICT, "room_full", "الحلقات ممتلئة"));
     }
 
     // The old enrolment ends as a removal does.
@@ -1350,7 +1351,7 @@ pub async fn join_room(
     }
 
     let message = if status == "pending" {
-        "تم إرسال طلب التحاق وبانتظار موافقة أميرة سلسلة الحلقات".to_string()
+        "تم إرسال طلب التحاق وبانتظار موافقة أميرة الحلقات".to_string()
     } else {
         "تم التسجيل بنجاح".to_string()
     };

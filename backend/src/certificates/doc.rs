@@ -447,7 +447,7 @@ pub const PLACEHOLDERS: &[PlaceholderInfo] = &[
     ph("student_short_name", "اسم الطالبة المختصر", "Student short name", "فاطمة البوسعيدية", FirstStrong, false, true, None),
     ph("teacher_full_name", "اسم المعلّمة الرباعي", "Teacher full name", "نورة بنت سيف الحارثية", FirstStrong, false, true, Some(Requirement::Room)),
     ph("teacher_name", "اسم المعلّمة المختصر", "Teacher short name", "نورة الحارثية", FirstStrong, false, true, Some(Requirement::Room)),
-    ph("room_name", "اسم سلسلة الحلقات", "Halaqah name", "حلقة نور البيان", FirstStrong, false, false, Some(Requirement::Room)),
+    ph("room_name", "اسم الحلقات", "Halaqah name", "حلقات نور البيان", FirstStrong, false, false, Some(Requirement::Room)),
     // AF-049 phase B3 (A5): the مقرر of a course series.
     ph("course_name", "اسم المقرر", "Course name", "مقرر سورة الملك", FirstStrong, false, false, Some(Requirement::Course)),
     ph("course_surah", "سورة المقرر", "Course surah", "سورة الملك", FirstStrong, false, false, Some(Requirement::Course)),

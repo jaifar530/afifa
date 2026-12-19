@@ -954,7 +954,7 @@ pub async fn delete_user(
         return Err((
             StatusCode::CONFLICT,
             Json(DeleteSelfError {
-                message: "لا يمكن حذف حساب الأميرة ما دامت لديها سلاسل حلقات",
+                message: "لا يمكن حذف حساب الأميرة ما دامت لديها حلقات",
                 code: "teacher_has_rooms",
             }),
         ));

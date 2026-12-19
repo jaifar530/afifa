@@ -1353,6 +1353,11 @@ pub struct StudentMemoryRow {
     pub student_id: Uuid,
     pub student_name: String,
     pub last_stop: Option<StudentMemoryLastStop>,
+    /// AF-052: her newest graded or completed recitation of this series'
+    /// مقرر's سورة in this room (the rule of `last_stop`, filtered to that
+    /// سورة). Null in a free حلقة, under a مقرر with no سورة, and while she
+    /// has none.
+    pub surah_last_stop: Option<StudentMemoryLastStop>,
     pub recurring_error: Option<String>,
     pub next_target: Option<StudentMemoryNextTarget>,
     /// AF-049 phase B3 (S2): in a course series whose مقرر has a سورة, the
@@ -1372,6 +1377,9 @@ struct StudentMemoryDbRow {
     last_stop_surah: Option<i32>,
     last_stop_ayah_end: Option<i32>,
     last_stop_at: Option<DateTime<Utc>>,
+    surah_stop_surah: Option<i32>,
+    surah_stop_ayah_end: Option<i32>,
+    surah_stop_at: Option<DateTime<Utc>>,
     recurring_error: Option<String>,
     next_surah: Option<i32>,
     next_ayah_start: Option<i32>,
@@ -1385,13 +1393,18 @@ pub async fn student_memory(
     auth: AuthenticatedUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<StudentMemoryRow>>, StatusCode> {
-    let room: Option<(Uuid, Option<Uuid>)> =
-        sqlx::query_as("SELECT teacher_id, course_id FROM rooms WHERE id = $1")
-            .bind(id)
-            .fetch_optional(&state.db)
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let (teacher_id, course_id) = room.ok_or(StatusCode::NOT_FOUND)?;
+    // AF-052: the سورة of the series' مقرر (null in a free حلقة or a مقرر
+    // without one) feeds `surah_last_stop`.
+    let room: Option<(Uuid, Option<Uuid>, Option<i16>)> = sqlx::query_as(
+        "SELECT r.teacher_id, r.course_id, c.surah \
+         FROM rooms r LEFT JOIN courses c ON c.id = r.course_id \
+         WHERE r.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let (teacher_id, course_id, course_surah) = room.ok_or(StatusCode::NOT_FOUND)?;
     // Her supervisor sees it too (phase 4); 404 outside a supervisor's scope.
     authz::check_room(&state.db, auth.actor(), Permission::EnrollmentsView, teacher_id)
         .await
@@ -1401,6 +1414,8 @@ pub async fn student_memory(
         "SELECT e.student_id, u.name AS student_name, \
                 ls.surah AS last_stop_surah, ls.ayah_end AS last_stop_ayah_end, \
                 ls.created_at AS last_stop_at, \
+                ss.surah AS surah_stop_surah, ss.ayah_end AS surah_stop_ayah_end, \
+                ss.created_at AS surah_stop_at, \
                 re.error_category AS recurring_error, \
                 nt.surah AS next_surah, nt.ayah_start AS next_ayah_start, \
                 nt.ayah_end AS next_ayah_end, nt.id AS next_recitation_id \
@@ -1415,6 +1430,17 @@ pub async fn student_memory(
              ORDER BY r.created_at DESC \
              LIMIT 1 \
          ) ls ON TRUE \
+         LEFT JOIN LATERAL ( \
+             SELECT r.surah, r.ayah_end, r.created_at \
+             FROM recitations r \
+             WHERE $2::int IS NOT NULL \
+               AND r.room_id = e.room_id \
+               AND r.student_id = e.student_id \
+               AND r.surah = $2::int \
+               AND (r.grade IS NOT NULL OR r.plan_status = 'completed') \
+             ORDER BY r.created_at DESC \
+             LIMIT 1 \
+         ) ss ON TRUE \
          LEFT JOIN LATERAL ( \
              SELECT ea.error_category::text AS error_category \
              FROM error_annotations ea \
@@ -1440,6 +1466,7 @@ pub async fn student_memory(
          ORDER BY u.name ASC",
     )
     .bind(id)
+    .bind(course_surah.map(i32::from))
     .fetch_all(&state.db)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -1467,6 +1494,15 @@ pub async fn student_memory(
                 }),
                 _ => None,
             };
+            let surah_last_stop = match (r.surah_stop_surah, r.surah_stop_ayah_end, r.surah_stop_at)
+            {
+                (Some(surah), Some(ayah_end), Some(at)) => Some(StudentMemoryLastStop {
+                    surah,
+                    ayah_end,
+                    at,
+                }),
+                _ => None,
+            };
             let next_target = match (
                 r.next_surah,
                 r.next_ayah_start,
@@ -1487,6 +1523,7 @@ pub async fn student_memory(
                 student_id: r.student_id,
                 student_name: r.student_name,
                 last_stop,
+                surah_last_stop,
                 recurring_error: r.recurring_error,
                 next_target,
                 surah_furthest_ayah: surah.and_then(|p| p.coverage.furthest),

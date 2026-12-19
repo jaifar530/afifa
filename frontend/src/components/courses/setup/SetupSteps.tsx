@@ -207,12 +207,21 @@ export function SurahStep({ ctx }: { ctx: StepContext }) {
       <SurahField
         label={t("courses.setup.surah.choose")}
         value={draft.surah}
-        onChange={(surah) => update({ surah })}
+        onChange={(surah) => update({ surah, suggestedSurah: null })}
         {...(one ? {} : { customName: draft.customName, onCustomName: (customName: string) => update({ customName }) })}
       >
         {lastSurah !== null ? (
           <p className="text-sm text-[var(--color-text-muted)]" data-testid="last-year-surah">
             {t("courses.setup.surah.lastYear", { surah: surahPlainName(lastSurah, i18n.language) })}
+          </p>
+        ) : null}
+        {/* AF-052 (fix 2): the suggested سورة, while she has not picked one. */}
+        {lastSurah !== null && draft.suggestedSurah !== null && draft.surah === draft.suggestedSurah ? (
+          <p className="text-sm text-[var(--color-text-muted)]" data-testid="suggested-surah">
+            {t("courses.setup.surah.suggested", {
+              surah: surahPlainName(draft.suggestedSurah, i18n.language),
+              last: surahPlainName(lastSurah, i18n.language),
+            })}
           </p>
         ) : null}
         {sameSurah ? (

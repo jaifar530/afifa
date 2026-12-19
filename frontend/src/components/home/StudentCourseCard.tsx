@@ -46,7 +46,7 @@ export function StudentCourseCard({ focus }: { focus: CourseFocus | null }) {
   const graded = s ? GRADE_ORDER.reduce((sum, g) => sum + s.grades[g], 0) : 0;
   // Not rounded: 1 of 286 must not read 0 %, nor 285 of 286 read 100 %.
   const pct = s ? (s.covered / s.total) * 100 : 0;
-  const progressText = s ? t("studentHome.course.progress", { covered: num(s.covered), total: num(s.total) }) : "";
+  const progressText = s ? t("studentHome.course.progress", { covered: num(s.covered), total: num(s.total), count: s.total }) : "";
 
   return (
     <section

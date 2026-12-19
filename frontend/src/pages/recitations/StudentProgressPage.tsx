@@ -110,14 +110,19 @@ export function StudentProgressPage() {
               {t("recitations.ayahsOfSurah", { surah: surahPlainName(courseSurah.surah, locale) })}
             </p>
             <p className="mt-1 text-3xl font-bold text-[var(--color-gold-text)]">
-              {courseSurah.covered} / {courseSurah.total}
+              {/* AF-052 (fix 3): an LTR isolate so RTL shows «24 / 30», covered first. */}
+              <bdi dir="ltr" data-testid="fraction">
+                {courseSurah.covered} / {courseSurah.total}
+              </bdi>
             </p>
           </div>
         ) : (
           <div className="rounded-2xl border border-gray-100 bg-[var(--color-surface)] p-5 shadow-sm">
             <p className="text-xs text-[var(--color-text-muted)]">{t("recitations.surahsCovered")}</p>
             <p className="mt-1 text-3xl font-bold text-[var(--color-gold-text)]">
-              {progress.surahs_covered.length} / 114
+              <bdi dir="ltr" data-testid="fraction">
+                {progress.surahs_covered.length} / 114
+              </bdi>
             </p>
           </div>
         )}
@@ -206,7 +211,7 @@ function CourseProgressSection({
   const surahName = surahPlainName(s.surah, locale);
   // Not rounded: 1 of 286 must not read 0 %, nor 285 of 286 read 100 %.
   const pct = (s.covered / s.total) * 100;
-  const progressText = t("studentHome.course.progress", { covered: num(s.covered), total: num(s.total) });
+  const progressText = t("studentHome.course.progress", { covered: num(s.covered), total: num(s.total), count: s.total });
   return (
     <PageCard data-testid="course-progress" data-stage={stage}>
       <h2 className="text-lg font-semibold text-[var(--color-text)]">

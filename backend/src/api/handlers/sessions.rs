@@ -744,7 +744,7 @@ pub async fn create_session(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(|s| s.to_string())
-            .unwrap_or_else(|| format!("سلسلة حلقات {}", auth.name.trim()));
+            .unwrap_or_else(|| format!("حلقات {}", auth.name.trim()));
         let mut tx = state
             .db
             .begin()
@@ -1705,7 +1705,7 @@ pub async fn create_instant_session(
     } else if req.create_new {
         // AF-019 phase 2: a new halaqah needs her `teacher_create_rooms` switch.
         authz::check(auth.actor(), Permission::RoomCreate).map_err(denied)?;
-        let room_name = format!("سلسلة حلقات {}", auth.name.trim());
+        let room_name = format!("حلقات {}", auth.name.trim());
         let conn: &mut PgConnection = &mut *tx;
         let new_id = auto_create_private_halaqah(conn, teacher_id, &room_name)
             .await
@@ -1725,7 +1725,7 @@ pub async fn create_instant_session(
             [] => {
                 // Her first halaqah is created here: the same switch.
                 authz::check(auth.actor(), Permission::RoomCreate).map_err(denied)?;
-                let room_name = format!("سلسلة حلقات {}", auth.name.trim());
+                let room_name = format!("حلقات {}", auth.name.trim());
                 let conn: &mut PgConnection = &mut *tx;
                 let new_id = auto_create_private_halaqah(conn, teacher_id, &room_name)
                     .await

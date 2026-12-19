@@ -483,6 +483,8 @@
       "assessment": "Cette année, vous êtes évaluée sur la sourate {{surah}}.",
       "assessmentEnded": "Vous avez été évaluée sur la sourate {{surah}}.",
       "progress": "{{covered}} sur {{total}} versets",
+      "progress_one": "{{covered}} sur {{total}} verset",
+      "progress_other": "{{covered}} sur {{total}} versets",
       "lastGrade": "Dernière note : {{grade}}",
       "grades": "Vos notes dans la sourate",
       "notStarted": "Vous n'avez pas encore récité de cette sourate.",
@@ -870,6 +872,8 @@
     "medinan": "Médinoise",
     "revelationOrder": "Ordre de révélation",
     "ayahs": "Versets",
+    "ayahCount_one": "{{count}} verset",
+    "ayahCount_other": "{{count}} versets",
     "pageOf": "Page {{n}}",
     "pageN": "p. {{n}}",
     "juzN": "Juz {{n}}",
@@ -3687,6 +3691,7 @@
       "surah": {
         "choose": "Choisissez la sourate du cours",
         "lastYear": "Sourate de l'an dernier : {{surah}}",
+        "suggested": "Nous suggérons la sourate {{surah}}, qui suit celle de l'an dernier ({{last}}) dans le Mushaf. Vous pouvez en choisir une autre.",
         "description": "Une ligne pour les étudiantes (facultatif)",
         "descriptionEn": "La ligne en anglais (facultatif)"
       },

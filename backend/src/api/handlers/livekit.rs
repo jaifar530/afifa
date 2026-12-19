@@ -62,7 +62,7 @@ impl IntoResponse for TokenRefusal {
                 Json(serde_json::json!({
                     "error": "join_session_first",
                     "code": "join_session_first",
-                    "message": "ادخلي الجلسة أولًا",
+                    "message": "ادخلي الحلقة أولًا",
                 })),
             )
                 .into_response(),

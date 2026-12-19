@@ -190,7 +190,7 @@ fn not_found() -> SeatRefusal {
 }
 
 fn not_a_series() -> SeatRefusal {
-    SeatRefusal::new(StatusCode::BAD_REQUEST, CODE_NOT_A_SERIES, "ليست سلسلة حلقات في مقرر")
+    SeatRefusal::new(StatusCode::BAD_REQUEST, CODE_NOT_A_SERIES, "ليست حلقات في مقرر")
 }
 
 fn not_open(opens_at: DateTime<Utc>) -> SeatRefusal {
@@ -205,12 +205,12 @@ fn closed() -> SeatRefusal {
 }
 
 fn full() -> SeatRefusal {
-    SeatRefusal::new(StatusCode::CONFLICT, CODE_SERIES_FULL, "سلسلة الحلقات مكتملة")
+    SeatRefusal::new(StatusCode::CONFLICT, CODE_SERIES_FULL, "اكتملت مقاعد الحلقات")
 }
 
 fn already_enrolled(asker: Asker) -> SeatRefusal {
     match asker {
-        Asker::Student => SeatRefusal::new(StatusCode::CONFLICT, CODE_ALREADY_ENROLLED, "أنتِ مشتركة في هذه السلسلة"),
+        Asker::Student => SeatRefusal::new(StatusCode::CONFLICT, CODE_ALREADY_ENROLLED, "أنتِ مشتركة في هذه الحلقات"),
         Asker::Staff => SeatRefusal::new(StatusCode::CONFLICT, CODE_DUPLICATE_ENROLLMENT, "الطالبة مسجلة بالفعل"),
     }
 }
@@ -218,8 +218,8 @@ fn already_enrolled(asker: Asker) -> SeatRefusal {
 /// `already_in_series`, with her series when known.
 pub fn already_in_series(asker: Asker, series_id: Option<Uuid>, enrollment_id: Option<Uuid>) -> SeatRefusal {
     let message = match asker {
-        Asker::Student => "أنتِ مشتركة في سلسلة أخرى من هذا المقرر؛ يمكنكِ الانتقال إلى سلسلة أخرى أثناء فترة التسجيل",
-        Asker::Staff => "الطالبة مشتركة في سلسلة أخرى من هذا المقرر؛ استخدمي «نقل» من تلك السلسلة لنقلها",
+        Asker::Student => "أنتِ مشتركة في حلقات أخرى من هذا المقرر؛ يمكنكِ الانتقال إلى حلقات أخرى أثناء فترة التسجيل",
+        Asker::Staff => "الطالبة مشتركة في حلقات أخرى من هذا المقرر؛ استخدمي «نقل» من تلك الحلقات لنقلها",
     };
     SeatRefusal {
         series_id,
@@ -233,7 +233,7 @@ pub fn already_in_series(asker: Asker, series_id: Option<Uuid>, enrollment_id: O
 pub fn already_in_other_course(asker: Asker, other: Option<OtherSeat>) -> SeatRefusal {
     let message = match asker {
         Asker::Student => "أنتِ مسجّلة في مقرر آخر من هذا العام الدراسي؛ لكل طالبة مقرر واحد في العام",
-        Asker::Staff => "الطالبة مسجّلة في مقرر آخر من هذا العام الدراسي؛ استخدمي «نقل» من سلسلتها لنقلها",
+        Asker::Staff => "الطالبة مسجّلة في مقرر آخر من هذا العام الدراسي؛ استخدمي «نقل» من حلقاتها لنقلها",
     };
     SeatRefusal {
         other: other.map(Box::new),
@@ -246,23 +246,23 @@ fn read_only() -> SeatRefusal {
 }
 
 fn not_confirmed() -> SeatRefusal {
-    SeatRefusal::new(StatusCode::CONFLICT, CODE_SERIES_NOT_CONFIRMED, "السلسلة مسودة لم تُعتمد بعد")
+    SeatRefusal::new(StatusCode::CONFLICT, CODE_SERIES_NOT_CONFIRMED, "الحلقات مسودة لم تُعتمد بعد")
 }
 
 fn not_approved() -> SeatRefusal {
     SeatRefusal::new(
         StatusCode::CONFLICT,
         super::approval::CODE_SERIES_NOT_APPROVED,
-        "السلسلة بانتظار الموافقة عليها أو أُعيدت للتعديل",
+        "الحلقات بانتظار الموافقة عليها أو أُعيدت للتعديل",
     )
 }
 
 fn inactive() -> SeatRefusal {
-    SeatRefusal::new(StatusCode::CONFLICT, CODE_SERIES_INACTIVE, "سلسلة الحلقات مؤرشفة")
+    SeatRefusal::new(StatusCode::CONFLICT, CODE_SERIES_INACTIVE, "الحلقات مؤرشفة")
 }
 
 fn not_in_series() -> SeatRefusal {
-    SeatRefusal::new(StatusCode::CONFLICT, CODE_NOT_IN_SERIES, "لستِ مشتركة في سلسلة من هذا المقرر")
+    SeatRefusal::new(StatusCode::CONFLICT, CODE_NOT_IN_SERIES, "لستِ مشتركة في حلقات من هذا المقرر")
 }
 
 fn not_pending() -> SeatRefusal {
@@ -273,7 +273,7 @@ fn too_many_changes() -> SeatRefusal {
     SeatRefusal::new(
         StatusCode::TOO_MANY_REQUESTS,
         CODE_TOO_MANY_SEAT_CHANGES,
-        "غيّرتِ سلسلتكِ ٦ مرات اليوم؛ يمكنكِ التغيير مرة أخرى غدًا",
+        "غيّرتِ حلقاتكِ ٦ مرات اليوم؛ يمكنكِ التغيير مرة أخرى غدًا",
     )
 }
 

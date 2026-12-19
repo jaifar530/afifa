@@ -51,7 +51,10 @@ export function EnrolledStudentsList({
           {t("enrollment.studentCount", { count })}
         </p>
         <span className="text-sm tabular-nums text-[var(--color-text)]">
-          {count}/{maxStudents}
+          {/* AF-052 (fix 3): LTR isolate, the count first in RTL. */}
+          <bdi dir="ltr">
+            {count}/{maxStudents}
+          </bdi>
         </span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-gray-100">

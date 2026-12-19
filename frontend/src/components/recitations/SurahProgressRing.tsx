@@ -42,6 +42,9 @@ export function SurahProgressRing({ covered, total = 114, size = 80 }: SurahProg
         dominantBaseline="middle"
         textAnchor="middle"
         className="fill-[var(--color-text)] text-[11px] font-semibold"
+        // AF-052 (fix 3): the figure reads covered first in an RTL page.
+        direction="ltr"
+        unicodeBidi="isolate"
       >
         {covered}/{total}
       </text>

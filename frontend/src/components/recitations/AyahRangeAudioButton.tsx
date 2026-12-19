@@ -156,7 +156,16 @@ export function AyahRangeAudioButton({
       <Icon size={14} className={loading ? "animate-spin" : ""} />
       <span>
         {label}
-        {playing && currentAyah ? ` (${currentAyah}/${ayahEnd})` : ""}
+        {/* AF-052 (fix 3): LTR isolate, the current آية first in RTL. */}
+        {playing && currentAyah ? (
+          <>
+            {" ("}
+            <bdi dir="ltr">
+              {currentAyah}/{ayahEnd}
+            </bdi>
+            {")"}
+          </>
+        ) : null}
       </span>
     </button>
   );

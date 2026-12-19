@@ -70,7 +70,7 @@ export function SurahProgressGrid({ surahBestGrades, courseSurah }: SurahProgres
           const revLabel =
             meta?.revelationType === "meccan" ? t("mushaf.meccan") : t("mushaf.medinan");
           const title = meta
-            ? `${meta.number}. ${nameLine} · ${meta.totalAyahs} ${t("mushaf.ayahs")} · ${revLabel} · ${t("mushaf.revelationOrder")}: ${meta.revelationOrder}${
+            ? `${meta.number}. ${nameLine} · ${t("mushaf.ayahCount", { count: meta.totalAyahs })} · ${revLabel} · ${t("mushaf.revelationOrder")}: ${meta.revelationOrder}${
                 g ? ` — ${t(`recitations.${g === "needs_work" ? "needsWork" : g}`)}` : ""
               }`
             : String(s.number);

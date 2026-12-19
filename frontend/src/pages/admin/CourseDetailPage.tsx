@@ -12,6 +12,10 @@
 // one-مقرر layout when `isOneCourseMode` says so (A1, D25); a مقرر with no
 // سورة says so and offers «اختاري السورة» (A2); under "one", «نسخ إلى سنة
 // جديدة» opens the wizard filled from this مقرر (no typed names, D4).
+// AF-052 (fix 1): under "one" that button reads «إعداد العام القادم» and is
+// offered on the same مقرر as the year's button on «المقررات» (the newest
+// year's مقرر once published, `setupFromOf`); under "several" the in-page
+// copy form is unchanged.
 // WZ2: until teaching starts, «ما التالي» heads the page: published or not,
 // the launch e-mail sent or not, how many أميرات added their series, the
 // registration dates, and the series to follow.
@@ -39,6 +43,7 @@ import {
   surahFiguresOf,
   surahNumberOf,
   useAdminCourse,
+  useAcademicYears,
   useAdminCourses,
   useCourseSettings,
   useOpenCourses,
@@ -56,6 +61,7 @@ import {
 } from "../../data/courses";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { tzCityLabel } from "../../lib/sessionTime";
+import { groupByYear, setupFromOf, setupNextHref } from "../../lib/yearCourse";
 
 type Message = { kind: "ok" | "error"; text: string };
 
@@ -575,6 +581,15 @@ export function CourseDetailPage() {
   const allCourses = useAdminCourses();
   const modeKnown = !settings.isPending && !allCourses.isPending;
   const oneCourse = isOneCourseMode(settings.data?.parallel_courses, allCourses.data ?? []);
+  // AF-052: the مقرر «إعداد العام القادم» starts from, by the rule of «المقررات».
+  const years = useAcademicYears();
+  const setupFromId = useMemo(
+    () =>
+      oneCourse && allCourses.data
+        ? (setupFromOf(groupByYear(allCourses.data, years.isSuccess ? years.data : null))?.courseId ?? null)
+        : null,
+    [oneCourse, allCourses.data, years.isSuccess, years.data],
+  );
 
   if (query.isPending) {
     return (
@@ -618,11 +633,13 @@ export function CourseDetailPage() {
             </Button>
           ) : null}
           {!cloning && modeKnown && oneCourse ? (
-            <Button asChild variant="outline">
-              <Link to={`/admin/courses/setup?from=${encodeURIComponent(course.id)}`} data-testid="clone-to-wizard">
-                {t("courses.clone.action")}
-              </Link>
-            </Button>
+            setupFromId === course.id ? (
+              <Button asChild variant="outline">
+                <Link to={setupNextHref(course.id)} data-testid="clone-to-wizard">
+                  {t("courses.years.setupNext")}
+                </Link>
+              </Button>
+            ) : null
           ) : !cloning && modeKnown ? (
             <Button
               type="button"

@@ -580,7 +580,7 @@ pub fn describe(d: &Described<'_>, locale: &str, user_tz: Option<&str>) -> Strin
             let day = super::emails::weekday_name(d.proposed_weekday.unwrap_or(0), locale);
             let clock = super::clock(d.proposed_start_minute.unwrap_or(0));
             match locale {
-                "ar" => format!("نقل سلسلة «{}» إلى يوم {day} الساعة {clock}", d.room_name),
+                "ar" => format!("نقل حلقات «{}» إلى يوم {day} الساعة {clock}", d.room_name),
                 "fr" => format!("Déplacer la série « {} » au {day} à {clock}", d.room_name),
                 _ => format!("Move the series \"{}\" to {day} at {clock}", d.room_name),
             }
@@ -1041,7 +1041,7 @@ mod tests {
             proposed_weekday: Some(1),
             proposed_start_minute: Some(18 * 60),
         };
-        assert_eq!(describe(&d, "ar", None), "نقل سلسلة «سلسلة أ» إلى يوم الثلاثاء الساعة 18:00");
+        assert_eq!(describe(&d, "ar", None), "نقل حلقات «سلسلة أ» إلى يوم الثلاثاء الساعة 18:00");
         assert!(describe(&d, "en", None).contains("Tuesday at 18:00"));
         let one = Described { scope: SCOPE_ONE, kind: KIND_CANCEL, sequence_no: Some(3), original_at: Some(utc("2027-01-10T16:00:00Z")), ..d };
         assert!(describe(&one, "ar", None).starts_with("إلغاء الحلقة ٣"));

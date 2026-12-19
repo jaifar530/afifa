@@ -12,7 +12,7 @@ import { SurahPicker } from "../recitations/SurahPicker";
 import { FormSelect } from "../ui/select";
 import { useCreateAndStartRecitation } from "../../data/recitations";
 import { courseSurahOf, defaultSurahFor } from "../../lib/courseSurah";
-import { ayahAfterStop } from "../../lib/turnStart";
+import { ayahAfterStop, stopInSurah } from "../../lib/turnStart";
 import { formatLocaleNumber } from "../../lib/formatLocaleNumber";
 import type { StudentMemoryRow } from "../../data/rooms";
 
@@ -59,7 +59,12 @@ export function AdHocStartModal({
   const wasOpenRef = useRef(false);
   const lastStudentRef = useRef(studentId);
   // AF-049 T3: the آية after her last stop in the مقرر's سورة (else 1).
-  const lastStop = studentMemory?.find((m) => m.student_id === studentId)?.last_stop ?? null;
+  // AF-052: her newest stop may be outside the سورة; then the server's
+  // `surah_last_stop` gives her place in it.
+  const lastStop = stopInSurah(
+    studentMemory?.find((m) => m.student_id === studentId),
+    pinnedSurah,
+  );
   const afterStop =
     pinnedSurah != null ? ayahAfterStop(lastStop, pinnedSurah, getSurahAyahCount(pinnedSurah, riw)) : null;
   const startAyah = afterStop ?? 1;

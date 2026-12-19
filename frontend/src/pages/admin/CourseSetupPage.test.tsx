@@ -288,10 +288,13 @@ describe("the wizard under one مقرر a year: from last year", () => {
     expect(last).toHaveTextContent("courses.setup.year.fromLast courses.courseTitle سورة مريم | 1447");
     expect(within(last).getByRole("radio")).toBeChecked();
     next();
-    // Step 2: last year's سورة beside the choice; still no default.
+    // Step 2: last year's سورة beside the choice. AF-052 (fix 2): the سورة
+    // after last year's (مريم 19 → طه 20) is suggested until she picks.
     expect(screen.getByTestId("last-year-surah")).toHaveTextContent("courses.setup.surah.lastYear مريم");
-    expect(screen.queryByTestId("surah-line")).toBeNull();
+    expect(screen.getByTestId("surah-line")).toHaveTextContent("طه");
+    expect(screen.getByTestId("suggested-surah")).toHaveTextContent("courses.setup.surah.suggested طه | مريم");
     pickSurah(67, "ملك");
+    expect(screen.queryByTestId("suggested-surah")).toBeNull();
     next();
     // Step 3: every date and break moved 52 weeks.
     expect(screen.getByTestId("dates-moved")).toBeInTheDocument();
