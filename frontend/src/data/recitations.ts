@@ -17,6 +17,9 @@ interface RecitationsListParams {
   session?: string;
   room?: string;
   riwaya?: string;
+  /** Max rows (the server accepts 1–100), newest first. AF-057: a real
+   * `limit`; `from` is a date and "limit:N" there was a 400. */
+  limit?: number;
 }
 
 export function useRecitationsFeed(
@@ -97,6 +100,7 @@ export function useRecitationsList(
       if (params.session) query.session_id = params.session;
       if (params.room) query.room_id = params.room;
       if (params.riwaya) query.riwaya = params.riwaya;
+      if (params.limit != null) query.limit = String(params.limit);
       const { data } = await api.get<Paginated<RecitationPublic>>("recitations", { signal, params: query });
       return data.items;
     },
