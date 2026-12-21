@@ -164,12 +164,6 @@ pub struct ChangeRoleRequest {
     pub unassign: bool,
 }
 
-#[derive(Serialize)]
-pub struct DeleteSelfError {
-    pub message: &'static str,
-    pub code: &'static str,
-}
-
 /// Users and their e-mails are the admin's (`UsersManage`).
 fn require_users_manage(auth: &AuthenticatedUser) -> Result<(), StatusCode> {
     authz::require(auth.actor(), Permission::UsersManage)
@@ -876,166 +870,278 @@ pub async fn update_user(
     Ok(Json(updated))
 }
 
+/// AF-062: the query of `DELETE /api/users/{id}`, what becomes of the rooms
+/// of a أميرة who still has some ([`crate::teacher_handover`]). Neither
+/// given: `409 teacher_has_rooms` (with `rooms`); both: `400
+/// room_options_conflict`. Ignored for an account with no rooms.
+#[derive(Debug, Default, Deserialize)]
+pub struct DeleteUserQuery {
+    /// Move every room of hers to this teaching account.
+    #[serde(default)]
+    pub move_rooms_to: Option<Uuid>,
+    /// Delete her rooms with her (only rooms with no record; `room_purge`).
+    #[serde(default)]
+    pub delete_rooms: Option<bool>,
+}
+
+/// A refusal of `DELETE /api/users/{id}`: `{code, error, message}` (the
+/// message, in Arabic, speaks to the admin; the website shows its own text
+/// by code).
+fn delete_refusal(status: StatusCode, code: &'static str, message: &str) -> CodedError {
+    CodedError::new(status, code).with("message", message)
+}
+
+/// `DELETE /api/users/{id}[?move_rooms_to=<id>|?delete_rooms=true]`. The
+/// rank rule and, for an account with a record, `users_delete_any` as
+/// before (AF-031). AF-062: a أميرة with rooms is deleted only with one of
+/// the two room options, in this one transaction; her record is judged
+/// after her rooms moved or went (a room's record goes with the room).
 pub async fn delete_user(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
     ClientIp(ip): ClientIp,
     Path(id): Path<Uuid>,
-) -> Result<StatusCode, (StatusCode, Json<DeleteSelfError>)> {
-    require_users_manage(&auth).map_err(|_| {
-        (
-            StatusCode::FORBIDDEN,
-            Json(DeleteSelfError {
-                message: "غير مصرح",
-                code: "no_permission",
-            }),
-        )
-    })?;
+    Query(q): Query<DeleteUserQuery>,
+) -> Result<StatusCode, CodedError> {
+    use crate::teacher_handover as handover;
 
+    if require_users_manage(&auth).is_err() {
+        return Err(delete_refusal(StatusCode::FORBIDDEN, "no_permission", "غير مصرح"));
+    }
     if id == auth.id {
-        return Err((
+        return Err(delete_refusal(
             StatusCode::BAD_REQUEST,
-            Json(DeleteSelfError {
-                message: "لا يمكنك حذف حسابك",
-                code: "delete_self_account",
-            }),
+            "delete_self_account",
+            "لا يمكنكِ حذف حسابكِ",
         ));
     }
-
-    // AF-031 (plan 3.3): the rank rule, as soon as the account is found.
-    let server_err = || {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(DeleteSelfError {
-                message: "خطأ في الخادم",
-                code: "server_error",
-            }),
+    let delete_rooms = q.delete_rooms.unwrap_or(false);
+    if delete_rooms && q.move_rooms_to.is_some() {
+        return Err(delete_refusal(
+            StatusCode::BAD_REQUEST,
+            handover::CODE_ROOM_OPTIONS_CONFLICT,
+            "اختاري نقل الحلقات أو حذفها، لا الاثنين",
+        ));
+    }
+    let not_found = || delete_refusal(StatusCode::NOT_FOUND, "not_found", "غير موجود");
+    let locked = || {
+        delete_refusal(
+            StatusCode::FORBIDDEN,
+            authz::ACCOUNT_LOCKED,
+            "لا يمكن تعديل هذا الحساب أو حذفه",
         )
     };
+
+    // AF-031 (plan 3.3): the rank rule, as soon as the account is found.
     let target_role: Option<String> = sqlx::query_scalar("SELECT role::text FROM users WHERE id = $1")
         .bind(id)
         .fetch_optional(&state.db)
-        .await
-        .map_err(|_| server_err())?;
+        .await?;
     let Some(target_role) = target_role else {
-        return Err((
-            StatusCode::NOT_FOUND,
-            Json(DeleteSelfError {
-                message: "غير موجود",
-                code: "not_found",
-            }),
-        ));
+        return Err(not_found());
     };
     if require_rank(&auth, Role::parse(&target_role)).is_err() {
-        return Err((
-            StatusCode::FORBIDDEN,
-            Json(DeleteSelfError {
-                message: "لا يمكن تعديل هذا الحساب أو حذفه",
-                code: authz::ACCOUNT_LOCKED,
-            }),
-        ));
+        return Err(locked());
     }
 
-    let has_rooms: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM rooms WHERE teacher_id = $1)")
-        .bind(id)
-        .fetch_one(&state.db)
-        .await
-        .map_err(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(DeleteSelfError {
-                    message: "خطأ في الخادم",
-                    code: "server_error",
-                }),
-            )
-        })?;
-
-    if has_rooms {
-        return Err((
-            StatusCode::CONFLICT,
-            Json(DeleteSelfError {
-                message: "لا يمكن حذف حساب الأميرة ما دامت لديها حلقات",
-                code: "teacher_has_rooms",
-            }),
-        ));
-    }
-
-    let delete_err = || {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(DeleteSelfError {
-                message: "خطأ في الخادم",
-                code: "server_error",
-            }),
-        )
-    };
-    let mut tx = state.db.begin().await.map_err(|_| delete_err())?;
+    let mut tx = state.db.begin().await?;
     // AF-019 phase 2: the e-mail and role at the time, for the audit row.
     let target: Option<(String, String)> =
         sqlx::query_as("SELECT email, role::text FROM users WHERE id = $1 FOR UPDATE")
             .bind(id)
             .fetch_optional(&mut *tx)
-            .await
-            .map_err(|_| delete_err())?;
+            .await?;
     let Some((target_email, target_role)) = target else {
-        return Err((
-            StatusCode::NOT_FOUND,
-            Json(DeleteSelfError {
-                message: "غير موجود",
-                code: "not_found",
-            }),
-        ));
+        return Err(not_found());
     };
     // The role may have changed since it was read: the rule again, on the
     // locked row.
     if require_rank(&auth, Role::parse(&target_role)).is_err() {
-        return Err((
-            StatusCode::FORBIDDEN,
-            Json(DeleteSelfError {
-                message: "لا يمكن تعديل هذا الحساب أو حذفه",
-                code: authz::ACCOUNT_LOCKED,
-            }),
-        ));
+        return Err(locked());
     }
+
+    // AF-062: her rooms, locked, then moved or deleted (or a refusal).
+    let rooms = handover::lock_rooms(&mut tx, id).await?;
+    let mut moved: Option<(Uuid, handover::Moved)> = None;
+    let mut deleted_rooms: Vec<handover::DeletedRoom> = Vec::new();
+    if !rooms.is_empty() {
+        if q.move_rooms_to.is_none() && !delete_rooms {
+            return Err(delete_refusal(
+                StatusCode::CONFLICT,
+                handover::CODE_TEACHER_HAS_ROOMS,
+                "لهذه الأميرة حلقات: انقليها إلى أميرة أخرى أو احذفيها مع الحساب",
+            )
+            .with("rooms", rooms.len()));
+        }
+        let facts = handover::rooms_of(&mut tx, id).await?;
+        if facts.iter().any(|r| r.live) {
+            return Err(delete_refusal(
+                StatusCode::CONFLICT,
+                handover::CODE_TEACHER_SESSION_LIVE,
+                "إحدى حلقات هذه الأميرة جارية الآن؛ احذفي الحساب بعد انتهائها",
+            ));
+        }
+        if let Some(to) = q.move_rooms_to {
+            handover::lock_move_target(&mut tx, id, to).await.map_err(|e| {
+                e.with("message", "اختاري أميرة أخرى (أو مشرفة تُدرِّس) لنقل الحلقات إليها")
+            })?;
+            handover::check_hours(&mut tx, &rooms, to).await?;
+            moved = Some((to, handover::move_rooms(&mut tx, id, to).await?));
+        } else {
+            if !auth.can(Permission::RoomPurge) {
+                return Err(delete_refusal(
+                    StatusCode::FORBIDDEN,
+                    handover::CODE_DELETE_ROOMS_FORBIDDEN,
+                    "حذف الحلقات مع الحساب لمدير النظام وحده؛ انقليها إلى أميرة أخرى",
+                ));
+            }
+            let blockers = handover::delete_blockers(&facts);
+            if !blockers.is_empty() {
+                return Err(delete_refusal(
+                    StatusCode::CONFLICT,
+                    handover::CODE_ROOMS_HAVE_HISTORY,
+                    "لحلقات هذه الأميرة سجل (حلقات عُقدت أو تلاوات أو حضور أو شهادات)، فلا تُحذف؛ انقليها إلى أميرة أخرى",
+                )
+                .with("reasons", blockers));
+            }
+            deleted_rooms = handover::delete_rooms(&mut tx, &rooms).await?;
+        }
+    }
+
     // AF-031 (plan 3.4, P4): an account with a teaching or learning record
     // is deleted only by whoever holds `users_delete_any` (the super admin);
-    // mistaken and duplicate sign-ups have none.
-    if !auth.can(Permission::UsersDeleteAny)
-        && has_history(&mut *tx, id).await.map_err(|_| delete_err())?
-    {
-        return Err((
+    // mistaken and duplicate sign-ups have none. AF-062: judged once her
+    // rooms are gone from her (moved, or deleted with no record).
+    if !auth.can(Permission::UsersDeleteAny) && has_history(&mut *tx, id).await? {
+        return Err(delete_refusal(
             StatusCode::CONFLICT,
-            Json(DeleteSelfError {
-                message: "لهذا الحساب سجل في المنصة، ولا يحذفه إلا مدير النظام",
-                code: "user_has_history",
-            }),
+            "user_has_history",
+            "لهذا الحساب سجل في المنصة، ولا يحذفه إلا مدير النظام",
         ));
     }
+    // Drawings of hers still on a board (outside moved rooms) have no
+    // `ON DELETE` and would make the delete fail.
+    sqlx::query("DELETE FROM session_strokes WHERE created_by = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     // AF-009: revoke a Google Calendar grant and drop the user from guest lists.
-    crate::google::sync::queue_revocation_for_user(&mut tx, id)
-        .await
-        .map_err(|_| delete_err())?;
+    crate::google::sync::queue_revocation_for_user(&mut tx, id).await?;
     crate::google::sync::enqueue_user_rooms_attendees_sync(&mut *tx, id, crate::google::SendUpdates::All)
-        .await
-        .map_err(|_| delete_err())?;
+        .await?;
+    // AF-062: the moved rooms' events are made again in the new أميرة's
+    // calendar (a no-op without her Google connection).
+    if let Some((_, m)) = &moved {
+        for (room, _) in &m.rooms {
+            crate::google::sync::enqueue_room_sync(&mut *tx, *room).await?;
+        }
+    }
     sqlx::query("DELETE FROM users WHERE id = $1")
         .bind(id)
         .execute(&mut *tx)
-        .await
-        .map_err(|_| delete_err())?;
+        .await?;
+    let mut details = serde_json::json!({ "role": target_role });
+    if let Some((to, m)) = &moved {
+        details["rooms_moved_to"] = to.to_string().into();
+        details["rooms_moved"] = serde_json::json!(m
+            .rooms
+            .iter()
+            .map(|(rid, name)| serde_json::json!({ "id": rid, "name": name }))
+            .collect::<Vec<_>>());
+        details["share_links_moved"] = m.share_links.into();
+        details["strokes_moved"] = m.strokes.into();
+        details["meet_links_cleared"] = m.google_link_cleared.len().into();
+        details["venues_reverted"] = m.venues_reverted.into();
+    }
+    if !deleted_rooms.is_empty() {
+        details["rooms_deleted"] = serde_json::json!(deleted_rooms);
+    }
     audit::record(
         &mut tx,
         audit::Who::from(&auth),
         audit::Action::UserDeleted,
         audit::Target::user(id, &target_email),
-        serde_json::json!({ "role": target_role }),
+        details,
         audit::known_ip(ip),
     )
-    .await
-    .map_err(|_| delete_err())?;
-    tx.commit().await.map_err(|_| delete_err())?;
+    .await?;
+    tx.commit().await?;
+
+    // After the commit: she leaves any live room she is in; the new أميرة
+    // of a series whose Google-made Meet link was cleared gets one made, or
+    // is told the series has none (AF-035 B2). Best effort.
+    for session_id in state.rooms.disconnect_user(id).await {
+        crate::api::ws::signaling::drop_from_media(&state, session_id, id);
+    }
+    if let Some((_, m)) = moved {
+        for room in m.google_link_cleared {
+            if let Err(e) = crate::google::meet_life::after_teacher_changed(&state, room, Utc::now()).await {
+                tracing::warn!(room = %room, error = %e, "AF-062: Meet link for the new teacher not made");
+            }
+        }
+    }
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// AF-062: what the delete dialog shows before a delete
+/// (`GET /api/users/{id}/delete-preview`, `users_manage` and the rank rule):
+/// her rooms with what each holds, whether deleting them is allowed (and
+/// why not), whether the account needs the super admin, and the teaching
+/// accounts the rooms can move to (only when she has rooms).
+#[derive(Debug, Serialize)]
+pub struct DeletePreview {
+    pub id: Uuid,
+    pub name: String,
+    pub role: String,
+    pub rooms: Vec<crate::teacher_handover::RoomFacts>,
+    pub totals: crate::teacher_handover::RoomFacts,
+    /// The actor may delete rooms with the account (`room_purge`).
+    pub may_delete_rooms: bool,
+    /// Why her rooms may not be deleted (record); empty when they may.
+    pub delete_rooms_blockers: Vec<&'static str>,
+    /// The account keeps a record of her own once her rooms are gone, and
+    /// the actor lacks `users_delete_any`: only the super admin deletes it.
+    pub needs_super_admin: bool,
+    pub google_connected: bool,
+    pub candidates: Vec<crate::teacher_handover::Candidate>,
+}
+
+pub async fn delete_preview(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+    Path(id): Path<Uuid>,
+) -> Result<Json<DeletePreview>, CodedError> {
+    use crate::teacher_handover as handover;
+
+    require_users_manage(&auth)?;
+    let mut conn = state.db.acquire().await?;
+    let row: Option<(String, String)> = sqlx::query_as("SELECT name, role::text FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let (name, role) = row.ok_or(CodedError::from(StatusCode::NOT_FOUND))?;
+    require_rank(&auth, Role::parse(&role))?;
+    let rooms = handover::rooms_of(&mut conn, id).await?;
+    let needs_super_admin =
+        !auth.can(Permission::UsersDeleteAny) && handover::has_history_without_rooms(&mut conn, id).await?;
+    let candidates = if rooms.is_empty() {
+        Vec::new()
+    } else {
+        handover::candidates(&mut conn, id).await?
+    };
+    Ok(Json(DeletePreview {
+        id,
+        name,
+        role,
+        totals: handover::totals(&rooms),
+        delete_rooms_blockers: handover::delete_blockers(&rooms),
+        rooms,
+        may_delete_rooms: auth.can(Permission::RoomPurge),
+        needs_super_admin,
+        google_connected: handover::google_connected(&mut conn, id).await?,
+        candidates,
+    }))
 }
 
 #[derive(Serialize)]

@@ -190,6 +190,11 @@ pub fn build_router(state: AppState) -> Router {
                 .put(handlers::users::update_user)
                 .delete(handlers::users::delete_user),
         )
+        // AF-062: what the delete dialog shows (her rooms, the choices).
+        .route(
+            "/api/users/{id}/delete-preview",
+            get(handlers::users::delete_preview),
+        )
         .route(
             "/api/users/{id}/send-session-guide",
             post(handlers::users::send_session_guide),
