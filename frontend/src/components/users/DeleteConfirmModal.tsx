@@ -194,14 +194,17 @@ export function DeleteConfirmModal({ open, userId, userName, onClose, onDeleted 
                         setMoveTo(v);
                         setError(null);
                       }}
-                      options={candidates.map((c) => ({
-                        value: c.id,
-                        label: t("users.deleteTeacher.candidate", {
-                          name: c.name || c.email,
-                          email: c.email,
-                          count: c.rooms,
-                        }),
-                      }))}
+                      options={[
+                        { value: "", label: t("users.deleteTeacher.movePlaceholder") },
+                        ...candidates.map((c) => ({
+                          value: c.id,
+                          label: t("users.deleteTeacher.candidate", {
+                            name: c.name || c.email,
+                            email: c.email,
+                            count: c.rooms,
+                          }),
+                        })),
+                      ]}
                     />
                   </div>
                 ) : (
