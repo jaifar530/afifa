@@ -18,6 +18,10 @@ SITE = LANDING / "site"
 P = "/landing/p"  # served by the existing /landing/* route (cached for a day)
 V = "3"  # bump after changing any css/js under site/landing/p that /2 or /3 load
 V1 = "7"  # the same for the files only /1 loads (d1.css, d1.js): /2 and /3 stay byte-identical
+# AF-058: the analytics consent banner (one JS and one CSS file for every static page; bump ?v= after changing them)
+CONSENT = """  <link rel="stylesheet" href="/landing/consent.css?v=1">
+  <script src="/landing/consent.js?v=1" defer></script>
+"""
 HOME_CHOICES = ("1", "2", "3", "v1")
 HOME = json.loads((LANDING / "home.json").read_text(encoding="utf-8"))["home"]  # the design that is the home page
 AS_HOME = False  # True while build.py renders the chosen design as the home page
@@ -125,7 +129,7 @@ def head(n: int, lang: str, C: dict, X: dict, css: str, preload: list[str], them
   <style>{faces}</style>
   <link rel="stylesheet" href="{P}/{css}?v={v}">
   <script>document.documentElement.classList.add("js");</script>
-</head>"""
+{CONSENT}</head>"""
 
 
 def home_head(n: int, lang: str, C: dict, css: str, preload: list[str], theme: str, faces: str, v: str) -> str:
@@ -178,7 +182,7 @@ def home_head(n: int, lang: str, C: dict, css: str, preload: list[str], theme: s
 {pre}
   <style>{faces}</style>
   <link rel="stylesheet" href="{P}/{css}?v={v}">
-</head>"""
+{CONSENT}</head>"""
 
 
 def menu_panel(n: int, lang: str, C: dict) -> str:

@@ -1,0 +1,49 @@
+/* AF-058: the analytics consent banner of the static pages (consent.js). Afifa blue and gold. */
+.afc {
+  position: fixed;
+  inset-inline: 12px;
+  inset-block-end: max(12px, env(safe-area-inset-bottom));
+  z-index: 2147483000;
+  box-sizing: border-box;
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: 1rem 1.15rem 1.05rem;
+  border: 1px solid #E3E7F0;
+  border-block-start: 4px solid #CD9303;
+  border-radius: 18px;
+  background: #fff;
+  color: #1B2440;
+  box-shadow: 0 14px 40px rgba(10, 36, 99, .22);
+  font: inherit;
+  font-size: .97rem;
+  line-height: 1.75;
+  text-align: start;
+  animation: afc-in .28s ease-out both;
+}
+.afc[hidden] { display: none; }
+.afc * { box-sizing: border-box; }
+.afc p { margin: 0; }
+.afc-t { font-weight: 700; font-size: 1.05rem; color: #0A2463; margin-block-end: .25rem !important; }
+.afc-x a { color: #00399E; font-weight: 600; text-underline-offset: 3px; }
+.afc-now { margin-block-start: .4rem !important; color: #8A6200; font-weight: 600; }
+.afc-b { display: flex; flex-wrap: wrap; gap: .6rem; margin-block-start: .85rem; }
+.afc-b button {
+  flex: 1 1 8rem;
+  min-height: 44px;
+  padding: .5rem 1rem;
+  border-radius: 12px;
+  border: 2px solid #00399E;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.afc-yes { background: #00399E; color: #fff; }
+.afc-yes:hover { background: #002F82; border-color: #002F82; }
+.afc-no { background: #fff; color: #00399E; }
+.afc-no:hover { background: #EEF2FB; }
+.afc-b button:focus-visible, .afc-x a:focus-visible { outline: 3px solid #CD9303; outline-offset: 2px; }
+/* The floating support button would sit under the banner on a phone; it comes back once she has chosen. */
+@media (max-width: 720px) { html.afc-open .fab { visibility: hidden; } }
+@keyframes afc-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .afc { animation: none; } }
+@media print { .afc { display: none !important; } }

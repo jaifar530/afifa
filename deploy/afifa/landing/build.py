@@ -249,6 +249,8 @@ def render(C: dict, lang: str, backup: bool = False) -> str:
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 {fonts}
   <link rel="stylesheet" href="/landing/home.css?v={CSS_VERSION}">
+  <link rel="stylesheet" href="/landing/consent.css?v=1">
+  <script src="/landing/consent.js?v=1" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">{e(ui["skip"])}</a>
@@ -472,6 +474,7 @@ def render(C: dict, lang: str, backup: bool = False) -> str:
       <nav aria-label="{e(ft["links_label"])}">
         <a href="/privacy">{e(ft["privacy"])}</a>
         <a href="/terms">{e(ft["terms"])}</a>
+        <a href="/privacy#analytics" data-consent-open>{e(ft["consent"])}</a>
         <a href="/login">{e(ft["login"])}</a>
         <a href="/register">{e(ft["register"])}</a>
         <a href="https://www.instagram.com/al_afifa.7/" rel="noopener">{e(ft["instagram"])}</a>
