@@ -170,6 +170,16 @@ describe("with consent", () => {
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
     });
+    // Also set globally before config (the Google tag's own first page view reads only these).
+    const firstSet = layer().findIndex((e) => e[0] === "set" && typeof e[1] === "object");
+    expect(firstSet).toBeGreaterThan(-1);
+    expect(firstSet).toBeLessThan(layer().findIndex((e) => e[0] === "config"));
+    expect(layer()[firstSet]?.[1]).toMatchObject({
+      send_page_view: false,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false,
+      page_location: `${window.location.origin}/sessions/:sessionId/students/:studentId`,
+    });
     const pv = events("page_view");
     expect(pv).toHaveLength(1);
     expect(pv[0]?.[2]).toMatchObject({

@@ -115,14 +115,24 @@
     gtag("consent", "update", { analytics_storage: "granted" });
     if (loaded) return;
     loaded = true;
-    gtag("js", new Date());
-    gtag("config", ID, {
+    var page = { page_location: pageLocation(), page_referrer: pageReferrer(), page_title: d.title };
+    // Set globally, not only in config: the Google tag's own first page view ignores the config
+    // values and would send the raw address (query included). Our page_view below replaces it.
+    gtag("set", {
+      send_page_view: false,
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
-      page_location: pageLocation(),
-      page_referrer: pageReferrer(),
-      page_title: d.title
+      page_location: page.page_location,
+      page_referrer: page.page_referrer,
+      page_title: page.page_title
     });
+    gtag("js", new Date());
+    gtag("config", ID, {
+      send_page_view: false,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false
+    });
+    gtag("event", "page_view", page);
     var s = d.createElement("script");
     s.async = true;
     s.src = "https://www.googletagmanager.com/gtag/js?id=" + ID;
@@ -148,7 +158,7 @@
     box.setAttribute("dir", ar ? "rtl" : "ltr");
     box.hidden = true;
     box.innerHTML =
-      '<p class="afc-t"></p><p class="afc-x"><span></span> <a href="/privacy#analytics"></a></p>' +
+      '<p class="afc-t"></p><p class="afc-x"><span></span> <a href="/privacy#analytics' + (ar ? "" : "-en") + '"></a></p>' +
       '<p class="afc-now" hidden></p>' +
       '<div class="afc-b"><button type="button" class="afc-yes" data-v="granted"></button>' +
       '<button type="button" class="afc-no" data-v="denied"></button></div>';

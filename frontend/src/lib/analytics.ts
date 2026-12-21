@@ -178,13 +178,12 @@ function pageFields(template: string) {
 function load(template: string): void {
   if (loaded) return;
   loaded = true;
+  // Set globally, not only in config: the Google tag's own first page view ignores the config
+  // values and would send the raw address (ids and query included). Checked in a browser (AF-058).
+  const noAds = { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false };
+  gtag("set", { ...noAds, ...pageFields(template) });
   gtag("js", new Date());
-  gtag("config", GA_MEASUREMENT_ID, {
-    send_page_view: false,
-    allow_google_signals: false,
-    allow_ad_personalization_signals: false,
-    ...pageFields(template),
-  });
+  gtag("config", GA_MEASUREMENT_ID, noAds);
   const s = document.createElement("script");
   s.async = true;
   s.src = `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`;
