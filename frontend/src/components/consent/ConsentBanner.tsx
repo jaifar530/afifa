@@ -57,7 +57,7 @@ export function ConsentBanner() {
       <p>
         {t("consent.text")}{" "}
         <a
-          href="/privacy#analytics"
+          href={isRtl ? "/privacy#analytics" : "/privacy#analytics-en"}
           className="font-semibold text-[var(--color-primary)] underline underline-offset-4"
         >
           {t("consent.more")}
