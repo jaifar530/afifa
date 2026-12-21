@@ -457,6 +457,64 @@ async fn t_move_keeps_every_record() {
     assert_eq!(stroke_by, to, "the board stays, now the new أميرة's");
     let _ = future;
 
+    // Read back through the API, as the new أميرة and as the student.
+    // The student's records, scoped by room (her «graded by me» feed,
+    // `/api/recitations`, lists only what she grades herself, by design).
+    let r = f
+        .call(to, Method::GET, &format!("/api/students/{st}/recitations"))
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert!(
+        r.text.contains(&rec.to_string()),
+        "the new أميرة sees the student's graded recitation: {}",
+        r.text
+    );
+    let r = f
+        .call(to, Method::GET, &format!("/api/students/{st}/progress"))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "the student's progress: {}",
+        r.text
+    );
+    let r = f.call(st, Method::GET, "/api/recitations").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert!(
+        r.text.contains(&rec.to_string()),
+        "the student still sees it: {}",
+        r.text
+    );
+    let r = f
+        .call(
+            to,
+            Method::GET,
+            &format!("/api/sessions/{past}/attendance-sheet"),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert!(
+        r.text.contains(&st.to_string()),
+        "the held حلقة's sheet: {}",
+        r.text
+    );
+    // A أميرة's certificate list is behind the AF-047 switch (off by
+    // default): the admin reads the room's certificates.
+    let r = f
+        .call(
+            f.admin,
+            Method::GET,
+            &format!("/api/certificates?room_id={room}"),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(
+        r.json["items"].as_array().map(Vec::len),
+        Some(1),
+        "the room's certificate: {}",
+        r.text
+    );
+
     let rows = f.audit_details(t).await;
     assert_eq!(rows.len(), 1, "{rows:?}");
     let d = &rows[0];
@@ -923,4 +981,105 @@ async fn t_move_refused_on_time_clash() {
         .await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.text);
     assert_eq!(f.teacher_of(mine).await, Some(free));
+}
+
+/// A confirmed حضوري series keeps its institution and place when it moves
+/// to a أميرة of another institution: after the confirm, the series code
+/// checks a place against the series' own institution, and registration
+/// offers it to that institution's students (only a draft's confirm reads
+/// the أميرة's institution again).
+#[tokio::test]
+async fn t_move_keeps_institution_and_place() {
+    let Some(f) = Fx::new().await else { return };
+    let suffix = Uuid::new_v4().simple().to_string()[..8].to_string();
+    let (a, b) = (format!("af062a{suffix}"), format!("af062b{suffix}"));
+    for code in [&a, &b] {
+        sqlx::query("INSERT INTO institutions (code, name_ar, kind) VALUES ($1, $1, 'college')")
+            .bind(code)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    let place: Uuid = sqlx::query_scalar(
+        "INSERT INTO places (institution_code, name_ar) VALUES ($1, 'قاعة ١') RETURNING id",
+    )
+    .bind(&a)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let course: Uuid = sqlx::query_scalar(
+        "INSERT INTO courses (name_ar, academic_year, timezone, registration_opens_at, registration_closes_at, \
+         teaching_starts_on, teaching_ends_on, published_at) \
+         VALUES ('مقرر حضوري', '1448', 'Asia/Muscat', NOW() - interval '5 days', NOW() + interval '5 days', \
+         CURRENT_DATE + 10, CURRENT_DATE + 60, NOW()) RETURNING id",
+    )
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let t = f.user("teacher").await;
+    let to = f.user("teacher").await;
+    for (who, code) in [(t, &a), (to, &b)] {
+        sqlx::query("UPDATE users SET university_code = $2 WHERE id = $1")
+            .bind(who)
+            .bind(code)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    let room: Uuid = sqlx::query_scalar(
+        "INSERT INTO rooms (id, name, teacher_id, max_students, course_id, series_state, series_weekday, \
+         series_start_minute, series_duration_minutes, delivery_mode, place_id, institution_code) \
+         VALUES (gen_random_uuid(), 'حلقات القاعة', $1, 15, $2, 'confirmed', 2, 600, 60, 'in_person', $3, $4) \
+         RETURNING id",
+    )
+    .bind(t)
+    .bind(course)
+    .bind(place)
+    .bind(&a)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+
+    let r = f
+        .delete(f.admin, &format!("/api/users/{t}?move_rooms_to={to}"))
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.text);
+    let (teacher, inst, kept_place): (Uuid, Option<String>, Option<Uuid>) =
+        sqlx::query_as("SELECT teacher_id, institution_code, place_id FROM rooms WHERE id = $1")
+            .bind(room)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(teacher, to);
+    assert_eq!(
+        inst.as_deref(),
+        Some(a.as_str()),
+        "the series stays its institution's"
+    );
+    assert_eq!(kept_place, Some(place), "and keeps its place");
+}
+
+/// Her drawings on her own rooms' boards move with the rooms, so the preview
+/// and the delete agree that platform staff may delete her.
+#[tokio::test]
+async fn t_preview_agrees_with_delete_on_drawings() {
+    let Some(f) = Fx::new().await else { return };
+    let staff = f.user("platform_staff").await;
+    let to = f.user("teacher").await;
+    let t = f.user("teacher").await;
+    let room = f.room(t, "لوح", true).await;
+    let s = f.session(room, 24, "scheduled").await;
+    let stroke = f.stroke(s, t).await;
+    let p = f.preview(staff, t).await;
+    assert_eq!(p.json["needs_super_admin"], false, "{}", p.text);
+    let r = f
+        .delete(staff, &format!("/api/users/{t}?move_rooms_to={to}"))
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.text);
+    let by: Uuid = sqlx::query_scalar("SELECT created_by FROM session_strokes WHERE id = $1")
+        .bind(stroke)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(by, to);
 }

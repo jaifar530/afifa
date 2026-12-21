@@ -252,3 +252,25 @@ describe("an account with no حلقات", () => {
     await waitFor(() => expect(button).toBeEnabled());
   });
 });
+
+describe("AF-062 review fixes", () => {
+  it("offers a retry when the preview fails", async () => {
+    let calls = 0;
+    previewReply = async () => {
+      calls += 1;
+      if (calls === 1) throw { isAxiosError: true, response: { status: 500, data: { error: "server_error" } } };
+      return { data: preview() };
+    };
+    renderModal();
+    expect(await screen.findByTestId("delete-preview-failed")).toHaveTextContent("users.deleteTeacher.loadFailed");
+    fireEvent.click(screen.getByRole("button", { name: "users.deleteTeacher.retry" }));
+    expect(await screen.findByTestId("delete-teacher-choice")).toBeInTheDocument();
+  });
+
+  it("names a teaching مشرفة الأميرات by her role", async () => {
+    previewReply = async () => ({ data: preview({ role: "supervisor" }) });
+    renderModal();
+    expect(await screen.findByText("users.deleteTeacher.introSupervisor 2")).toBeInTheDocument();
+    expect(screen.getByText("users.deleteTeacher.titleSupervisor Teacher One")).toBeInTheDocument();
+  });
+});

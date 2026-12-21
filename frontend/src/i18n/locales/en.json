@@ -751,7 +751,11 @@
         "teacher_session_live": "One of her halaqas is running now. Delete the account after it ends.",
         "teacher_time_clash": "The halaqat «{{moving}}» meet at the same time as the chosen teacher's halaqat «{{series}}». Choose another teacher.",
         "room_options_conflict": "Choose to move the halaqat or to delete them, not both."
-      }
+      },
+      "titleSupervisor": "Delete the account of the teachers' supervisor {{name}}",
+      "introSupervisor": "This teachers' supervisor teaches {{count}} halaqat groups. Choose what happens to them before her account is deleted.",
+      "loadFailed": "Could not check this account's halaqat. Try again before deleting.",
+      "retry": "Try again"
     }
   },
   "rooms": {

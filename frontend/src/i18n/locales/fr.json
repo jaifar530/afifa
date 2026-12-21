@@ -751,7 +751,11 @@
         "teacher_session_live": "Une de ses halaqas est en cours. Supprimez le compte après la fin.",
         "teacher_time_clash": "Les halaqat «{{moving}}» ont lieu en même temps que les halaqat «{{series}}» de l'enseignante choisie. Choisissez-en une autre.",
         "room_options_conflict": "Choisissez de transférer ou de supprimer les halaqat, pas les deux."
-      }
+      },
+      "titleSupervisor": "Supprimer le compte de la superviseure {{name}}",
+      "introSupervisor": "Cette superviseure enseigne {{count}} groupes de halaqat. Choisissez ce qu'ils deviennent avant de supprimer son compte.",
+      "loadFailed": "Impossible de vérifier les halaqat de ce compte. Réessayez avant de supprimer.",
+      "retry": "Réessayer"
     }
   },
   "rooms": {

@@ -57,6 +57,8 @@ export function DeleteConfirmModal({ open, userId, userName, onClose, onDeleted 
   const data: DeletePreview | undefined = preview.data;
   const rooms = data?.rooms ?? [];
   const hasRooms = rooms.length > 0;
+  /** A مشرفة الأميرات who teaches: the same choices, her own wording. */
+  const isSupervisor = data?.role === "supervisor";
 
   const deleteMutation = useDeleteUser(
     () => {
@@ -128,7 +130,13 @@ export function DeleteConfirmModal({ open, userId, userName, onClose, onDeleted 
     <Modal
       open={open}
       onClose={onClose}
-      title={hasRooms ? t("users.deleteTeacher.title", { name: userName || "—" }) : t("users.deleteTitle")}
+      title={
+        hasRooms
+          ? t(isSupervisor ? "users.deleteTeacher.titleSupervisor" : "users.deleteTeacher.title", {
+              name: userName || "—",
+            })
+          : t("users.deleteTitle")
+      }
       contentClassName={hasRooms ? "sm:max-w-xl" : undefined}
     >
       {preview.isLoading ? (
@@ -137,7 +145,11 @@ export function DeleteConfirmModal({ open, userId, userName, onClose, onDeleted 
         </p>
       ) : hasRooms && data ? (
         <div className="mb-4 space-y-4" data-testid="delete-teacher-rooms">
-          <p className="text-[var(--color-text)]">{t("users.deleteTeacher.intro", { count: rooms.length })}</p>
+          <p className="text-[var(--color-text)]">
+            {isSupervisor
+              ? t("users.deleteTeacher.introSupervisor", { count: rooms.length })
+              : t("users.deleteTeacher.intro", { count: rooms.length })}
+          </p>
           <ul className="space-y-2" aria-label={t("users.deleteTeacher.roomsLabel")}>
             {rooms.map((room) => (
               <RoomLine key={room.id} room={room} />
@@ -276,6 +288,18 @@ export function DeleteConfirmModal({ open, userId, userName, onClose, onDeleted 
       ) : (
         <>
           <p className="mb-6 text-[var(--color-text-muted)]">{t("users.deleteConfirm", { name: userName || "—" })}</p>
+          {preview.isError ? (
+            <div
+              className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+              role="note"
+              data-testid="delete-preview-failed"
+            >
+              <span className="flex-1">{t("users.deleteTeacher.loadFailed")}</span>
+              <Button type="button" variant="secondary" size="sm" onClick={() => void preview.refetch()}>
+                {t("users.deleteTeacher.retry")}
+              </Button>
+            </div>
+          ) : null}
           {needsSuperAdmin ? (
             <p className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="note">
               {t("users.accountErrors.userHasHistory")}

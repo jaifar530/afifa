@@ -180,13 +180,18 @@ pub async fn lock_rooms(
 /// [`crate::api::handlers::users::HISTORY_SQL`] without its first clause
 /// (rooms she teaches): her record once her rooms have moved or gone. A
 /// room's own record (sessions, attendance, recitations, certificates) moves
-/// with it, or blocks its delete.
+/// with it, or blocks its delete. Her drawings on the boards of her own
+/// rooms move with them too ([`move_rooms`]), so they are left out here; the
+/// delete judges after the move and agrees.
 pub fn history_without_rooms_sql() -> String {
-    crate::api::handlers::users::HISTORY_SQL.replacen(
-        "EXISTS (SELECT 1 FROM rooms WHERE teacher_id = $1) OR ",
-        "",
-        1,
-    )
+    crate::api::handlers::users::HISTORY_SQL
+        .replacen("EXISTS (SELECT 1 FROM rooms WHERE teacher_id = $1) OR ", "", 1)
+        .replacen(
+            "EXISTS (SELECT 1 FROM session_strokes WHERE created_by = $1)",
+            "EXISTS (SELECT 1 FROM session_strokes WHERE created_by = $1 AND session_id NOT IN \
+             (SELECT s.id FROM sessions s JOIN rooms r ON r.id = s.room_id WHERE r.teacher_id = $1))",
+            1,
+        )
 }
 
 /// Does the account have a record of her own, besides the rooms she teaches?
@@ -481,6 +486,10 @@ mod tests {
         assert_eq!(
             cut.matches("EXISTS").count() + 1,
             full.matches("EXISTS").count()
+        );
+        assert!(
+            cut.contains("session_strokes WHERE created_by = $1 AND session_id NOT IN"),
+            "the strokes clause was found: {cut}"
         );
     }
 
