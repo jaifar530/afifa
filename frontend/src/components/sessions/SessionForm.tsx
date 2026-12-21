@@ -138,8 +138,10 @@ export function SessionForm({
     defaultRepeat,
   ]);
 
+  // AF-057: editing one حلقة never changes its group, so the list is not
+  // needed and no select is shown (see the group field below).
   const roomsQuery = useRoomsList("session-form", { active: true }, {
-    enabled: active && !lockedRoomId,
+    enabled: active && mode === "create" && !lockedRoomId,
     staleTime: 5 * 60_000,
   });
 
@@ -228,7 +230,7 @@ export function SessionForm({
     e.preventDefault();
     if (loading) return;
 
-    const effectiveRoomId = lockedRoomId ?? roomId;
+    const effectiveRoomId = mode === "edit" ? (session?.room_id ?? "") : (lockedRoomId ?? roomId);
     if (!effectiveRoomId) {
       setError(t("errors.badRequest"));
       return;
@@ -319,12 +321,16 @@ export function SessionForm({
           <label className="mb-1 block text-sm font-medium text-[var(--color-text)]" htmlFor="session-room">
             {t("sessions.room")}
           </label>
-          {lockedRoomId ? (
+          {/* AF-057: in edit mode the group is shown as text. A disabled Radix
+              select reset it: it wrote the room into its hidden native
+              <select> before that room's <option> existed, fired "change"
+              with "" and so emptied the room and disabled «حفظ». */}
+          {lockedRoomId || mode === "edit" ? (
             <p
               id="session-room"
               className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-[var(--color-text)]"
             >
-              {lockedRoomName ?? lockedRoomId}
+              {lockedRoomId ? (lockedRoomName ?? lockedRoomId) : (session?.room_name ?? session?.room_id)}
             </p>
           ) : (
             <FormSelect
@@ -524,7 +530,7 @@ export function SessionForm({
             size="lg"
             fullWidth
             className="sm:w-auto"
-            disabled={loading || (!lockedRoomId && !roomId)}
+            disabled={loading || (mode === "create" && !lockedRoomId && !roomId)}
           >
             {loading ? t("common.loading") : t("common.save")}
           </Button>
