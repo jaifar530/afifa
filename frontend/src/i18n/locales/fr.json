@@ -705,6 +705,53 @@
     "accountErrors": {
       "accountLocked": "Ce compte dépasse vos droits ; le super administrateur le gère.",
       "userHasHistory": "Ce compte a un historique sur la plateforme (inscriptions, présences, récitations, certificats ou halaqat) et seul le super administrateur peut le supprimer. Gardez-le tel quel, ou archivez ses halaqat à la place."
+    },
+    "deleteTeacher": {
+      "title": "Supprimer le compte de {{name}}",
+      "loading": "Vérification des halaqat de ce compte…",
+      "intro_one": "Cette enseignante a 1 groupe de halaqat. Choisissez ce qu'il devient avant de supprimer son compte.",
+      "intro_other": "Cette enseignante a {{count}} groupes de halaqat. Choisissez ce qu'ils deviennent avant de supprimer son compte.",
+      "roomsLabel": "Les halaqat de l'enseignante",
+      "archived": "Archivée",
+      "live": "En cours",
+      "roomStats": "Élèves : {{students}} · Demandes en attente : {{pending}} · Halaqas à venir : {{upcoming}} · Halaqas tenues : {{held}}",
+      "roomRecords": "Récitations : {{recitations}} · Présences : {{attendance}} · Certificats : {{certificates}}",
+      "choose": "Que deviennent ses halaqat ?",
+      "move": "Transférer toutes ses halaqat à une autre enseignante (recommandé)",
+      "moveHint": "Les halaqat restent telles quelles : élèves, halaqas à venir et passées, récitations et notes, présences et certificats. L'enseignante choisie en devient responsable.",
+      "moveTo": "Enseignante qui reprend les halaqat",
+      "movePlaceholder": "Choisissez une enseignante",
+      "candidate": "{{name}} ({{email}}) · halaqat actuelles : {{count}}",
+      "noCandidates": "Aucune autre enseignante ne peut reprendre les halaqat. Ajoutez d'abord une enseignante, ou supprimez-les si c'est possible.",
+      "delete": "Supprimer ses halaqat avec le compte",
+      "blocked": "Indisponible : ses halaqat contiennent un historique à conserver ({{reasons}}). Transférez-les à une autre enseignante.",
+      "blockers": {
+        "held_sessions": "halaqas tenues",
+        "recitations": "récitations et notes",
+        "attendance": "présences",
+        "certificates": "certificats",
+        "recordings": "enregistrements"
+      },
+      "loses": "Supprimé définitivement, sans retour possible :",
+      "loseRooms": "Les groupes de halaqat : {{count}}",
+      "loseUpcoming": "Leurs halaqas à venir : {{count}}",
+      "loseEnrolments": "Inscriptions des élèves (acceptées et en attente) : {{count}}",
+      "loseLinks": "Leurs liens d'invitation et d'accès",
+      "loseNote": "Les comptes des élèves restent ; seule leur inscription à ces halaqat disparaît.",
+      "typeToConfirm": "Pour confirmer, tapez le mot «{{word}}» :",
+      "confirmWord": "supprimer",
+      "needsSuperAdmin": "Cette enseignante a un historique sur la plateforme en dehors de ses halaqat (récitations notées, présences ou certificats), seul le super administrateur peut supprimer son compte.",
+      "google": "Cette enseignante a connecté Google Agenda. Les événements créés par Afifa dans son agenda et dans les invitations des élèves y restent ; Afifa ne peut plus les supprimer après la suppression du compte. Si la nouvelle enseignante a connecté son agenda, les événements y sont créés.",
+      "submitMove": "Transférer et supprimer le compte",
+      "submitDelete": "Supprimer halaqat et compte",
+      "errors": {
+        "invalid_move_target": "Choisissez une autre enseignante dans la liste.",
+        "rooms_have_history": "Les halaqat de cette enseignante contiennent un historique à conserver ; transférez-les.",
+        "delete_rooms_forbidden": "Seul le super administrateur peut supprimer des halaqat avec le compte ; transférez-les.",
+        "teacher_session_live": "Une de ses halaqas est en cours. Supprimez le compte après la fin.",
+        "teacher_time_clash": "Les halaqat «{{moving}}» ont lieu en même temps que les halaqat «{{series}}» de l'enseignante choisie. Choisissez-en une autre.",
+        "room_options_conflict": "Choisissez de transférer ou de supprimer les halaqat, pas les deux."
+      }
     }
   },
   "rooms": {
@@ -991,7 +1038,7 @@
     "session_past": "Impossible de planifier dans le passé.",
     "session_completed": "Impossible de modifier une séance terminée.",
     "session_delete_forbidden": "Impossible de supprimer une séance en cours ou terminée.",
-    "teacher_has_rooms": "Supprimez ou réassignez vos halaqat avant de supprimer votre compte.",
+    "teacher_has_rooms": "Cette enseignante a encore des halaqat : transférez-les ou supprimez-les avec le compte.",
     "user_has_data": "Ce compte ne peut pas être supprimé car des données y sont encore liées.",
     "delete_self_account": "Vous ne pouvez pas supprimer votre propre compte.",
     "no_sessions_generated": "Aucune séance n’a pu être créée. Essayez d’autres dates ou vérifiez les conflits.",

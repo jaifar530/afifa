@@ -74,6 +74,8 @@ export const userKeys = {
   studentRecitations: (id: string) => ["users", id, "recitations"] as const,
   studentProgress: (id: string) => ["users", id, "progress"] as const,
   notifications: (id: string) => ["users", id, "notifications"] as const,
+  /** AF-062: what the delete dialog shows (her rooms, the choices). */
+  deletePreview: (id: string) => ["users", id, "delete-preview"] as const,
 };
 
 // ─── Sessions ────────────────────────────────────────────────────────────
