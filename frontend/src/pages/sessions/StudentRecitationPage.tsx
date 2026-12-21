@@ -34,7 +34,7 @@ export function StudentRecitationPage() {
   const room = roomQuery.data ?? null;
 
   const sessionRecitationsQuery = useRecitationsList(
-    { student: studentId, session: sessionId, from: "limit:10" },
+    { student: studentId, session: sessionId, limit: 10 },
     undefined,
     !!sessionId && !!studentId,
   );
@@ -46,7 +46,7 @@ export function StudentRecitationPage() {
   );
 
   const roomRecitationsQuery = useRecitationsList(
-    { student: studentId, room: roomId ?? undefined, from: "limit:100" },
+    { student: studentId, room: roomId ?? undefined, limit: 100 },
     undefined,
     !!roomId && !!studentId,
   );
