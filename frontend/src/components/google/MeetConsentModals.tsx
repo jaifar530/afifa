@@ -2,12 +2,12 @@
 
 // AF-035 (plan 5.5, 5.6): before Google's own screen for the Meet permission,
 // Afifa's explanation (Google requires one), then, while Google has not
-// approved the app (`google_verified` off), the warning step with a picture
-// of Google's warning page (a placeholder until live test T2) and, where a
+// approved the app (`google_verified` off), the warning step and, where a
 // pasted link is possible, the quiet «أفضّل لصق رابطي الآن».
+// AF-057: the placeholder for a picture of Google's warning page was removed;
+// no picture of that page was ever taken (the live tests met no warning page).
 
 import { useTranslation } from "react-i18next";
-import { ImageIcon } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 
@@ -54,14 +54,6 @@ export function MeetConsentModals({
       <Modal open={step === "unverified"} title={t("meetLink.unverifiedTitle")} onClose={() => setStep(null)}>
         <div className="space-y-3 text-sm leading-relaxed text-[var(--color-text)]" data-testid="meet-unverified">
           <p>{t("meetLink.unverifiedBody")}</p>
-          {/* The picture of Google's warning page is taken in live test T2 (plan 5.5). */}
-          <figure
-            className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 text-center"
-            data-testid="meet-unverified-screenshot"
-          >
-            <ImageIcon className="size-8 text-[var(--color-text-muted)]" aria-hidden />
-            <figcaption className="text-xs text-[var(--color-text-muted)]">{t("meetLink.screenshotPlaceholder")}</figcaption>
-          </figure>
           {onPreferPaste ? (
             <button
               type="button"

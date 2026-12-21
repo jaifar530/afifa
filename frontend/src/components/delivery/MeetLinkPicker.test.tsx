@@ -406,7 +406,9 @@ describe("connecting from row A (not connected)", () => {
     await openExplain();
     fireEvent.click(screen.getByTestId("meet-explain-continue"));
     expect(await screen.findByTestId("meet-unverified")).toHaveTextContent("مراجعة Google لتطبيق عفيفة جارية");
-    expect(screen.getByTestId("meet-unverified-screenshot")).toBeInTheDocument();
+    // AF-057: no placeholder for a picture of Google's warning page.
+    expect(screen.queryByTestId("meet-unverified-screenshot")).toBeNull();
+    expect(screen.getByTestId("meet-unverified")).not.toHaveTextContent("T2");
     expect(requestMeetCode).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("meet-prefer-paste"));
     await waitFor(() => expect(screen.queryByTestId("meet-unverified")).toBeNull());
