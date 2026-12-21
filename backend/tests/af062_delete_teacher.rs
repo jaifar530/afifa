@@ -863,3 +863,64 @@ async fn t_google_on_move() {
     .unwrap();
     assert_eq!(jobs, 1, "the moved room is synced into her calendar");
 }
+
+// ---------------------------------------------------------------- the hour
+
+/// A confirmed course series may not move to a أميرة who teaches another
+/// confirmed series at the same hour (AF-046 `teacher_time_clash`).
+#[tokio::test]
+async fn t_move_refused_on_time_clash() {
+    let Some(f) = Fx::new().await else { return };
+    let course: Uuid = sqlx::query_scalar(
+        "INSERT INTO courses (name_ar, academic_year, timezone, registration_opens_at, registration_closes_at, \
+         teaching_starts_on, teaching_ends_on, published_at) \
+         VALUES ('مقرر AF-062', '1448', 'Asia/Muscat', NOW() - interval '5 days', NOW() + interval '5 days', \
+         CURRENT_DATE + 10, CURRENT_DATE + 60, NOW()) RETURNING id",
+    )
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let series = |teacher: Uuid, name: &'static str, start: i32| {
+        let pool = f.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, Uuid>(
+                "INSERT INTO rooms (id, name, teacher_id, max_students, course_id, series_state, series_weekday, \
+                 series_start_minute, series_duration_minutes) \
+                 VALUES (gen_random_uuid(), $3, $1, 15, $2, 'confirmed', 6, $4::smallint, 60) RETURNING id",
+            )
+            .bind(teacher)
+            .bind(course)
+            .bind(name)
+            .bind(start)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let t = f.user("teacher").await;
+    let mine = series(t, "حلقات المغرب", 1200).await;
+    let busy = f.user("teacher").await;
+    series(busy, "حلقات العشاء", 1230).await;
+    let free = f.user("teacher").await;
+    series(free, "حلقات الصبح", 300).await;
+
+    let r = f
+        .delete(f.admin, &format!("/api/users/{t}?move_rooms_to={busy}"))
+        .await;
+    assert_eq!(
+        (r.status, code(&r)),
+        (StatusCode::CONFLICT, "teacher_time_clash"),
+        "{}",
+        r.text
+    );
+    assert_eq!(r.json["moving_series_name"], "حلقات المغرب", "{}", r.text);
+    assert_eq!(r.json["series_name"], "حلقات العشاء", "{}", r.text);
+    assert!(f.exists(t).await);
+    assert_eq!(f.teacher_of(mine).await, Some(t));
+
+    let r = f
+        .delete(f.admin, &format!("/api/users/{t}?move_rooms_to={free}"))
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.text);
+    assert_eq!(f.teacher_of(mine).await, Some(free));
+}

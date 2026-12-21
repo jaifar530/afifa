@@ -983,7 +983,7 @@ pub async fn delete_user(
         }
         if let Some(to) = q.move_rooms_to {
             handover::lock_move_target(&mut tx, id, to).await.map_err(|e| {
-                e.with("message", "اختاري أميرة أخرى (أو مشرفة تُدرِّس) لنقل الحلقات إليها")
+                e.with("message", "اختاري أميرة أخرى (أو مشرفة الأميرات التي تُدرِّس) لنقل الحلقات إليها")
             })?;
             handover::check_hours(&mut tx, &rooms, to).await?;
             moved = Some((to, handover::move_rooms(&mut tx, id, to).await?));
