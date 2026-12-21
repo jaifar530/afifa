@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- AF-056: the certificate help videos on one open page, served at /intro/certificates (Caddyfile).
+     Video and subtitle files are /intro/media/AF-033-*.mp4 and .vtt, from /opt/afifa/help-videos/PUB (not in git).
+     Titles and summaries are the help_videos catalogue's (2026-12-19 re-film). -->
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>الشهادات في عفيفة — فيديوهات الشرح</title>
+  <meta name="description" content="أربعة فيديوهات قصيرة عن الشهادات في منصة عفيفة بالقرآن: شهادات الطالبة، وإصدار شهادات الحضور، وتصميم القالب، والإصدار والتحقق والإلغاء.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#00399E">
+  <meta property="og:title" content="الشهادات في عفيفة — فيديوهات الشرح">
+  <meta property="og:description" content="أربعة فيديوهات قصيرة عن الشهادات في منصة عفيفة بالقرآن.">
+  <meta property="og:image" content="https://afifa.om/landing/certificates/s08.jpg">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/landing/site.css?v=2">
+  <style>
+    body { background: linear-gradient(180deg, #00399E 0, #001D52 360px, #F7F5EF 360px); min-height: 100vh; }
+    .top { background: transparent; border: 0; }
+    .top .brand, .top .brand span, .top .link { color: #fff; }
+    .intro { max-width: 980px; margin: 0 auto; padding: 8px 16px 48px; }
+    .intro h1 { color: #fff; font-size: clamp(1.5rem, 4.5vw, 2.2rem); margin: 8px 0 6px; line-height: 1.4; }
+    .intro .lead { color: #E9EEF8; margin: 0 0 18px; font-size: 1.05rem; line-height: 1.8; }
+    .toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; padding: 0; list-style: none; }
+    .toc a { display: inline-block; background: rgba(255, 255, 255, .12); color: #fff; border: 1px solid rgba(255, 255, 255, .28);
+      border-radius: 999px; padding: 6px 14px; text-decoration: none; font-size: .95rem; }
+    .toc a:hover, .toc a:focus-visible { background: rgba(255, 255, 255, .22); }
+    .card { background: #fff; border-radius: 16px; padding: 18px 18px 20px; margin: 0 0 22px;
+      box-shadow: 0 6px 22px rgba(0, 29, 82, .10); scroll-margin-top: 12px; }
+    .card h2 { margin: 6px 0 6px; font-size: 1.25rem; color: #00399E; line-height: 1.5; font-family: "Plex Arabic", system-ui, sans-serif; font-weight: 600; }
+    .card p { margin: 0 0 14px; line-height: 1.9; color: #2B3245; }
+    .badge { display: inline-block; background: #F3E6C4; color: #6B4E00; border-radius: 999px; padding: 2px 12px;
+      font-size: .85rem; font-weight: 600; }
+    .num { color: #CD9303; font-weight: 600; margin-inline-start: 6px; font-size: .9rem; }
+    .player { background: #001D52; border-radius: 12px; overflow: hidden; border: 2px solid #CD9303; }
+    .player video { display: block; width: 100%; height: 100%; background: #001D52; }
+    .land { aspect-ratio: 16 / 9; }
+    .port { aspect-ratio: 1080 / 2338; max-width: 340px; margin: 0 auto; }
+    .meta { margin-top: 10px; font-size: .9rem; color: #5B6478; }
+    .after { background: #fff; border-radius: 14px; padding: 18px 20px; line-height: 1.9; box-shadow: 0 4px 16px rgba(0, 0, 0, .06); }
+    .after p { margin: 0 0 12px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .muted { color: #5B6478; font-size: .92rem; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-in">
+      <a class="brand" href="/" aria-label="عفيفة، الصفحة الرئيسية">
+        <img src="/landing/logo-240.webp" width="44" height="44" alt="">
+        <span>عفيفة</span>
+      </a>
+      <nav class="top-nav" aria-label="الحساب">
+        <a class="link" href="/login">تسجيل الدخول</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="intro">
+    <h1>الشهادات في عفيفة بالقرآن</h1>
+    <p class="lead">أربعة فيديوهات قصيرة: كيف تصل الشهادة إلى الطالبة، وكيف تُصدَر، وكيف يُصمَّم قالبها، وكيف يُتحقَّق منها.</p>
+
+    <ul class="toc" aria-label="الفيديوهات">
+      <li><a href="#st09">شهاداتي</a></li>
+      <li><a href="#s08">شهادات الحضور</a></li>
+      <li><a href="#p11">تصميم القالب</a></li>
+      <li><a href="#p12">الإصدار والتحقق والإلغاء</a></li>
+    </ul>
+
+    <section class="card" id="st09">
+      <span class="badge">للطالبات</span><span class="num">١ من ٤</span>
+      <h2>شهاداتي</h2>
+      <p>تجدين شهاداتكِ في «شهاداتي»، وتنزّلينها ملف PDF أو صورة، وتنسخين رابط التحقق منها.</p>
+      <div class="player port">
+        <video controls playsinline preload="metadata" poster="/landing/certificates/st09.jpg">
+          <source src="/intro/media/AF-033-ST09-my-certificates.mp4" type="video/mp4">
+          <track kind="subtitles" srclang="ar" label="العربية" src="/intro/media/AF-033-ST09-my-certificates.vtt" default>
+          <a href="/intro/media/AF-033-ST09-my-certificates.mp4">افتحي الفيديو مباشرة</a>
+        </video>
+      </div>
+      <div class="meta">دقيقة و١٣ ثانية</div>
+    </section>
+
+    <section class="card" id="s08">
+      <span class="badge">لمشرفات الأميرات</span><span class="num">٢ من ٤</span>
+      <h2>شهادات الحضور</h2>
+      <p>تصدرين شهادات الحضور لطالبات أميراتكِ بعد نهاية المقرر: القالب والحلقات والطالبات، والإنجاز المقترح من المقرر، ثم المعاينة والإصدار، ثم تسليمها للطالبات.</p>
+      <div class="player land">
+        <video controls playsinline preload="metadata" poster="/landing/certificates/s08.jpg">
+          <source src="/intro/media/AF-033-S08-attendance-certificates.mp4" type="video/mp4">
+          <track kind="subtitles" srclang="ar" label="العربية" src="/intro/media/AF-033-S08-attendance-certificates.vtt" default>
+          <a href="/intro/media/AF-033-S08-attendance-certificates.mp4">افتحي الفيديو مباشرة</a>
+        </video>
+      </div>
+      <div class="meta">دقيقتان و٣٩ ثانية</div>
+    </section>
+
+    <section class="card" id="p11">
+      <span class="badge">لمشرفات المنصة</span><span class="num">٣ من ٤</span>
+      <h2>الشهادات (١): تصميم القالب</h2>
+      <p>تصمّمين قالب شهادة من تصميم جاهز، وتعدّلين عناصره، وتجرّبين الاسم الطويل، ثم تنشرينه.</p>
+      <div class="player land">
+        <video controls playsinline preload="metadata" poster="/landing/certificates/p11.jpg">
+          <source src="/intro/media/AF-033-P11-certificate-template.mp4" type="video/mp4">
+          <track kind="subtitles" srclang="ar" label="العربية" src="/intro/media/AF-033-P11-certificate-template.vtt" default>
+          <a href="/intro/media/AF-033-P11-certificate-template.mp4">افتحي الفيديو مباشرة</a>
+        </video>
+      </div>
+      <div class="meta">دقيقة و٢٨ ثانية</div>
+    </section>
+
+    <section class="card" id="p12">
+      <span class="badge">لمشرفات المنصة</span><span class="num">٤ من ٤</span>
+      <h2>الشهادات (٢): الإصدار والتحقق والإلغاء</h2>
+      <p>تسلّمين الشهادات الصادرة لصاحباتها، شهادةً شهادة أو للمقرر كله، وترين صفحة التحقق العامة، وتلغين شهادة صدرت بالخطأ مع ذكر السبب.</p>
+      <div class="player land">
+        <video controls playsinline preload="metadata" poster="/landing/certificates/p12.jpg">
+          <source src="/intro/media/AF-033-P12-certificates-verify-revoke.mp4" type="video/mp4">
+          <track kind="subtitles" srclang="ar" label="العربية" src="/intro/media/AF-033-P12-certificates-verify-revoke.vtt" default>
+          <a href="/intro/media/AF-033-P12-certificates-verify-revoke.mp4">افتحي الفيديو مباشرة</a>
+        </video>
+      </div>
+      <div class="meta">دقيقتان و٢٥ ثانية</div>
+    </section>
+
+    <section class="after">
+      <p>هذه الفيديوهات وغيرها موجودة أيضًا داخل المنصة في «فيديوهات الشرح»، لكل دور ما يخصه.</p>
+      <div class="actions">
+        <a class="btn" href="/login">الدخول إلى المنصة</a>
+        <a class="link" href="/intro">جولة سريعة في المنصة</a>
+        <span class="muted">الأسماء والبيانات في الفيديوهات افتراضية من بيئة تدريبية.</span>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

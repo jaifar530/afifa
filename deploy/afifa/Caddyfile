@@ -107,10 +107,22 @@
 		rewrite * /intro.html
 		file_server
 	}
+	# AF-056: the certificate help videos (ST09, S08, P11, P12) on one open page; their
+	# .mp4 and .vtt files are copies in the same PUB folder.
+	@intro_cert path /intro/certificates /intro/certificates/
+	handle @intro_cert {
+		root * /srv-landing
+		header Cache-Control "no-cache"
+		header X-Robots-Tag "noindex, nofollow"
+		rewrite * /intro-certificates.html
+		file_server
+	}
 	handle_path /intro/media/* {
 		root * /srv-public-videos
 		header Cache-Control "public, max-age=3600"
 		header X-Robots-Tag "noindex, nofollow"
+		@vtt path *.vtt
+		header @vtt Content-Type "text/vtt; charset=utf-8"
 		file_server
 	}
 
