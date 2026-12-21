@@ -145,6 +145,8 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./frontend-dist:/srv:ro
       - ./landing:/srv-landing:ro
+      # AF-055: public videos only (the /intro overview video); see the Caddyfile.
+      - ./help-videos/PUB:/srv-public-videos:ro
       - afifa-caddy-data:/data
       - afifa-caddy-config:/config
 

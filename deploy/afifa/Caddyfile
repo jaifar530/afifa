@@ -93,6 +93,26 @@
 		header Cache-Control "public, max-age=86400"
 		file_server
 	}
+	# AF-055: the public overview video for new مشرفات المنصة, at /intro (page in
+	# landing/site/intro.html). The video itself is not in git (the fork is public):
+	# it is /opt/afifa/help-videos/PUB/<name>.mp4, published with
+	# `deploy.sh <host> videos <dir>`, and only that PUB folder is mounted here, read
+	# only, as /srv-public-videos. The staff help videos in the other folders stay
+	# behind the backend's signed links. Range requests work (file_server).
+	@intro path /intro /intro/
+	handle @intro {
+		root * /srv-landing
+		header Cache-Control "no-cache"
+		header X-Robots-Tag "noindex, nofollow"
+		rewrite * /intro.html
+		file_server
+	}
+	handle_path /intro/media/* {
+		root * /srv-public-videos
+		header Cache-Control "public, max-age=3600"
+		header X-Robots-Tag "noindex, nofollow"
+		file_server
+	}
 
 	# AF-008: session recordings, through short-lived signed links made by the
 	# backend after its access check. Read only (GET, HEAD; Range works, so
