@@ -4111,6 +4111,17 @@
       "storage_error": "L'espace des enregistrements est inaccessible."
     }
   },
+  "consent": {
+    "regionLabel": "Statistiques de visite",
+    "title": "Statistiques de visite",
+    "text": "Nous aimerions utiliser Google Analytics pour savoir comment Afifa est utilisée et l'améliorer. Il ne fonctionne que si vous acceptez. Aucune publicité, et nous n'envoyons jamais votre nom ni votre e-mail.",
+    "more": "Détails dans la politique de confidentialité",
+    "accept": "Accepter",
+    "decline": "Refuser",
+    "currentGranted": "Votre choix actuel : accepté.",
+    "currentDenied": "Votre choix actuel : refusé.",
+    "settings": "Choix des statistiques"
+  },
   "support": {
     "open": "Contacter l'assistance",
     "close": "Fermer la fenêtre d'assistance",

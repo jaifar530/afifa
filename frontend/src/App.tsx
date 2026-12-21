@@ -31,6 +31,8 @@ import { NotificationsPage } from "./pages/inbox/NotificationsPage";
 import { AppLayout } from "./components/layout/AppLayout";
 import { SupportButton } from "./components/support/SupportButton";
 import { HelpVideoPlayerHost } from "./components/help/HelpVideoPlayer";
+import { ConsentBanner } from "./components/consent/ConsentBanner";
+import { trackRouter } from "./lib/analytics";
 import { HelpVideosPage } from "./pages/help/HelpVideosPage";
 import { HelpVideosAdminPage } from "./pages/admin/HelpVideosAdminPage";
 import { HomePage } from "./pages/HomePage";
@@ -102,6 +104,8 @@ function AppRootLayout() {
       <SupportButton />
       {/* AF-042: the help video player, one for the whole app (opens over any page, tab or dialog). */}
       <HelpVideoPlayerHost />
+      {/* AF-058: analytics consent banner (hidden in live rooms; only on afifa.om). */}
+      <ConsentBanner />
     </div>
   );
 }
@@ -488,6 +492,9 @@ const router = createBrowserRouter([
     ],
   },
 ]);
+
+// AF-058: one page view per route change, with the route template only (no ids, no query).
+trackRouter(router);
 
 function RouterWithAuth() {
   const loadUser = useAuthStore((s) => s.loadUser);

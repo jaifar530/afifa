@@ -7,6 +7,7 @@
  * reads, so a visitor answers once for the whole site. Any element with data-consent-open opens
  * the banner again (footer link, privacy page); window.afifaConsent.open() does the same.
  * Withdrawing stops sending at once and deletes the _ga cookies.
+ * Measurement ID G-0RGC3KVKYB is public by nature (it is in every page that uses GA).
  */
 (function () {
   "use strict";
@@ -14,6 +15,13 @@
   var KEY = "afifa_analytics_consent";
   var w = window;
   var d = document;
+  // Only on afifa.om (local stacks, the recording clone and copies stay silent and show no banner).
+  // A tester on another host sets localStorage afifa_analytics_test = "1" first.
+  var allowed = /(^|\.)afifa\.om$/.test(location.hostname);
+  try {
+    allowed = allowed || w.localStorage.getItem("afifa_analytics_test") === "1";
+  } catch (_) {}
+  if (!allowed) return;
   var ar = (d.documentElement.getAttribute("lang") || "ar").slice(0, 2).toLowerCase() !== "en";
   var T = ar
     ? {

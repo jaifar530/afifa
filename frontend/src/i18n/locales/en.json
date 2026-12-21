@@ -4111,6 +4111,17 @@
       "storage_error": "The recordings storage cannot be reached."
     }
   },
+  "consent": {
+    "regionLabel": "Visit statistics",
+    "title": "Visit statistics",
+    "text": "We would like to use Google Analytics to learn how Afifa is used and improve it. It runs only if you agree. No ads, and we never send your name or e-mail.",
+    "more": "Details in the privacy policy",
+    "accept": "Accept",
+    "decline": "Decline",
+    "currentGranted": "Your current choice: accepted.",
+    "currentDenied": "Your current choice: declined.",
+    "settings": "Analytics choices"
+  },
   "support": {
     "open": "Contact support",
     "close": "Close the support window",

@@ -3,7 +3,7 @@
 
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Bell, ChevronsUpDown, LogOut, User } from "lucide-react";
+import { Bell, ChartColumn, ChevronsUpDown, LogOut, User } from "lucide-react";
 import { Avatar, AvatarFallback } from "../ui/avatar";
 import { Badge } from "../ui/Badge";
 import {
@@ -21,6 +21,7 @@ import {
   useSidebar,
 } from "../ui/sidebar";
 import { roleBadgeVariant, roleTranslationKey } from "../../lib/roleLabels";
+import { analyticsAllowedHere, openConsentSettings } from "../../lib/analytics";
 import type { User as AppUser } from "../../types";
 
 function nameToInitials(name: string): string {
@@ -138,6 +139,17 @@ export function ProfileMenu({ user, showPendingDot, onLogout }: ProfileMenuProps
               <User />
               {t("nav.profile")}
             </DropdownMenuItem>
+            {analyticsAllowedHere() ? (
+              <DropdownMenuItem
+                onClick={() => {
+                  if (isMobile) setOpenMobile(false);
+                  openConsentSettings();
+                }}
+              >
+                <ChartColumn />
+                {t("consent.settings")}
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem variant="destructive" onClick={handleLogout}>
               <LogOut />
               {t("auth.logout")}
