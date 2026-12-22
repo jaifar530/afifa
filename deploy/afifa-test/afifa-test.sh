@@ -88,6 +88,12 @@ cmd_init() {
   if [ -n "${PRACTICE_EDGE_SUBNET:-}" ]; then setv TEST_EDGE_SUBNET "$PRACTICE_EDGE_SUBNET"; fi
   py practice.py accounts
   py practice.py pages
+  # the two media ports of the practice LiveKit (owner's yes, 2026-12-22); Docker publishes them anyway, the rules
+  # keep the firewall listing truthful. Nothing else in the firewall is touched.
+  if command -v ufw >/dev/null && [ "$(id -u)" = 0 ] && ufw status | grep -q "Status: active"; then
+    ufw status | grep -q "^7891/tcp " || ufw allow 7891/tcp comment "afifa-test practice livekit rtc tcp (AF-040)" >/dev/null
+    ufw status | grep -q "^7892/udp " || ufw allow 7892/udp comment "afifa-test practice livekit rtc udp (AF-040)" >/dev/null
+  fi
   if [ -d /etc/cron.d ] && [ "$(id -u)" = 0 ] && [ "${PRACTICE_NO_CRON:-}" != 1 ]; then
     cat > /etc/cron.d/afifa-test <<CRON
 # AF-040 practice site: practice حلقات every 5 minutes; the nightly rebuild (00:00-03:00 UTC, once a day) inside the same job.
