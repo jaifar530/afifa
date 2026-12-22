@@ -12,8 +12,12 @@
 //!   stay.
 //! - `mine=true` on the rooms and upcoming lists: hers only; the plain lists
 //!   are still the whole platform's.
-//! - «ابدئي حلقة الآن»: in her own halaqah, never another teacher's, never
-//!   inside a مقرر group.
+//! - «ابدئي حلقة الآن»: in her own halaqah, never another teacher's (named or
+//!   not, the admin too), never inside a مقرر group; no group is made for the
+//!   super admin. A scheduled حلقة of another teacher may still be started.
+//! - Her own change request or pending group, filed before she was raised to
+//!   مشرفة المنصة, is decided by another.
+//! - The qiraat on her profile: optional until she teaches a group.
 //! - Role change and delete: her halaqat are handed over first.
 //!
 //! Needs `TEST_DATABASE_URL`; without it the database part is skipped.
@@ -411,6 +415,11 @@ async fn t_role_change_and_delete_with_halaqat() {
     let r = f.req(to, Method::DELETE, &format!("{uri}?move_rooms_to={to}"), None).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
 
+    // An account that does not teach is refused, naming who may take them.
+    let r = f.req(f.admin, Method::DELETE, &format!("{uri}?move_rooms_to={student}"), None).await;
+    assert_eq!((r.status, code(&r)), (StatusCode::BAD_REQUEST, "invalid_move_target"), "{}", r.text);
+    assert!(r.text.contains("مشرفة المنصة"), "{}", r.text);
+
     let r = f.req(f.admin, Method::DELETE, &format!("{uri}?move_rooms_to={to}"), None).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.text);
     assert_eq!(f.teacher_of(room).await, Some(to));
@@ -425,4 +434,222 @@ async fn t_role_change_and_delete_with_halaqat() {
     .await
     .unwrap();
     assert_eq!(kept, (1, 1), "the حلقة and the طالبة stay");
+}
+
+// ─── Review fixes ─────────────────────────────────────────────────────────
+
+impl Fx {
+    /// A confirmed group of `teacher` in a new مقرر, with its حلقات.
+    async fn series(&self, teacher: Uuid) -> (Uuid, Uuid) {
+        let course = self.course().await;
+        let r = self
+            .post(
+                self.admin,
+                &format!("/api/courses/{course}/series"),
+                json!({ "teacher_id": teacher, "weekday": 1, "start_minute": 600, "delivery_mode": "online", "draft": false }),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+        (course, uuid_at(&r.json["id"]))
+    }
+
+    async fn drop_course(&self, course: Uuid) {
+        sqlx::query("DELETE FROM rooms WHERE course_id = $1").bind(course).execute(&self.pool).await.unwrap();
+        sqlx::query("DELETE FROM courses WHERE id = $1").bind(course).execute(&self.pool).await.unwrap();
+    }
+
+    async fn promote(&self, who: Uuid) {
+        let r = self
+            .put(self.admin, &format!("/api/admin/users/{who}/role"), json!({ "role": "platform_staff" }))
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    }
+
+    async fn status_of(&self, session: Uuid) -> String {
+        sqlx::query_scalar("SELECT status::text FROM sessions WHERE id = $1")
+            .bind(session)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+}
+
+/// The entry of `id` in a list answer.
+fn entry(list: &Value, id: Uuid) -> Option<Value> {
+    list.as_array().unwrap().iter().find(|x| uuid_at(&x["id"]) == id).cloned()
+}
+
+/// An أميرة asks to cancel a حلقة and is then raised to مشرفة المنصة: the
+/// request stays pending, she still cannot decide it, and another مشرفة
+/// المنصة does.
+#[tokio::test]
+async fn t_own_change_request_after_promotion() {
+    let Some(f) = Fx::new().await else { return };
+    let (course, room) = f.series(f.teacher).await;
+    let session: Uuid =
+        sqlx::query_scalar("SELECT id FROM sessions WHERE room_id = $1 ORDER BY scheduled_at LIMIT 1")
+            .bind(room)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    let r = f
+        .post(
+            f.teacher,
+            &format!("/api/sessions/{session}/change-requests"),
+            json!({ "kind": "cancel", "reason": "سفر" }),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let q = uuid_at(&r.json["id"]);
+    let uri = format!("/api/change-requests/{q}");
+    let r = f.post(f.teacher, &format!("{uri}/approve"), json!({})).await;
+    assert_eq!((r.status, code(&r)), (StatusCode::FORBIDDEN, "own_request"), "{}", r.text);
+
+    f.promote(f.teacher).await;
+    for (what, body) in [("approve", json!({})), ("reject", json!({ "note": "لا" }))] {
+        let r = f.post(f.teacher, &format!("{uri}/{what}"), body).await;
+        assert_eq!((r.status, code(&r)), (StatusCode::FORBIDDEN, "own_request"), "{what}: {}", r.text);
+    }
+    let r = f.get(f.teacher, &format!("{uri}/preview")).await;
+    assert_eq!((r.status, code(&r)), (StatusCode::FORBIDDEN, "own_request"), "{}", r.text);
+    assert_eq!(f.status_of(session).await, "scheduled");
+
+    // She reads it, with nothing to press; her colleague and the admin decide.
+    let list = format!("/api/change-requests?course_id={course}");
+    let hers = entry(&f.get(f.teacher, &list).await.json, q).expect("visible to her, read-only");
+    assert_eq!(hers["status"], json!("pending"));
+    for key in ["can_decide", "can_approve", "can_withdraw"] {
+        assert_eq!(hers[key], json!(false), "{key}");
+    }
+    let mine = entry(&f.get(f.teacher, "/api/me/change-requests").await.json, q).unwrap();
+    assert_eq!((&mine["can_decide"], &mine["can_withdraw"]), (&json!(false), &json!(false)), "{mine}");
+    for who in [f.staff, f.admin] {
+        let row = entry(&f.get(who, &list).await.json, q).expect("waits for another decider");
+        assert_eq!((&row["can_decide"], &row["can_approve"]), (&json!(true), &json!(true)), "{row}");
+    }
+    // Handed over to another أميرة, it is still the one she asked for.
+    let other = f.user("teacher").await;
+    sqlx::query("UPDATE rooms SET teacher_id = $2 WHERE id = $1").bind(room).bind(other).execute(&f.pool).await.unwrap();
+    let r = f.post(f.teacher, &format!("{uri}/approve"), json!({})).await;
+    assert_eq!((r.status, code(&r)), (StatusCode::FORBIDDEN, "own_request"), "{}", r.text);
+
+    let r = f.post(f.staff, &format!("{uri}/approve"), json!({})).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(f.status_of(session).await, "cancelled");
+    f.drop_course(course).await;
+}
+
+/// The same for a group of hers that waits for approval in a مقرر.
+#[tokio::test]
+async fn t_own_pending_series_after_promotion() {
+    let Some(f) = Fx::new().await else { return };
+    let (course, room) = f.series(f.teacher).await;
+    sqlx::query("UPDATE rooms SET series_approval = 'pending', series_submitted_at = NOW() WHERE id = $1")
+        .bind(room)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    f.promote(f.teacher).await;
+    let state = || async {
+        sqlx::query_scalar::<_, Option<String>>("SELECT series_approval FROM rooms WHERE id = $1")
+            .bind(room)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(state().await.as_deref(), Some("pending"), "a promotion decides nothing");
+
+    let uri = format!("/api/series/{room}/approval");
+    for body in [json!({ "decision": "approve" }), json!({ "decision": "return", "note": "x" })] {
+        let r = f.post(f.teacher, &uri, body).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
+    }
+    assert_eq!(state().await.as_deref(), Some("pending"));
+    let list = format!("/api/series/approvals?course_id={course}");
+    for (who, may) in [(f.teacher, false), (f.staff, true), (f.admin, true)] {
+        let row = entry(&f.get(who, &list).await.json, room).expect("still listed");
+        assert_eq!(row["can_approve"], json!(may), "{row}");
+    }
+    let r = f.post(f.staff, &uri, json!({ "decision": "approve" })).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(state().await.as_deref(), Some("approved"));
+    f.drop_course(course).await;
+}
+
+/// «ابدئي حلقة الآن» naming another أميرة's group: refused to a مشرفة المنصة
+/// and to the admin, whether that أميرة is live or not (she is never left with
+/// two running حلقات). Starting her scheduled حلقة stays a staff right.
+#[tokio::test]
+async fn t_instant_refused_in_another_teachers_group() {
+    let Some(f) = Fx::new().await else { return };
+    for who in [f.staff, f.admin] {
+        let teacher = f.user("teacher").await;
+        let room = f.room(teacher).await;
+        for live in [false, true] {
+            if live {
+                f.session(room, -5, "in_progress").await;
+            }
+            let before = f.sessions_in(room).await;
+            let r = f.post(who, "/api/sessions/instant", json!({ "room_id": room })).await;
+            assert_eq!((r.status, code(&r)), (StatusCode::FORBIDDEN, "forbidden"), "{}", r.text);
+            assert_eq!(f.sessions_in(room).await, before);
+        }
+
+        let teacher = f.user("teacher").await;
+        let due = f.session(f.room(teacher).await, 5, "scheduled").await;
+        let r = f.put(who, &format!("/api/sessions/{due}"), json!({ "status": "in_progress" })).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+        assert_eq!(f.status_of(due).await, "in_progress");
+    }
+}
+
+/// The super admin does not teach: no group is made in her name.
+#[tokio::test]
+async fn t_instant_makes_no_group_for_the_admin() {
+    let Some(f) = Fx::new().await else { return };
+    for body in [json!({}), json!({ "room_id": null, "create_new": false }), json!({ "create_new": true })] {
+        let r = f.post(f.admin, "/api/sessions/instant", body).await;
+        assert_eq!((r.status, code(&r)), (StatusCode::FORBIDDEN, "forbidden"), "{}", r.text);
+    }
+    let rooms: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM rooms WHERE teacher_id = $1")
+        .bind(f.admin)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(rooms, 0);
+}
+
+/// The qiraat she teaches: optional for a مشرفة المنصة until she teaches a
+/// group (an archived one does not count), always required of an أميرة and a
+/// مشرفة الأميرات. `qiraat_required` on the user tells the website.
+#[tokio::test]
+async fn t_qiraat_on_the_profile() {
+    let Some(f) = Fx::new().await else { return };
+    let body = |qiraat: Value| {
+        json!({ "gender": "female", "birth_year": 1990, "country": "OM", "phone": "+96891234567",
+                "university_code": "a_sharqiyah", "qiraat_taught": qiraat })
+    };
+    let supervisor = f.user("supervisor").await;
+    for who in [f.teacher, supervisor] {
+        assert_eq!(f.get(who, "/api/auth/me").await.json["qiraat_required"], json!(true));
+        let r = f.put(who, "/api/profile", body(json!([]))).await;
+        assert_eq!((r.status, code(&r)), (StatusCode::BAD_REQUEST, "qiraat_required"), "{}", r.text);
+    }
+
+    let saved = |r: &Reply| (r.status, r.json["qiraat_taught"].clone(), r.json["qiraat_required"].clone());
+    let r = f.put(f.staff, "/api/profile", body(json!([]))).await;
+    assert_eq!(saved(&r), (StatusCode::OK, json!([]), json!(false)), "{}", r.text);
+    // What she chooses is kept, and still checked.
+    let r = f.put(f.staff, "/api/profile", body(json!(["hafs_asim"]))).await;
+    assert_eq!(saved(&r), (StatusCode::OK, json!(["hafs_asim"]), json!(false)), "{}", r.text);
+    let r = f.put(f.staff, "/api/profile", body(json!(["nope"]))).await;
+    assert_eq!((r.status, code(&r)), (StatusCode::BAD_REQUEST, "invalid_qiraat"), "{}", r.text);
+
+    let room = f.room(f.staff).await;
+    assert_eq!(f.get(f.staff, "/api/auth/me").await.json["qiraat_required"], json!(true));
+    let r = f.put(f.staff, "/api/profile", body(json!([]))).await;
+    assert_eq!((r.status, code(&r)), (StatusCode::BAD_REQUEST, "qiraat_required"), "{}", r.text);
+    sqlx::query("UPDATE rooms SET is_active = false WHERE id = $1").bind(room).execute(&f.pool).await.unwrap();
+    let r = f.put(f.staff, "/api/profile", body(json!([]))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
 }

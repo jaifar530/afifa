@@ -1617,8 +1617,30 @@ async fn instant_share_token(
     Ok(Some(share_token))
 }
 
-/// Start an in-progress session immediately (teacher/admin). Silently creates a
-/// private halaqah when the teacher has none.
+/// AF-065: an instant حلقة starts only in a halaqah the caller teaches
+/// herself; a مشرفة المنصة and the admin are refused in another أميرة's (she
+/// could be left with two running حلقات). Starting a scheduled حلقة of hers
+/// (`PUT /api/sessions/{id}`) is another matter and stays open to staff.
+/// Asked after `authz::check_room`: a supervisor gets 404 outside her scope.
+fn check_instant_own_room(auth: &AuthenticatedUser, owner_id: Uuid) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
+    if owner_id != auth.id {
+        return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
+    }
+    Ok(())
+}
+
+/// May an instant start make a halaqah in the caller's name? Her
+/// `teacher_create_rooms` switch (AF-019 phase 2); never for a role that does
+/// not teach (AF-065: the super admin).
+fn check_instant_new_room(auth: &AuthenticatedUser) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
+    if !authz::is_teaching_role(auth.role) {
+        return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
+    }
+    authz::check(auth.actor(), Permission::RoomCreate).map_err(denied)
+}
+
+/// Start an in-progress session immediately, in a halaqah the caller teaches.
+/// Silently creates a private halaqah when the teacher has none.
 pub async fn create_instant_session(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
@@ -1646,6 +1668,7 @@ pub async fn create_instant_session(
         authz::check_room(&state.db, auth.actor(), Permission::SessionInstant, owner_id)
             .await
             .map_err(|r| json_err(r.status(), r.code()))?;
+        check_instant_own_room(&auth, owner_id)?;
         // AF-024: a course series has no hand-made (instant) حلقة.
         course_guard(&state, auth.actor(), rid, crate::courses::SessionChange::Create).await?;
     }
@@ -1718,10 +1741,10 @@ pub async fn create_instant_session(
         authz::check_room(&state.db, auth.actor(), Permission::SessionInstant, owner_id)
             .await
             .map_err(|r| json_err(r.status(), r.code()))?;
+        check_instant_own_room(&auth, owner_id)?;
         id
     } else if req.create_new {
-        // AF-019 phase 2: a new halaqah needs her `teacher_create_rooms` switch.
-        authz::check(auth.actor(), Permission::RoomCreate).map_err(denied)?;
+        check_instant_new_room(&auth)?;
         let room_name = format!("حلقات {}", auth.name.trim());
         let conn: &mut PgConnection = &mut *tx;
         let new_id = auto_create_private_halaqah(conn, teacher_id, &room_name)
@@ -1740,8 +1763,8 @@ pub async fn create_instant_session(
 
         match rooms.as_slice() {
             [] => {
-                // Her first halaqah is created here: the same switch.
-                authz::check(auth.actor(), Permission::RoomCreate).map_err(denied)?;
+                // Her first halaqah is created here: the same rule.
+                check_instant_new_room(&auth)?;
                 let room_name = format!("حلقات {}", auth.name.trim());
                 let conn: &mut PgConnection = &mut *tx;
                 let new_id = auto_create_private_halaqah(conn, teacher_id, &room_name)

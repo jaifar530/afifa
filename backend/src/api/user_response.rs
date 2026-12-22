@@ -68,6 +68,7 @@ pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserRespon
         None => Vec::new(),
     };
     let supervisor = teacher_supervisor(db, role, row.id).await?;
+    let qiraat_required = qiraat_required(db, role, row.id).await?;
     let university = crate::university_email::facts(db, row.id).await?;
     let university_email_required = university.as_ref().is_some_and(|f| f.required());
     let (university_email, university_email_verified_at) = university
@@ -88,6 +89,7 @@ pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserRespon
         phone: row.phone,
         spoken_languages: row.spoken_languages,
         qiraat_taught: row.qiraat_taught,
+        qiraat_required,
         email_verified: row.email_verified_at.is_some(),
         preferred_language: row.preferred_language,
         has_password: row.has_password,
@@ -105,6 +107,27 @@ pub async fn load_user_response(db: &PgPool, user_id: Uuid) -> Result<UserRespon
         university_email,
         university_email_verified_at,
     })
+}
+
+/// Must this user name at least one qiraa she teaches on her profile? An
+/// أميرة and a مشرفة الأميرات always; a مشرفة المنصة (AF-065) only while she
+/// is the teacher of an active halaqah; the others are not asked.
+pub async fn qiraat_required(
+    db: &PgPool,
+    role: Option<crate::authz::Role>,
+    user_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    use crate::authz::Role;
+    match role {
+        Some(Role::Teacher | Role::Supervisor) => Ok(true),
+        Some(Role::PlatformStaff) => {
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM rooms WHERE teacher_id = $1 AND is_active)")
+                .bind(user_id)
+                .fetch_one(db)
+                .await
+        }
+        Some(Role::Admin | Role::Student) | None => Ok(false),
+    }
 }
 
 /// AF-019 phase 4: `Some(her supervisor or None)` for a teacher, `None` (the

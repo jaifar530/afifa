@@ -631,7 +631,7 @@
       "rules": "An account has one role. A teacher with halaqat cannot become a student until her halaqat are moved; a teachers' supervisor's teachers go to another teachers' supervisor or are left without one; a student enrolled in halaqat loses those enrolments after you confirm.",
       "submit": "Change role",
       "toSupervisorNote": "She keeps her halaqat and leaves the teachers' supervisor who followed her, if any.",
-      "toPlatformStaffNote": "With this role she runs the daily operations of the platform (users, halaqat, courses, support) and signs in with Google. A teacher with halaqat moves them first.",
+      "toPlatformStaffNote": "With this role she runs the daily operations of the platform (users, halaqat, courses, support) and signs in with Google. She keeps her halaqat.",
       "teachersTitle": "Her teachers",
       "reassign": "Move them to another teachers' supervisor",
       "unassign": "Leave them without a teachers' supervisor",

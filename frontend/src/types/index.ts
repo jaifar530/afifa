@@ -28,6 +28,12 @@ export interface User {
   phone: string | null;
   spoken_languages: string[];
   qiraat_taught: string[];
+  /**
+   * AF-065: she must name at least one qiraa (server `user_response`): an أميرة
+   * and a مشرفة الأميرات always, a مشرفة المنصة once she teaches a group. Only
+   * on the signed-in user; read it through `mustNameQiraat`.
+   */
+  qiraat_required?: boolean;
   email_verified: boolean;
   preferred_language: string;
   /** False for Google-only accounts until they set a password. */

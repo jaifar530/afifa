@@ -5,7 +5,9 @@
 // - Her home gets «حلقاتي» once she teaches a halaqah: from her own halaqat
 //   and her own next حلقة only (`mine=true`); the admin's home does not.
 // - «ابدئي حلقة الآن» starts in a halaqah she teaches herself, never in
-//   another teacher's group that her staff list shows her.
+//   another teacher's group that her staff list shows her. The super admin,
+//   who does not teach, is not offered it; with only مقرر groups and no right
+//   to make a free one, she is told why instead of an empty picker.
 // - The teacher picker shows the role beside a مشرفة who teaches.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +16,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type { Room } from "../types";
 import { useAuthStore } from "../stores/authStore";
-import { platformStaff, superAdmin } from "../test/af031Users";
+import { platformStaff, superAdmin, testUser } from "../test/af031Users";
+import ar from "../i18n/locales/ar.json";
+import en from "../i18n/locales/en.json";
+import fr from "../i18n/locales/fr.json";
 
 type Reply = { data: unknown };
 type Opts = { params?: Record<string, unknown> } | undefined;
@@ -230,6 +235,58 @@ describe("AF-065: «ابدئي حلقة الآن» and مقرر groups", () => {
     fireEvent.click(fresh);
     await waitFor(() => expect(request).toHaveBeenCalled());
     expect(request.mock.calls[0]![0]).toMatchObject({ data: { room_id: null, create_new: true } });
+  });
+});
+
+describe("AF-065: «ابدئي حلقة الآن» without a free group and without room_create", () => {
+  const courseRoom = (id: string) => ({ ...ROOM(id, "teacher-1", id), course_id: "c1" }) as Room;
+  const teacher = () => testUser("teacher", ["session_instant", "sessions_manage"]);
+  // Through the button, as the pages use it: the message must be on screen.
+  const openAndStart = async () => {
+    wrap(<NewSessionMenu />);
+    await waitFor(() => expect(callsTo("rooms").length).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 20));
+    fireEvent.click(screen.getByRole("button", { name: /newSession\.button/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /newSession\.now/ }));
+  };
+
+  it("two مقرر groups: says why, sends nothing, opens no empty picker", async () => {
+    useAuthStore.setState({ user: teacher(), isLoading: false });
+    ownRooms = [courseRoom("r-c1"), courseRoom("r-c2")];
+    await openAndStart();
+    expect(await screen.findByRole("alert")).toHaveTextContent("courses.errors.course_series_generated");
+    expect(request).not.toHaveBeenCalled();
+    expect(screen.queryByText("instant.pickHalaqah")).toBeNull();
+    // The other ways stay offered beside the message.
+    expect(screen.getByRole("button", { name: /newSession\.later/ })).toBeInTheDocument();
+  });
+
+  it("the server answers room_required for a list that came back empty: the same message, no empty picker", async () => {
+    useAuthStore.setState({ user: teacher(), isLoading: false });
+    request.mockRejectedValueOnce({ response: { status: 400, data: { code: "room_required" } } });
+    await openAndStart();
+    expect(await screen.findByRole("alert")).toHaveTextContent("courses.errors.course_series_generated");
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("instant.pickHalaqah")).toBeNull();
+  });
+});
+
+describe("AF-065: the super admin in the new-session menu", () => {
+  it("is offered a planned or recurring حلقة, not «الآن»: she does not teach", async () => {
+    useAuthStore.setState({ user: superAdmin(), isLoading: false });
+    wrap(<NewSessionMenu open onOpenChange={() => {}} />);
+    expect(screen.getByRole("button", { name: /newSession\.later/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /newSession\.recurring/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /newSession\.now/ })).toBeNull();
+    expect(callsTo("rooms").some(([, o]) => o?.params?.mine === true)).toBe(false);
+  });
+});
+
+describe("AF-065: the role dialog's text", () => {
+  it("says that an أميرة raised to مشرفة المنصة keeps her halaqat", () => {
+    expect(ar.users.roleDialog.toPlatformStaffNote).toMatch(/تبقى حلقاتها معها\.$/);
+    expect(en.users.roleDialog.toPlatformStaffNote).toMatch(/She keeps her halaqat\.$/);
+    expect(fr.users.roleDialog.toPlatformStaffNote).toMatch(/Elle garde ses halaqat\.$/);
   });
 });
 

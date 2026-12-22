@@ -631,7 +631,7 @@
       "rules": "Un compte a un seul rôle. Une enseignante qui a des halaqat ne peut devenir étudiante qu'après leur transfert ; les enseignantes d'une superviseure des enseignantes passent à une autre superviseure ou restent sans superviseure ; une étudiante inscrite perd ses inscriptions après confirmation.",
       "submit": "Changer le rôle",
       "toSupervisorNote": "Elle garde ses halaqat et quitte la superviseure des enseignantes qui la suivait, s'il y en a une.",
-      "toPlatformStaffNote": "Avec ce rôle, elle gère les opérations quotidiennes de la plateforme (utilisateurs, halaqat, cours, assistance) et se connecte avec Google. Une enseignante qui a des halaqat doit d'abord les transférer.",
+      "toPlatformStaffNote": "Avec ce rôle, elle gère les opérations quotidiennes de la plateforme (utilisateurs, halaqat, cours, assistance) et se connecte avec Google. Elle garde ses halaqat.",
       "teachersTitle": "Ses enseignantes",
       "reassign": "Les confier à une autre superviseure des enseignantes",
       "unassign": "Les laisser sans superviseure des enseignantes",

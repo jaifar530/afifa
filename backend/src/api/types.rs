@@ -23,6 +23,9 @@ pub struct UserResponse {
     pub phone: Option<String>,
     pub spoken_languages: Vec<String>,
     pub qiraat_taught: Vec<String>,
+    /// AF-065: `PUT /api/profile` refuses an empty `qiraat_taught` from her
+    /// (`qiraat_required`); false where the field is optional or not shown.
+    pub qiraat_required: bool,
     pub email_verified: bool,
     pub preferred_language: String,
     pub has_password: bool,
