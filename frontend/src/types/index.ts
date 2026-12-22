@@ -98,6 +98,12 @@ export interface UserPublic extends User {
   created_at: string;
   /** AF-019 phase 2: never signed in (staff invited by the admin until their first sign-in). */
   never_signed_in?: boolean;
+  /**
+   * AF-065 phase 2: she is the teacher of an active group; أميرات are assigned
+   * to her. Facts for the badges, whatever her role; absent on older servers.
+   */
+  teaches?: boolean;
+  supervises?: boolean;
   /** AF-024: on the user detail only (`GET /api/users/{id}`). */
   university_email_status?: UniversityEmailAdminView;
 }

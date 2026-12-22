@@ -5,7 +5,7 @@
 // staff dashboard is unchanged otherwise): her teaching reminders, the start
 // button, her next حلقة (with «بدء» once it may start) and her halaqat. Everything comes from the halaqat
 // she teaches herself (`mine=true`), never from the whole platform's lists.
-// A standalone block, so phase 2 can place it under a work area.
+// Phase 2: the content of the work area «حلقاتي» (`StaffWorkAreas`).
 
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";

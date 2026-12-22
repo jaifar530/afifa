@@ -36,6 +36,22 @@ export function roleBadgeVariant(role: string): "green" | "blue" | "periwinkle" 
 }
 
 /**
+ * AF-065 phase 2: who أميرات may be assigned to (server
+ * `authz::is_supervising_role`): a مشرفة الأميرات and a مشرفة المنصة.
+ */
+export function isSupervisingRole(role: string | null | undefined): boolean {
+  return role === "supervisor" || role === "platform_staff";
+}
+
+/**
+ * AF-065 phase 2: a مشرفة in a list of those أميرات may be assigned to. A مشرفة
+ * الأميرات by her name; a مشرفة المنصة with her role beside it.
+ */
+export function supervisorLabel(t: (key: string) => string, s: { name: string; role?: string }): string {
+  return s.role === "platform_staff" ? `${s.name} · ${t("auth.platformStaff")}` : s.name;
+}
+
+/**
  * Teaching roles: the teacher, the supervisor who may also teach her own
  * halaqat, and (AF-065 phase 1) the مشرفة المنصة who teaches her own
  * (server `authz::is_teaching_role`). Profile fields such as the qiraat she

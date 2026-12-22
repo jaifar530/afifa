@@ -372,7 +372,7 @@ export function useDeleteUser(onSuccess?: () => void, onError?: (message: string
       else if (deleteRooms) params.delete_rooms = "true";
       return api.request({ method: "delete", url: `users/${id}`, params });
     },
-    invalidates: [userKeys.lists(), userKeys.stats(), roomKeys.all, sessionKeys.all],
+    invalidates: [userKeys.lists(), userKeys.stats(), roomKeys.all, sessionKeys.all, supervisionKeys.all],
     onSuccess: () => onSuccess?.(),
     onError: (message, error) => onError?.(message, error),
   });

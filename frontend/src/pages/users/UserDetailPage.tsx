@@ -17,7 +17,9 @@ import { PageShell } from "../../components/layout/PageShell";
 import { ProfileDetailsSummary } from "../../components/profile/ProfileDetailsSummary";
 import { AssignSupervisorModal } from "../../components/supervision/AssignSupervisorModal";
 import { UniversityEmailCard } from "../../components/users/UniversityEmailCard";
-import { roleBadgeVariant, roleTranslationKey } from "../../lib/roleLabels";
+import { AssignedTeachersCard } from "../../components/users/AssignedTeachersCard";
+import { WorkBadges } from "../../components/users/WorkBadges";
+import { isSupervisingRole, roleBadgeVariant, roleTranslationKey } from "../../lib/roleLabels";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
 import { useUser } from "../../data/users";
 import { fullName, shortName } from "../../lib/personName";
@@ -83,7 +85,12 @@ export function UserDetailPage() {
       ]}
       title={fullName(user)}
       description={fullName(user) !== shortName(user) ? `${shortName(user)} · ${user.email}` : user.email}
-      titleAside={<Badge variant={roleBadgeVariant(user.role)}>{t(roleTranslationKey(user.role))}</Badge>}
+      titleAside={
+        <span className="flex flex-wrap items-center gap-1">
+          <Badge variant={roleBadgeVariant(user.role)}>{t(roleTranslationKey(user.role))}</Badge>
+          <WorkBadges user={user} />
+        </span>
+      }
       meta={`${t("users.registrationDate")}: ${full(user.created_at)}`}
       actions={
         manageable ? (
@@ -148,14 +155,7 @@ export function UserDetailPage() {
         </PageCard>
       ) : null}
 
-      {user.role === "supervisor" ? (
-        <PageCard>
-          <h2 className="mb-2 text-lg font-semibold text-[var(--color-text)]">{t("users.supervisor.teachersLink")}</h2>
-          <Link to="/admin/supervision" className="text-sm text-[var(--color-primary)] underline-offset-4 hover:underline">
-            {t("nav.supervision")}
-          </Link>
-        </PageCard>
-      ) : null}
+      {isSupervisingRole(user.role) ? <AssignedTeachersCard supervisorId={user.id} /> : null}
 
       {user.role === "teacher" || user.role === "supervisor" || user.role === "student" ? (
         <UserCommunicationSection

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BookMarked, TrendingUp, Users } from "lucide-react";
@@ -29,11 +29,13 @@ import { SupervisorHome } from "./supervision/SupervisorHome";
 import { CombinedStreakCard } from "../components/home/CombinedStreakCard";
 import { StartHereCard } from "../components/home/StartHereCard";
 import { MyHalaqatSection } from "../components/home/MyHalaqatSection";
+import { StaffWorkAreas } from "../components/home/StaffWorkAreas";
 import { StudentCourseCard } from "../components/home/StudentCourseCard";
 import { courseRowsOf, focusOf, focusReplacesChooseCard, surahFocus } from "../lib/courseFocus";
 import { formatLocaleNumber } from "../lib/formatLocaleNumber";
 import { useStartHere } from "../hooks/useStartHere";
 import { useGuidance } from "../data/guidance";
+import { workAreasOf } from "../lib/workAreas";
 import { TodayAgenda } from "../components/home/TodayAgenda";
 import { DemoEntry } from "../components/home/DemoEntry";
 import { StudentEmptyHero } from "../components/home/StudentEmptyHero";
@@ -108,6 +110,30 @@ export function HomePage() {
 
 function AdminDashboard({ user, homeGreeting }: { user: User; homeGreeting: string }) {
   const { t } = useTranslation();
+  const guidance = useGuidance();
+  // AF-065 phase 2: «إدارة المنصة», «حلقاتي», «أميراتي» for a مشرفة المنصة who
+  // teaches or has أميرات assigned to her; the dashboard alone otherwise.
+  const areas = workAreasOf(user, guidance.data);
+  // Without the facts «حلقاتي» stays a block of the dashboard (phase 1), so a
+  // failed count never hides her own groups. (Never for the admin.)
+  const platform = <PlatformArea block={guidance.data ? null : <MyHalaqatSection user={user} />} />;
+
+  return (
+    <PageShell
+      helpScreen="home"
+      title={t("common.appName")}
+      description={homeGreeting}
+      meta={t("home.dashboardSubtitle")}
+      contentClassName="space-y-8"
+    >
+      {areas.length > 1 ? <StaffWorkAreas user={user} areas={areas} platform={platform} /> : platform}
+    </PageShell>
+  );
+}
+
+/** «إدارة المنصة»: the staff dashboard (all of the admin's home). */
+function PlatformArea({ block }: { block: ReactNode }) {
+  const { t } = useTranslation();
   const statsQuery = useUsersStats();
   // AF-050 (plan 4.4): «ابدئي من هنا» first; while it is shown, no zero tiles
   // and no empty «الحلقات القادمة».
@@ -119,18 +145,11 @@ function AdminDashboard({ user, homeGreeting }: { user: User; homeGreeting: stri
   const loading = statsQuery.isPending;
 
   return (
-    <PageShell
-      helpScreen="home"
-      title={t("common.appName")}
-      description={homeGreeting}
-      meta={t("home.dashboardSubtitle")}
-      contentClassName="space-y-8"
-    >
+    <>
       <StartHereCard state={startHere} />
       <WhatsNewStrip role="admin" />
       <LiveNowDashboardCard />
-      {/* AF-065 phase 1: a مشرفة المنصة who teaches gets «حلقاتي» (none for the admin). */}
-      <MyHalaqatSection user={user} />
+      {block}
       {/* AF-049 WZ3: «مقرر العام». Its set-up states wait while «ابدئي من هنا» is shown (AF-050). */}
       <YearCourseCard hideSetup={startHere.shown || guidance.isPending === true} />
       <div>
@@ -168,7 +187,7 @@ function AdminDashboard({ user, homeGreeting }: { user: User; homeGreeting: stri
       </div>
 
       {startHere.shown && noSessionsYet ? null : <UpcomingSessionsWidget />}
-    </PageShell>
+    </>
   );
 }
 

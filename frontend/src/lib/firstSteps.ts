@@ -428,6 +428,17 @@ function staffSteps(user: User, f: GuidanceFacts, fmt: DateFormat, yearKey: stri
 }
 
 /**
+ * AF-065 phase 2: the أميرة's steps for a مشرفة المنصة who teaches, shown in
+ * «حلقاتي» only (her staff card does not grow), and only while a group of hers
+ * is in an open مقرر.
+ */
+export function buildTeachingSteps(facts: GuidanceFacts | null | undefined, fmt: DateFormat): FirstSteps | null {
+  const course = facts?.teaching_course;
+  if (!facts?.teaching || !course) return null;
+  return teacherSteps({ ...facts, course }, fmt, course.academic_year_id ?? "none");
+}
+
+/**
  * The card for this user, or null when the facts are missing (the home page
  * then shows today's blocks: plan D4).
  */

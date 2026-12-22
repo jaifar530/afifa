@@ -283,10 +283,10 @@ describe("AF-065: the super admin in the new-session menu", () => {
 });
 
 describe("AF-065: the role dialog's text", () => {
-  it("says that an أميرة raised to مشرفة المنصة keeps her halaqat", () => {
-    expect(ar.users.roleDialog.toPlatformStaffNote).toMatch(/تبقى حلقاتها معها\.$/);
-    expect(en.users.roleDialog.toPlatformStaffNote).toMatch(/She keeps her halaqat\.$/);
-    expect(fr.users.roleDialog.toPlatformStaffNote).toMatch(/Elle garde ses halaqat\.$/);
+  it("says that an أميرة raised to مشرفة المنصة keeps her halaqat and her أميرات", () => {
+    expect(ar.users.roleDialog.toPlatformStaffNote).toMatch(/تبقى حلقاتها معها، وكذلك الأميرات اللاتي تتابعهن/);
+    expect(en.users.roleDialog.toPlatformStaffNote).toMatch(/She keeps her halaqat and the teachers she follows/);
+    expect(fr.users.roleDialog.toPlatformStaffNote).toMatch(/Elle garde ses halaqat et les enseignantes qu'elle suit/);
   });
 });
 

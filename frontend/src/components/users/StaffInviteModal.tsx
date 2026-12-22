@@ -83,7 +83,7 @@ export function StaffInviteModal({ open, onClose, onChangeRole }: StaffInviteMod
   const [confirming, setConfirming] = useState(false);
 
   const board = useSupervisionBoard(open);
-  const supervisors = (board.data?.supervisors ?? []).map((s) => ({ id: s.id, name: s.name }));
+  const supervisors = (board.data?.supervisors ?? []).map((s) => ({ id: s.id, name: s.name, role: s.role }));
 
   const invite = useInviteStaff(
     (r) => setResult(r),

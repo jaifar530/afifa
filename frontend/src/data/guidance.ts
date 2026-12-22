@@ -70,6 +70,8 @@ export interface GuidanceScope {
   course_sessions_held: number;
   ever_series: boolean;
   teachers: number;
+  /** AF-065 phase 2: the أميرات assigned to her, whatever her role; absent on older servers. */
+  assigned_teachers?: number;
   rooms: number;
   students: number;
   sessions: number;
@@ -96,6 +98,11 @@ export interface GuidanceFacts {
   course: GuidanceCourse | null;
   student: GuidanceStudent | null;
   teaching: GuidanceTeaching | null;
+  /**
+   * AF-065 phase 2: the open مقرر of the groups a مشرفة المنصة teaches herself
+   * (`course` keeps her staff focus); null otherwise, absent on older servers.
+   */
+  teaching_course?: GuidanceCourse | null;
   scope: GuidanceScope | null;
   platform: GuidancePlatform | null;
 }
