@@ -88,6 +88,13 @@
 		rewrite * {path}.html
 		file_server
 	}
+	# AF-061: robots.txt and the sitemap for search engines (files in landing/site).
+	@seo path /robots.txt /sitemap.xml
+	handle @seo {
+		root * /srv-landing
+		header Cache-Control "public, max-age=3600"
+		file_server
+	}
 	handle /landing/* {
 		root * /srv-landing
 		header Cache-Control "public, max-age=86400"

@@ -1,0 +1,10 @@
+# Afifa (AF-061). Public pages may be indexed; the app, its API and private links may not.
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /s/
+Disallow: /afifa-recordings/
+Disallow: /intro/media/
+Disallow: /*?app=
+
+Sitemap: https://afifa.om/sitemap.xml
