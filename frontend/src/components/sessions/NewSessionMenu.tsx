@@ -125,7 +125,7 @@ export function NewSessionMenu({
     setInstantError(null);
     // Only مقرر groups: she sees the picker with «new group», rather than a
     // free group made without asking.
-    if (rooms.length >= 2 || (rooms.length === 0 && ownRooms.length > 0)) {
+    if (rooms.length >= 2 || (rooms.length === 0 && ownRooms.length > 0 && mayCreateRoom)) {
       setPickerOpen(true);
       return;
     }
