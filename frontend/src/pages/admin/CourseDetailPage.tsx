@@ -510,6 +510,7 @@ function Teachers({ course }: { course: Course }) {
           <SeriesForm
             course={course}
             teacherId={addingFor.teacher_id}
+            forSelf={addingFor.self}
             institutionCode={addingFor.institution_code}
             onDone={() => setAddingFor(null)}
             onCancel={() => setAddingFor(null)}
@@ -552,7 +553,7 @@ function Teachers({ course }: { course: Course }) {
                   {t("courses.invite.seriesCounts", { confirmed: tp.confirmed_series, draft: tp.draft_series })}
                 </span>
                 {!readOnly ? (
-                  <Button type="button" size="sm" variant="outline" onClick={() => setAddingFor(tp)}>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setAddingFor({ ...tp, self: mayAddSelf && tp.teacher_id === me.id })}>
                     {t("courses.teacherSeries.add")}
                   </Button>
                 ) : null}

@@ -384,10 +384,25 @@ describe("CourseDetailPage: «أضيفي حلقات لنفسكِ»", () => {
     const panel = screen.getByTestId("add-for-teacher");
     expect(panel).toHaveTextContent("courses.teacherSeries.addSelf");
     expect(within(box).queryByTestId("add-for-self")).toBeNull();
-    fireEvent.click(within(panel).getByRole("button", { name: "courses.series.addForHer" }));
+    // Her own halaqat: the button does not say "for her".
+    expect(within(panel).queryByRole("button", { name: "courses.series.addForHer" })).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "courses.series.add" }));
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("courses/c1/series", expect.objectContaining({ teacher_id: "ps1", draft: false })),
     );
+  });
+
+  it("her own row in the list opens the same form for herself", async () => {
+    useAuthStore.setState({
+      user: { id: "t1", name: "Amal", role: "platform_staff", permissions: ["courses_manage", "series_add_for_teacher"] } as User,
+    });
+    renderPage();
+    const box = await screen.findByTestId("course-teachers");
+    const rows = await within(box).findAllByTestId("teacher-row");
+    fireEvent.click(within(rows[0]!).getByRole("button", { name: "courses.teacherSeries.add" }));
+    expect(screen.getByTestId("add-for-teacher")).toHaveTextContent("courses.teacherSeries.addSelf");
+    fireEvent.click(within(rows[1]!).getByRole("button", { name: "courses.teacherSeries.add" }));
+    expect(screen.getByTestId("add-for-teacher")).toHaveTextContent("courses.teacherSeries.addFor Huda");
   });
 
   it("the super admin has no such button; nor has anyone on a finished course", async () => {
