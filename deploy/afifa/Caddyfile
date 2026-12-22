@@ -160,6 +160,17 @@ www.{$APP_DOMAIN} {
 	redir https://{$APP_DOMAIN}{uri} permanent
 }
 
+# AF-040: the practice site «موقع التدريب» (test.afifa.om), invented data only. A separate compose project
+# (deploy/afifa-test, /opt/afifa-test) with its own database and LiveKit, listening on 127.0.0.1:3500. Its gate,
+# banner, LiveKit signalling (/rtc) and mail viewer are in its own Caddy; this block is only the door and the
+# certificate. If the practice site is stopped this name answers 502; afifa.om is not affected.
+test.{$APP_DOMAIN} {
+	header X-Robots-Tag "noindex, nofollow, noarchive"
+	reverse_proxy 127.0.0.1:3500 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
 # LiveKit signalling (WebSocket). Media itself goes direct over UDP 50000-60000 / TCP 7881.
 {$RTC_DOMAIN} {
 	reverse_proxy 127.0.0.1:7880

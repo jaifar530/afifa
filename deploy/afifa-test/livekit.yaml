@@ -1,0 +1,13 @@
+# AF-040 practice site: its own LiveKit (never production's). Keys come from .env (LIVEKIT_KEYS); the public
+# address from --node-ip (TEST_NODE_IP, found by `afifa-test.sh init`). Signalling (7880) is reached only through
+# the practice site's Caddy at /rtc; media on one TCP port and one UDP port (no port range).
+port: 7880
+rtc:
+  tcp_port: 7891
+  udp_port: 7892
+  use_external_ip: false
+room:
+  max_participants: 30
+  empty_timeout: 300
+logging:
+  level: info
