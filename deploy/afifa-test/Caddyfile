@@ -61,17 +61,30 @@
 			file_server
 		}
 
-		# Nightly rebuild: closed for everyone but the scripts.
+		# Nightly rebuild: closed for everyone but the scripts (while state/public/maintenance exists).
+		@maint_api {
+			file {
+				root /srv-state
+				try_files /maintenance
+			}
+			path /api/* /s/* /health
+			not header X-Practice-Seed {$SEED_KEY}
+		}
+		handle @maint_api {
+			header Retry-After "300"
+			respond `{"code":"practice_maintenance"}` 503
+		}
 		@maint {
-			file /srv-state/maintenance
+			file {
+				root /srv-state
+				try_files /maintenance
+			}
 			not header X-Practice-Seed {$SEED_KEY}
 		}
 		handle @maint {
 			root * /srv-site
 			header Cache-Control "no-store"
 			header Retry-After "300"
-			@maint_api path /api/* /s/* /health
-			respond @maint_api `{"code":"practice_maintenance"}` 503
 			rewrite * /maintenance.html
 			file_server
 		}
