@@ -1,0 +1,8 @@
+# AF-040: made on the host or shipped from the private workspace folder practice-stack/; never in git.
+.env
+accounts.tsv
+state/
+web/
+site/start.html
+seed/dataset.json
+seed/__pycache__/

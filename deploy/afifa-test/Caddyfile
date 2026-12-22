@@ -1,0 +1,150 @@
+# AF-040 practice site «موقع التدريب» (test.afifa.om). Plain HTTP on :8080, published on 127.0.0.1:3500 only;
+# production's Caddy is the door (TLS) and sends test.afifa.om here.
+#
+#   Gate: /enter/<GATE_CODE> sets a cookie for 30 days. Without it every page shows the gate page and every API
+#         call answers 401. Not behind the gate: /robots.txt, /enter/*, and /rtc (LiveKit demands its own token).
+#   SEED_KEY: the header the practice site's own scripts send (seed, reset, checks); it passes the gate and the
+#         maintenance page. It lives only in the host's .env.
+#   Maintenance: while /srv-state/maintenance exists (the nightly rebuild), pages and the API answer 503.
+{
+	auto_https off
+	admin off
+}
+
+:8080 {
+	encode zstd gzip
+	header {
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# route: the blocks below are evaluated exactly in this order (no Caddyfile re-sorting).
+	route {
+		@robots path /robots.txt
+		handle @robots {
+			root * /srv-site
+			file_server
+		}
+
+		# LiveKit signalling (WebSocket). Media goes direct to TCP 7891 / UDP 7892.
+		@rtc path /rtc /rtc/*
+		handle @rtc {
+			reverse_proxy livekit:7880
+		}
+
+		# The access link.
+		@enter path /enter/{$GATE_CODE} /enter/{$GATE_CODE}/
+		handle @enter {
+			header Set-Cookie "afifa_practice_gate={$GATE_CODE}; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax"
+			header Cache-Control "no-store"
+			redir * /start 302
+		}
+
+		@outsider {
+			not header Cookie *afifa_practice_gate={$GATE_CODE}*
+			not header X-Practice-Seed {$SEED_KEY}
+		}
+		@outsider_api {
+			path /api/* /s/* /health /mail /mail/*
+			not header Cookie *afifa_practice_gate={$GATE_CODE}*
+			not header X-Practice-Seed {$SEED_KEY}
+		}
+		handle @outsider_api {
+			header Cache-Control "no-store"
+			respond `{"code":"practice_gate","message":"موقع التدريب خاص بفريق عفيفة: افتحي رابط الدخول أولًا."}` 401
+		}
+		handle @outsider {
+			root * /srv-site
+			header Cache-Control "no-store"
+			rewrite * /gate.html
+			file_server
+		}
+
+		# Nightly rebuild: closed for everyone but the scripts (while state/public/maintenance exists).
+		@maint_api {
+			file {
+				root /srv-state
+				try_files /maintenance
+			}
+			path /api/* /s/* /health
+			not header X-Practice-Seed {$SEED_KEY}
+		}
+		handle @maint_api {
+			header Retry-After "300"
+			respond `{"code":"practice_maintenance"}` 503
+		}
+		@maint {
+			file {
+				root /srv-state
+				try_files /maintenance
+			}
+			not header X-Practice-Seed {$SEED_KEY}
+		}
+		handle @maint {
+			root * /srv-site
+			header Cache-Control "no-store"
+			header Retry-After "300"
+			rewrite * /maintenance.html
+			file_server
+		}
+
+		# Shared accounts: a password is not changed, and «نسيت كلمة المرور» is not offered.
+		@blocked {
+			path /api/auth/password /api/auth/password/forgot /api/auth/password/reset /api/auth/register /api/auth/google
+		}
+		handle @blocked {
+			respond `{"code":"practice_blocked","message":"غير متاح في موقع التدريب: الحسابات مشتركة وتُعاد كل ليلة."}` 403
+		}
+
+		request_body {
+			max_size 15MB
+		}
+
+		@backend path /api/* /s/* /health
+		handle @backend {
+			reverse_proxy backend:3000
+		}
+
+		# The mail viewer: every e-mail the practice site "sends" stays here. Read only.
+		handle /mail {
+			redir * /mail/ 302
+		}
+		handle_path /mail/* {
+			@write not method GET HEAD
+			respond @write 405
+			@api path /api/*
+			respond @api 404
+			reverse_proxy mailmock:8025
+		}
+
+		# The start page, the last rebuild's time (state/public/rebuild.json) and the banner files.
+		handle /start {
+			root * /srv-site
+			header Cache-Control "no-cache"
+			rewrite * /start.html
+			file_server
+		}
+		handle_path /practice/state/* {
+			root * /srv-state
+			header Cache-Control "no-store"
+			file_server
+		}
+		handle_path /practice/* {
+			root * /srv-site
+			header Cache-Control "no-cache"
+			file_server
+		}
+
+		# The website: a copy of production's files with the banner added to index.html (afifa-test.sh release).
+		handle {
+			root * /srv
+			@assets path /assets/* /fonts/*
+			header @assets Cache-Control "public, max-age=31536000, immutable"
+			@pages not path /assets/* /fonts/*
+			header @pages Cache-Control "no-cache"
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}

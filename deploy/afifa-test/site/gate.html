@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>موقع التدريب · عفيفة</title>
+<style>
+  body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#fff7e6;color:#3b2a10;display:flex;min-height:100vh;align-items:center;justify-content:center}
+  main{max-width:30rem;margin:1rem;padding:2rem;background:#fff;border:3px solid #d97706;border-radius:1rem;box-shadow:0 6px 24px #0001}
+  h1{margin:0 0 .5rem;font-size:1.6rem;color:#b45309}
+  p{line-height:1.8}
+  form{display:flex;gap:.5rem;margin-top:1rem}
+  input{flex:1;padding:.6rem;font-size:1rem;border:1px solid #d6c7a8;border-radius:.5rem;direction:ltr}
+  button{padding:.6rem 1rem;font-size:1rem;border:0;border-radius:.5rem;background:#b45309;color:#fff;cursor:pointer}
+  small{display:block;margin-top:1.5rem;color:#7a6440}
+</style>
+</head>
+<body>
+<main>
+  <h1>موقع التدريب</h1>
+  <p>هذا موقع تدريب خاص بفريق عفيفة، كل ما فيه بيانات وهمية. افتحي <b>رابط الدخول</b> الذي وصلكِ مرة واحدة على كل جهاز، أو الصقي الرمز هنا:</p>
+  <form id="f"><input id="c" autocomplete="off" placeholder="الرمز" aria-label="رمز الدخول"><button>دخول</button></form>
+  <small>الموقع الحقيقي للمنصة هو <a href="https://afifa.om">afifa.om</a>.</small>
+</main>
+<script>
+  document.getElementById('f').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = document.getElementById('c').value.trim().replace(/^.*\/enter\//, '').replace(/\/+$/, '');
+    if (v) location.href = '/enter/' + encodeURIComponent(v);
+  });
+</script>
+</body>
+</html>

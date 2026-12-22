@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>موقع التدريب · صفحة البداية</title>
+<style>
+  body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#fffaf0;color:#2d2412;line-height:1.7}
+  header{background:#b45309;color:#fff;padding:1rem 1.25rem}
+  header h1{margin:0;font-size:1.5rem}
+  main{max-width:60rem;margin:0 auto;padding:1rem 1.25rem 3rem}
+  .go{display:flex;flex-wrap:wrap;gap:.75rem;margin:1rem 0}
+  .go a{background:#fff;border:2px solid #b45309;color:#7c3a06;padding:.6rem 1rem;border-radius:.6rem;text-decoration:none;font-weight:600}
+  .go a.main{background:#b45309;color:#fff}
+  section{background:#fff;border:1px solid #ead9b8;border-radius:.75rem;padding:.5rem 1rem 1rem;margin:1rem 0}
+  table{width:100%;border-collapse:collapse;font-size:.95rem}
+  th,td{text-align:right;padding:.35rem .4rem;border-bottom:1px solid #f0e4cc;vertical-align:top}
+  code{font-size:.9rem}
+  button{font:inherit;font-size:.8rem;padding:.1rem .5rem;border:1px solid #c9a96e;background:#fff7e6;border-radius:.4rem;cursor:pointer}
+  .rules li{margin:.25rem 0}
+  #rebuild{color:#7a6440}
+</style>
+</head>
+<body>
+<header><h1>موقع التدريب · عفيفة</h1><div>للتدريب فقط. كل ما هنا وهمي. الموقع الحقيقي: afifa.om</div></header>
+<main>
+  <div class="go">
+    <a class="main" href="/staff-login">الدخول بكلمة المرور</a>
+    <a href="/mail/">بريد موقع التدريب</a>
+    <a href="/">الصفحة الرئيسية</a>
+  </div>
+  <p id="rebuild">آخر تجديد للبيانات: …</p>
+
+  <h2>القواعد</h2>
+  <ol class="rules">
+    <li>كل البيانات وهمية، وتعود إلى حالتها الأولى كل ليلة نحو الساعة الرابعة فجرًا بتوقيت مسقط. ما تغيّرينه اليوم يُمسح.</li>
+    <li>لا تُدخلي اسمًا أو بريدًا أو رقم هاتف حقيقيًا.</li>
+    <li>لا يُرسل أي بريد حقيقي: كل رسالة تظهر في «بريد موقع التدريب».</li>
+    <li>استعملي حسابات مجموعتكِ فقط، وكلمة المرور التي وصلتكِ معها. الحساب الواحد يدخل الحلقة المباشرة من جهاز واحد في الوقت نفسه: الأميرة على جهاز، والطالبة على جهاز آخر.</li>
+    <li>حلقات التدريب P1 و P2 و P3: في كل منها حلقة يمكن بدؤها خلال ربع ساعة في أي وقت من اليوم. مع مشاركة الشاشة لا يزيد الحضور على ١٥.</li>
+    <li>لا يوجد Google هنا: الدخول بكلمة المرور فقط، ولا يُنشأ رابط Meet تلقائيًا. رابط Meet الملصق في بعض الحلقات وهمي ولا يفتح اجتماعًا.</li>
+    <li>تغيير كلمة المرور و«نسيت كلمة المرور» غير متاحين هنا.</li>
+    <li>لا تشاركي رابط الدخول خارج الفريق.</li>
+  </ol>
+
+  <h2>حلقات التدريب</h2>
+  <ul>
+{{GROUPS}}
+  </ul>
+
+  <h2>الحسابات</h2>
+  <p>كل مجموعة لإحدى مشرفات المنصة. كلمة المرور تصلكِ من المسؤول ولا تظهر هنا.</p>
+{{SETS}}
+</main>
+<script>
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-copy]'); if (!b) return;
+    navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function () { b.textContent = 'نُسخ'; setTimeout(function () { b.textContent = 'نسخ'; }, 1500); });
+  });
+  fetch('/practice/state/rebuild.json', {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (j) {
+    var t = new Date(j.at);
+    document.getElementById('rebuild').textContent = 'آخر تجديد للبيانات: ' +
+      t.toLocaleString('ar-OM', {timeZone: 'Asia/Muscat', dateStyle: 'full', timeStyle: 'short'}) + (j.how === 'restored' ? ' (نسخة سابقة)' : '');
+  }).catch(function () {});
+</script>
+</body>
+</html>

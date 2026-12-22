@@ -1,0 +1,146 @@
+# AF-040: the practice site «موقع التدريب» (test.afifa.om). A second, separate compose project beside production,
+# with invented data only. Never started by hand: afifa-test.sh sets the project name (afifa-test), the folder and
+# the values below from .env (made on the host by `afifa-test.sh init`, mode 600, never in git).
+#
+# Separation from production (plans/AF-040-testing-environment.md section 2):
+#   - its own database, volume, secrets, LiveKit (own keys) and mail stand-in; no Google, no real e-mail;
+#   - inner (internal: true): db, backend, mailmock have no route out and no path to production's containers;
+#   - edge: only web (Caddy, on 127.0.0.1:3500) and livekit (TCP 7891, UDP 7892) publish ports;
+#   - every container is pinned to one CPU core (TEST_CPUSET) and has a hard memory limit (1.3 GB in total).
+# Production's Caddy sends test.afifa.om to 127.0.0.1:3500 (one site block in deploy/afifa/Caddyfile).
+name: afifa-test
+
+x-limits: &limits
+  cpuset: "${TEST_CPUSET:-0}"
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  db:
+    <<: *limits
+    image: postgres:16-alpine
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: maqraa
+      POSTGRES_USER: maqraa
+      POSTGRES_PASSWORD: ${TEST_DB_PASSWORD:?run afifa-test.sh init}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [inner]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maqraa -d maqraa"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  mailmock:
+    <<: *limits
+    image: python:3.12-alpine
+    mem_limit: 64m
+    command: ["python", "/app/mailmock.py"]
+    environment:
+      MAIL_PREFIX: /mail
+      CLONE_SITE: ${TEST_BASE_URL:?}/
+    volumes:
+      - ./mailmock.py:/app/mailmock.py:ro
+      - maildata:/data
+    networks: [inner]
+
+  livekit:
+    <<: *limits
+    image: livekit/livekit-server:v1.13.11
+    mem_limit: 512m
+    command: ["--config", "/etc/livekit.yaml", "--node-ip", "${TEST_NODE_IP:?}"]
+    environment:
+      LIVEKIT_KEYS: "${TEST_LIVEKIT_KEY:?}: ${TEST_LIVEKIT_SECRET:?}"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    # LiveKit advertises the ports it listens on, so the host ports equal the container ports.
+    ports:
+      - "${TEST_RTC_BIND:-0.0.0.0}:7891:7891/tcp"
+      - "${TEST_RTC_BIND:-0.0.0.0}:7892:7892/udp"
+    networks: [inner, edge]
+
+  backend:
+    <<: *limits
+    image: ${TEST_BACKEND_IMAGE:?run afifa-test.sh release}
+    mem_limit: 384m
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [inner]
+    environment:
+      DATABASE_URL: postgres://maqraa:${TEST_DB_PASSWORD}@db:5432/maqraa
+      JWT_SECRET: ${TEST_JWT_SECRET:?}
+      HOST: 0.0.0.0
+      PORT: "3000"
+      RECORDINGS_PATH: /app/data/recordings
+      RUST_LOG: info
+      APP_BASE_URL: ${TEST_BASE_URL}
+      PUBLIC_BASE_URL: ${TEST_BASE_URL}
+      APP_DISPLAY_TZ: Asia/Muscat
+      NOTIFICATIONS_ENABLED: "true"
+      # Every e-mail goes to the stand-in (mailmock, inner network only); the key is a dummy.
+      EMAIL_PROVIDER: resend
+      RESEND_API_KEY: re_practice_site_stand_in_only
+      RESEND_BASE_URL: http://mailmock:8025
+      EMAIL_FROM_EMAIL: no-reply@practice.invalid
+      EMAIL_FROM_NAME: عفيفة (موقع التدريب)
+      EMAIL_DAILY_BUDGET: "100000"
+      QF_ENV: prelive
+      QF_AUDIO_CDN_BASE_URL: https://audio.qurancdn.com
+      APP_MEDIA_BACKEND: livekit
+      APP_LIVEKIT_URL: ${TEST_LIVEKIT_PUBLIC_URL:?}
+      APP_LIVEKIT_HTTP_URL: http://livekit:7880
+      APP_LIVEKIT_API_KEY: ${TEST_LIVEKIT_KEY}
+      APP_LIVEKIT_API_SECRET: ${TEST_LIVEKIT_SECRET}
+      # Practice site only: every role signs in with a password at /staff-login. Production keeps the default (admin).
+      PASSWORD_LOGIN_ROLES: admin,platform_staff,supervisor,teacher,student
+      PASSWORD_REGISTRATION_ENABLED: "false"
+      REGISTRATION_ENABLED: "true"
+      # No Google at all (owner's decision 2026-12-14): no sign-in button, no Calendar, no Meet made by Afifa.
+      GOOGLE_CLIENT_ID: ""
+      GOOGLE_CLIENT_SECRET: ""
+      GOOGLE_TOKEN_KEY: ""
+      GOOGLE_CALENDAR_ENABLED: "false"
+      GOOGLE_MEET_ENABLED: "false"
+      CERTIFICATE_ASSETS_MAX_TOTAL_MB: "20"
+    volumes:
+      - recordings:/app/data/recordings
+      # The help videos of production, read-only (the files hold no user data). Catalogue rows come from the seed.
+      - ${TEST_HELP_VIDEOS_DIR:?}:/app/help-videos:ro
+
+  web:
+    <<: *limits
+    image: caddy:2-alpine
+    mem_limit: 64m
+    depends_on: [backend, mailmock, livekit]
+    environment:
+      GATE_CODE: ${TEST_GATE_CODE:?}
+      SEED_KEY: ${TEST_SEED_KEY:?}
+    ports:
+      - "127.0.0.1:${TEST_WEB_PORT:-3500}:8080"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./web:/srv:ro
+      - ./site:/srv-site:ro
+      - ./state/public:/srv-state:ro
+    networks: [inner, edge]
+
+volumes:
+  pgdata:
+  maildata:
+  recordings:
+
+networks:
+  inner:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${TEST_INNER_SUBNET:-10.231.10.0/24}
+  edge:
+    ipam:
+      config:
+        - subnet: ${TEST_EDGE_SUBNET:-10.231.11.0/24}
