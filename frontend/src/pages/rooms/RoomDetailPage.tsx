@@ -238,7 +238,9 @@ export function RoomDetailPage() {
   // Phase 5: a supervisor organising her teacher's halaqah neither starts nor
   // runs its sessions; she listens to the live one («استماع»).
   const mayRun = room ? roomCan(user, "session_run", room) : false;
-  const mayInstant = room ? roomCan(user, "session_instant", room) : false;
+  // AF-065: only in a halaqah she teaches herself. Staff hold the permission on
+  // every halaqah, and there it started another teacher's حلقة without her.
+  const mayInstant = room ? room.teacher_id === user?.id && roomCan(user, "session_instant", room) : false;
   const listensLive = !!liveSession && liveEntry(liveSession, user) === "listen";
   const enrolledCount = room?.enrolled_count ?? 0;
   const isArchived = room ? !room.is_active : false;

@@ -36,10 +36,11 @@ export function roleBadgeVariant(role: string): "green" | "blue" | "periwinkle" 
 }
 
 /**
- * Teaching roles: the teacher, and the supervisor who may also teach her own
- * halaqat (server `authz::is_teaching_role`). Profile fields such as the
- * qiraat she teaches follow this, not access.
+ * Teaching roles: the teacher, the supervisor who may also teach her own
+ * halaqat, and (AF-065 phase 1) the مشرفة المنصة who teaches her own
+ * (server `authz::is_teaching_role`). Profile fields such as the qiraat she
+ * teaches, and the teaching reminders, follow this, not access.
  */
 export function isTeachingRole(role: string | null | undefined): boolean {
-  return role === "teacher" || role === "supervisor";
+  return role === "teacher" || role === "supervisor" || role === "platform_staff";
 }

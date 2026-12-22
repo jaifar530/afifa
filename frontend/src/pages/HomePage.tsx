@@ -28,6 +28,7 @@ import { WhatsNewStrip } from "../components/home/WhatsNewStrip";
 import { SupervisorHome } from "./supervision/SupervisorHome";
 import { CombinedStreakCard } from "../components/home/CombinedStreakCard";
 import { StartHereCard } from "../components/home/StartHereCard";
+import { MyHalaqatSection } from "../components/home/MyHalaqatSection";
 import { StudentCourseCard } from "../components/home/StudentCourseCard";
 import { courseRowsOf, focusOf, focusReplacesChooseCard, surahFocus } from "../lib/courseFocus";
 import { formatLocaleNumber } from "../lib/formatLocaleNumber";
@@ -97,14 +98,15 @@ export function HomePage() {
     return null;
   }
   // AF-031: platform staff run the daily operations: the admin dashboard home.
-  if (user.role === "admin" || user.role === "platform_staff") return <AdminDashboard homeGreeting={homeGreeting} />;
+  if (user.role === "admin" || user.role === "platform_staff")
+    return <AdminDashboard user={user} homeGreeting={homeGreeting} />;
   if (user.role === "teacher") return <TeacherDashboard user={user} homeGreeting={homeGreeting} />;
   // AF-019 phase 4: her teachers first; her own halaqat follow on the same page.
   if (user.role === "supervisor") return <SupervisorHome user={user} homeGreeting={homeGreeting} />;
   return <StudentDashboard user={user} homeGreeting={homeGreeting} />;
 }
 
-function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
+function AdminDashboard({ user, homeGreeting }: { user: User; homeGreeting: string }) {
   const { t } = useTranslation();
   const statsQuery = useUsersStats();
   // AF-050 (plan 4.4): «ابدئي من هنا» first; while it is shown, no zero tiles
@@ -127,6 +129,8 @@ function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
       <StartHereCard state={startHere} />
       <WhatsNewStrip role="admin" />
       <LiveNowDashboardCard />
+      {/* AF-065 phase 1: a مشرفة المنصة who teaches gets «حلقاتي» (none for the admin). */}
+      <MyHalaqatSection user={user} />
       {/* AF-049 WZ3: «مقرر العام». Its set-up states wait while «ابدئي من هنا» is shown (AF-050). */}
       <YearCourseCard hideSetup={startHere.shown || guidance.isPending === true} />
       <div>

@@ -33,6 +33,7 @@ vi.mock("../data/rooms", () => ({
 }));
 vi.mock("../data/sessions", () => ({
   useUpcomingSessions: () => q([]),
+  useMyUpcomingSessions: () => q([]),
   useSessionStats: () => q(sessionStats),
   useSessionsList: () => q({ items: [] }),
   useCreateInstantSession: () => ({ mutate: () => {}, isPending: false }),

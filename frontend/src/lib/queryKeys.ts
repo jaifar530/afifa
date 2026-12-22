@@ -83,6 +83,8 @@ export const userKeys = {
 export const sessionKeys = {
   all: ["sessions"] as const,
   upcoming: () => ["sessions", "upcoming"] as const,
+  /** AF-065: her own upcoming حلقات (under `upcoming`, so its invalidations reach it). */
+  upcomingMine: () => ["sessions", "upcoming", "mine"] as const,
   stats: () => ["sessions", "stats"] as const,
   live: (userId: string | null) => ["sessions", "live", userId] as const,
   calendars: () => ["sessions", "calendar"] as const,

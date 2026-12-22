@@ -278,6 +278,8 @@ export interface RoomStats {
 export interface TeacherOption {
   id: string;
   name: string;
+  /** AF-019 phase 4 / AF-065: the account's role (a supervisor or a مشرفة المنصة who teaches). */
+  role?: Role | null;
 }
 
 export interface SignalMessage {

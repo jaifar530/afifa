@@ -90,8 +90,15 @@ export function NewSessionMenu({
     onOpenChange?.(next);
   }
 
-  const roomsQuery = useRoomsList("new-session-menu", { active: true }, { staleTime: 60_000 });
-  const rooms = roomsQuery.data ?? [];
+  // AF-065: «ابدئي حلقة الآن» starts in a halaqah she teaches herself. A
+  // مشرفة المنصة (or the admin) sees every halaqah in the plain list, so a
+  // platform with one group started that group's حلقة without its teacher;
+  // a مشرفة الأميرات was offered her أميرات' groups, which the server refuses.
+  const roomsQuery = useRoomsList("new-session-menu-mine", { active: true, mine: true }, { staleTime: 60_000 });
+  const ownRooms = roomsQuery.data ?? [];
+  // A مقرر group's حلقات come from the مقرر: the server refuses an instant one
+  // there (`course_series_generated`), so only free groups are offered.
+  const rooms = ownRooms.filter((r) => !r.course_id);
 
   const instantMutation = useCreateInstantSession(
     (data) => {
@@ -116,7 +123,9 @@ export function NewSessionMenu({
   function handleInstantClick() {
     setOpen(false);
     setInstantError(null);
-    if (rooms.length >= 2) {
+    // Only مقرر groups: she sees the picker with «new group», rather than a
+    // free group made without asking.
+    if (rooms.length >= 2 || (rooms.length === 0 && ownRooms.length > 0)) {
       setPickerOpen(true);
       return;
     }

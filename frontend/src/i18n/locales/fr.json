@@ -336,6 +336,12 @@
     }
   },
   "home": {
+    "myHalaqat": {
+      "title": "Mes halaqat",
+      "subtitle": "Les halaqat que vous enseignez vous-même : vous y lancez la halaqa, parlez et prenez les présences.",
+      "next": "Prochaine halaqa",
+      "noNext": "Aucune halaqa à venir dans votre agenda."
+    },
     "yearCourse": {
       "title": "Le cours de l'année",
       "none": "Le cours de cette année n'est pas encore préparé.",
@@ -3322,6 +3328,7 @@
       "hint": "Les séries de {{name}} dans le cursus.",
       "addFor": "Ajouter une série pour {{name}}",
       "add": "Ajouter une série",
+      "addSelf": "Ajoutez des halaqat pour vous-même",
       "none": "Aucune série pour elle dans ce cursus.",
       "severalTitle": "Les séries de {{name}} dans les cours ouverts"
     },

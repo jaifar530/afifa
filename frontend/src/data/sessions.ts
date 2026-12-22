@@ -61,6 +61,22 @@ export function useUpcomingSessions(enabled = true) {
   });
 }
 
+/**
+ * AF-065: the next حلقات of the halaqat she teaches herself (`mine=true`), for
+ * the «حلقاتي» block of a مشرفة المنصة, whose plain list is the whole platform's.
+ */
+export function useMyUpcomingSessions(enabled = true) {
+  return useQuery({
+    queryKey: sessionKeys.upcomingMine(),
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<SessionPublic[]>("sessions/upcoming", { signal, params: { mine: true } });
+      return data;
+    },
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
 export function useSessionStats(enabled = true) {
   return useQuery({
     queryKey: sessionKeys.stats(),

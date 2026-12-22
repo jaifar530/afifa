@@ -336,6 +336,12 @@
     }
   },
   "home": {
+    "myHalaqat": {
+      "title": "My halaqat",
+      "subtitle": "The halaqat you teach yourself: there you start the halaqah, speak and take attendance.",
+      "next": "Next halaqah",
+      "noNext": "No upcoming halaqah in your schedule."
+    },
     "yearCourse": {
       "title": "The year's course",
       "none": "This year's course has not been set up yet.",
@@ -3322,6 +3328,7 @@
       "hint": "{{name}}'s series in the course.",
       "addFor": "Add a series for {{name}}",
       "add": "Add series",
+      "addSelf": "Add halaqat for yourself",
       "none": "She has no series in this course.",
       "severalTitle": "{{name}}'s series in the open courses"
     },
