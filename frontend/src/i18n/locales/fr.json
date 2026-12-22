@@ -773,6 +773,8 @@
       },
       "titleSupervisor": "Supprimer le compte de la superviseure {{name}}",
       "introSupervisor": "Cette superviseure enseigne {{count}} groupes de halaqat. Choisissez ce qu'ils deviennent avant de supprimer son compte.",
+      "titlePlatformStaff": "Supprimer le compte de {{name}}, membre de l'équipe de la plateforme",
+      "introPlatformStaff": "Cette membre de l'équipe de la plateforme enseigne {{count}} groupes de halaqat. Choisissez ce qu'ils deviennent avant de supprimer son compte.",
       "loadFailed": "Impossible de vérifier les halaqat de ce compte. Réessayez avant de supprimer.",
       "retry": "Réessayer"
     }

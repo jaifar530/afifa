@@ -57,6 +57,8 @@ vi.mock("../ui/select", () => ({
   ),
 }));
 
+import ar from "../../i18n/locales/ar.json";
+import en from "../../i18n/locales/en.json";
 import { DeleteConfirmModal } from "./DeleteConfirmModal";
 
 function room(over: Partial<Record<string, unknown>> = {}) {
@@ -272,5 +274,19 @@ describe("AF-062 review fixes", () => {
     renderModal();
     expect(await screen.findByText("users.deleteTeacher.introSupervisor 2")).toBeInTheDocument();
     expect(screen.getByText("users.deleteTeacher.titleSupervisor Teacher One")).toBeInTheDocument();
+  });
+
+  it("names a teaching مشرفة المنصة by her role (AF-065)", async () => {
+    previewReply = async () => ({ data: preview({ role: "platform_staff" }) });
+    renderModal();
+    expect(await screen.findByText("users.deleteTeacher.introPlatformStaff 2")).toBeInTheDocument();
+    expect(screen.getByText("users.deleteTeacher.titlePlatformStaff Teacher One")).toBeInTheDocument();
+    for (const [lang, name] of [
+      [ar, "مشرفة المنصة"],
+      [en, "platform staff member"],
+    ] as const) {
+      expect(lang.users.deleteTeacher.titlePlatformStaff).toContain(name);
+      expect(lang.users.deleteTeacher.introPlatformStaff).toContain("{{count}}");
+    }
   });
 });

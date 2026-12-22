@@ -9,7 +9,9 @@
 //! - Her list of أميرات (`?supervisor_id=`) and the facts of her home
 //!   (`assigned_teachers`, `teaching_course`).
 //! - The notices about an assigned أميرة come to her, once, and to no other
-//!   مشرفة المنصة; her staff powers over every halaqah stay.
+//!   مشرفة المنصة; her staff powers over every halaqah stay. The morning
+//!   e-mail about open sheets lists her أميرات and those with no مشرفة, and
+//!   never her own حلقات.
 //! - Role change: مشرفة الأميرات ↔ مشرفة المنصة keeps the أميرات; to أميرة or
 //!   طالبة they are handed over or released first.
 //! - Delete: every assignment that goes with the account leaves an audit row.
@@ -178,6 +180,98 @@ impl Fx {
             .await
             .unwrap()
     }
+
+    /// A series with one student whose حلقة was held two days ago and whose
+    /// sheet is still open; `name` is the name of the group.
+    async fn open_sheet(&self, course: Uuid, teacher: Uuid, name: &str) -> Uuid {
+        let room = self.series(course, teacher).await;
+        let student = self.user("student").await;
+        sqlx::query("UPDATE rooms SET name = $2 WHERE id = $1").bind(room).bind(name).execute(&self.pool).await.unwrap();
+        sqlx::query("INSERT INTO enrollments (room_id, student_id, status) VALUES ($1, $2, 'approved')")
+            .bind(room)
+            .bind(student)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        self.held(room, student, 2).await;
+        room
+    }
+
+    /// One more حلقة of `room`, `days` days ago, with an open sheet.
+    async fn held(&self, room: Uuid, student: Uuid, days: i32) {
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO sessions (room_id, scheduled_at, duration_minutes, status) \
+             VALUES ($1, NOW() + interval '1 hour', 60, 'scheduled') RETURNING id",
+        )
+        .bind(room)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO session_attendance (session_id, student_id, attended) VALUES ($1, $2, false) ON CONFLICT DO NOTHING")
+            .bind(id)
+            .bind(student)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE sessions SET scheduled_at = NOW() - make_interval(days => $2), status = 'completed' WHERE id = $1")
+            .bind(id)
+            .bind(days)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+    }
+
+    async fn verify_everyone(&self) {
+        sqlx::query("UPDATE users SET email_verified_at = NOW()").execute(&self.pool).await.unwrap();
+    }
+
+    /// The job with e-mail on.
+    async fn run_with_mail(&self, now: chrono::DateTime<Utc>) {
+        let mut cfg = self.cfg.clone();
+        cfg.notifications_enabled = true;
+        maqraa::notifications::course_jobs::run(&self.pool, &cfg, now).await.unwrap();
+    }
+
+    /// `(id, subject, text)` of her notice e-mails, oldest first.
+    async fn notice_mails(&self, who: Uuid) -> Vec<(Uuid, String, String)> {
+        sqlx::query_as(
+            "SELECT id, subject, body_text FROM notifications \
+             WHERE template_key = 'attendance_notice' AND recipient_user_id = $1 ORDER BY created_at, id",
+        )
+        .bind(who)
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    /// The names of the groups in her in-app notices, sorted.
+    async fn told_about(&self, who: Uuid) -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT payload->>'room_name' FROM in_app_notifications \
+             WHERE kind = 'attendance_notice' AND user_id = $1 ORDER BY 1",
+        )
+        .bind(who)
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    /// The e-mail that the claim of the (only) حلقة of `room` points at.
+    async fn notice_claim(&self, room: Uuid) -> Option<Uuid> {
+        sqlx::query_scalar(
+            "SELECT rc.notification_id FROM reminder_claims rc JOIN sessions s ON rc.claim_key = 'attendance_notice:' || s.id::text \
+             WHERE s.room_id = $1",
+        )
+        .bind(room)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+}
+
+/// Which of the groups `names` a text speaks of.
+fn mentions<'a>(text: &str, names: &[&'a str]) -> Vec<&'a str> {
+    names.iter().copied().filter(|n| text.contains(n)).collect()
 }
 
 fn code(r: &Reply) -> &str {
@@ -386,6 +480,123 @@ async fn t_notices_reach_her_once() {
         maqraa::notifications::course_jobs::run(&f.pool, &f.cfg, Utc::now()).await.unwrap();
     }
     assert_eq!(f.told("attendance_notice").await, vec![f.staff]);
+    f.finish().await;
+}
+
+/// E-mail on: a مشرفة المنصة who supervises is told about her assigned أميرة
+/// and, as staff, about one with no مشرفة, in one e-mail that morning. Her
+/// own حلقة is reported to the other admins, never to her, and each حلقة
+/// points at an e-mail that lists it.
+#[tokio::test]
+async fn t_one_notice_mail_with_both_her_groups() {
+    let Some(f) = Fx::new().await else { return };
+    let free = f.user("teacher").await;
+    f.assigned(f.teacher, f.staff).await;
+    f.verify_everyone().await;
+    let course = f.course(1).await;
+    let names = ["af065-assigned", "af065-free", "af065-own"];
+    let assigned = f.open_sheet(course, f.teacher, names[0]).await;
+    let unassigned = f.open_sheet(course, free, names[1]).await;
+    let own = f.open_sheet(course, f.staff, names[2]).await;
+    let now = Utc::now();
+    for _ in 0..2 {
+        f.run_with_mail(now).await;
+    }
+    let mut lists = Vec::new();
+    for (who, want) in [
+        (f.staff, vec![names[0], names[1]]),
+        (f.staff2, vec![names[1], names[2]]),
+        (f.admin, vec![names[1], names[2]]),
+    ] {
+        let mails = f.notice_mails(who).await;
+        assert_eq!(mails.len(), 1, "one e-mail a morning: {mails:?}");
+        assert!(mails[0].1.contains('٢'), "her own count: {}", mails[0].1);
+        assert_eq!(mentions(&mails[0].2, &names), want, "{}", mails[0].2);
+        assert_eq!(f.told_about(who).await, want);
+        lists.push((mails[0].0, want));
+    }
+    assert!(f.notice_mails(f.sup).await.is_empty());
+    for (room, name) in [(assigned, names[0]), (unassigned, names[1]), (own, names[2])] {
+        let mail = f.notice_claim(room).await.expect("linked");
+        assert!(lists.iter().any(|(id, l)| *id == mail && l.contains(&name)), "{name} points at an e-mail without it");
+    }
+
+    // The next day: new sheets, with yesterday's beneath; hers in no list of hers.
+    for room in [assigned, unassigned, own] {
+        let student: Uuid = sqlx::query_scalar("SELECT student_id FROM enrollments WHERE room_id = $1")
+            .bind(room)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+        f.held(room, student, 3).await;
+    }
+    f.run_with_mail(now + Duration::days(1)).await;
+    for (who, want) in [(f.staff, [2, 2, 0]), (f.staff2, [0, 2, 2]), (f.admin, [0, 2, 2])] {
+        let mails = f.notice_mails(who).await;
+        assert_eq!(mails.len(), 2);
+        let body = &mails[1].2;
+        assert_eq!(names.map(|n| body.matches(n).count()), want, "{body}");
+        let older = &body[body.find("أيام سابقة").expect("older heading")..];
+        assert_eq!(names.map(|n| older.matches(n).count()), want.map(|n| n / 2), "{body}");
+    }
+    f.finish().await;
+}
+
+/// The two groups fall due at different hours of one day (two مقررات): the
+/// earlier e-mail about her أميرة does not use up the one she gets as staff.
+#[tokio::test]
+async fn t_her_staff_notice_comes_later_the_same_day() {
+    let Some(f) = Fx::new().await else { return };
+    let free = f.user("teacher").await;
+    f.assigned(f.teacher, f.staff).await;
+    f.verify_everyone().await;
+    let names = ["af065-assigned", "af065-free"];
+    let (early, late) = (f.course(1).await, f.course(2).await);
+    f.open_sheet(early, f.teacher, names[0]).await;
+    let now = Utc::now();
+    f.run_with_mail(now).await;
+    // The second مقرر's sheets fall due after that run, the same day.
+    f.open_sheet(late, free, names[1]).await;
+    f.run_with_mail(now).await;
+    f.run_with_mail(now).await;
+    let mails = f.notice_mails(f.staff).await;
+    let got: Vec<_> = mails.iter().map(|m| mentions(&m.2, &names)).collect();
+    assert_eq!(got, vec![vec![names[0]], vec![names[1]]]);
+    for who in [f.staff2, f.admin] {
+        let mails = f.notice_mails(who).await;
+        let got: Vec<_> = mails.iter().map(|m| mentions(&m.2, &names)).collect();
+        assert_eq!(got, vec![vec![names[1]]]);
+    }
+    f.finish().await;
+}
+
+/// Her own open sheet went to the other admins in the morning; a sheet of an
+/// أميرة with no مشرفة that falls due later that day waits for tomorrow for
+/// all of them, so nobody misses it.
+#[tokio::test]
+async fn t_her_own_sheet_does_not_split_the_admins() {
+    let Some(f) = Fx::new().await else { return };
+    let free = f.user("teacher").await;
+    f.verify_everyone().await;
+    let names = ["af065-own", "af065-free"];
+    let course = f.course(1).await;
+    f.open_sheet(course, f.staff, names[0]).await;
+    let now = Utc::now();
+    f.run_with_mail(now).await;
+    assert!(f.notice_mails(f.staff).await.is_empty());
+    assert!(f.told_about(f.staff).await.is_empty());
+    f.open_sheet(course, free, names[1]).await;
+    f.run_with_mail(now).await;
+    f.run_with_mail(now + Duration::days(1)).await;
+    let mails = f.notice_mails(f.staff).await;
+    assert_eq!(mails.len(), 1);
+    assert_eq!(mentions(&mails[0].2, &names), vec![names[1]], "{}", mails[0].2);
+    for who in [f.staff2, f.admin] {
+        let mails = f.notice_mails(who).await;
+        assert_eq!(mails.len(), 2, "{mails:?}");
+        assert_eq!(mentions(&mails[0].2, &names), vec![names[0]]);
+        assert_eq!(mentions(&mails[1].2, &names), names.to_vec(), "with yesterday's beneath");
+    }
     f.finish().await;
 }
 

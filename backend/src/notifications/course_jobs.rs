@@ -22,7 +22,9 @@
 //!   day after the حلقة's date, if still open, the حلقة is reported once: one
 //!   e-mail a day per مشرفة listing every newly reported حلقة of her أميرات
 //!   with the older open ones beneath, and an in-app entry per حلقة. No
-//!   مشرفة, or a مشرفة's own حلقة: the admins.
+//!   مشرفة, or a مشرفة's own حلقة: the admins. AF-065: a مشرفة المنصة with
+//!   أميرات of her own gets both lists in one e-mail (two when they fall due
+//!   at different hours), and is never told about her own حلقات.
 //!
 //! - **Stale change requests (fix pass 2, finding 7):** a pending request
 //!   whose حلقة started or whose مقرر finished becomes `expired`.
@@ -51,7 +53,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use serde_json::json;
-use sqlx::{PgConnection, PgPool};
+use sqlx::{Connection, PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::attendance::{self, rules};
@@ -716,6 +718,16 @@ pub enum NoticeTarget {
     Admins,
 }
 
+impl NoticeTarget {
+    /// The end of the claim key of the day's e-mail.
+    fn key(&self) -> &'static str {
+        match self {
+            NoticeTarget::Supervisor(_) => "supervisor",
+            NoticeTarget::Admins => "admins",
+        }
+    }
+}
+
 pub fn notice_target(teacher_is_supervisor: bool, supervisor_id: Option<Uuid>) -> NoticeTarget {
     match (teacher_is_supervisor, supervisor_id) {
         (false, Some(s)) => NoticeTarget::Supervisor(s),
@@ -782,6 +794,27 @@ fn by_target(rows: Vec<OpenRow>) -> BTreeMap<NoticeTarget, Vec<OpenRow>> {
     out
 }
 
+/// A حلقة is never reported to the أميرة who holds it (AF-065: a مشرفة المنصة
+/// is one of the admins her own حلقات are reported to; the others hear of it).
+fn hears_of(p: &Recipient, r: &OpenRow) -> bool {
+    p.id != r.teacher_id
+}
+
+/// Somebody has an address to tell about `r`, but all of them had today's
+/// e-mail of the group before this run (`claimed`: those who had not).
+fn waits_for_tomorrow(verified: &[&Recipient], claimed: &[(&Recipient, String)], r: &OpenRow) -> bool {
+    verified.iter().any(|p| hears_of(p, r)) && !claimed.iter().any(|(p, _)| hears_of(p, r))
+}
+
+/// One person's notice e-mail of this run, over every group she is told
+/// about: her claims of the day, the newly reported حلقات, the older ones.
+struct Digest<'a> {
+    person: &'a Recipient,
+    keys: Vec<String>,
+    new: Vec<&'a OpenRow>,
+    older: Vec<&'a OpenRow>,
+}
+
 async fn supervisor_notices(
     pool: &PgPool,
     config: &AppConfig,
@@ -804,82 +837,123 @@ async fn supervisor_notices(
         return Ok(());
     }
     // The ones reported on earlier days and still open, listed beneath.
-    let mut older = if email_on {
+    let older = if email_on {
         by_target(open_rows(pool, now, &format!("{NOTICE_DUE_SQL} AND {NOTICE_CLAIMED_SQL}"), cap).await?)
     } else {
         BTreeMap::new()
     };
+    let mut groups = Vec::new();
     for (target, items) in by_target(rows) {
-        let people = recipients(pool, target).await?;
-        // In-app: one entry per حلقة and recipient, whatever e-mail does.
-        let mut conn = pool.acquire().await?;
-        for r in &items {
+        groups.push((target, recipients(pool, target).await?, items));
+    }
+    // In-app: one entry per حلقة and recipient, whatever e-mail does.
+    let mut conn = pool.acquire().await?;
+    for (_, people, items) in &groups {
+        for r in items {
             let key = format!("attendance_notice:{}", r.session_id);
-            for p in &people {
+            for p in people.iter().filter(|p| hears_of(p, r)) {
                 if in_app::notify(&mut conn, p.id, in_app::KIND_ATTENDANCE_NOTICE, session_payload(r), Some(&key), now).await? {
                     counts.notice_in_app += 1;
                 }
             }
         }
-        drop(conn);
-        if !email_on {
-            continue;
-        }
-        let tz = parse_tz(&items[0].timezone);
-        let today = now.with_timezone(&tz).date_naive();
+    }
+    drop(conn);
+    if !email_on {
+        return Ok(());
+    }
+
+    // The claims, group by group: one e-mail a day per person and group. A
+    // مشرفة المنصة with أميرات of her own is in two groups (AF-065), and they
+    // may fall due at different hours of the day, so neither uses up the
+    // other's claim.
+    let mut tx = pool.begin().await?;
+    let mut digests: Vec<Digest> = Vec::new();
+    let mut reported: Vec<(&Vec<Recipient>, &OpenRow)> = Vec::new();
+    for (target, people, items) in &groups {
+        let today = now.with_timezone(&parse_tz(&items[0].timezone)).date_naive();
         let verified: Vec<&Recipient> = people.iter().filter(|p| p.verified).collect();
-        let mut tx = pool.begin().await?;
-        let mut mailed = Vec::new();
+        // A savepoint: a group with nothing to report leaves no claim.
+        let mut group_tx = tx.begin().await?;
+        let mut claimed = Vec::new();
         for p in &verified {
-            let key = format!("attendance_notice_digest:{}:{today}", p.id);
-            if claim(&mut tx, &key, "attendance_notice_digest", None, Some(p.id), Some(today), now).await? {
-                mailed.push((*p, key));
+            let key = format!("attendance_notice_digest:{}:{today}:{}", p.id, target.key());
+            if claim(&mut group_tx, &key, "attendance_notice_digest", None, Some(p.id), Some(today), now).await? {
+                claimed.push((*p, key));
             }
         }
-        if !verified.is_empty() && mailed.is_empty() {
-            // Today's e-mail went already: these are reported tomorrow.
-            tx.rollback().await?;
-            continue;
-        }
         let mut new = Vec::new();
-        let mut new_keys = Vec::new();
-        for r in &items {
+        for r in items {
+            // Today's e-mail went already: this one is reported tomorrow.
+            // Nobody can be e-mailed (no verified address): the claim says
+            // the حلقة was reported (in-app), so it is not picked again.
+            if waits_for_tomorrow(&verified, &claimed, r) {
+                continue;
+            }
             let key = format!("attendance_notice:{}", r.session_id);
-            if claim(&mut tx, &key, "attendance_notice", Some(r.session_id), None, None, now).await? {
+            if claim(&mut group_tx, &key, "attendance_notice", Some(r.session_id), None, None, now).await? {
                 new.push(r);
-                new_keys.push(key);
             }
         }
         if new.is_empty() {
-            tx.rollback().await?;
+            group_tx.rollback().await?;
             continue;
         }
-        // Nobody can be e-mailed (no verified address): the claim says the
-        // حلقة was reported (in-app), so it is not picked again.
-        let older_items = older.remove(&target).unwrap_or_default();
-        let mut first_id = None;
-        for (p, key) in &mailed {
-            let locale = p.preferred_language.as_str();
-            let mut lines: Vec<String> = new.iter().map(|r| notice_line(locale, r)).collect();
-            if !older_items.is_empty() {
-                lines.push(older_heading(locale).to_string());
-                lines.extend(older_items.iter().map(|r| notice_line(locale, r)));
-            }
-            let vars = TemplateVars::new()
-                .with("name", p.name.clone())
-                .with("count", format_count(new.len(), locale))
-                .with("app_url", format!("{}/attendance/open", base_url(config)))
-                .with_list_lines(lines);
-            let id = enqueue_in_tx_returning_id(&mut tx, config, "attendance_notice", locale, &p.email, Some(p.id), vars, None)
-                .await?;
-            link_claim(&mut tx, key, id).await?;
-            first_id = first_id.or(id);
-            counts.notice_mails += 1;
+        group_tx.commit().await?;
+        let older_items = older.get(target).map(Vec::as_slice).unwrap_or_default();
+        for (p, key) in claimed {
+            let at = digests.iter().position(|d| d.person.id == p.id).unwrap_or_else(|| {
+                digests.push(Digest { person: p, keys: Vec::new(), new: Vec::new(), older: Vec::new() });
+                digests.len() - 1
+            });
+            let d = &mut digests[at];
+            d.keys.push(key);
+            d.new.extend(new.iter().copied().filter(|r| hears_of(p, r)));
+            d.older.extend(older_items.iter().filter(|r| hears_of(p, r)));
         }
-        // "Told" on the sheet is read from this e-mail (finding 1).
-        link_claims(&mut tx, &new_keys, first_id).await?;
-        tx.commit().await?;
+        reported.extend(new.into_iter().map(|r| (people, r)));
     }
+
+    // One e-mail per person, with the lists of all her groups.
+    let mut mails: BTreeMap<Uuid, Uuid> = BTreeMap::new();
+    for d in &digests {
+        // Only her own حلقات were new: no e-mail, but her day's claim stays,
+        // so the group's next e-mail is tomorrow for all of them.
+        if d.new.is_empty() {
+            continue;
+        }
+        let p = d.person;
+        let locale = p.preferred_language.as_str();
+        let mut lines: Vec<String> = d.new.iter().map(|r| notice_line(locale, r)).collect();
+        if !d.older.is_empty() {
+            lines.push(older_heading(locale).to_string());
+            lines.extend(d.older.iter().map(|r| notice_line(locale, r)));
+        }
+        let vars = TemplateVars::new()
+            .with("name", p.name.clone())
+            .with("count", format_count(d.new.len(), locale))
+            .with("app_url", format!("{}/attendance/open", base_url(config)))
+            .with_list_lines(lines);
+        let id = enqueue_in_tx_returning_id(&mut tx, config, "attendance_notice", locale, &p.email, Some(p.id), vars, None)
+            .await?;
+        link_claims(&mut tx, &d.keys, id).await?;
+        if let Some(id) = id {
+            mails.insert(p.id, id);
+        }
+        counts.notice_mails += 1;
+    }
+    // "Told" on the sheet is read from the first e-mail that lists the حلقة
+    // (finding 1).
+    let mut listed_in: BTreeMap<Uuid, Vec<String>> = BTreeMap::new();
+    for (people, r) in reported {
+        if let Some(id) = people.iter().filter(|p| hears_of(p, r)).find_map(|p| mails.get(&p.id)) {
+            listed_in.entry(*id).or_default().push(format!("attendance_notice:{}", r.session_id));
+        }
+    }
+    for (id, keys) in listed_in {
+        link_claims(&mut tx, &keys, Some(id)).await?;
+    }
+    tx.commit().await?;
     Ok(())
 }
 
