@@ -182,10 +182,12 @@ pub async fn my_guidance(
 
     // The مقرر in focus (4.2): a student's seat, else the first open one in
     // registration; a teaching role's series, else the first in preparing;
-    // anyone else the first open one (`courses::current_course`).
+    // anyone else the first open one (`courses::current_course`). AF-065
+    // phase 1: a مشرفة المنصة who teaches keeps the staff focus, so her
+    // «ابدئي من هنا» card does not change (the platform facts are hers).
     let focus = if student.is_some() {
         focus_course(&open, now, seat_course, Some(CourseState::Registration))
-    } else if teaching.is_some() {
+    } else if teaching.is_some() && platform.is_none() {
         focus_course(&open, now, series_course, Some(CourseState::Preparing))
     } else {
         focus_course(&open, now, None, None)

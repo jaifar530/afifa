@@ -221,7 +221,8 @@ pub async fn candidates(
     conn: &mut PgConnection,
     except: Uuid,
 ) -> Result<Vec<Candidate>, sqlx::Error> {
-    let roles: Vec<&'static str> = [Role::Teacher, Role::Supervisor]
+    // AF-065 phase 1: a مشرفة المنصة teaches too, so she may take the حلقات.
+    let roles: Vec<&'static str> = Role::ALL
         .into_iter()
         .filter(|r| authz::is_teaching_role(*r))
         .map(|r| r.key())

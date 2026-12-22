@@ -569,7 +569,8 @@ async fn t_empty_platform_groups_per_role() {
     let student = f.user("student").await;
     for (who, id, want) in [
         ("admin", admin, [false, false, true, true]),
-        ("platform_staff", staff, [false, false, true, true]),
+        // AF-065 phase 1: she may teach, so she gets the teaching facts too.
+        ("platform_staff", staff, [false, true, true, true]),
         ("supervisor", sup, [false, true, true, false]),
         ("teacher", teacher, [false, true, false, false]),
         ("student", student, [true, false, false, false]),
@@ -1066,6 +1067,7 @@ async fn t_platform_counts_and_help_videos() {
 async fn t_focus_course_with_several_open() {
     let Some(f) = Fx::new().await else { return };
     let admin = f.user("admin").await;
+    let staff_teaches = f.user("platform_staff").await;
     let sup = f.user("supervisor").await;
     let t_none = f.user("teacher").await;
     let t_r = f.user("teacher").await;
@@ -1082,6 +1084,8 @@ async fn t_focus_course_with_several_open() {
     f.series(r, t_ru, "confirmed", None).await;
     let room_p = f.series(p, t_ru, "confirmed", None).await;
     let room_u = f.series(u, t_ru, "confirmed", None).await;
+    // AF-065 phase 1: a مشرفة المنصة with a series of her own in R.
+    f.series(r, staff_teaches, "confirmed", None).await;
     // t_none's only series is inactive: she has none for the focus rule.
     let gone = f.series(r, t_none, "confirmed", None).await;
     sqlx::query("UPDATE rooms SET is_active = false WHERE id = $1").bind(gone).execute(&f.pool).await.unwrap();
@@ -1089,6 +1093,7 @@ async fn t_focus_course_with_several_open() {
     f.seat(room_u, st_u, "pending").await;
     for (who, id, want) in [
         ("admin: the first open one", admin, u),
+        ("مشرفة المنصة who teaches in R: still the first open one", staff_teaches, u),
         ("مشرفة without a series: the first in preparing", sup, p),
         ("أميرة without an active series: the first in preparing", t_none, p),
         ("أميرة with a draft series in R", t_r, r),

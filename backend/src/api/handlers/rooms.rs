@@ -204,6 +204,9 @@ pub struct ListRoomsQuery {
     pub is_public: Option<bool>,
     /// AF-046: only the series of this مقرر.
     pub course_id: Option<Uuid>,
+    /// AF-065: `true` = only the halaqat she teaches herself (her «حلقاتي»
+    /// and the instant start; staff otherwise see every halaqah).
+    pub mine: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -423,6 +426,12 @@ fn push_room_list_filters(
     if let Some(course_id) = params.course_id {
         qb.push(" AND r.course_id = ");
         qb.push_bind(course_id);
+    }
+
+    // AF-065: the halaqat she teaches herself.
+    if params.mine == Some(true) {
+        qb.push(" AND r.teacher_id = ");
+        qb.push_bind(auth.id);
     }
 
     if let Some(ref ht) = params.halaqah_type {

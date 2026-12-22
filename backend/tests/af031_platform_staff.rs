@@ -692,10 +692,9 @@ async fn t_invitation_and_sign_in() {
 }
 
 /// The super admin moves accounts with attachments into platform staff: the
-/// guards of every role change hold (a حلقة taught, teachers supervised,
-/// active enrolments: 409 until handled; a supervised أميرة leaves her
-/// supervision row), so a مشرفة منصة never keeps teaching or learning
-/// records. A taken address is a 409 on invitation and creation; the account
+/// guards of every role change hold (teachers supervised, active enrolments:
+/// 409 until handled; a supervised أميرة leaves her supervision row). A حلقة
+/// taught stays hers: AF-065 phase 1, a مشرفة منصة teaches her own. A taken address is a 409 on invitation and creation; the account
 /// behind it is neither changed nor mailed.
 #[tokio::test]
 async fn t_role_change_into_platform_staff() {
@@ -725,8 +724,14 @@ async fn t_role_change_into_platform_staff() {
     for id in [teaching, teaching_sup] {
         let (uri, body) = to_staff(id, json!({}));
         let r = f.put(a, &uri, body).await;
-        assert_eq!((r.status, code(&r)), (StatusCode::CONFLICT, "teacher_has_rooms"), "{}", r.text);
-        assert_ne!(f.role_of(id).await, "platform_staff");
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+        assert_eq!(f.role_of(id).await, "platform_staff");
+        let rooms: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM rooms WHERE teacher_id = $1")
+            .bind(id)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+        assert_eq!(rooms, 1, "she keeps her halaqah");
     }
 
     let sup = f.user("supervisor").await;

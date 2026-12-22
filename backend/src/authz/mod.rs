@@ -981,12 +981,16 @@ pub fn profile_rules_apply(role: Role) -> bool {
 /// The role teaches halaqat (study 6.4 "teaching roles", decision D3: a
 /// supervisor may teach): qiraat taught on the profile, the session guide
 /// e-mail, the admin's teacher picker. SQL uses [`TEACHING_ROLES_SQL`].
+///
+/// AF-065 phase 1 (owner, 2026-12-22): a مشرفة المنصة may also be the
+/// teacher of her own حلقات. She keeps her one role and her relation `Admin`
+/// to every halaqah (all her staff powers); in a halaqah she teaches, the
+/// live room makes her its teacher ([`scope::RoomAccess::live_media_role`]).
+/// The super admin stays out: the owner's account does not teach.
 pub fn is_teaching_role(role: Role) -> bool {
     match role {
-        Role::Teacher | Role::Supervisor => true,
-        // AF-031: platform staff run or listen to any حلقة through scope, as
-        // the admin does; they are not offered in the teacher picker.
-        Role::Admin | Role::PlatformStaff | Role::Student => false,
+        Role::Teacher | Role::Supervisor | Role::PlatformStaff => true,
+        Role::Admin | Role::Student => false,
     }
 }
 
@@ -1012,8 +1016,9 @@ pub fn university_email_applies(role: Role) -> bool {
     }
 }
 
-/// `users.role` values that teach, for SQL: `role IN {TEACHING_ROLES_SQL}`.
-pub const TEACHING_ROLES_SQL: &str = "('teacher', 'supervisor')";
+/// `users.role` values that teach, for SQL: `role IN {TEACHING_ROLES_SQL}`
+/// (tested against [`is_teaching_role`]).
+pub const TEACHING_ROLES_SQL: &str = "('teacher', 'supervisor', 'platform_staff')";
 
 /// AF-031 (plan 3.4, P11): the operational notices of "the admins" (the
 /// daily sign-ups digest, change requests and attendance notices with no
@@ -1546,6 +1551,10 @@ mod tests {
                 "{r:?}"
             );
         }
+        // AF-065 phase 1: platform staff teach their own حلقات; the super
+        // admin and students never teach.
+        let teaching: Vec<Role> = Role::ALL.into_iter().filter(|r| is_teaching_role(*r)).collect();
+        assert_eq!(teaching, vec![Role::PlatformStaff, Role::Supervisor, Role::Teacher]);
         assert!(profile_rules_apply(Role::Supervisor));
         // AF-031 (P15): platform staff follow the profile rules; the admin
         // alone is exempt.

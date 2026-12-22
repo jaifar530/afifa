@@ -426,17 +426,19 @@ impl RoomAccess {
         }
     }
 
-    /// LiveKit media grants and the Meet join, as before phase 1: the admin
-    /// always listens (also in her own instant halaqah), the halaqah's teacher
-    /// teaches, a supervisor listens to her teacher's session (phase 5), and
-    /// any account with an approved enrolment gets the student grant. Differs
-    /// from [`Self::live_ws_role`] only in cases the API no longer creates
-    /// (an admin's own halaqah; a teacher with an enrolment).
+    /// LiveKit media grants and the Meet join: the halaqah's teacher teaches,
+    /// whoever she is (AF-065 phase 1: a مشرفة المنصة, or the admin, in a
+    /// halaqah of her own gets the teacher's microphone and screen, as the
+    /// session channel already says); the admin and platform staff listen
+    /// everywhere else, a supervisor listens to her teacher's session (phase
+    /// 5), and any account with an approved enrolment gets the student grant.
+    /// Differs from [`Self::live_ws_role`] only for a teacher with an
+    /// enrolment, which the API no longer creates.
     pub fn live_media_role(&self, actor: Actor) -> Option<LiveRole> {
-        if self.relation == RoomRelation::Admin || self.may(Permission::LiveObserve) {
-            Some(LiveRole::Observer)
-        } else if actor.id == self.teacher_id {
+        if actor.id == self.teacher_id {
             Some(LiveRole::Teacher)
+        } else if self.relation == RoomRelation::Admin || self.may(Permission::LiveObserve) {
+            Some(LiveRole::Observer)
         } else if self.own_enrollment == Some(EnrollmentStatus::Approved) {
             Some(LiveRole::Student)
         } else {
@@ -1140,6 +1142,34 @@ mod tests {
         assert_eq!(qb.sql(), "TRUE");
     }
 
+    /// AF-065 phase 1: a مشرفة المنصة who teaches a halaqah of her own is its
+    /// teacher in the live room (session channel and media grants alike),
+    /// and keeps her relation `Admin` there, so every staff power stays. On
+    /// any other halaqah she listens, as before.
+    #[test]
+    fn platform_staff_teaches_her_own_halaqah() {
+        let staff = actor(Role::PlatformStaff);
+        let own = RoomAccess::new(staff, OWNER, false, true, None, false);
+        assert_eq!(own.relation, RoomRelation::Admin, "her staff powers stay");
+        assert_eq!(own.live_ws_role(staff), Some(LiveRole::Teacher));
+        assert_eq!(own.live_media_role(staff), Some(LiveRole::Teacher));
+        for p in [
+            Permission::AttendanceEdit,
+            Permission::RecordsWrite,
+            Permission::SessionRun,
+            Permission::SessionInstant,
+            Permission::CertificatesIssue,
+        ] {
+            assert_eq!(own.check(p), Ok(()), "{p:?} in her own halaqah");
+        }
+        let other = RoomAccess::new(staff, OTHER, false, true, None, false);
+        assert_eq!(other.live_ws_role(staff), Some(LiveRole::Observer));
+        assert_eq!(other.live_media_role(staff), Some(LiveRole::Observer));
+        // A public halaqah of another teacher: still a listener.
+        let public = RoomAccess::new(staff, OTHER, true, true, None, false);
+        assert_eq!(public.live_media_role(staff), Some(LiveRole::Observer));
+    }
+
     /// `ScopeAll` (what the website sees) is exactly the `Admin` relation.
     #[test]
     fn scope_all_is_the_admin_relation() {
@@ -1412,7 +1442,10 @@ mod tests {
         let theirs = RoomAccess::new(sup, OTHER, false, true, None, true);
         assert_eq!(theirs.live_ws_role(sup), Some(LiveRole::Observer));
         assert_eq!(theirs.live_media_role(sup), Some(LiveRole::Observer));
-        assert_eq!(media(Role::Admin, OWNER, None), Some(LiveRole::Observer));
+        // AF-065 phase 1: the halaqah's own teacher teaches in the media
+        // room too, the admin included (her own instant halaqah).
+        assert_eq!(media(Role::Admin, OWNER, None), Some(LiveRole::Teacher));
+        assert_eq!(media(Role::Admin, OTHER, None), Some(LiveRole::Observer));
         assert_eq!(media(Role::Teacher, OWNER, None), Some(LiveRole::Teacher));
         assert_eq!(
             media(Role::Teacher, OTHER, Some(Approved)),

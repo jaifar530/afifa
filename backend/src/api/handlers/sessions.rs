@@ -441,9 +441,19 @@ pub async fn list_for_room(
     Ok(Json(rows))
 }
 
+/// `GET /api/sessions/upcoming` query.
+#[derive(Deserialize, Default)]
+pub struct UpcomingQuery {
+    /// AF-065: `true` = only the حلقات of the halaqat she teaches herself
+    /// (the «حلقاتي» block of a مشرفة المنصة, who otherwise sees every one).
+    #[serde(default)]
+    pub mine: Option<bool>,
+}
+
 pub async fn upcoming(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
+    Query(q): Query<UpcomingQuery>,
 ) -> Result<Json<Vec<SessionPublic>>, StatusCode> {
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
@@ -452,10 +462,17 @@ pub async fn upcoming(
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE s.status::text = 'scheduled' \
-         AND s.scheduled_at > NOW() \
          AND r.is_active = true",
     );
     authz::push_room_scope(&mut qb, auth.actor(), "r");
+    if q.mine == Some(true) {
+        // Hers to start: a حلقة stays here until its scheduled end, so the
+        // start button does not vanish the minute it is due.
+        qb.push(" AND s.scheduled_at + make_interval(mins => s.duration_minutes) > NOW() AND r.teacher_id = ");
+        qb.push_bind(auth.id);
+    } else {
+        qb.push(" AND s.scheduled_at > NOW()");
+    }
     qb.push(" ORDER BY s.scheduled_at ASC LIMIT 5");
     let mut rows = qb
         .build_query_as::<SessionPublic>()
@@ -1733,7 +1750,11 @@ pub async fn create_instant_session(
                 halaqah_created = true;
                 new_id
             }
-            [only] => *only,
+            [only] => {
+                // AF-065: as for a named halaqah, never inside a course series.
+                course_guard(&state, auth.actor(), *only, crate::courses::SessionChange::Create).await?;
+                *only
+            }
             _ => {
                 let _ = tx.rollback().await;
                 return Err(json_err(StatusCode::BAD_REQUEST, "room_required"));

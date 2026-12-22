@@ -392,6 +392,42 @@ async fn t02_admin_and_staff_ignore_the_switches() {
     .await;
 }
 
+/// AF-065 phase 1. A مشرفة المنصة issues and hands over in a halaqah she teaches herself, as in
+/// any other; the certificate names her as its teacher.
+#[tokio::test]
+async fn t02b_staff_issues_in_her_own_halaqah() {
+    let Some(f) = Fx::new().await else { return };
+    let t = f.published_template(false).await;
+    let (staff_id, bearer) = staff(&f).await;
+    let own: Uuid = sqlx::query_scalar(
+        "INSERT INTO rooms (id, name, teacher_id, max_students, is_active) \
+             VALUES (gen_random_uuid(), 'af065', $1, 20, true) RETURNING id",
+    )
+    .bind(staff_id)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO enrollments (room_id, student_id, status) VALUES ($1, $2, 'approved')")
+        .bind(own)
+        .bind(f.id(St1))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    with_switches(&f.pool, &[], async {
+        let r = as_bearer(
+            &f,
+            &bearer,
+            Method::POST,
+            "/api/certificates",
+            Some(body(t, Some(own), &[f.id(St1)], json!({ "release": true }))),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+        assert_eq!(r.json[0]["released_by"], json!(staff_id));
+    })
+    .await;
+}
+
 // ---------------------------------------------------------------------------------------------
 // 3, 4: before the hand-over the student sees nothing
 // ---------------------------------------------------------------------------------------------
