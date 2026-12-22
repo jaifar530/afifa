@@ -84,6 +84,7 @@ def slots():
     meta_path = os.path.join(lib.STATE, "snapshots", "running.json")
     if not os.path.exists(meta_path): print("slots: no running snapshot yet"); return
     series = json.load(open(meta_path, encoding="utf-8"))["series"]
+    moved = 0
     for g, sk in SETS["groups"].items():
         room = series[sk]
         busy = lib.sql(f"""select count(*) from sessions where room_id = '{room}' and (status::text = 'in_progress' or
@@ -102,8 +103,10 @@ def slots():
         at = lib.sql(f"""update sessions set scheduled_at = date_trunc('hour', now())
                    + make_interval(mins => (ceil(extract(minute from now()) / 15) * 15)::int)
                  where id = '{sid}' returning to_char(scheduled_at at time zone 'Asia/Muscat', 'YYYY-MM-DD HH24:MI')""", fetch=True)
-        with open(mark, "w") as f: f.write(sid)
+        with open(mark, "w") as f: f.write(sid); moved += 1
         print(f"slots: {g} ({sk}) حلقة {sid} now at {at[0][0] if at else '?'} Muscat")
+    if not moved:
+        print(dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "slots: every practice group has a حلقة ready")
 
 
 if __name__ == "__main__":
