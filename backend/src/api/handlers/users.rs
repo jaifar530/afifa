@@ -68,8 +68,11 @@ pub(crate) fn user_public_columns() -> String {
     format!(
         "id, name, email, role::text AS role, created_at, gender, country_code, \
          first_name, second_name, third_name, tribe_name, {} AS full_name, \
-         (last_seen_at IS NULL) AS never_signed_in",
-        crate::name_parts::sql_full_name("")
+         (last_seen_at IS NULL) AS never_signed_in, \
+         {teaches} AS teaches, {supervises} AS supervises",
+        crate::name_parts::sql_full_name(""),
+        teaches = authz::TEACHES_SQL,
+        supervises = authz::SUPERVISES_SQL,
     )
 }
 
@@ -154,8 +157,9 @@ pub struct ChangeRoleRequest {
     /// has_enrollments`). One account has one role.
     #[serde(default)]
     pub drop_enrollments: bool,
-    /// A supervisor who still has teachers stops being one only with this
-    /// (her teachers move to that supervisor) or `unassign` (otherwise `409
+    /// One who still has teachers assigned moves to a role that does not
+    /// supervise only with this (they move to that مشرفة الأميرات or مشرفة
+    /// المنصة) or `unassign` (otherwise `409
     /// supervisor_has_teachers` with `count`).
     #[serde(default)]
     pub reassign_to: Option<Uuid>,
@@ -485,10 +489,10 @@ enum RoleChangePlan {
     },
 }
 
-/// The teachers of a supervisor who stops being one (AF-019 phase 4).
+/// The teachers of one who stops supervising (AF-019 phase 4).
 #[derive(Debug, PartialEq, Eq)]
 enum TeachersPlan {
-    /// She is not a supervisor, or she has no teachers.
+    /// She has no teachers, or her new role keeps them.
     Nothing,
     /// Her `count` teachers move to this supervisor.
     Reassign { to: Uuid, count: i64 },
@@ -511,9 +515,12 @@ enum TeachersPlan {
 /// - a teacher (or a supervisor who teaches) who still has halaqat does not
 ///   become a student (`409 teacher_has_rooms`: the admin moves or removes
 ///   them first); teacher → supervisor keeps her halaqat;
-/// - a supervisor who still has teachers stops being one only with
-///   `reassign_to` (another supervisor) or `unassign` (`409
-///   supervisor_has_teachers` with `count`; `400 invalid_reassign`);
+/// - one who still has teachers assigned to her takes a role that does not
+///   supervise ([`authz::is_supervising_role`]) only with `reassign_to`
+///   (another مشرفة الأميرات or مشرفة المنصة) or `unassign` (`409
+///   supervisor_has_teachers` with `count`; `400 invalid_reassign`). AF-065
+///   phase 2: between مشرفة الأميرات and مشرفة المنصة she keeps them unless
+///   one of the two options is given;
 /// - a student with pending or approved enrolments becomes staff only
 ///   with `drop_enrollments: true` (`409 has_enrollments`).
 #[allow(clippy::too_many_arguments)]
@@ -544,7 +551,8 @@ async fn check_role_change(
         }
     }
     let mut teachers = TeachersPlan::Nothing;
-    if from == Role::Supervisor {
+    let keeps_teachers = authz::is_supervising_role(to) && reassign_to.is_none() && !unassign;
+    if authz::is_supervising_role(from) && !keeps_teachers {
         // Her teachers' rows are locked with her own (the target row is
         // already locked by the caller).
         let count: i64 = sqlx::query_scalar(
@@ -564,7 +572,9 @@ async fn check_role_change(
                     .fetch_optional(&mut *conn)
                     .await
                     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-                    if to_sup == target || role.as_deref().and_then(Role::parse) != Some(Role::Supervisor) {
+                    let supervises =
+                        role.as_deref().and_then(Role::parse).is_some_and(authz::is_supervising_role);
+                    if to_sup == target || !supervises {
                         return Err(CodedError::new(StatusCode::BAD_REQUEST, "invalid_reassign"));
                     }
                     TeachersPlan::Reassign { to: to_sup, count }
@@ -1029,6 +1039,11 @@ pub async fn delete_user(
     crate::google::sync::queue_revocation_for_user(&mut tx, id).await?;
     crate::google::sync::enqueue_user_rooms_attendees_sync(&mut *tx, id, crate::google::SendUpdates::All)
         .await?;
+    // AF-065 phase 2: the assignments go with the account (`ON DELETE
+    // CASCADE`), so each one is ended here first, with its audit row: hers as
+    // a أميرة, and those of the أميرات she follows (left with no مشرفة).
+    supervision::remove_teacher(&mut tx, &auth, ip, id, &target_email).await?;
+    let teachers_unassigned = supervision::move_all(&mut tx, &auth, ip, id, None).await?;
     // AF-062: the moved rooms' events are made again in the new أميرة's
     // calendar (a no-op without her Google connection).
     if let Some((_, m)) = &moved {
@@ -1041,6 +1056,9 @@ pub async fn delete_user(
         .execute(&mut *tx)
         .await?;
     let mut details = serde_json::json!({ "role": target_role });
+    if teachers_unassigned > 0 {
+        details["teachers_unassigned"] = teachers_unassigned.into();
+    }
     if let Some((to, m)) = &moved {
         details["rooms_moved_to"] = to.to_string().into();
         details["rooms_moved"] = serde_json::json!(m

@@ -692,9 +692,9 @@ async fn t_invitation_and_sign_in() {
 }
 
 /// The super admin moves accounts with attachments into platform staff: the
-/// guards of every role change hold (teachers supervised, active enrolments:
-/// 409 until handled; a supervised أميرة leaves her supervision row). A حلقة
-/// taught stays hers: AF-065 phase 1, a مشرفة منصة teaches her own. A taken address is a 409 on invitation and creation; the account
+/// guards of every role change hold (active enrolments: 409 until handled; a
+/// supervised أميرة leaves her supervision row). What she teaches and the
+/// أميرات assigned to her stay hers (AF-065 phases 1 and 2). A taken address is a 409 on invitation and creation; the account
 /// behind it is neither changed nor mailed.
 #[tokio::test]
 async fn t_role_change_into_platform_staff() {
@@ -737,12 +737,22 @@ async fn t_role_change_into_platform_staff() {
     let sup = f.user("supervisor").await;
     let her_teacher = f.user("teacher").await;
     supervise(her_teacher, sup).await;
-    let (uri, body) = to_staff(sup, json!({}));
-    let r = f.put(a, &uri, body).await;
-    assert_eq!((r.status, code(&r)), (StatusCode::CONFLICT, "supervisor_has_teachers"), "{}", r.text);
     let (uri, body) = to_staff(sup, json!({ "unassign": true }));
     let r = f.put(a, &uri, body).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    // AF-065 phase 2: with no option she keeps the أميرات assigned to her.
+    let keeps = f.user("supervisor").await;
+    supervise(her_teacher, keeps).await;
+    let (uri, body) = to_staff(keeps, json!({}));
+    let r = f.put(a, &uri, body).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let kept: Option<Uuid> =
+        sqlx::query_scalar("SELECT supervisor_id FROM teacher_supervision WHERE teacher_id = $1")
+            .bind(her_teacher)
+            .fetch_optional(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(kept, Some(keeps));
 
     let supervised = f.user("teacher").await;
     supervise(supervised, f.user("supervisor").await).await;

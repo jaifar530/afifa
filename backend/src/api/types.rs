@@ -90,6 +90,10 @@ pub struct UserPublic {
     /// AF-019 phase 2: the account has never signed in (`last_seen_at` is
     /// empty): staff invited by the admin until their first Google sign-in.
     pub never_signed_in: bool,
+    /// AF-065 phase 2, the badges of the users page: she teaches an active
+    /// halaqah; أميرات are assigned to her. Facts, whatever her role.
+    pub teaches: bool,
+    pub supervises: bool,
 }
 
 #[derive(Serialize)]
@@ -120,6 +124,9 @@ pub struct UserAdminDetail {
     /// for the other roles.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supervisor: Option<Option<crate::api::handlers::supervision::SupervisorRef>>,
+    /// AF-065 phase 2: as [`UserPublic::teaches`] and `supervises`.
+    pub teaches: bool,
+    pub supervises: bool,
     /// AF-024: the university e-mail check, for the admin's user page.
     pub university_email_status: UniversityEmailAdminView,
 }

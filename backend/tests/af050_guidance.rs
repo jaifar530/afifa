@@ -38,7 +38,7 @@ const PW: &str = "long-enough-password";
 
 // ------------------------------------------------------------------ the contract
 
-const TOP: [&str; 9] = [
+const TOP: [&str; 10] = [
     "now",
     "open_courses",
     "series_approval",
@@ -46,6 +46,7 @@ const TOP: [&str; 9] = [
     "course",
     "student",
     "teaching",
+    "teaching_course",
     "scope",
     "platform",
 ];
@@ -79,13 +80,14 @@ const TEACHING: [&str; 14] = [
     "recitations",
     "change_requests",
 ];
-const SCOPE: [&str; 12] = [
+const SCOPE: [&str; 13] = [
     "teachers_with_series",
     "series_offered",
     "series_pending",
     "course_sessions_held",
     "ever_series",
     "teachers",
+    "assigned_teachers",
     "rooms",
     "students",
     "sessions",
@@ -1105,6 +1107,12 @@ async fn t_focus_course_with_several_open() {
         let v = f.facts(id).await;
         expect(who, &v, &[("/open_courses", 3)]);
         assert_eq!(s(&v, "/course/id"), want.to_string(), "{who}: {v}");
+        // AF-065 phase 2: the مقرر of her own groups, for the steps in «حلقاتي».
+        if id == staff_teaches {
+            assert_eq!(s(&v, "/teaching_course/id"), r.to_string(), "{who}: {v}");
+        } else {
+            assert!(v["teaching_course"].is_null(), "{who}: {v}");
+        }
     }
     f.finish().await;
 }

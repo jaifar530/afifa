@@ -994,6 +994,21 @@ pub fn is_teaching_role(role: Role) -> bool {
     }
 }
 
+/// The role may be a مشرفة of أميرات: the one a أميرة is assigned to
+/// (`teacher_supervision.supervisor_id`).
+///
+/// AF-065 phase 2 (owner, 2026-12-22): a مشرفة المنصة too, for the أميرات
+/// assigned to her. It adds no right (she is `Admin` to every halaqah
+/// already): it makes the assigned أميرات hers to follow, and their notices
+/// come to her. The super admin stays out of the daily work. SQL uses
+/// [`SUPERVISING_ROLES_SQL`].
+pub fn is_supervising_role(role: Role) -> bool {
+    match role {
+        Role::Supervisor | Role::PlatformStaff => true,
+        Role::Admin | Role::Teacher | Role::Student => false,
+    }
+}
+
 /// AF-042: the role's rank on the help videos ladder. A user sees every
 /// published video whose audience rank is at or below hers (`public` 0,
 /// `student` 1, `teacher` 2, `supervisor` 3, `staff` 4); platform staff and
@@ -1019,6 +1034,19 @@ pub fn university_email_applies(role: Role) -> bool {
 /// `users.role` values that teach, for SQL: `role IN {TEACHING_ROLES_SQL}`
 /// (tested against [`is_teaching_role`]).
 pub const TEACHING_ROLES_SQL: &str = "('teacher', 'supervisor', 'platform_staff')";
+
+/// `users.role` values that may supervise أميرات, for SQL: `role IN
+/// {SUPERVISING_ROLES_SQL}` (tested against [`is_supervising_role`]).
+pub const SUPERVISING_ROLES_SQL: &str = "('supervisor', 'platform_staff')";
+
+/// AF-065 phase 2 (SQL on `users`, no alias): she is the teacher of an active
+/// halaqah now. The work she does, not her role.
+pub(crate) const TEACHES_SQL: &str =
+    "EXISTS (SELECT 1 FROM rooms tr WHERE tr.teacher_id = users.id AND tr.is_active)";
+
+/// AF-065 phase 2 (SQL on `users`, no alias): أميرات are assigned to her now.
+pub(crate) const SUPERVISES_SQL: &str =
+    "EXISTS (SELECT 1 FROM teacher_supervision tsv WHERE tsv.supervisor_id = users.id)";
 
 /// AF-031 (plan 3.4, P11): the operational notices of "the admins" (the
 /// daily sign-ups digest, change requests and attendance notices with no
@@ -1561,6 +1589,25 @@ mod tests {
         for r in Role::ALL {
             assert_eq!(profile_rules_apply(r), r != Role::Admin, "{r:?}");
         }
+    }
+
+    /// AF-065 phase 2: who a أميرة may be assigned to.
+    #[test]
+    fn supervising_roles() {
+        for r in Role::ALL {
+            assert_eq!(
+                SUPERVISING_ROLES_SQL.contains(&format!("'{}'", r.key())),
+                is_supervising_role(r),
+                "{r:?}"
+            );
+            // Whoever supervises reads the supervision pages, and is never
+            // supervised herself (only an أميرة is assigned).
+            if is_supervising_role(r) {
+                assert!(allows(r, Permission::SupervisionView, &RoleSettings::default()), "{r:?}");
+            }
+        }
+        let supervising: Vec<Role> = Role::ALL.into_iter().filter(|r| is_supervising_role(*r)).collect();
+        assert_eq!(supervising, vec![Role::PlatformStaff, Role::Supervisor]);
     }
 
     #[test]

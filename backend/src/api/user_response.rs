@@ -182,6 +182,15 @@ pub async fn load_user_admin_detail(db: &PgPool, user_id: Uuid) -> Result<UserAd
     .fetch_one(db)
     .await?;
 
+    let (teaches, supervises): (bool, bool) = sqlx::query_as(&format!(
+        "SELECT {}, {} FROM users WHERE id = $1",
+        crate::authz::TEACHES_SQL,
+        crate::authz::SUPERVISES_SQL,
+    ))
+    .bind(user_id)
+    .fetch_one(db)
+    .await?;
+
     let full_name = full_name_or(
         [
             row.first_name.as_deref(),
@@ -216,6 +225,8 @@ pub async fn load_user_admin_detail(db: &PgPool, user_id: Uuid) -> Result<UserAd
         full_name,
         university_code: row.university_code,
         supervisor,
+        teaches,
+        supervises,
         university_email_status,
     })
 }
