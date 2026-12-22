@@ -570,6 +570,41 @@ async fn t_her_staff_notice_comes_later_the_same_day() {
     f.finish().await;
 }
 
+/// Her e-mail and the admin's as staff went earlier today; her colleague's did
+/// not. The newly reported حلقة points at the colleague's e-mail, not at the
+/// one she gets in the same run about her own أميرة.
+#[tokio::test]
+async fn t_a_notice_points_at_a_mail_that_lists_it() {
+    let Some(f) = Fx::new().await else { return };
+    let free = f.user("teacher").await;
+    f.assigned(f.teacher, f.staff).await;
+    f.verify_everyone().await;
+    let names = ["af065-assigned", "af065-free"];
+    let course = f.course(1).await;
+    let assigned = f.open_sheet(course, f.teacher, names[0]).await;
+    let unassigned = f.open_sheet(course, free, names[1]).await;
+    let now = Utc::now();
+    let today = now.with_timezone(&chrono_tz::Asia::Muscat).date_naive();
+    for who in [f.admin, f.staff] {
+        sqlx::query("INSERT INTO reminder_claims (claim_key, kind, user_id, for_date) VALUES ($1, 'attendance_notice_digest', $2, $3)")
+            .bind(format!("attendance_notice_digest:{who}:{today}:admins"))
+            .bind(who)
+            .bind(today)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    f.run_with_mail(now).await;
+    assert!(f.notice_mails(f.admin).await.is_empty());
+    for (who, room, name) in [(f.staff, assigned, names[0]), (f.staff2, unassigned, names[1])] {
+        let mails = f.notice_mails(who).await;
+        assert_eq!(mails.len(), 1);
+        assert_eq!(mentions(&mails[0].2, &names), vec![name]);
+        assert_eq!(f.notice_claim(room).await, Some(mails[0].0), "{name}");
+    }
+    f.finish().await;
+}
+
 /// Her own open sheet went to the other admins in the morning; a sheet of an
 /// أميرة with no مشرفة that falls due later that day waits for tomorrow for
 /// all of them, so nobody misses it.

@@ -49,7 +49,7 @@
 //! run, oldest first, instead of skipping the run: a backlog of old open
 //! sheets never stops the chase of new ones.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use serde_json::json;
@@ -869,7 +869,6 @@ async fn supervisor_notices(
     // other's claim.
     let mut tx = pool.begin().await?;
     let mut digests: Vec<Digest> = Vec::new();
-    let mut reported: Vec<(&Vec<Recipient>, &OpenRow)> = Vec::new();
     for (target, people, items) in &groups {
         let today = now.with_timezone(&parse_tz(&items[0].timezone)).date_naive();
         let verified: Vec<&Recipient> = people.iter().filter(|p| p.verified).collect();
@@ -911,11 +910,12 @@ async fn supervisor_notices(
             d.new.extend(new.iter().copied().filter(|r| hears_of(p, r)));
             d.older.extend(older_items.iter().filter(|r| hears_of(p, r)));
         }
-        reported.extend(new.into_iter().map(|r| (people, r)));
     }
 
     // One e-mail per person, with the lists of all her groups.
-    let mut mails: BTreeMap<Uuid, Uuid> = BTreeMap::new();
+    // "Told" on the sheet is read from the first e-mail that lists the حلقة
+    // (finding 1).
+    let mut linked: BTreeSet<Uuid> = BTreeSet::new();
     for d in &digests {
         // Only her own حلقات were new: no e-mail, but her day's claim stays,
         // so the group's next e-mail is tomorrow for all of them.
@@ -936,22 +936,17 @@ async fn supervisor_notices(
             .with_list_lines(lines);
         let id = enqueue_in_tx_returning_id(&mut tx, config, "attendance_notice", locale, &p.email, Some(p.id), vars, None)
             .await?;
-        link_claims(&mut tx, &d.keys, id).await?;
-        if let Some(id) = id {
-            mails.insert(p.id, id);
+        let mut keys = d.keys.clone();
+        if id.is_some() {
+            keys.extend(
+                d.new
+                    .iter()
+                    .filter(|r| linked.insert(r.session_id))
+                    .map(|r| format!("attendance_notice:{}", r.session_id)),
+            );
         }
+        link_claims(&mut tx, &keys, id).await?;
         counts.notice_mails += 1;
-    }
-    // "Told" on the sheet is read from the first e-mail that lists the حلقة
-    // (finding 1).
-    let mut listed_in: BTreeMap<Uuid, Vec<String>> = BTreeMap::new();
-    for (people, r) in reported {
-        if let Some(id) = people.iter().filter(|p| hears_of(p, r)).find_map(|p| mails.get(&p.id)) {
-            listed_in.entry(*id).or_default().push(format!("attendance_notice:{}", r.session_id));
-        }
-    }
-    for (id, keys) in listed_in {
-        link_claims(&mut tx, &keys, Some(id)).await?;
     }
     tx.commit().await?;
     Ok(())
