@@ -2111,9 +2111,10 @@ function LiveSessionPageInner() {
               </div>
             )}
 
-            {/* Mobile: keep compact peek until mobile chrome redesign. */}
+            {/* Mobile: keep compact peek until mobile chrome redesign.
+                AF-069: low enough to leave the first line of a page free. */}
             {isTeacher && teacherReciterPeek ? (
-              <div className="pointer-events-auto absolute start-2 top-2 z-10 max-w-[min(20rem,calc(100%-1rem))] md:hidden">
+              <div className="pointer-events-auto absolute start-2 top-1 z-10 max-w-[min(20rem,calc(100%-1rem))] md:hidden">
                 <TeacherActiveReciterPeek
                   peek={teacherReciterPeek}
                   locale={loc}

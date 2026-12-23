@@ -59,7 +59,7 @@ export function TeacherActiveReciterPeek({
         aria-expanded={drawerOpen}
         title={t("liveSession.activeReciterOpenDrawerHint")}
         aria-label={t("liveSession.activeReciterOpenDrawerHint")}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-start transition-colors hover:bg-emerald-100/95 dark:hover:bg-emerald-900/50"
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-start transition-colors hover:bg-emerald-100/95 dark:hover:bg-emerald-900/50"
       >
         <span
           className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-700/15 text-xs font-semibold text-emerald-900 dark:text-emerald-100"
