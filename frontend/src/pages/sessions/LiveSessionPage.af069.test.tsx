@@ -105,7 +105,7 @@ async function drawer() {
   if (!screen.queryByRole("dialog", { name: "المشاركون" })) press("المشاركون");
   return screen.findByRole("dialog", { name: "المشاركون" });
 }
-/** The headed part of the list («يتلو الآن», «التالية», …), or null when it is not there. */
+/** The headed part of the list («تتلو الآن», «التالية», …), or null when it is not there. */
 const zone = (list: HTMLElement, title: string) => within(list).queryByText(title, { selector: "h3" })?.closest("section") ?? null;
 
 beforeEach(() => {
@@ -242,7 +242,7 @@ describe("AF-069 fault 3: whoever has the turn can be graded", () => {
     await waitFor(() => expect(server.recitations.map((r) => [r.id, r.plan_status, r.grade])).toEqual([["p1", "completed", "excellent"]]));
   });
 
-  it("marking a word of hers: she is under «يتلو الآن», not under «التالية» with «ابدئي»", async () => {
+  it("marking a word of hers: she is under «تتلو الآن», not under «التالية» with «ابدئي»", async () => {
     open();
     await inRoom();
     const list = await giveTurn();
@@ -287,5 +287,16 @@ describe("AF-069 fault 7: «إعطاء الدور» is always visible", () => {
     open();
     await inRoom();
     for (const b of within(await drawer()).getAllByRole("button", { name: "إعطاء الدور" })) expect(b.className).not.toMatch(/opacity-0/);
+  });
+});
+
+describe("AF-069 fault 5: the clock in the room", () => {
+  it("counts from the real start, not from the planned time 20 minutes earlier", async () => {
+    server.session.started_at = new Date(Date.now() - 3 * 60_000).toISOString();
+    server.session.scheduled_at = new Date(Date.now() - 23 * 60_000).toISOString();
+    open();
+    await inRoom();
+    expect((await screen.findAllByText(/^03:0\d$/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^23:0\d$/)).toBeNull();
   });
 });

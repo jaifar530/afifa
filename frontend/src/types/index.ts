@@ -328,6 +328,8 @@ export interface SessionPublic {
   recurrence_rule: string | null;
   schedule_id: string | null;
   created_at: string;
+  /** AF-069: the moment it really began (list and detail answers); null before, absent from an older server. */
+  started_at?: string | null;
   /** IANA timezone of the halaqah. */
   room_timezone: string;
   /** AF-009: session override, else the room's venue. */

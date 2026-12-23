@@ -1334,7 +1334,11 @@
     "primaryLiveHelperObserverCanEnd": "الحلقة قيد التنفيذ. يمكنكِ الاستماع إليها دون مشاركة، ويظهر اسمكِ في قائمة المشاركين، أو إنهاؤها عند الانتهاء.",
     "recitationsEmptyObserver": "ستظهر هنا تلاوات الطالبات فور تقييمها من الأميرة.",
     "primaryRunningJustStarted": "الحلقة جارية · أقل من دقيقة منذ الموعد المجدول",
-    "primaryRunningFor": "~{{count}} دقيقة تقريبًا منذ الموعد المجدول",
+    "primaryRunningFor_one": "دقيقة واحدة تقريبًا منذ الموعد المجدول",
+    "primaryRunningFor_two": "دقيقتان تقريبًا منذ الموعد المجدول",
+    "primaryRunningFor_few": "{{count}} دقائق تقريبًا منذ الموعد المجدول",
+    "primaryRunningFor_many": "{{count}} دقيقة تقريبًا منذ الموعد المجدول",
+    "primaryRunningFor_other": "{{count}} دقيقة تقريبًا منذ الموعد المجدول",
     "sessionEndedAt": "انتهت الحلقة في {{time}}",
     "sessionEndedSummary": "اكتملت هذه الحلقة. لا يزال بإمكانك تحديث الحضور أو إضافة تسميعات إن لزم.",
     "cancelledSessionBanner": "تم إلغاء هذه الحلقة.",
@@ -1492,10 +1496,10 @@
     "participantsSheetDescription": "قائمة المتواجدين في الحلقة وحالة الميكروفون وكاميرا الأميرة.",
     "mute": "كتم الصوت",
     "unmute": "تشغيل الصوت",
-    "setReciter": "تعيين كقارئ",
-    "clearReciter": "إلغاء التعيين كقارئ",
-    "activeReciter": "القارئ الحالي",
-    "noReciter": "لم يتم تعيين قارئ",
+    "setReciter": "تعيين قارئةً",
+    "clearReciter": "إلغاء تعيينها قارئةً",
+    "activeReciter": "القارئة الحالية",
+    "noReciter": "لم تُعيَّن قارئة",
     "teacherBadge": "الأميرة",
     "studentBadge": "الطالبة",
     "sessionNotActive": "الحلقة غير نشطة",
@@ -1528,7 +1532,7 @@
     "setReciterFirst": "عيّني قارئة أولًا",
     "gradeSubmitted": "تم حفظ التقييم",
     "zoneDone": "تمّت",
-    "zoneNow": "يتلو الآن",
+    "zoneNow": "تتلو الآن",
     "zonePaused": "متوقفة مؤقتًا",
     "zoneNext": "التالية",
     "zoneNotInPlan": "خارج الخطة",
@@ -1573,10 +1577,10 @@
       "action": "العودة إلى صفحتكِ الرئيسية"
     },
     "turn": {
-      "noReciter": "لا يوجد قارئ",
+      "noReciter": "لا توجد قارئة",
       "giveTurn": "إعطاء الدور",
       "endRecitation": "إنهاء التسميع",
-      "recitingNow": "يسمّع الآن"
+      "recitingNow": "تسمّع الآن"
     },
     "chatComingSoon": "المحادثة — قريبًا",
     "tools": {
@@ -1618,11 +1622,11 @@
     "hand": {
       "raise": "رفع اليد",
       "lower": "خفض اليد",
-      "raisedGroup": "مرفوعو اليد",
+      "raisedGroup": "رافعات اليد",
       "passTurn": "تمرير الدور"
     },
     "drawer": {
-      "recitingGroup": "يسمّع الآن",
+      "recitingGroup": "تسمّع الآن",
       "othersGroup": "في الحلقة"
     },
     "grading": {
@@ -1652,7 +1656,7 @@
     "networkPoor": "اتصال ضعيف",
     "userJoinedAnnounce": "انضمت {{name}} إلى الحلقة",
     "userLeftAnnounce": "غادرت {{name}} الحلقة",
-    "reciterChangedAnnounce": "{{name}} هو القارئ الآن",
+    "reciterChangedAnnounce": "{{name}} هي القارئة الآن",
     "gradeAnnouncement": "تقييمك: {{grade}}",
     "micDeniedListener": "تم رفض إذن الميكروفون — يمكنكِ الاستماع فقط.",
     "live": "جارية",
@@ -1660,7 +1664,12 @@
     "banner": {
       "title": "حلقة مباشرة الآن",
       "join": "انضمي",
-      "startedAgo": "بدأت منذ {{minutes}} دقيقة",
+      "startedAgo_zero": "بدأت الآن",
+      "startedAgo_one": "بدأت منذ دقيقة واحدة",
+      "startedAgo_two": "بدأت منذ دقيقتين",
+      "startedAgo_few": "بدأت منذ {{count}} دقائق",
+      "startedAgo_many": "بدأت منذ {{count}} دقيقة",
+      "startedAgo_other": "بدأت منذ {{count}} دقيقة",
       "dismiss": "إخفاء"
     },
     "errors": {
@@ -1670,12 +1679,12 @@
       "title": "مباشر الآن",
       "join": "انضمي"
     },
-    "reciting": "يقرأ الآن",
+    "reciting": "تقرأ الآن",
     "overflowMore": "المزيد",
     "mobileBottomBar": "أزرار الحلقة",
     "endSessionShort": "إنهاء",
     "sessionTimeLine": "وقت الحلقة: {{time}}",
-    "participantCountLine": "{{count}} مشاركًا",
+    "participantCountLine": "المشاركون: {{count}}",
     "autoFollowOverflow": "متابعة صفحة الأميرة",
     "tooltip": {
       "openMenu": "فتح القائمة للانتقال إلى سورة أو جزء أو صفحة (قريبًا).",
@@ -1721,8 +1730,8 @@
         "notSupported": "متصفحكِ لا يدعم مشاركة الشاشة. استخدمي Chrome أو Edge أو Firefox على الحاسوب.",
         "browserDenied": "لم يُسمح بمشاركة الشاشة. اسمحي بها من إعدادات المتصفح أو النظام ثم حاولي مرة أخرى.",
         "macHint": "على macOS: إعدادات النظام ← الخصوصية والأمان ← تسجيل الشاشة.",
-        "publishDenied": "لا تملك صلاحية مشاركة الشاشة في هذه الحلقة.",
-        "failed": "تعذّرت مشاركة الشاشة. حاول مرة أخرى."
+        "publishDenied": "لا تملكين صلاحية مشاركة الشاشة في هذه الحلقة.",
+        "failed": "تعذّرت مشاركة الشاشة. حاولي مرة أخرى."
       },
       "interrupted": "توقفت مشاركة الشاشة بسبب انقطاع الاتصال.",
       "shareAgain": "مشاركة الشاشة من جديد",

@@ -1286,7 +1286,8 @@
     "primaryLiveHelperObserverCanEnd": "This session is in progress. You can listen without taking part (your name shows in the participant list), or end the session when it is over.",
     "recitationsEmptyObserver": "The students' recitations will appear here once the teacher grades them.",
     "primaryRunningJustStarted": "In progress · less than a minute since the scheduled start",
-    "primaryRunningFor": "~{{count}} min since the scheduled start",
+    "primaryRunningFor_one": "~{{count}} min since the scheduled start",
+    "primaryRunningFor_other": "~{{count}} min since the scheduled start",
     "sessionEndedAt": "Session ended at {{time}}",
     "sessionEndedSummary": "This session is complete. You can still update attendance or add recitations if needed.",
     "cancelledSessionBanner": "This session was cancelled.",
@@ -1609,7 +1610,9 @@
     "banner": {
       "title": "A session is live now",
       "join": "Join",
-      "startedAgo": "Started {{minutes}} min ago",
+      "startedAgo_zero": "Started just now",
+      "startedAgo_one": "Started {{count}} min ago",
+      "startedAgo_other": "Started {{count}} min ago",
       "dismiss": "Dismiss"
     },
     "errors": {

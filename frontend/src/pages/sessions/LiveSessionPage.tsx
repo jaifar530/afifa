@@ -1300,14 +1300,16 @@ function LiveSessionPageInner() {
     return { label };
   }, [courseSurah, page, riwaya, loc, isTeacher, mushafNavigate, goPage, t]);
 
+  // AF-069: the clock counts from the real start, not from the planned time.
+  const clockFrom = sessionDetail?.started_at ?? sessionDetail?.scheduled_at;
   useEffect(() => {
-    if (!sessionDetail?.scheduled_at) return;
-    const start = new Date(sessionDetail.scheduled_at).getTime();
+    if (!clockFrom) return;
+    const start = new Date(clockFrom).getTime();
     const tick = () => setElapsedMs(Math.max(0, Date.now() - start));
     tick();
     const idTimer = window.setInterval(tick, 1000);
     return () => clearInterval(idTimer);
-  }, [sessionDetail?.scheduled_at]);
+  }, [clockFrom]);
 
   const activeReciterParticipant = useMemo(() => {
     const rid = sessionState.state.activeReciterId;

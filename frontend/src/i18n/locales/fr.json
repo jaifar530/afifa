@@ -1286,7 +1286,8 @@
     "primaryLiveHelperObserverCanEnd": "La séance est en cours. Vous pouvez l’écouter sans y participer (votre nom apparaît dans la liste des participants), ou la terminer lorsqu’elle est finie.",
     "recitationsEmptyObserver": "Les récitations des élèves apparaîtront ici une fois évaluées par l’enseignante.",
     "primaryRunningJustStarted": "En cours · moins d’une minute depuis l’heure prévue",
-    "primaryRunningFor": "~{{count}} min depuis l’heure prévue",
+    "primaryRunningFor_one": "~{{count}} min depuis l’heure prévue",
+    "primaryRunningFor_other": "~{{count}} min depuis l’heure prévue",
     "sessionEndedAt": "Séance terminée à {{time}}",
     "sessionEndedSummary": "Cette séance est terminée. Vous pouvez encore mettre à jour la présence ou ajouter des récitations si besoin.",
     "cancelledSessionBanner": "Cette séance a été annulée.",
@@ -1609,7 +1610,9 @@
     "banner": {
       "title": "Une séance est en direct",
       "join": "Rejoindre",
-      "startedAgo": "Commencée il y a {{minutes}} min",
+      "startedAgo_zero": "Commencée à l’instant",
+      "startedAgo_one": "Commencée il y a {{count}} min",
+      "startedAgo_other": "Commencée il y a {{count}} min",
       "dismiss": "Masquer"
     },
     "errors": {

@@ -12,10 +12,7 @@ import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { SessionTimeDisplay } from "../time/SessionTimeDisplay";
 import { sessionTitle } from "../../lib/sessionTitle";
-
-function minutesSinceScheduled(iso: string): number {
-  return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
-}
+import { minutesSinceStart } from "../../lib/startedAgo";
 
 interface LiveNowDashboardCardProps {
   /** Defaults to the user's live sessions (`useLiveSessions`). */
@@ -39,6 +36,10 @@ export function LiveNowDashboardCard({ sessions: given, title }: LiveNowDashboar
   if (sessions.length === 0) return null;
 
   const titleOf = (s: SessionPublic) => sessionTitle(t, s);
+  const startedAgo = (s: SessionPublic) => {
+    const minutes = minutesSinceStart(s);
+    return minutes != null ? ` · ${t("liveSession.banner.startedAgo", { count: minutes })}` : null;
+  };
 
   return (
     <div className="rounded-xl border border-primary/20 bg-primary/[0.06] p-4 shadow-sm" data-testid="live-now-card">
@@ -67,8 +68,7 @@ export function LiveNowDashboardCard({ sessions: given, title }: LiveNowDashboar
                   userTz={user?.timezone}
                   className="inline"
                 />
-                {" · "}
-                {t("liveSession.banner.startedAgo", { minutes: minutesSinceScheduled(s.scheduled_at) })}
+                {startedAgo(s)}
               </p>
             </div>
             <Button
