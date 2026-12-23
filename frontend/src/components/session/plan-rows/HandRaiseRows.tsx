@@ -73,7 +73,7 @@ export function HalaqahParticipantRow({
   return (
     <div
       className={cn(
-        "group flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-background px-3 py-2.5 text-sm",
+        "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-background px-3 py-2.5 text-sm",
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -118,8 +118,8 @@ export function HalaqahParticipantRow({
         <Button
           type="button"
           size="sm"
-          variant="ghost"
-          className="shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+          variant="outline"
+          className="shrink-0"
           onClick={onGiveTurn}
         >
           {t("liveSession.turn.giveTurn")}
