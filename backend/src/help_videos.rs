@@ -463,6 +463,116 @@ where
     sqlx::query_as::<_, AdminVideo>(&sql).bind(id).fetch_optional(conn).await
 }
 
+/// AF-066: a video of «من شاهدت ماذا»: published, with its file on the
+/// server (what the videos page shows). `rank` is its audience's.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct WatchVideo {
+    pub id: Uuid,
+    pub code: String,
+    pub audience: String,
+    pub group_key: String,
+    pub sort_order: i32,
+    pub title_ar: String,
+    pub title_en: Option<String>,
+    #[sqlx(skip)]
+    pub rank: i32,
+    #[serde(skip)]
+    pub file_key: String,
+}
+
+/// One mark: which video, and when it was set.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct WatchMark {
+    pub video_id: Uuid,
+    pub watched_at: DateTime<Utc>,
+}
+
+/// One person of «من شاهدت ماذا». `rank` is her role's
+/// ([`crate::authz::help_video_rank`]): she may see the videos of `rank` and
+/// below. `watched` holds only those (oldest first). No e-mail.
+#[derive(Debug, Clone, Serialize)]
+pub struct Watcher {
+    pub id: Uuid,
+    pub name: String,
+    pub role: String,
+    pub rank: i32,
+    pub watched: Vec<WatchMark>,
+}
+
+/// `GET /api/admin/help-videos/watchers`. The totals per set are the
+/// website's (one place): it counts `videos` of rank ≤ hers.
+#[derive(Debug, Clone, Serialize)]
+pub struct Watchers {
+    pub videos: Vec<WatchVideo>,
+    pub people: Vec<Watcher>,
+}
+
+#[derive(sqlx::FromRow)]
+struct WatcherRow {
+    id: Uuid,
+    name: String,
+    role: String,
+}
+
+#[derive(sqlx::FromRow)]
+struct WatcherMarkRow {
+    user_id: Uuid,
+    video_id: Uuid,
+    watched_at: DateTime<Utc>,
+}
+
+/// AF-066: who watched which help video, for the catalogue admin. Every
+/// account whose role teaches, supervises or runs the platform
+/// ([`crate::authz::HELP_WATCHER_ROLES_SQL`]), also those who watched
+/// nothing; a طالبة's marks are never read. Only published videos whose file
+/// is on the server and that she may see count, so "x of y" is true for her.
+/// Three queries, whatever the number of people. Accounts are deleted for
+/// good (`DELETE FROM users`, the marks go with them): there is no disabled
+/// state to leave out.
+pub async fn watchers(db: &sqlx::PgPool, media: &MediaDir) -> Result<Watchers, sqlx::Error> {
+    let sql = format!(
+        "SELECT v.id, v.code, v.audience, v.group_key, v.sort_order, v.title_ar, v.title_en, v.file_key \
+         FROM help_videos v \
+         WHERE v.status = 'published' AND v.file_key IS NOT NULL \
+         ORDER BY {RANK_SQL} DESC, v.group_key, v.sort_order, v.code"
+    );
+    let mut videos = Vec::new();
+    for mut v in sqlx::query_as::<_, WatchVideo>(&sql).fetch_all(db).await? {
+        if media.has_video(&v.file_key).await {
+            v.rank = audience_rank(&v.audience).unwrap_or(i32::MAX);
+            videos.push(v);
+        }
+    }
+    let people_sql = format!(
+        "SELECT id, name, role::text AS role FROM users WHERE role::text IN {} ORDER BY name, id",
+        crate::authz::HELP_WATCHER_ROLES_SQL
+    );
+    let rows = sqlx::query_as::<_, WatcherRow>(&people_sql).fetch_all(db).await?;
+    let ids: Vec<Uuid> = videos.iter().map(|v| v.id).collect();
+    let marks_sql = format!(
+        "SELECT w.user_id, w.video_id, w.watched_at FROM help_video_views w JOIN users u ON u.id = w.user_id \
+         WHERE u.role::text IN {} AND w.video_id = ANY($1) ORDER BY w.watched_at, w.video_id",
+        crate::authz::HELP_WATCHER_ROLES_SQL
+    );
+    let marks = sqlx::query_as::<_, WatcherMarkRow>(&marks_sql).bind(&ids).fetch_all(db).await?;
+    let rank_of: std::collections::HashMap<Uuid, i32> = videos.iter().map(|v| (v.id, v.rank)).collect();
+    let mut people: Vec<Watcher> = rows
+        .into_iter()
+        .filter_map(|r| {
+            let role = crate::authz::Role::parse(&r.role).filter(|role| crate::authz::help_watcher_role(*role))?;
+            Some(Watcher { id: r.id, name: r.name, rank: crate::authz::help_video_rank(role), role: r.role, watched: Vec::new() })
+        })
+        .collect();
+    let index: std::collections::HashMap<Uuid, usize> = people.iter().enumerate().map(|(i, p)| (p.id, i)).collect();
+    for m in marks {
+        let (Some(&i), Some(&rank)) = (index.get(&m.user_id), rank_of.get(&m.video_id)) else { continue };
+        if rank <= people[i].rank {
+            people[i].watched.push(WatchMark { video_id: m.video_id, watched_at: m.watched_at });
+        }
+    }
+    Ok(Watchers { videos, people })
+}
+
 async fn get_admin_by_code(conn: &mut sqlx::PgConnection, code: &str) -> Result<Option<AdminVideo>, sqlx::Error> {
     let sql = admin_select("WHERE v.code = $1");
     sqlx::query_as::<_, AdminVideo>(&sql).bind(code).fetch_optional(conn).await

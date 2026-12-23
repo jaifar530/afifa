@@ -14,7 +14,13 @@ export interface HelpPlayerState {
   index: number;
   /** Opened from a screen (shows «كل فيديوهات الشرح» in a new tab). */
   fromScreen: boolean;
-  open: (queue: ScreenMatch[], options?: { index?: number; fromScreen?: boolean }) => void;
+  /**
+   * AF-066: opened from a direct link naming several videos (a batch):
+   * «شاهدي التالي» goes to the next one in `queue`, and the list is headed
+   * «فيديوهات هذه الدفعة». Otherwise the catalogue's next, as before.
+   */
+  batch: boolean;
+  open: (queue: ScreenMatch[], options?: { index?: number; fromScreen?: boolean; batch?: boolean }) => void;
   play: (index: number) => void;
   /** Replace the current entry (next video, or «من البداية»). */
   replace: (video: HelpVideo, start: number) => void;
@@ -25,7 +31,9 @@ export const useHelpPlayer = create<HelpPlayerState>((set) => ({
   queue: [],
   index: 0,
   fromScreen: false,
-  open: (queue, options) => set({ queue, index: options?.index ?? 0, fromScreen: Boolean(options?.fromScreen) }),
+  batch: false,
+  open: (queue, options) =>
+    set({ queue, index: options?.index ?? 0, fromScreen: Boolean(options?.fromScreen), batch: Boolean(options?.batch) }),
   play: (index) => set({ index }),
   replace: (video, start) =>
     set((s) => {
@@ -33,5 +41,5 @@ export const useHelpPlayer = create<HelpPlayerState>((set) => ({
       queue[s.index] = { video, start };
       return { queue };
     }),
-  close: () => set({ queue: [], index: 0, fromScreen: false }),
+  close: () => set({ queue: [], index: 0, fromScreen: false, batch: false }),
 }));

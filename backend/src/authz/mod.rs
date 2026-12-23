@@ -1022,6 +1022,21 @@ pub fn help_video_rank(role: Role) -> i32 {
     }
 }
 
+/// AF-066: whose help-video marks «من شاهدت ماذا» lists (the catalogue
+/// admin): every role that teaches, supervises or runs the platform. What a
+/// طالبة watched is never shown to anyone. SQL uses
+/// [`HELP_WATCHER_ROLES_SQL`].
+pub fn help_watcher_role(role: Role) -> bool {
+    match role {
+        Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Teacher => true,
+        Role::Student => false,
+    }
+}
+
+/// `users.role` values of [`help_watcher_role`], for SQL: `role IN
+/// {HELP_WATCHER_ROLES_SQL}` (tested against it).
+pub const HELP_WATCHER_ROLES_SQL: &str = "('teacher', 'supervisor', 'platform_staff', 'admin')";
+
 /// AF-024 (study D18): the role proves a university e-mail at sign-up.
 /// Students only; staff (also staff invited by the admin) are never asked.
 pub fn university_email_applies(role: Role) -> bool {
@@ -1568,6 +1583,18 @@ mod tests {
         on.teacher_issue_certificates = true;
         let teacher_on = permission_names(Role::Teacher, &on);
         assert!(teacher_on.contains(&"certificates_issue") && !teacher_on.contains(&"certificates_release"));
+    }
+
+    #[test]
+    fn help_watcher_roles() {
+        for r in Role::ALL {
+            assert_eq!(
+                HELP_WATCHER_ROLES_SQL.contains(&format!("'{}'", r.key())),
+                help_watcher_role(r),
+                "{r:?}"
+            );
+        }
+        assert!(!help_watcher_role(Role::Student));
     }
 
     #[test]

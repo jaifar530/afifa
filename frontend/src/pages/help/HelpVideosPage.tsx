@@ -5,10 +5,18 @@
 // more than one audience («لكِ» first), «ابدئي من هنا», then task groups of
 // one-row cards (title, length, a tick when watched). A card opens the player
 // in place. No video is fetched until she presses play.
+//
+// AF-066: a direct link, `/help?v=P06` or `/help?v=P16-P17-P18` (codes, in
+// that order), opens the player with the videos of the link she may see,
+// once the list has loaded; then `v` leaves the address (replace), so a
+// refresh or «رجوع» does not open it again. Several codes play as a batch
+// (next in the list). A code she cannot open (unknown, hidden, above her
+// role) is left out with one calm line, the same line for every case.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Check, CirclePlay, Search, Video } from "lucide-react";
+import { Check, CirclePlay, Info, Search, Video, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PageShell } from "../../components/layout/PageShell";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -18,6 +26,8 @@ import {
   compareVideos,
   formatDuration,
   groupVideos,
+  linkedVideos,
+  parseVideoLink,
   searchVideos,
   useHelpVideos,
   videoSummary,
@@ -84,6 +94,38 @@ export function HelpVideosPage() {
   const [chosen, setChosen] = useState<HelpAudience | null>(null);
   const tab = chosen && tabs.includes(chosen) ? chosen : (tabs[0] ?? own);
   const lang = i18n.language;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkParam = searchParams.get("v");
+  const [linkNotice, setLinkNotice] = useState<"some" | "none" | null>(null);
+  const linkHandled = useRef(false);
+
+  // AF-066: the direct link, once the list is here.
+  useEffect(() => {
+    if (linkParam === null) {
+      linkHandled.current = false;
+      return;
+    }
+    if (isLoading || isError || linkHandled.current) return;
+    linkHandled.current = true;
+    const raw = linkParam.trim();
+    const codes = parseVideoLink(raw);
+    const { found, missing } = linkedVideos(videos, codes);
+    if (found.length > 0) {
+      useHelpPlayer.getState().open(
+        found.map((video) => ({ video, start: 0 })),
+        { batch: codes.length > 1 },
+      );
+    }
+    setLinkNotice(raw === "" ? null : found.length === 0 ? "none" : missing ? "some" : null);
+    setSearchParams(
+      (prev) => {
+        const p = new URLSearchParams(prev);
+        p.delete("v");
+        return p;
+      },
+      { replace: true },
+    );
+  }, [linkParam, isLoading, isError, videos, setSearchParams]);
 
   const inTab = useMemo(() => videos.filter((v) => v.audience === tab), [videos, tab]);
   const startHere = useMemo(() => inTab.filter((v) => v.start_here).sort(compareVideos), [inTab]);
@@ -107,6 +149,25 @@ export function HelpVideosPage() {
           />
         </label>
       </div>
+
+      {linkNotice ? (
+        <p
+          role="status"
+          className="flex items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--color-primary-tint)] px-3 py-2 text-sm text-[var(--color-text)]"
+          data-testid="help-link-notice"
+        >
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-primary)]" aria-hidden />
+          <span className="min-w-0 flex-1">{linkNotice === "none" ? t("help.link.none") : t("help.link.some")}</span>
+          <button
+            type="button"
+            onClick={() => setLinkNotice(null)}
+            className="-m-1 shrink-0 rounded p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            aria-label={t("common.close")}
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        </p>
+      ) : null}
 
       {isLoading ? (
         <p className="text-sm text-[var(--color-text-muted)]">{t("common.loading")}</p>

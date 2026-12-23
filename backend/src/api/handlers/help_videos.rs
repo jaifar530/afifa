@@ -29,6 +29,10 @@
 //!   `public` also needs `app_settings` (`403 public_requires_admin`).
 //!   Errors: `{"error": code}`; the import adds `"code"` and `"index"` of the
 //!   refused entry. Each write leaves one `help_video_changed` audit row.
+//! - AF-066: `GET /api/admin/help-videos/watchers` (`operations_settings`):
+//!   who watched which video, per account that teaches, supervises or runs
+//!   the platform (never a طالبة), counting only the published videos she may
+//!   see. `{videos, people}`; no e-mail.
 
 use axum::{
     body::Body,
@@ -226,6 +230,13 @@ pub async fn stream(
         res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/vtt; charset=utf-8"));
     }
     Ok(res)
+}
+
+/// AF-066: `GET /api/admin/help-videos/watchers` (`operations_settings`):
+/// «من شاهدت ماذا», see [`hv::watchers`].
+pub async fn watchers(State(state): State<AppState>, auth: AuthenticatedUser) -> Result<Json<hv::Watchers>, StatusError> {
+    require_editor(&auth)?;
+    hv::watchers(&state.db, &MediaDir::from_config(&state.config)).await.map(Json).map_err(db_error)
 }
 
 /// `GET /api/admin/help-videos`: every row with its screens and watched count.

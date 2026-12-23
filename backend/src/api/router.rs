@@ -171,6 +171,8 @@ pub fn build_router(state: AppState) -> Router {
             get(handlers::help_videos::list_admin).post(handlers::help_videos::create),
         )
         .route("/api/admin/help-videos/import", post(handlers::help_videos::import))
+        // AF-066: a fixed segment, matched before `{id}` (axum prefers static paths).
+        .route("/api/admin/help-videos/watchers", get(handlers::help_videos::watchers))
         .route("/api/admin/help-videos/{id}/media", get(handlers::help_videos::admin_media_links))
         .route(
             "/api/admin/help-videos/{id}",

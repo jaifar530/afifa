@@ -4587,6 +4587,10 @@
       "aria": "Vidéo sur cette page : {{title}}",
       "ariaMany": "Vidéo sur cette page : {{title}} ({{count}} vidéos)"
     },
+    "link": {
+      "some": "Certaines vidéos de ce lien ne sont pas disponibles ; les autres sont affichées.",
+      "none": "La vidéo de ce lien n’est pas disponible."
+    },
     "player": {
       "frameTitle": "Help video: {{title}}",
       "unavailable": "Cette vidéo n'est pas disponible pour le moment.",
@@ -4603,7 +4607,8 @@
       "moreForScreen": "Vidéos sur cette page",
       "failed": "La vidéo n'a pas pu être lue. Vérifiez la connexion et réessayez.",
       "loading": "Chargement de la vidéo…",
-      "tapToPlay": "Lire la vidéo"
+      "tapToPlay": "Lire la vidéo",
+      "batchList": "Vidéos de ce lot"
     },
     "admin": {
       "nav": "Vidéos d'aide",
@@ -4619,7 +4624,8 @@
       "confirmDelete": "Delete video {{code}} from the list? Its watched marks go with it.",
       "tabs": {
         "videos": "Vidéos",
-        "coverage": "Couverture des pages"
+        "coverage": "Couverture des pages",
+        "watchers": "Qui a vu quoi"
       },
       "status": {
         "published": "Publiée",
@@ -4697,6 +4703,35 @@
         "invalid_file_key": "File name: the folder in capital letters, then /, then the name in letters, digits, - and _ (like ST/AF-033-ST05-join).",
         "published_requires_file": "A video without a file cannot be published.",
         "preview_needs_file": "Save the video with a file that is on the server first, then preview it."
+      },
+      "links": {
+        "copy": "Copier le lien",
+        "copyOne": "Copier le lien de la vidéo {{code}}",
+        "copied": "Lien copié",
+        "copyFailed": "Copie impossible. Copiez le lien ici :",
+        "pick": "Ajouter la vidéo {{code}} au lien",
+        "notLinkable": "Seule une vidéo publiée dont le fichier est sur le serveur peut être liée.",
+        "picked": "Sélection : {{count}}",
+        "order": "Le lien suit l’ordre de sélection :",
+        "full": "{{max}} vidéos au plus par lien. Ordre :",
+        "copyPicked": "Copier le lien de la sélection ({{count}})",
+        "clear": "Effacer"
+      },
+      "watchers": {
+        "hint": "Une vidéo compte comme vue lorsqu’elle est lue jusqu’à la fin, ou quand elle coche « Je l'ai vue » elle-même.",
+        "name": "Nom",
+        "role": "Rôle",
+        "total": "Total",
+        "last": "Dernière vidéo",
+        "totalOf": "{{watched}} sur {{total}}",
+        "never": "Aucune",
+        "notHers": "Pas parmi ses vidéos",
+        "empty": "Personne à afficher pour l’instant.",
+        "loadError": "Impossible de charger la liste.",
+        "personTitle": "Ce que {{name}} a vu",
+        "watchedOn": "Vue le {{date}}",
+        "notYet": "Pas encore",
+        "noVideos": "Aucune vidéo publiée pour son rôle."
       }
     }
   },
