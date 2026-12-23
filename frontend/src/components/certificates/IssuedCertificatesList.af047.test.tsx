@@ -160,6 +160,11 @@ describe("IssuedCertificatesList: hand-over (AF-047)", () => {
     const email = within(dialog).getByTestId("release-email") as HTMLInputElement;
     expect(email.checked).toBe(true);
     expect(email.disabled).toBe(false);
+    // AF-069: the box starts ticked, so the window says how many e-mails go out.
+    expect(within(dialog).getByTestId("release-email-count")).toHaveTextContent("certificates.issue.emailCount 2");
+    fireEvent.click(email);
+    expect(within(dialog).getByTestId("release-email-count")).toHaveTextContent("certificates.issue.emailCount 0");
+    fireEvent.click(email);
     fireEvent.click(within(dialog).getByTestId("release-confirm"));
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith(
