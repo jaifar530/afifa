@@ -6,6 +6,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BookMarked, TrendingUp, Users } from "lucide-react";
 import { useAuthStore } from "../stores/authStore";
+import { useNowTick } from "../data/google";
 import type {
   Room,
   User,
@@ -308,9 +309,12 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
     return liveSessions.filter((s) => ids.has(s.room_id));
   }, [liveSessions, rooms]);
 
+  // AF-069: with the clock, so a page left open changes its card on time.
+  const now = useNowTick();
   const cockpitState = useMemo(
     () =>
       selectTeacherCockpitState({
+        now: new Date(now),
         teacherId: user.id,
         rooms,
         liveSessions: liveForActiveRooms,
@@ -318,7 +322,7 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
         recentCompleted,
         recentCompletedHasZeroRecitations,
       }),
-    [user.id, rooms, liveForActiveRooms, upcoming, recentCompleted, recentCompletedHasZeroRecitations],
+    [now, user.id, rooms, liveForActiveRooms, upcoming, recentCompleted, recentCompletedHasZeroRecitations],
   );
 
   const hideLiveNowCard = cockpitState.kind === "live";

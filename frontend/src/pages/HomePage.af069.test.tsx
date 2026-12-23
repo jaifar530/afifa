@@ -5,7 +5,7 @@
 // drops it the minute it is due; `mine=true` keeps it until its planned end.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import i18next from "i18next";
@@ -127,5 +127,27 @@ describe("the أميرة's home when a حلقة is due", () => {
     draw();
     fireEvent.click(await screen.findByRole("button", { name: "تفاصيل الحلقة" }));
     expect(await screen.findByTestId("where")).toHaveTextContent("/sessions/place");
+  });
+
+  it("a حلقة of 23:30 not started at 00:10 is still the one to start, today's date or not", async () => {
+    vi.setSystemTime(new Date("2026-12-24T00:10:00"));
+    mine = [
+      halaqah("late", 0, { scheduled_at: new Date("2026-12-23T23:30:00").toISOString() }),
+      halaqah("next", WEEK),
+    ];
+    draw();
+    fireEvent.click(await screen.findByRole("button", { name: "بدء الحلقة" }));
+    expect(await screen.findByTestId("where")).toHaveTextContent("/sessions/late");
+  });
+
+  it("the page left open past the planned end lets the next one take the card", async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now: NOW });
+    mine = [halaqah("due", -50), halaqah("next", WEEK)];
+    draw();
+    expect(await screen.findByText("حان موعدها")).toBeInTheDocument();
+    act(() => void vi.advanceTimersByTime(11 * 60_000));
+    expect(screen.queryByText("حان موعدها")).toBeNull();
+    expect(screen.getByRole("button", { name: /ابدئي حلقة الآن/ })).toBeInTheDocument();
   });
 });
