@@ -22,7 +22,7 @@ import { useMeetDeliveryEnabled } from "../../data/google";
 import { SwitchToMeetDialog, VenueChangedNotice } from "../../components/delivery/SwitchToMeetDialog";
 import { recordVenueSwitch } from "../../lib/startNotices";
 import { afterBroadcast, afterOwnSwitch, type MovedToMeet } from "../../lib/movedToMeet";
-import { useMushafInteraction, type MushafWordClickData } from "../../hooks/useMushafInteraction";
+import { useMushafInteraction, type MushafHighlightRange, type MushafWordClickData } from "../../hooks/useMushafInteraction";
 import { useSessionState, type SessionParticipant } from "../../hooks/useSessionState";
 import { useObserveAccessCheck } from "../../hooks/useObserveAccessCheck";
 import { MushafCanvas } from "../../components/mushaf/MushafCanvas";
@@ -121,7 +121,7 @@ import { useAnnotations } from "../../data/annotations";
 import { sessionTitle } from "../../lib/sessionTitle";
 import { openRecitationOf } from "../../lib/openRecitation";
 import { pickCourseSurah } from "../../lib/courseSurah";
-import { liveFirstPage, pageShowsSurah, teacherSeed } from "../../lib/liveFirstPage";
+import { firstAyahOnScreen, liveFirstPage, pageShowsSurah, teacherSeed } from "../../lib/liveFirstPage";
 function formatElapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
   const m = Math.floor(s / 60);
@@ -264,6 +264,10 @@ function LiveSessionPageInner() {
    * graded when her phone drops out of the room.
    */
   const [gradeReciter, setGradeReciter] = useState<SessionParticipant | null>(null);
+  /** AF-069: the آية tapped in the turn that runs now; never one from the turn before. */
+  const [turnRange, setTurnRange] = useState<MushafHighlightRange | null>(null);
+  /** What the panel proposes for `gradeReciter`; another طالبة's turn does not change it. */
+  const [gradeRange, setGradeRange] = useState<MushafHighlightRange | null>(null);
   const [micPermissionOpen, setMicPermissionOpen] = useState(false);
   const [resumeDismissedStudentId, setResumeDismissedStudentId] = useState<string | null>(null);
 
@@ -1115,11 +1119,23 @@ function LiveSessionPageInner() {
     riwaya,
   ]);
 
+  const activeReciterId = sessionState.state.activeReciterId;
+  const activeReciterIdRef = useRef<string | null>(null);
+  activeReciterIdRef.current = activeReciterId;
+  useEffect(() => {
+    if (activeReciterId) setTurnRange(null);
+  }, [activeReciterId]);
+
   const broadcastAyahToRoom = useCallback(
     (data: { surah: number; ayah: number }) => {
       setCurrentAyah(data.surah, data.ayah);
+      const reciter = activeReciterIdRef.current;
+      if (!reciter) return;
+      const range = { surah: data.surah, ayahStart: data.ayah, ayahEnd: data.ayah };
+      setTurnRange(range);
+      if (gradeReciter?.userId === reciter) setGradeRange(range);
     },
-    [setCurrentAyah],
+    [setCurrentAyah, gradeReciter?.userId],
   );
 
   const interaction = useMushafInteraction({
@@ -1405,9 +1421,16 @@ function LiveSessionPageInner() {
   }, []);
   const closeGrade = useCallback(() => {
     setGradeReciter(null);
+    setGradeRange(null);
     setPlanEndGradePlanId(null);
     setPlanEndGradeDialogOpen(false);
   }, []);
+  /** AF-069: what to record for a turn with no recitation yet; she can change it in the panel. */
+  const proposedRange = useMemo((): MushafHighlightRange => {
+    if (turnRange) return turnRange;
+    const { surah, ayah } = firstAyahOnScreen(page, courseSurah, riwaya);
+    return { surah, ayahStart: ayah, ayahEnd: ayah };
+  }, [turnRange, page, courseSurah, riwaya]);
   /**
    * AF-069: «إنهاء التسميع», and «إنهاء وتقييم» beside the طالبة who has the
    * turn. «إعطاء الدور» only passes the microphone and records nothing, so her
@@ -1423,12 +1446,13 @@ function LiveSessionPageInner() {
     } else if (reciter) {
       setPlanEndGradePlanId(null);
       setGradeReciter(reciter);
+      setGradeRange(proposedRange);
       setPlanEndGradeDialogOpen(true);
       setDrawerOpen(false);
     } else {
       setDrawerOpen(true);
     }
-  }, [activeReciterParticipant, sessionPlans, openGradeForPlan]);
+  }, [activeReciterParticipant, sessionPlans, openGradeForPlan, proposedRange]);
 
   const offlineSessionStudents = useMemo(() => {
     const att = sessionDetail?.attendance;
@@ -1449,8 +1473,6 @@ function LiveSessionPageInner() {
   }, [sessionDetail?.attendance, sessionDetail?.teacher_id, sessionState.state.participants, sessionPlans]);
 
   const { start: startPlan } = planOps;
-  const activeReciterIdRef = useRef<string | null>(null);
-  activeReciterIdRef.current = sessionState.state.activeReciterId;
   const ensureRecitationMutation = useCreateRecitation(
     id ?? "",
     () => {},
@@ -1472,27 +1494,13 @@ function LiveSessionPageInner() {
     }
     const p = (async () => {
       try {
-        const hr = interaction.highlightRange;
-        let surah: number;
-        let ayah_start: number;
-        let ayah_end: number;
-        if (hr) {
-          surah = hr.surah;
-          ayah_start = hr.ayahStart;
-          ayah_end = Math.max(hr.ayahStart, hr.ayahEnd);
-        } else {
-          const [s, a] = getSurahAyahAtPageStart(page, riwaya);
-          surah = s;
-          ayah_start = a;
-          ayah_end = a;
-        }
         const data = await ensureRecitationMutation.mutateAsync({
           student_id: activeReciterParticipant.userId,
           room_id: sessionDetail.room_id,
           session_id: id!,
-          surah,
-          ayah_start,
-          ayah_end,
+          surah: proposedRange.surah,
+          ayah_start: proposedRange.ayahStart,
+          ayah_end: proposedRange.ayahEnd,
           riwaya,
         });
         recitationFetchEpochRef.current++;
@@ -1516,8 +1524,7 @@ function LiveSessionPageInner() {
     activeReciterParticipant?.userId,
     id,
     sessionDetail?.room_id,
-    interaction.highlightRange,
-    page,
+    proposedRange,
     riwaya,
     startPlan,
     t,
@@ -1713,11 +1720,11 @@ function LiveSessionPageInner() {
           ? getNextAyah(surah, ayah, riwaya)
           : getPrevAyah(surah, ayah, riwaya);
       if (next) {
-        setCurrentAyah(next.surah, next.ayah);
+        broadcastAyahToRoom(next);
         interaction.goToAyah(next.surah, next.ayah);
       }
     },
-    [isTeacher, currentAyahForNav, riwaya, setCurrentAyah, interaction.goToAyah],
+    [isTeacher, currentAyahForNav, riwaya, broadcastAyahToRoom, interaction.goToAyah],
   );
 
   useEffect(() => {
@@ -2297,11 +2304,7 @@ function LiveSessionPageInner() {
               sessionId={id}
               roomId={sessionDetail.room_id}
               activeReciter={planEndGradeParticipant}
-              currentAyah={
-                planEndGradePlan
-                  ? { surah: planEndGradePlan.surah, ayah: planEndGradePlan.ayah_start }
-                  : sessionState.state.currentAyah
-              }
+              currentAyah={planEndGradePlan ? { surah: planEndGradePlan.surah, ayah: planEndGradePlan.ayah_start } : null}
               highlightRange={
                 planEndGradePlan
                   ? {
@@ -2309,7 +2312,7 @@ function LiveSessionPageInner() {
                       ayahStart: planEndGradePlan.ayah_start,
                       ayahEnd: planEndGradePlan.ayah_end,
                     }
-                  : interaction.highlightRange
+                  : gradeRange
               }
               riwaya={riwaya}
               locale={loc}

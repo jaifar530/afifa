@@ -207,15 +207,6 @@ describe("AF-069 fault 2: «المشاركون» follows what she does, without 
 });
 
 describe("AF-069 fault 3: whoever has the turn can be graded", () => {
-  const reciting = (list: HTMLElement) => zone(list, ar.liveSession.drawer.recitingGroup)!;
-  const giveTurn = async () => {
-    const list = await drawer();
-    press("إعطاء الدور", zone(list, ar.liveSession.drawer.othersGroup)!);
-    await waitFor(() => expect(reciting(list)).toHaveTextContent("أمل"));
-    return list;
-  };
-  const grade = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
-
   it("after «إعطاء الدور» alone: «إنهاء وتقييم» records what she recited and grades it, once", async () => {
     open();
     await inRoom();
@@ -301,22 +292,24 @@ describe("AF-069 fault 5: the clock in the room", () => {
   });
 });
 
+const reciting = (list: HTMLElement) => zone(list, ar.liveSession.drawer.recitingGroup)!;
+async function giveTurn(name = "أمل") {
+  const list = await drawer();
+  const row = within(zone(list, ar.liveSession.drawer.othersGroup)!).getByText(name).closest("div.flex-wrap") as HTMLElement;
+  press("إعطاء الدور", row);
+  await waitFor(() => expect(reciting(list)).toHaveTextContent(name));
+  return list;
+}
+const closeList = () => press("إغلاق", screen.getByRole("dialog", { name: "المشاركون" }));
+const grade = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
+
 describe("AF-069 review 1: marks and grade go to one recitation, the right one", () => {
-  const reciting = (list: HTMLElement) => zone(list, ar.liveSession.drawer.recitingGroup)!;
-  const giveTurn = async (name = "أمل") => {
-    const list = await drawer();
-    const row = within(zone(list, ar.liveSession.drawer.othersGroup)!).getByText(name).closest("div.flex-wrap") as HTMLElement;
-    press("إعطاء الدور", row);
-    await waitFor(() => expect(reciting(list)).toHaveTextContent(name));
-    return list;
-  };
   const mark = async () => {
-    press("إغلاق", screen.getByRole("dialog", { name: "المشاركون" }));
+    closeList();
     press("كلمة من المصحف");
     press("أحسنت");
     await waitFor(() => expect(calls.marks.length).toBeGreaterThan(0));
   };
-  const grade = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
   const rows = () => Object.fromEntries(server.recitations.map((r) => [r.id, [r.plan_status, r.grade]]));
   // Prepared in this order; the مراجعة was typed first, so it is not the newest.
   const twoPrepared = () => [
@@ -366,5 +359,65 @@ describe("AF-069 review 1: marks and grade go to one recitation, the right one",
     press("إنهاء التسميع");
     await grade(ar.recitations.excellent);
     await waitFor(() => expect(rows()).toEqual({ first: ["completed", "good"], new2: ["completed", "excellent"] }));
+  });
+});
+
+describe("AF-069 review 2: the آيات proposed for a turn with nothing marked", () => {
+  const range = (r = server.recitations.at(-1)!) => [r.student_id, r.surah, r.ayah_start, r.ayah_end];
+  const PAGE = 564; // starts at سورة الملك 27
+
+  it("come from the page on screen, not from the طالبة before her", async () => {
+    roomState.set({ currentPage: PAGE });
+    open();
+    await inRoom();
+    await giveTurn("أمل");
+    closeList();
+    press("كلمة من المصحف"); // she tapped الملك 3 while أمل was reciting, and marked nothing
+    press("إنهاء التسميع");
+    await grade(ar.recitations.good);
+    await waitFor(() => expect(server.recitations[0]?.grade).toBe("good"));
+    expect(range()).toEqual(["u1", 67, 3, 3]);
+
+    // The tap brought the page of الملك 3 on screen; it starts at الملك 1.
+    press("إنهاء وتقييم", reciting(await giveTurn("هاجر")));
+    await grade(ar.recitations.weak);
+    await waitFor(() => expect(server.recitations[1]?.grade).toBe("weak"));
+    expect(range()).toEqual(["u2", 67, 1, 1]);
+  });
+
+  it("a page where the سورة of the مقرر begins lower down: that سورة, from its first آية", async () => {
+    server.session.course_surah = 114;
+    roomState.set({ currentPage: 604 }); // starts at سورة الإخلاص
+    open();
+    await inRoom();
+    press("إنهاء وتقييم", reciting(await giveTurn()));
+    await grade(ar.recitations.good);
+    await waitFor(() => expect(server.recitations[0]?.grade).toBe("good"));
+    expect(range()).toEqual(["u1", 114, 1, 1]);
+  });
+
+  it("another طالبة gets the turn while the panel of the first is open: the panel keeps what it proposed", async () => {
+    roomState.set({ currentPage: PAGE });
+    open();
+    await inRoom();
+    press("إنهاء وتقييم", reciting(await giveTurn("أمل")));
+    await screen.findByText(ar.liveSession.gradeRecitation);
+    act(() => roomState.set({ activeReciterId: "u2", currentPage: 1 }));
+    press("كلمة من المصحف");
+    await grade(ar.recitations.good);
+    await waitFor(() => expect(server.recitations[0]?.grade).toBe("good"));
+    expect(range(server.recitations[0]!)).toEqual(["u1", 67, 27, 27]);
+  });
+
+  it("the آيات she typed are not replaced by the next word she taps", async () => {
+    roomState.set({ currentPage: PAGE });
+    open();
+    await inRoom();
+    press("إنهاء وتقييم", reciting(await giveTurn()));
+    fireEvent.change(await screen.findByLabelText(ar.recitations.ayahEnd), { target: { value: "30" } });
+    press("كلمة من المصحف");
+    await grade(ar.recitations.good);
+    await waitFor(() => expect(server.recitations[0]?.grade).toBe("good"));
+    expect(range()).toEqual(["u1", 67, 27, 30]);
   });
 });

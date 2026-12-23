@@ -240,12 +240,12 @@ export function GradingPanel({
   const [targetAyahEnd, setTargetAyahEnd] = useState(1);
   const [targetOk, setTargetOk] = useState(false);
   const [lastGradedStudentId, setLastGradedStudentId] = useState<string | null>(null);
-  /** AF-049: she chose the سورة herself. */
-  const surahTouchedRef = useRef(false);
+  /** She changed the سورة or the آيات herself: nothing changes them for her any more. */
+  const rangeTouchedRef = useRef(false);
 
   // AF-049: a مقرر سورة that arrives after mount replaces only the plain fallback.
   useEffect(() => {
-    if (surahTouchedRef.current || highlightRange || currentAyah || gradingMode === "completePlan") return;
+    if (rangeTouchedRef.current || highlightRange || currentAyah || gradingMode === "completePlan") return;
     setSurah(defaultSurahFor(pinnedSurah));
   }, [pinnedSurah]);
 
@@ -256,6 +256,7 @@ export function GradingPanel({
       setAyahEnd(planToComplete.ayah_end);
       return;
     }
+    if (rangeTouchedRef.current) return;
     if (highlightRange) {
       setSurah(highlightRange.surah);
       setAyahStart(highlightRange.ayahStart);
@@ -458,7 +459,7 @@ export function GradingPanel({
                 <GradingSurahSelect
                   value={surah}
                   onChange={(n) => {
-                    surahTouchedRef.current = true;
+                    rangeTouchedRef.current = true;
                     changeSurah(n);
                   }}
                   pinned={pinnedSurah}
@@ -476,7 +477,10 @@ export function GradingPanel({
                   min={1}
                   className={cn(rangeFieldClass, "tabular-nums")}
                   value={ayahStart}
-                  onChange={(e) => setAyahStart(Number(e.target.value))}
+                  onChange={(e) => {
+                    rangeTouchedRef.current = true;
+                    setAyahStart(Number(e.target.value));
+                  }}
                 />
               </label>
               <label className="flex min-w-0 flex-col gap-1.5">
@@ -486,7 +490,10 @@ export function GradingPanel({
                   min={1}
                   className={cn(rangeFieldClass, "tabular-nums")}
                   value={ayahEnd}
-                  onChange={(e) => setAyahEnd(Number(e.target.value))}
+                  onChange={(e) => {
+                    rangeTouchedRef.current = true;
+                    setAyahEnd(Number(e.target.value));
+                  }}
                 />
               </label>
             </div>
@@ -497,6 +504,7 @@ export function GradingPanel({
               pinned={pinnedSurah}
               locale={locale}
               onBack={() => {
+                rangeTouchedRef.current = true;
                 if (pinnedSurah != null) changeSurah(pinnedSurah);
               }}
             />
