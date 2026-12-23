@@ -4616,7 +4616,8 @@
       "confirmDelete": "Delete video {{code}} from the list? Its watched marks go with it.",
       "tabs": {
         "videos": "Videos",
-        "coverage": "Page coverage"
+        "coverage": "Page coverage",
+        "watchers": "Who watched what"
       },
       "status": {
         "published": "Published",
@@ -4694,6 +4695,35 @@
         "invalid_file_key": "File name: the folder in capital letters, then /, then the name in letters, digits, - and _ (like ST/AF-033-ST05-join).",
         "published_requires_file": "A video without a file cannot be published.",
         "preview_needs_file": "Save the video with a file that is on the server first, then preview it."
+      },
+      "links": {
+        "copy": "Copy link",
+        "copyOne": "Copy the link to video {{code}}",
+        "copied": "Link copied",
+        "copyFailed": "Could not copy. Copy the link from here:",
+        "pick": "Add video {{code}} to the link",
+        "notLinkable": "Only a published video whose file is on the server can be linked.",
+        "picked": "Selected: {{count}}",
+        "order": "The link follows the order you ticked them:",
+        "full": "At most {{max}} videos in one link. Order:",
+        "copyPicked": "Copy link to selected ({{count}})",
+        "clear": "Clear"
+      },
+      "watchers": {
+        "hint": "A video counts as watched when it plays to its end, or when she ticks “Watched” herself.",
+        "name": "Name",
+        "role": "Role",
+        "total": "Total",
+        "last": "Last video",
+        "totalOf": "{{watched}} of {{total}}",
+        "never": "None yet",
+        "notHers": "Not among her videos",
+        "empty": "No one to show yet.",
+        "loadError": "Could not load the list.",
+        "personTitle": "What {{name}} watched",
+        "watchedOn": "Watched on {{date}}",
+        "notYet": "Not yet",
+        "noVideos": "No published videos for her role."
       }
     }
   },

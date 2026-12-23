@@ -331,6 +331,47 @@ export function useAdminHelpVideos() {
   });
 }
 
+/** AF-066: a video of «من شاهدت ماذا» (published, its file on the server). */
+export interface WatchVideo {
+  id: string;
+  code: string;
+  audience: HelpAudience;
+  group_key: string;
+  sort_order: number;
+  title_ar: string;
+  title_en: string | null;
+  /** Its audience's rank (`public` 0 … `staff` 4). */
+  rank: number;
+}
+
+/** AF-066: one person: she may see the videos of `rank` and below; `watched` holds only those. */
+export interface Watcher {
+  id: string;
+  name: string;
+  role: Role;
+  rank: number;
+  watched: { video_id: string; watched_at: string }[];
+}
+
+export interface Watchers {
+  videos: WatchVideo[];
+  people: Watcher[];
+}
+
+/** AF-066: `GET /api/admin/help-videos/watchers`; fetched when the tab opens. */
+export function useHelpVideoWatchers() {
+  return useQuery({
+    queryKey: helpVideoKeys.watchers(),
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<Watchers>("admin/help-videos/watchers", { signal });
+      return {
+        videos: Array.isArray(data?.videos) ? data.videos : [],
+        people: Array.isArray(data?.people) ? data.people : [],
+      } satisfies Watchers;
+    },
+  });
+}
+
 type Callbacks<T> = {
   onSuccess?: (value: T) => void;
   onError?: (message: string, err: unknown) => void;

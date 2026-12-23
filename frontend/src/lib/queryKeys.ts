@@ -223,6 +223,8 @@ export const helpVideoKeys = {
   /** Signed out: the `public` ones only. */
   publicList: () => ["help-videos", "public"] as const,
   admin: () => ["help-videos", "admin"] as const,
+  /** AF-066: «من شاهدت ماذا» (the catalogue admin). */
+  watchers: () => ["help-videos", "watchers"] as const,
 };
 
 // ─── Support contact (AF-026) ───────────────────────────────────────────
