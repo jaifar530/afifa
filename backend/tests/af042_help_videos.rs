@@ -166,6 +166,7 @@ async fn routes_need_a_signed_in_user() {
         (Method::PUT, "/api/help/videos/00000000-0000-0000-0000-000000000000/watched"),
         (Method::GET, "/api/admin/help-videos"),
         (Method::POST, "/api/admin/help-videos/import"),
+        (Method::GET, "/api/admin/help-videos/watchers"),
     ] {
         let r = call(&app, method.clone(), uri, Some(json!({})), &[]).await;
         assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{method} {uri}");
@@ -658,4 +659,138 @@ async fn media_links_refuse_missing_wrong_expired_or_borrowed_signatures() {
     // And the media signature is not a session.
     let r = send(&ctx.app, Method::GET, "/api/help/videos", None, &format!("Bearer {sig}")).await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+}
+
+// AF-066: «من شاهدت ماذا».
+
+impl Ctx {
+    async fn watchers(&self, role: &str) -> Reply {
+        send(&self.app, Method::GET, "/api/admin/help-videos/watchers", None, self.token(role)).await
+    }
+
+    /// A mark written straight to the table (the API refuses rows she may not see).
+    async fn raw_mark(&self, role: &str, code: &str) {
+        sqlx::query("INSERT INTO help_video_views (user_id, video_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+            .bind(self.user_id(role))
+            .bind(self.id_of(code).await)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+    }
+}
+
+/// The person of `id` in the answer, if listed.
+fn person(answer: &Value, id: Uuid) -> Option<Value> {
+    answer["people"].as_array().unwrap().iter().find(|p| p["id"] == id.to_string()).cloned()
+}
+
+/// The codes she watched, by the answer's own video list, in its order.
+fn watched_codes(answer: &Value, p: &Value) -> Vec<String> {
+    let videos = answer["videos"].as_array().unwrap();
+    p["watched"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| {
+            let v = videos.iter().find(|v| v["id"] == m["video_id"]).expect("a mark names a listed video");
+            assert!(m["watched_at"].as_str().is_some_and(|t| t.len() >= 20), "{m}");
+            v["code"].as_str().unwrap().to_string()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn watchers_refuse_students_amirat_and_supervisors() {
+    let _g = TABLE.lock().await;
+    let Some(ctx) = setup().await else { return };
+    for role in ["student", "teacher", "supervisor"] {
+        assert_eq!(ctx.watchers(role).await.status, StatusCode::FORBIDDEN, "{role}");
+    }
+    for role in ["platform_staff", "admin"] {
+        let r = ctx.watchers(role).await;
+        assert_eq!(r.status, StatusCode::OK, "{role}: {}", r.text);
+        assert!(r.json["videos"].is_array() && r.json["people"].is_array(), "{role}");
+    }
+}
+
+#[tokio::test]
+async fn watchers_count_only_published_videos_she_may_see_and_never_a_student() {
+    let _g = TABLE.lock().await;
+    let Some(ctx) = setup().await else { return };
+    // A published row whose file is not on the server: not on the page, not counted.
+    let r = ctx.import("admin", json!([video("S02", "supervisor", Some(vid(NO_FILE)), "published")])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let put = |role: &'static str, code: &'static str| {
+        let ctx = &ctx;
+        async move {
+            let id = ctx.id_of(code).await;
+            let r = send(&ctx.app, Method::PUT, &format!("/api/help/videos/{id}/watched"), None, ctx.token(role)).await;
+            assert_eq!(r.status, StatusCode::NO_CONTENT, "{role} {code}");
+        }
+    };
+    // The student watched her video: never returned.
+    put("student", "ST01").await;
+    // The أميرة: her own and a student video count; a staff video (above her
+    // rank), a hidden one and one whose file is missing do not, even when
+    // the mark is in the table (written before a change of role or status).
+    put("teacher", "T01").await;
+    put("teacher", "ST01").await;
+    ctx.raw_mark("teacher", "P01").await;
+    ctx.raw_mark("teacher", "P02").await;
+    ctx.raw_mark("teacher", "S02").await;
+    // Staff: a staff video counts, the hidden one does not.
+    put("platform_staff", "P01").await;
+    ctx.raw_mark("platform_staff", "P02").await;
+    // The supervisor and the admin watched nothing.
+
+    let r = ctx.watchers("platform_staff").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let a = &r.json;
+
+    // Videos: published with a file on the server, every rank; no file key sent.
+    assert_eq!(codes(a["videos"].as_array().unwrap()), vec!["P01", "S01", "ST01", "T01"]);
+    for v in a["videos"].as_array().unwrap() {
+        assert!(v.get("file_key").is_none() && v.get("status").is_none(), "{v}");
+    }
+    let rank_of = |code: &str| a["videos"].as_array().unwrap().iter().find(|v| v["code"] == code).unwrap()["rank"].clone();
+    assert_eq!((rank_of("ST01"), rank_of("T01"), rank_of("S01"), rank_of("P01")), (json!(1), json!(2), json!(3), json!(4)));
+
+    // No student is listed, by id or by role, and no mark is hers.
+    assert!(person(a, ctx.user_id("student")).is_none());
+    assert!(a["people"].as_array().unwrap().iter().all(|p| p["role"] != "student"));
+    let st01 = ctx.id_of("ST01").await.to_string();
+    let teacher = person(a, ctx.user_id("teacher")).expect("teacher listed");
+    assert_eq!((teacher["role"].as_str(), teacher["rank"].as_i64()), (Some("teacher"), Some(2)));
+    let mut t = watched_codes(a, &teacher);
+    t.sort();
+    assert_eq!(t, vec!["ST01", "T01"]);
+    let staff = person(a, ctx.user_id("platform_staff")).expect("staff listed");
+    assert_eq!((staff["rank"].as_i64(), watched_codes(a, &staff)), (Some(4), vec!["P01".to_string()]));
+    // Watched nothing: listed all the same.
+    for role in ["supervisor", "admin"] {
+        let p = person(a, ctx.user_id(role)).unwrap_or_else(|| panic!("{role} listed"));
+        assert_eq!(p["watched"], json!([]), "{role}");
+        assert_eq!(p["role"], role);
+    }
+    // The ST01 marks in the answer are the teacher's only (the student's is not sent).
+    let st01_marks: usize = a["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["watched"].as_array().unwrap().iter().filter(|m| m["video_id"] == st01).count())
+        .sum();
+    assert_eq!(st01_marks, 1);
+
+    // No e-mail address anywhere in the answer.
+    assert!(!r.text.contains("\"email\""));
+    let emails: Vec<String> = sqlx::query_scalar("SELECT email FROM users WHERE id = ANY($1)")
+        .bind(ROLES.iter().map(|role| ctx.user_id(role)).collect::<Vec<_>>())
+        .fetch_all(&ctx.pool)
+        .await
+        .unwrap();
+    assert_eq!(emails.len(), ROLES.len());
+    for e in emails {
+        assert!(!r.text.contains(&e), "an e-mail address is in the answer");
+    }
+    assert!(!r.text.contains('@'), "no e-mail address");
 }
