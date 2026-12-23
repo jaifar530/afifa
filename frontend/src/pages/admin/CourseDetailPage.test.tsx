@@ -272,6 +272,29 @@ describe("CourseDetailPage", () => {
     );
   });
 
+  // AF-069: the button of an أميرة low in the list opens the form above the list.
+  it("brings the form for an أميرة into view, puts the focus in it and names it", async () => {
+    const seen: Element[] = [];
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this);
+    };
+    try {
+      renderPage();
+      const box = await screen.findByTestId("course-teachers");
+      const rows = await within(box).findAllByTestId("teacher-row");
+      for (const row of [rows[0]!, rows[rows.length - 1]!]) {
+        seen.length = 0;
+        fireEvent.click(within(row).getByRole("button", { name: "courses.teacherSeries.add" }));
+        const panel = screen.getByRole("group", { name: /courses\.teacherSeries\.addFor/ });
+        expect(seen).toEqual([panel]);
+        expect(within(panel).getByLabelText("courses.series.weekday")).toHaveFocus();
+      }
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
+  });
+
   it("a finished course is read-only: no schedule change, no invitations, no add", async () => {
     course = { ...base, state: "finished" };
     renderPage();
