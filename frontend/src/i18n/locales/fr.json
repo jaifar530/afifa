@@ -4710,7 +4710,7 @@
         "clear": "Effacer"
       },
       "watchers": {
-        "hint": "Une vidéo compte comme vue lorsqu’elle est lue jusqu’à la fin, ou quand elle coche « Vue » elle-même.",
+        "hint": "Une vidéo compte comme vue lorsqu’elle est lue jusqu’à la fin, ou quand elle coche « Je l'ai vue » elle-même.",
         "name": "Nom",
         "role": "Rôle",
         "total": "Total",

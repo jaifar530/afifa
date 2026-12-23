@@ -14,6 +14,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { cn } from "@/lib/utils";
 import { Pencil, Play, Plus, Trash2, Upload, X } from "lucide-react";
 import { PageShell } from "../../components/layout/PageShell";
 import { Button } from "../../components/ui/Button";
@@ -542,8 +543,10 @@ export function HelpVideosAdminPage() {
           ) : (
             <>
               {pickedVideos.length > 0 ? (
+                // Fixed at the bottom (the app's <main> scrolls nothing, so `sticky` would not
+                // hold): always in reach while she ticks; on a computer beside the menu, not over it.
                 <div
-                  className="sticky top-0 z-10 mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--color-primary-light)] bg-[var(--color-primary-tint)] px-3 py-2 text-sm"
+                  className="fixed bottom-3 end-3 start-3 z-30 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--color-primary-light)] bg-[var(--color-surface)] px-3 py-2 text-sm shadow-lg md:start-auto md:end-6 md:w-[min(44rem,calc(100vw-19rem))]"
                   data-testid="help-admin-picked"
                 >
                   <span className="min-w-0 flex-1 basis-48">
@@ -567,7 +570,13 @@ export function HelpVideosAdminPage() {
                   </Button>
                 </div>
               ) : null}
-              <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--color-surface)]" data-testid="help-admin-list">
+              <ul
+                className={cn(
+                  "divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--color-surface)]",
+                  pickedVideos.length > 0 && "mb-28",
+                )}
+                data-testid="help-admin-list"
+              >
                 {videos.map((v) => {
                   const linkable = isLinkable(v);
                   const order = pickedVideos.findIndex((p) => p.id === v.id) + 1;

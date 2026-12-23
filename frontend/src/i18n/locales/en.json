@@ -4710,7 +4710,7 @@
         "clear": "Clear"
       },
       "watchers": {
-        "hint": "A video counts as watched when it plays to its end, or when she ticks “Watched” herself.",
+        "hint": "A video counts as watched when it plays to its end, or when she ticks “I watched it” herself.",
         "name": "Name",
         "role": "Role",
         "total": "Total",
