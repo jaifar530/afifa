@@ -421,3 +421,67 @@ describe("AF-069 review 2: the آيات proposed for a turn with nothing marked"
     expect(range()).toEqual(["u1", 67, 27, 30]);
   });
 });
+
+describe("AF-069 review 3: a grade that fails halfway ends in one recitation", () => {
+  const openPanel = async () => {
+    roomState.set({ currentPage: 564 });
+    open();
+    await inRoom();
+    press("إنهاء وتقييم", reciting(await giveTurn()));
+    await screen.findByText(ar.liveSession.gradeRecitation);
+  };
+  const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const failed = () => screen.findByText("generic error");
+  const recorded = () => server.recitations.map((r) => [r.student_id, r.surah, r.ayah_start, r.ayah_end, r.plan_status, r.grade]);
+  /** Where the first press breaks off. */
+  const breaks: [string, () => void][] = [
+    ["recorded, the grade refused", () => (server.failOnce = "/complete")],
+    ["recorded, but the answer never came", () => (server.loseOnce = "recitations")],
+    ["graded, but the answer never came", () => (server.loseOnce = "/complete")],
+    ["nothing arrived", () => (server.failOnce = "recitations")],
+  ];
+
+  it.each(breaks)("%s: a second press", async (_what, breakOff) => {
+    await openPanel();
+    server.broadcast = false;
+    breakOff();
+    await grade(ar.recitations.good);
+    await failed();
+    await grade(ar.recitations.weak);
+    await waitFor(() => expect(screen.queryByText(ar.liveSession.gradeRecitation)).toBeNull());
+    expect(recorded()).toEqual([["u1", 67, 27, 27, "completed", "weak"]]);
+  });
+
+  it.each(breaks.filter(([what]) => !what.startsWith("graded")))("%s: the panel closed and opened again", async (_what, breakOff) => {
+    await openPanel();
+    breakOff();
+    await grade(ar.recitations.good);
+    await failed();
+    press("إغلاق");
+    await waitFor(() => expect(screen.queryByText(ar.liveSession.gradeRecitation)).toBeNull());
+    press("إنهاء التسميع");
+    await grade(ar.recitations.good);
+    await waitFor(() => expect(recorded()).toEqual([["u1", 67, 27, 27, "completed", "good"]]));
+    expect(server.recitations).toHaveLength(1);
+  });
+
+  it.each(breaks)("%s: the آيات corrected before the second press", async (_what, breakOff) => {
+    await openPanel();
+    server.broadcast = false;
+    breakOff();
+    await grade(ar.recitations.good);
+    await failed();
+    type(ar.recitations.ayahEnd, "30");
+    await grade(ar.recitations.good);
+    await waitFor(() => expect(recorded()).toEqual([["u1", 67, 27, 30, "completed", "good"]]));
+    expect(server.recitations).toHaveLength(1);
+  });
+
+  it("graded, but the answer never came, and the room says so: the panel closes by itself", async () => {
+    await openPanel();
+    server.loseOnce = "/complete";
+    await grade(ar.recitations.good);
+    await waitFor(() => expect(screen.queryByText(ar.liveSession.gradeRecitation)).toBeNull());
+    expect(recorded()).toEqual([["u1", 67, 27, 27, "completed", "good"]]);
+  });
+});

@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { recitationKeys, sessionKeys, userKeys, roomKeys } from "../lib/queryKeys";
+import { openRecitationOf } from "../lib/openRecitation";
 import { useApiMutation } from "../lib/useApiMutation";
 import type { Paginated, RecitationPublic, RecitationStats } from "../types";
 
@@ -249,7 +250,14 @@ export function useSaveRecitationTurn(sessionId: string, studentId: string, onSu
   });
 }
 
-type CompletePlanInput = { planId: string; grade: string; notes: string };
+type RecitedRange = { surah: number; ayah_start: number; ayah_end: number };
+type CompletePlanInput = {
+  planId: string;
+  grade: string;
+  notes: string;
+  /** AF-069: the آيات as she corrected them in the panel, when they differ from the recitation's. */
+  range?: RecitedRange;
+};
 export function useCompletePlanRecitation(
   sessionId: string,
   onSuccess?: (data: RecitationPublic) => void,
@@ -257,7 +265,8 @@ export function useCompletePlanRecitation(
 ) {
   const qc = useQueryClient();
   return useApiMutation<RecitationPublic, CompletePlanInput>({
-    mutationFn: async ({ planId, grade, notes }) => {
+    mutationFn: async ({ planId, grade, notes, range }) => {
+      if (range) await api.request({ method: "put", url: `recitations/${planId}`, data: range });
       const { data } = await api.request<RecitationPublic>({
         method: "post",
         url: `recitations/${planId}/complete`,
@@ -281,45 +290,77 @@ export function useCompletePlanRecitation(
   });
 }
 
-type CreateAndGradeInput = {
+type CreateAndGradeInput = RecitedRange & {
   student_id: string;
   room_id: string;
   session_id: string;
-  surah: number;
-  ayah_start: number;
-  ayah_end: number;
   grade: string;
   teacher_notes?: string;
   riwaya: string;
 };
+
+/**
+ * AF-069: (حلقة:طالبة) pairs whose recitation was sent while the network or the
+ * server broke off: it may be recorded although no answer said so. Outside the
+ * panel, which she may close and open again before she presses once more.
+ */
+const unanswered = new Set<string>();
+const brokeOff = (error: unknown) => {
+  const status = (error as { response?: { status?: number } } | null)?.response?.status;
+  return !status || status >= 500;
+};
+
 /**
  * Records and grades what a طالبة has just recited in a حلقة where she had no
  * recitation yet. AF-069: the server files a new recitation of a حلقة as
  * planned, even with a grade on it, so it is graded as any other is: by
- * completing it, which also ends her turn.
+ * completing it, which also ends her turn. However often a press breaks off
+ * halfway, there is one recitation in the end.
  */
 export function useCreateAndGradeRecitation(
   sessionId: string,
   onSuccess?: (data: RecitationPublic) => void,
   onError?: (m: string) => void,
+  /** It is recorded; its grade is on the way. */
+  onRecorded?: (row: RecitationPublic) => void,
 ) {
   const qc = useQueryClient();
   /** Recorded, but the grade did not go through: the next press grades this one. */
-  const recorded = useRef<{ what: string; id: string } | null>(null);
+  const recorded = useRef<RecitationPublic | null>(null);
   return useApiMutation<RecitationPublic, CreateAndGradeInput>({
     mutationFn: async ({ grade, teacher_notes, ...input }) => {
-      const what = JSON.stringify(input);
-      if (recorded.current?.what !== what) {
-        const { data } = await api.request<RecitationPublic>({ method: "post", url: "recitations", data: input });
-        recorded.current = { what, id: data.id };
+      const who = `${input.session_id}:${input.student_id}`;
+      const { surah, ayah_start, ayah_end } = input;
+      try {
+        if (!recorded.current && unanswered.has(who)) {
+          const { data } = await api.get<Paginated<RecitationPublic>>("recitations", {
+            params: { session_id: input.session_id, limit: 100 },
+          });
+          recorded.current = openRecitationOf(data.items, input.student_id);
+        }
+        if (!recorded.current) {
+          const { data } = await api.request<RecitationPublic>({ method: "post", url: "recitations", data: input });
+          recorded.current = data;
+        }
+        const row = recorded.current;
+        // On the page at once: closed and opened again, the panel finds it.
+        patchSessionLists(qc, sessionId, withRow(row));
+        onRecorded?.(row);
+        if (row.surah !== surah || row.ayah_start !== ayah_start || row.ayah_end !== ayah_end) {
+          await api.request({ method: "put", url: `recitations/${row.id}`, data: { surah, ayah_start, ayah_end } });
+        }
+        const { data } = await api.request<RecitationPublic>({
+          method: "post",
+          url: `recitations/${row.id}/complete`,
+          data: { grade, teacher_notes },
+        });
+        recorded.current = null;
+        unanswered.delete(who);
+        return data;
+      } catch (error) {
+        if (brokeOff(error)) unanswered.add(who);
+        throw error;
       }
-      const { data } = await api.request<RecitationPublic>({
-        method: "post",
-        url: `recitations/${recorded.current.id}/complete`,
-        data: { grade, teacher_notes },
-      });
-      recorded.current = null;
-      return data;
     },
     invalidates: [recitationKeys.stats()],
     onSuccess: async (data) => {

@@ -1355,6 +1355,13 @@ function LiveSessionPageInner() {
     return openRecitationOf(sessionPlans, gradeReciter?.userId);
   }, [planEndGradePlanId, sessionPlans, gradeReciter]);
 
+  // AF-069: once it exists the panel stays with that recitation. When it turns
+  // out to be graded already (the answer was lost on the way), the panel closes
+  // below instead of recording another.
+  useEffect(() => {
+    if (gradeReciter && !planEndGradePlanId && planEndGradePlan) setPlanEndGradePlanId(planEndGradePlan.id);
+  }, [gradeReciter, planEndGradePlanId, planEndGradePlan]);
+
   const planEndGradeParticipant = useMemo((): SessionParticipant | null => {
     if (gradeReciter) return gradeReciter;
     const plan = planEndGradePlan;
@@ -1410,6 +1417,8 @@ function LiveSessionPageInner() {
     if (!p || p.plan_status === "completed" || p.plan_status === "skipped") {
       setPlanEndGradeDialogOpen(false);
       setPlanEndGradePlanId(null);
+      setGradeReciter(null);
+      setGradeRange(null);
     }
   }, [planEndGradeDialogOpen, planEndGradePlanId, sessionPlans]);
 
@@ -2324,7 +2333,9 @@ function LiveSessionPageInner() {
                 closeGrade();
                 recitationFetchEpochRef.current++;
               }}
-              onRecitationCreated={closeGrade}
+              onRecitationCreated={(rec) => {
+                if (sessionPlansQuery.data) setPlanEndGradePlanId(rec.id);
+              }}
               onGradeSubmitted={(studentId, grade, notes) => {
                 sessionState.sendGradeNotification(studentId, grade, notes);
               }}
