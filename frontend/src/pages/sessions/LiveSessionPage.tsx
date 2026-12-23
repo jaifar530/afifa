@@ -1634,54 +1634,11 @@ function LiveSessionPageInner() {
     void loadAnnotations(currentRecitationId);
   }, [currentRecitationId, loadAnnotations]);
 
-  /**
-   * Recitations for this session, used to derive the current active recitation
-   * (the active reciter's latest in_progress or most-recent row).
-   *
-   * WebSocket events that change recitation rows (`plan_added`,
-   * `plan_status_changed`, `plan_reordered`) currently mutate the mirrored
-   * `sessionPlans` state; Prompt 11 will move those writes to query cache.
-   */
-  const sessionRecitationsForActiveQuery = useSessionRecitations(
-    id,
-    50,
-    !!id && !!activeReciterParticipant?.userId,
-  );
-
+  // AF-069: her marks go to the recitation «إنهاء وتقييم» will grade: the same
+  // rule on the same list.
   useEffect(() => {
-    if (!activeReciterParticipant?.userId) {
-      setCurrentRecitation(null);
-      return;
-    }
-    const items = sessionRecitationsForActiveQuery.data ?? [];
-    const forActiveStudent = items.filter(
-      (r) => r.student_id === activeReciterParticipant.userId,
-    );
-    const forSessionAndStudent = forActiveStudent.filter((r) => r.session_id === id);
-    forSessionAndStudent.sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    );
-    const inProg = forSessionAndStudent.find((r) => r.plan_status === "in_progress");
-    setCurrentRecitation(inProg?.id ?? forSessionAndStudent[0]?.id ?? null);
-  }, [sessionRecitationsForActiveQuery.data, activeReciterParticipant?.userId, id]);
-
-  useEffect(() => {
-    if (!activeReciterParticipant?.userId || !isTeacher) return;
-    const items = sessionRecitationsForActiveQuery.data ?? [];
-    const forActiveStudent = items.filter(
-      (r) => r.student_id === activeReciterParticipant.userId,
-    );
-    const forSessionAndStudent = forActiveStudent.filter((r) => r.session_id === id);
-    if (forSessionAndStudent.length === 0 && forActiveStudent.length > 0) {
-      setAnnounce(t("annotation.noRecitation"));
-    }
-  }, [
-    sessionRecitationsForActiveQuery.data,
-    activeReciterParticipant?.userId,
-    id,
-    isTeacher,
-    t,
-  ]);
+    setCurrentRecitation(openRecitationOf(sessionPlansQuery.data ?? [], activeReciterParticipant?.userId)?.id ?? null);
+  }, [sessionPlansQuery.data, activeReciterParticipant?.userId]);
 
   useEffect(() => {
     setAnnotationTarget(null);

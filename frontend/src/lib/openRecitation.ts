@@ -3,15 +3,20 @@
 import type { RecitationPublic } from "../types";
 
 /**
- * AF-069: the recitation of this حلقة that a طالبة's turn is about: the one in
- * progress, else her newest (the one her marks go to), while it is neither
- * graded nor skipped. Null when «إنهاء وتقييم» has to record a new one.
+ * AF-069: the recitation of this حلقة that a طالبة's turn is about; her marks
+ * and her grade both go to it. The one in progress, else the first of hers in
+ * the order of «التالية». One that already has a grade is never it: a new turn
+ * must not write over a grade. Null when a new recitation has to be recorded.
  */
 export function openRecitationOf(plans: RecitationPublic[], studentId: string | null | undefined): RecitationPublic | null {
   if (!studentId) return null;
-  const hers = plans.filter((p) => p.student_id === studentId);
-  const row =
-    hers.find((p) => p.plan_status === "in_progress") ??
-    [...hers].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
-  return row && row.plan_status !== "completed" && row.plan_status !== "skipped" ? row : null;
+  const open = plans
+    .filter(
+      (p) =>
+        p.student_id === studentId &&
+        !p.grade &&
+        (p.plan_status === "in_progress" || p.plan_status === "planned" || p.plan_status === "paused"),
+    )
+    .sort((a, b) => a.order_index - b.order_index || new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+  return open.find((p) => p.plan_status === "in_progress") ?? open[0] ?? null;
 }

@@ -300,3 +300,71 @@ describe("AF-069 fault 5: the clock in the room", () => {
     expect(screen.queryByText(/^23:0\d$/)).toBeNull();
   });
 });
+
+describe("AF-069 review 1: marks and grade go to one recitation, the right one", () => {
+  const reciting = (list: HTMLElement) => zone(list, ar.liveSession.drawer.recitingGroup)!;
+  const giveTurn = async (name = "أمل") => {
+    const list = await drawer();
+    const row = within(zone(list, ar.liveSession.drawer.othersGroup)!).getByText(name).closest("div.flex-wrap") as HTMLElement;
+    press("إعطاء الدور", row);
+    await waitFor(() => expect(reciting(list)).toHaveTextContent(name));
+    return list;
+  };
+  const mark = async () => {
+    press("إغلاق", screen.getByRole("dialog", { name: "المشاركون" }));
+    press("كلمة من المصحف");
+    press("أحسنت");
+    await waitFor(() => expect(calls.marks.length).toBeGreaterThan(0));
+  };
+  const grade = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
+  const rows = () => Object.fromEntries(server.recitations.map((r) => [r.id, [r.plan_status, r.grade]]));
+  // Prepared in this order; the مراجعة was typed first, so it is not the newest.
+  const twoPrepared = () => [
+    recitation({ id: "muraja", student_id: "u1", surah: 78, ayah_start: 1, ayah_end: 9, turn_type: "muraja", order_index: 1, created_at: "2026-12-23T13:59:00Z" }),
+    recitation({ id: "dars", student_id: "u1", surah: 67, ayah_start: 1, ayah_end: 5, order_index: 0, created_at: "2026-12-23T13:58:00Z" }),
+  ];
+
+  it("with two prepared: the first of the list is graded, and the second on her next turn", async () => {
+    server.recitations = twoPrepared();
+    open();
+    await inRoom();
+    press("إنهاء وتقييم", reciting(await giveTurn()));
+    await grade(ar.recitations.good);
+    await waitFor(() => expect(rows()).toEqual({ dars: ["completed", "good"], muraja: ["planned", null] }));
+    press("إنهاء وتقييم", reciting(await giveTurn()));
+    await grade(ar.recitations.weak);
+    await waitFor(() => expect(rows()).toEqual({ dars: ["completed", "good"], muraja: ["completed", "weak"] }));
+  });
+
+  it("a mark goes to the same one as the grade", async () => {
+    server.recitations = twoPrepared();
+    open();
+    await inRoom();
+    await giveTurn();
+    await mark();
+    expect(calls.marks).toEqual(["dars"]);
+  });
+
+  it("a recitation that already has its grade is never graded again", async () => {
+    // Graded on the page of the طالبة: stored as planned, with a grade.
+    server.recitations = [recitation({ id: "graded", student_id: "u1", grade: "excellent", plan_status: "planned" })];
+    open();
+    await inRoom();
+    press("إنهاء وتقييم", reciting(await giveTurn()));
+    await grade(ar.recitations.weak);
+    await waitFor(() => expect(server.recitations).toHaveLength(2));
+    await waitFor(() => expect(rows()).toEqual({ graded: ["planned", "excellent"], new2: ["completed", "weak"] }));
+  });
+
+  it("a second turn: her marks and her grade share a new recitation, not the finished one", async () => {
+    server.recitations = [recitation({ id: "first", student_id: "u1", grade: "good", plan_status: "completed" })];
+    open();
+    await inRoom();
+    await giveTurn();
+    await mark();
+    expect(calls.marks).toEqual(["new2"]);
+    press("إنهاء التسميع");
+    await grade(ar.recitations.excellent);
+    await waitFor(() => expect(rows()).toEqual({ first: ["completed", "good"], new2: ["completed", "excellent"] }));
+  });
+});

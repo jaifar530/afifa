@@ -52,11 +52,13 @@ export const roomState = store(() => ({
   me: TEACHER,
   participants: [person(TEACHER, "حنان", "teacher"), person("u1", "أمل"), person("u2", "هاجر")],
   activeReciterId: null as string | null,
+  currentPage: null as number | null,
+  currentAyah: null as { surah: number; ayah: number } | null,
 }));
 /** The audio connection. */
 export const audio = store(() => ({ accessBlock: null as null | "not_live" | "forbidden", status: "connected" }));
 
-export const calls = { reciter: [] as string[], cleared: 0, disconnected: 0, posts: [] as string[] };
+export const calls = { reciter: [] as string[], cleared: 0, disconnected: 0, posts: [] as string[], /** The recitation each mark went to. */ marks: [] as string[] };
 export const last: { ws: UseSessionStateOptions | null; audio: UseLivekitConnectionOptions | null } = { ws: null, audio: null };
 
 const sent = {
@@ -71,6 +73,12 @@ const sent = {
   disconnect: () => {
     calls.disconnected += 1;
   },
+  // The server sends both back to everyone in the room, her too.
+  setCurrentAyah: (surah: number, ayah: number) => roomState.set({ currentAyah: { surah, ayah } }),
+  setCurrentPage: (page: number) => roomState.set({ currentPage: page }),
+  sendCreateAnnotation: (a: { recitation_id: string }) => {
+    calls.marks.push(a.recitation_id);
+  },
 };
 
 export function useSessionStateFake(options: UseSessionStateOptions) {
@@ -81,8 +89,8 @@ export function useSessionStateFake(options: UseSessionStateOptions) {
     state: {
       participants: s.participants,
       activeReciterId: s.activeReciterId,
-      currentAyah: null,
-      currentPage: null,
+      currentAyah: s.currentAyah,
+      currentPage: s.currentPage,
       contentMode: "mushaf" as const,
       sessionId: "s1",
       roomId: "r1",
@@ -97,9 +105,7 @@ export function useSessionStateFake(options: UseSessionStateOptions) {
     strokes: NO_STROKES,
     raisedHands: NO_HANDS,
     toggleMute: nothing,
-    setCurrentAyah: nothing,
     clearCurrentAyah: nothing,
-    setCurrentPage: nothing,
     setContentMode: nothing,
     replaceSurfaceStrokes: nothing,
     addLocalStroke: nothing,
@@ -109,7 +115,6 @@ export function useSessionStateFake(options: UseSessionStateOptions) {
     raiseHand: nothing,
     lowerHand: nothing,
     sendGradeNotification: nothing,
-    sendCreateAnnotation: nothing,
     sendRemoveAnnotation: nothing,
     ...sent,
   };
@@ -159,6 +164,8 @@ export const server = {
   broadcast: true,
   /** The next request to an address ending in this fails, once. */
   failOnce: null as string | null,
+  /** The next request to an address ending in this is done, but its answer never arrives. */
+  loseOnce: null as string | null,
 };
 
 export function recitation(over: Partial<RecitationPublic> & { id: string }): RecitationPublic {
@@ -185,11 +192,12 @@ export function recitation(over: Partial<RecitationPublic> & { id: string }): Re
 export function resetLiveRoom() {
   roomState.reset();
   audio.reset();
-  Object.assign(calls, { reciter: [], cleared: 0, disconnected: 0, posts: [] });
+  Object.assign(calls, { reciter: [], cleared: 0, disconnected: 0, posts: [], marks: [] });
   Object.assign(last, { ws: null, audio: null });
   server.recitations = [];
   server.broadcast = true;
   server.failOnce = null;
+  server.loseOnce = null;
   server.session = {
     id: "s1",
     room_id: "r1",
@@ -221,6 +229,14 @@ const changed = (r: RecitationPublic, active: string | null) => {
 /** `api` as `lib/api` exports it. */
 export async function answer(method: string, raw: string, body?: Record<string, unknown>): Promise<{ data: unknown }> {
   const url = raw.replace(/^\//, "");
+  const lost = method !== "get" && server.loseOnce != null && url.endsWith(server.loseOnce);
+  if (lost) server.loseOnce = null;
+  const done = await handle(method, url, body);
+  if (lost) throw { isAxiosError: true, message: "Network Error" };
+  return done;
+}
+
+async function handle(method: string, url: string, body?: Record<string, unknown>): Promise<{ data: unknown }> {
   if (method !== "get") calls.posts.push(`${method} ${url}`);
   // The reference audio is not set up, as on afifa.om.
   if (url.startsWith("quran/")) throw { isAxiosError: true, response: { status: 502, data: {} } };
@@ -240,8 +256,15 @@ export async function answer(method: string, raw: string, body?: Record<string, 
     return { data: { ...server.session } };
   }
   if (method === "post" && url === "recitations") {
-    const r = recitation({ ...(body as Partial<RecitationPublic>), id: `new${server.recitations.length + 1}`, plan_status: "planned", created_at: "2026-12-23T14:20:00Z" });
-    server.recitations = [r, ...server.recitations];
+    const order_index = Math.max(-1, ...server.recitations.map((r) => r.order_index)) + 1;
+    const r = recitation({ ...(body as Partial<RecitationPublic>), id: `new${server.recitations.length + 1}`, order_index, plan_status: "planned", created_at: "2026-12-23T14:20:00Z" });
+    server.recitations = [...server.recitations, r];
+    return { data: { ...r } };
+  }
+  const edited = method === "put" && /^recitations\/([^/]+)$/.exec(url);
+  if (edited) {
+    const r = server.recitations.find((x) => x.id === edited[1])!;
+    Object.assign(r, body);
     return { data: { ...r } };
   }
   const step = /^recitations\/([^/]+)\/(start|complete|pause|skip)$/.exec(url);
