@@ -209,7 +209,7 @@ pub(crate) async fn fetch_session_public(
 ) -> Result<Option<SessionPublic>, StatusCode> {
     let row: Option<SessionPublic> = sqlx::query_as::<Postgres, SessionPublic>(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
-         s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
+         s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, s.started_at, \
          r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, NULL::text AS meet_url, (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, s.sequence_no, r.delivery_mode, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, (SELECT c.surah FROM courses c WHERE c.id = r.course_id) AS course_surah, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
@@ -263,7 +263,7 @@ pub async fn list_sessions(
 
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
-         s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, \
+         s.status::text AS status, s.notes, s.recurrence_group_id, s.recurrence_rule, s.schedule_id, s.created_at, s.started_at, \
          r.timezone AS room_timezone, COALESCE(s.venue, r.venue) AS venue, NULL::text AS meet_url, (COALESCE(NULLIF(btrim(s.meet_link), ''), NULLIF(btrim(r.meet_link), '')) IS NOT NULL) AS has_meet_link, s.sequence_no, r.delivery_mode, r.course_id, (SELECT c.name_ar FROM courses c WHERE c.id = r.course_id) AS course_name, (SELECT c.surah FROM courses c WHERE c.id = r.course_id) AS course_surah, \n         (SELECT p.name_ar FROM places p WHERE p.id = COALESCE(s.place_id, r.place_id)) AS place_name \
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \

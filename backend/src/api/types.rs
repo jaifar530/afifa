@@ -333,6 +333,10 @@ pub struct SessionPublic {
     pub recurrence_rule: Option<String>,
     pub schedule_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
+    /// AF-069: the moment it really began (AF-035), null before that. On the
+    /// detail and list answers (the live banner, the room's clock).
+    #[sqlx(default)]
+    pub started_at: Option<DateTime<Utc>>,
     /// IANA timezone of the halaqah (for dual local-time display).
     pub room_timezone: String,
     /// AF-009: `livekit` | `google_meet` (session override, else the room's venue).
