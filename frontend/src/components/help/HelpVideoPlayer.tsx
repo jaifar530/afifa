@@ -156,7 +156,7 @@ function VideoSurface({
 
 export function HelpVideoPlayerHost() {
   const { t, i18n } = useTranslation();
-  const { queue, index, fromScreen, play, replace, close } = useHelpPlayer();
+  const { queue, index, fromScreen, batch, play, replace, close } = useHelpPlayer();
   const current = queue[index] ?? null;
   const { data: videos = [] } = useHelpVideos();
   const signedIn = useAuthStore((s) => Boolean(s.user));
@@ -171,7 +171,11 @@ export function HelpVideoPlayerHost() {
   const source: MediaSource = preview ? "admin" : signedIn ? "user" : "public";
   // The freshest copy (watched mark) of the playing video.
   const live = video ? (videos.find((v) => v.id === video.id) ?? video) : null;
-  const next = live && !preview ? nextVideo(videos, live) : null;
+  // AF-066: in a batch, the next one in its list (none after the last);
+  // otherwise the catalogue's next.
+  const batchNext = batch ? (queue[index + 1]?.video ?? null) : null;
+  const next = !live || preview ? null : batch ? (batchNext ? (videos.find((v) => v.id === batchNext.id) ?? batchNext) : null) : nextVideo(videos, live);
+  const playNext = (v: HelpVideo) => (batch ? play(index + 1) : replace(v, 0));
 
   useEffect(() => {
     setPhase("loading");
@@ -247,7 +251,7 @@ export function HelpVideoPlayerHost() {
                         <>
                           <p className="text-sm opacity-80">{t("help.player.next")}</p>
                           <p className="max-w-xs text-base font-semibold">{videoTitle(next, lang)}</p>
-                          <Button type="button" onClick={() => replace(next, 0)} className="bg-white text-[var(--color-primary)] hover:bg-white/90">
+                          <Button type="button" onClick={() => playNext(next)} className="bg-white text-[var(--color-primary)] hover:bg-white/90">
                             <Play className="h-4 w-4" aria-hidden />
                             {t("help.player.playNext")}
                           </Button>
@@ -299,7 +303,7 @@ export function HelpVideoPlayerHost() {
 
                 {queue.length > 1 ? (
                   <div className="border-t border-[var(--border)] pt-3">
-                    <p className="mb-2 text-sm font-semibold text-[var(--color-text)]">{t("help.player.moreForScreen")}</p>
+                    <p className="mb-2 text-sm font-semibold text-[var(--color-text)]">{batch ? t("help.player.batchList") : t("help.player.moreForScreen")}</p>
                     <ul className="space-y-1">
                       {queue.map((m, i) => (
                         <li key={m.video.id}>

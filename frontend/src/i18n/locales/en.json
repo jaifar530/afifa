@@ -4579,6 +4579,10 @@
       "aria": "Video about this page: {{title}}",
       "ariaMany": "Video about this page: {{title}} ({{count}} videos)"
     },
+    "link": {
+      "some": "Some videos in this link are not available; the others are shown.",
+      "none": "The video in this link is not available."
+    },
     "player": {
       "frameTitle": "Help video: {{title}}",
       "unavailable": "This video is not available right now.",
@@ -4595,7 +4599,8 @@
       "moreForScreen": "Videos about this page",
       "failed": "The video could not play. Check the connection and try again.",
       "loading": "Loading the video…",
-      "tapToPlay": "Play the video"
+      "tapToPlay": "Play the video",
+      "batchList": "Videos in this batch"
     },
     "admin": {
       "nav": "Help videos",
