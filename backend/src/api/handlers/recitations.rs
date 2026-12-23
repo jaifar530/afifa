@@ -23,6 +23,7 @@ use crate::api::types::{
 use crate::api::AppState;
 use crate::authz::{self, Permission, Role};
 use crate::notifications::{enqueue, grade_label, recitation_ref, TemplateVars};
+use crate::rooms::STUDENT_ROLE;
 
 #[derive(Deserialize)]
 pub struct ListRecitationsQuery {
@@ -718,6 +719,55 @@ fn allowed_plan_transition(_from: Option<&str>, to: &str) -> bool {
     )
 }
 
+/// AF-069: tells LiveKit whether this طالبة may publish audio now: only while
+/// she has the turn (`ws::signaling` does the same for `set-reciter` and
+/// `clear-reciter`). In the background, so a grade neither waits for LiveKit
+/// nor fails with it. The turn is read again after every call: whatever
+/// changed meanwhile, the last word is the right one.
+fn sync_microphone(state: &AppState, session_id: Uuid, student_id: Uuid) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        loop {
+            // The أميرة publishes by her own right, an observer never does.
+            match state.rooms.participant_role(session_id, student_id).await {
+                Some(role) if role != STUDENT_ROLE => return,
+                _ => {}
+            }
+            let has_turn = state.rooms.is_active_reciter(session_id, student_id).await;
+            let call = state.livekit.set_participant_can_publish(session_id, student_id, has_turn);
+            match tokio::time::timeout(std::time::Duration::from_secs(10), call).await {
+                Ok(Ok(())) => {}
+                // Not in the audio: nothing to take back.
+                Ok(Err(e)) if e.to_string().contains("participant does not exist") => return,
+                Ok(Err(e)) => {
+                    tracing::warn!(%session_id, %student_id, has_turn, error = %e, "LiveKit publish right not changed");
+                    return;
+                }
+                Err(_) => {
+                    tracing::warn!(%session_id, %student_id, has_turn, "LiveKit publish right timed out");
+                    return;
+                }
+            }
+            if state.rooms.is_active_reciter(session_id, student_id).await == has_turn {
+                return;
+            }
+        }
+    });
+}
+
+/// Her turn is over: it was graded, paused or skipped. The microphone is taken
+/// back also when the server no longer lists her (her phone lost the
+/// WebSocket): her audio may still be up.
+async fn end_turn(state: &AppState, session_id: Uuid, student_id: Uuid, room_req: Uuid) {
+    if state.rooms.is_active_reciter(session_id, student_id).await {
+        let _ = state.rooms.clear_active_reciter(session_id, room_req).await;
+    }
+    // Nobody in the live room: a record kept outside a running حلقة.
+    if state.rooms.participant_count(session_id).await > 0 {
+        sync_microphone(state, session_id, student_id);
+    }
+}
+
 /// RoomManager APIs require the session teacher as `requester_id`, not the admin caller.
 fn room_requester_id(rec: &RecitationPublic) -> Result<Uuid, StatusCode> {
     rec.teacher_id.ok_or(StatusCode::BAD_REQUEST)
@@ -765,12 +815,19 @@ pub async fn start_plan(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
+    let previous = state.rooms.get_active_reciter(session_id).await;
     if let Err(e) = state
         .rooms
         .set_active_reciter(session_id, student_id, room_req)
         .await
     {
         tracing::debug!(?e, session_id = %session_id, "set_active_reciter skipped (no live room or student not in session)");
+    } else {
+        // AF-069: the microphone passes on with the turn.
+        if let Some(previous) = previous.filter(|p| *p != student_id) {
+            sync_microphone(&state, session_id, previous);
+        }
+        sync_microphone(&state, session_id, student_id);
     }
 
     for paused_id in auto_paused {
@@ -812,10 +869,7 @@ pub async fn pause_plan(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     if let Some(sid) = rec.student_id {
-        let was_active = state.rooms.is_active_reciter(session_id, sid).await;
-        if was_active {
-            let _ = state.rooms.clear_active_reciter(session_id, room_req).await;
-        }
+        end_turn(&state, session_id, sid, room_req).await;
     }
 
     broadcast_plan_status(&state, session_id, id, "paused", None).await;
@@ -847,10 +901,7 @@ pub async fn skip_plan(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     if let Some(sid) = rec.student_id {
-        let was_active = state.rooms.is_active_reciter(session_id, sid).await;
-        if was_active {
-            let _ = state.rooms.clear_active_reciter(session_id, room_req).await;
-        }
+        end_turn(&state, session_id, sid, room_req).await;
     }
 
     broadcast_plan_status(&state, session_id, id, "skipped", None).await;
@@ -969,10 +1020,7 @@ pub async fn complete_plan(
     }
 
     if let Some(sid) = rec.student_id {
-        let was_active = state.rooms.is_active_reciter(session_id, sid).await;
-        if was_active {
-            let _ = state.rooms.clear_active_reciter(session_id, room_req).await;
-        }
+        end_turn(&state, session_id, sid, room_req).await;
     }
 
     broadcast_plan_status(&state, session_id, id, "completed", None).await;
