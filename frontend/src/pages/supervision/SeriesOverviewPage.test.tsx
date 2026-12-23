@@ -72,6 +72,7 @@ const twoCourses = (): SeriesOverview =>
     gaps: { no_series: ["t2"], pending: 1, returned: 1 },
   });
 
+let openCourses: { id: string; academic_year_id: string; academic_year: string; state: string }[] | null = null;
 let answer: () => SeriesOverview | Promise<never>;
 const years = [
   { id: "y2", name: "1449", courses_count: 1, series_count: 0, enrolled_count: 0, created_at: "" },
@@ -81,6 +82,7 @@ const years = [
 const get = vi.fn<(url: string, opts?: { params?: Record<string, string> }) => Promise<unknown>>(async (url) => {
   if (url === "supervision/series-overview") return { data: await answer() };
   if (url === "admin/academic-years") return { data: years };
+  if (url === "courses/open" && openCourses) return { data: { courses: openCourses } };
   return Promise.reject(new Error(`unexpected ${url}`));
 });
 const post = vi.fn<(url: string, body: unknown) => Promise<unknown>>(async () => ({ data: {} }));
@@ -122,6 +124,7 @@ describe("SeriesOverviewPage", () => {
   beforeEach(() => {
     as("supervisor", SUPERVISOR);
     answer = () => overview();
+    openCourses = null;
     get.mockClear();
     post.mockClear();
   });
@@ -228,6 +231,33 @@ describe("SeriesOverviewPage", () => {
     await waitFor(() =>
       expect(get).toHaveBeenCalledWith("supervision/series-overview", expect.objectContaining({ params: { academic_year_id: "y2" } })),
     );
+  });
+
+  // AF-069: next year's حلقات looked lost to a مشرفة: the page shows one year.
+  it("tells a مشرفة that it shows one year, and lets her pick next year's open مقرر", async () => {
+    openCourses = [
+      { id: "maryam", academic_year_id: "y1", academic_year: "1448", state: "running" },
+      { id: "next", academic_year_id: "y2", academic_year: "1449", state: "preparing" },
+    ];
+    renderPage();
+    const select = await screen.findByLabelText("courses.overview.yearLabel");
+    expect(screen.getByTestId("overview-one-year")).toHaveTextContent("courses.overview.oneYearShown");
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["1448", "1449"]);
+    expect(select).toHaveValue("y1");
+    fireEvent.change(select, { target: { value: "y2" } });
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith("supervision/series-overview", expect.objectContaining({ params: { academic_year_id: "y2" } })),
+    );
+    expect(get).not.toHaveBeenCalledWith("admin/academic-years", expect.anything());
+  });
+
+  it("has no year list and no such line while one year is open", async () => {
+    openCourses = [{ id: "maryam", academic_year_id: "y1", academic_year: "1448", state: "running" }];
+    renderPage();
+    await screen.findByTestId("overview-year");
+    await waitFor(() => expect(get).toHaveBeenCalledWith("courses/open", expect.anything()));
+    expect(screen.queryByLabelText("courses.overview.yearLabel")).toBeNull();
+    expect(screen.queryByTestId("overview-one-year")).toBeNull();
   });
 
   it("counts the أميرات without a series from the server, naming those it can", async () => {

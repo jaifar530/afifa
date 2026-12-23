@@ -3710,6 +3710,7 @@
       "subtitle": "Les séries des enseignantes pour l'année universitaire : cours, horaire, places et état d'approbation.",
       "year": "Année universitaire {{name}}",
       "yearLabel": "Année universitaire",
+      "oneYearShown": "Cette page montre une seule année. Pour une autre année, choisissez-la dans la liste « Année universitaire ».",
       "noYear": "Le cursus de cette année n'est pas encore ouvert.",
       "filterLabel": "Filtrer les séries des enseignantes",
       "allCourses": "Tous les cours",

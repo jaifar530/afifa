@@ -3710,6 +3710,7 @@
       "subtitle": "The teachers' series in the academic year: course, time, seats and approval state.",
       "year": "Academic year {{name}}",
       "yearLabel": "Academic year",
+      "oneYearShown": "This page shows one year. For another year's halaqat, choose it in the “Academic year” list.",
       "noYear": "This year's course is not open yet.",
       "filterLabel": "Filter the teachers' series",
       "allCourses": "All courses",

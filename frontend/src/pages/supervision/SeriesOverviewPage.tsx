@@ -3,7 +3,8 @@
 // AF-046 (build notes 1.7, 1.8 W2): «حلقات الأميرات» for مشرفة الأميرات (her
 // أميرات), مشرفة المنصة and the admin (every أميرة). The year (the server's
 // default: the year of the first open مقرر; staff who manage مقررات may pick
-// another), filter chips per مقرر (when the year has more than one) and
+// any other, AF-069: a مشرفة the years with an open مقرر, and the page says that
+// it shows one year), filter chips per مقرر (when the year has more than one) and
 // «بانتظار الموافقة», per أميرة her series with مقرر, day, time, seats and
 // approval state, approve / return inline, and a panel of what needs
 // attention (أميرات with no series this year, pending and returned counts).
@@ -41,7 +42,7 @@ const CHIP_OFF = "border-gray-200 bg-white text-[var(--color-text)]";
 export function SeriesOverviewPage() {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
-  // Only staff who manage مقررات can list the years (a مشرفة gets the default one).
+  // Only staff who manage مقررات can list all the years.
   const canPickYear = can(user, "courses_manage");
   const years = useAcademicYears(canPickYear);
   const [yearId, setYearId] = useState<string | null>(null);
@@ -85,7 +86,15 @@ export function SeriesOverviewPage() {
     [data],
   );
 
-  const yearOptions = years.data ?? [];
+  // AF-069: next year's مقرر opens while this year's still teaches. A مشرفة
+  // reads its year from the open list, so what is prepared there can be reached.
+  const yearOptions = useMemo(() => {
+    if (canPickYear) return years.data ?? [];
+    const byId = new Map((open.data?.courses ?? []).map((c) => [c.academic_year_id, c.academic_year]));
+    if (data?.year) byId.set(data.year.id, data.year.name);
+    return [...byId].map(([id, name]) => ({ id, name }));
+  }, [canPickYear, years.data, open.data, data]);
+  const severalYears = Boolean(data?.year) && yearOptions.length > 1;
 
   return (
     <PageShell
@@ -107,7 +116,7 @@ export function SeriesOverviewPage() {
               <h2 className="text-base font-semibold text-[var(--color-text)]" data-testid="overview-year">
                 {data.year ? t("courses.overview.year", { name: data.year.name }) : t("courses.overview.noYear")}
               </h2>
-              {canPickYear && yearOptions.length > 1 ? (
+              {severalYears || (canPickYear && yearOptions.length > 1) ? (
                 <label className="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
                   {t("courses.overview.yearLabel")}
                   <select
@@ -127,6 +136,11 @@ export function SeriesOverviewPage() {
                 </label>
               ) : null}
             </div>
+            {severalYears ? (
+              <p className="text-sm text-[var(--color-text-muted)]" data-testid="overview-one-year">
+                {t("courses.overview.oneYearShown")}
+              </p>
+            ) : null}
             <div className="flex flex-wrap gap-2" role="group" aria-label={t("courses.overview.filterLabel")}>
               {several ? (
                 <>
