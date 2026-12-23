@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! AF-019 phase 4: supervision (study 6.1, 6.2, 9.2).
 //!
-//! **Assignment** (admin only, `UsersManage`): `GET /api/admin/supervision`
+//! **Assignment** (`UsersManage`): `GET /api/admin/supervision`
 //! (each supervisor with her teachers, and the teachers with none) and
 //! `PUT /api/admin/supervision/{teacher_id}` `{supervisor_id | null}`. Role
 //! integrity is kept here, in the transaction of the write, with both user
 //! rows locked: the left side must be a `teacher` (`400 not_a_teacher`), the
-//! right side a `supervisor` (`400 not_a_supervisor`). Each change writes one
+//! right side one who may supervise ([`authz::is_supervising_role`]: a
+//! مشرفة الأميرات or, AF-065 phase 2, a مشرفة المنصة, who may name herself;
+//! `400 not_a_supervisor`). Each change writes one
 //! audit row: `supervisor_assigned`, `supervisor_changed` or
 //! `supervisor_unassigned`, with `{from, to}`. The role endpoint and the staff
 //! invitation use the same helpers.
@@ -160,15 +162,16 @@ pub(crate) async fn remove_teacher(
     write_assignment(conn, auth, ip, teacher_id, teacher_label, from, None).await
 }
 
-/// A supervisor stops being one (role change): each of her teachers moves to
-/// `to`, or is left without a supervisor; one audit row per teacher.
+/// A supervisor stops being one (role change) or her account is deleted
+/// (AF-065 phase 2): each of her teachers moves to `to`, or is left without
+/// a supervisor; one audit row per teacher. Returns how many.
 pub(crate) async fn move_all(
     conn: &mut PgConnection,
     auth: &AuthenticatedUser,
     ip: IpAddr,
     supervisor_id: Uuid,
     to: Option<Uuid>,
-) -> Result<(), sqlx::Error> {
+) -> Result<usize, sqlx::Error> {
     let teachers: Vec<(Uuid, String)> = sqlx::query_as(
         "SELECT ts.teacher_id, u.email FROM teacher_supervision ts INNER JOIN users u ON u.id = ts.teacher_id \
          WHERE ts.supervisor_id = $1 ORDER BY u.name, ts.teacher_id FOR UPDATE OF ts",
@@ -176,10 +179,10 @@ pub(crate) async fn move_all(
     .bind(supervisor_id)
     .fetch_all(&mut *conn)
     .await?;
-    for (teacher_id, email) in teachers {
-        write_assignment(conn, auth, ip, teacher_id, &email, Some(supervisor_id), to).await?;
+    for (teacher_id, email) in &teachers {
+        write_assignment(conn, auth, ip, *teacher_id, email, Some(supervisor_id), to).await?;
     }
-    Ok(())
+    Ok(teachers.len())
 }
 
 /// The role of a user, with her row locked; None when there is no such user
@@ -238,11 +241,8 @@ pub async fn assign(
         }
     }
     if let Some(sup) = req.supervisor_id {
-        match lock_role(&mut tx, sup).await? {
-            Some(Role::Supervisor) => {}
-            Some(Role::Admin | Role::PlatformStaff | Role::Teacher | Role::Student) | None => {
-                return Err(CodedError::new(StatusCode::BAD_REQUEST, "not_a_supervisor"));
-            }
+        if !lock_role(&mut tx, sup).await?.is_some_and(authz::is_supervising_role) {
+            return Err(CodedError::new(StatusCode::BAD_REQUEST, "not_a_supervisor"));
         }
     }
     let from: Option<Uuid> = sqlx::query_scalar(
@@ -291,6 +291,8 @@ pub struct BoardSupervisor {
     pub id: Uuid,
     pub name: String,
     pub email: String,
+    /// AF-065 phase 2: `supervisor` or `platform_staff`.
+    pub role: String,
     pub never_signed_in: bool,
     pub teachers: Vec<BoardTeacher>,
 }
@@ -302,16 +304,18 @@ pub struct BoardResponse {
     pub unassigned: Vec<BoardTeacher>,
 }
 
-/// `GET /api/admin/supervision`.
+/// `GET /api/admin/supervision`: the مشرفات الأميرات first, then (AF-065
+/// phase 2) the مشرفات المنصة, each with the أميرات assigned to her.
 pub async fn board(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
 ) -> Result<Json<BoardResponse>, CodedError> {
     authz::require(auth.actor(), Permission::UsersManage)?;
-    let supervisors: Vec<(Uuid, String, String, bool)> = sqlx::query_as(
-        "SELECT id, name, email, (last_seen_at IS NULL) FROM users \
-         WHERE role = 'supervisor'::user_role ORDER BY name, id",
-    )
+    let supervisors: Vec<(Uuid, String, String, String, bool)> = sqlx::query_as(&format!(
+        "SELECT id, name, email, role::text, (last_seen_at IS NULL) FROM users \
+         WHERE role IN {} ORDER BY (role = 'platform_staff'), name, id",
+        authz::SUPERVISING_ROLES_SQL
+    ))
     .fetch_all(&state.db)
     .await?;
     let teachers: Vec<BoardTeacher> = sqlx::query_as(
@@ -336,10 +340,11 @@ pub async fn board(
     }
     let supervisors = supervisors
         .into_iter()
-        .map(|(id, name, email, never_signed_in)| BoardSupervisor {
+        .map(|(id, name, email, role, never_signed_in)| BoardSupervisor {
             id,
             name,
             email,
+            role,
             never_signed_in,
             teachers: by_supervisor.remove(&id).unwrap_or_default(),
         })

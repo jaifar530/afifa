@@ -28,6 +28,12 @@ export interface User {
   phone: string | null;
   spoken_languages: string[];
   qiraat_taught: string[];
+  /**
+   * AF-065: she must name at least one qiraa (server `user_response`): an أميرة
+   * and a مشرفة الأميرات always, a مشرفة المنصة once she teaches a group. Only
+   * on the signed-in user; read it through `mustNameQiraat`.
+   */
+  qiraat_required?: boolean;
   email_verified: boolean;
   preferred_language: string;
   /** False for Google-only accounts until they set a password. */
@@ -92,6 +98,12 @@ export interface UserPublic extends User {
   created_at: string;
   /** AF-019 phase 2: never signed in (staff invited by the admin until their first sign-in). */
   never_signed_in?: boolean;
+  /**
+   * AF-065 phase 2: she is the teacher of an active group; أميرات are assigned
+   * to her. Facts for the badges, whatever her role; absent on older servers.
+   */
+  teaches?: boolean;
+  supervises?: boolean;
   /** AF-024: on the user detail only (`GET /api/users/{id}`). */
   university_email_status?: UniversityEmailAdminView;
 }
@@ -278,6 +290,8 @@ export interface RoomStats {
 export interface TeacherOption {
   id: string;
   name: string;
+  /** AF-019 phase 4 / AF-065: the account's role (a supervisor or a مشرفة المنصة who teaches). */
+  role?: Role | null;
 }
 
 export interface SignalMessage {

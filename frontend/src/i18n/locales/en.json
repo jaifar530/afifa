@@ -336,6 +336,12 @@
     }
   },
   "home": {
+    "myHalaqat": {
+      "title": "My halaqat",
+      "subtitle": "The halaqat you teach yourself: there you start the halaqah, speak and take attendance.",
+      "next": "Next halaqah",
+      "noNext": "No upcoming halaqah in your schedule."
+    },
     "yearCourse": {
       "title": "The year's course",
       "none": "This year's course has not been set up yet.",
@@ -355,6 +361,14 @@
     "welcome": "Welcome, {{name}}",
     "welcomeSubtitle": "Welcome to the Quran learning platform",
     "dashboardSubtitle": "Dashboard — platform overview",
+    "workAreas": {
+      "label": "Home sections",
+      "platform": "Platform management",
+      "teaching": "My halaqat",
+      "supervising": "My teachers",
+      "openAttendance_one": "1 attendance sheet waits for your confirmation",
+      "openAttendance_other": "{{count}} attendance sheets wait for your confirmation"
+    },
     "totalUsers": "Total users",
     "students": "Students",
     "teachers": "Teachers",
@@ -506,9 +520,9 @@
       "adminLocked": "The super admin role is not changed here; it is managed on the server.",
       "staffManageRequired": "Only the super admin adds platform staff or changes their role.",
       "invalidRole": "This role is not available here. Available: student, teacher, teachers' supervisor, and platform staff for the super admin only.",
-      "supervisorHasTeachers": "This teachers' supervisor follows {{count}} teacher(s). Choose another teachers' supervisor to move them to, or leave them without one.",
-      "invalidReassign": "Choose another teachers' supervisor from the list.",
-      "supervisorUseDialog": "This teachers' supervisor follows teachers. Change her role with “Change role” to choose what happens to them."
+      "supervisorHasTeachers": "This account follows {{count}} teacher(s). Choose who follows them next, or leave them without a teachers' supervisor.",
+      "invalidReassign": "Choose from the list who follows them next.",
+      "supervisorUseDialog": "This account follows teachers. Change her role with “Change role” to choose what happens to them."
     },
     "title": "Users",
     "addUser": "Add user",
@@ -618,19 +632,23 @@
       }
     },
     "notSignedIn": "Not signed in yet",
+    "work": {
+      "teaches": "Teaches",
+      "supervises": "Supervises teachers"
+    },
     "roleDialog": {
       "title": "Change role",
       "current": "{{name}} — current role: {{role}}",
       "newRole": "New role",
-      "rules": "An account has one role. A teacher with halaqat cannot become a student until her halaqat are moved; a teachers' supervisor's teachers go to another teachers' supervisor or are left without one; a student enrolled in halaqat loses those enrolments after you confirm.",
+      "rules": "An account has one role. A teacher with halaqat cannot become a student until her halaqat are moved. Someone who follows teachers keeps them between teachers' supervisor and platform staff; if she becomes a teacher or a student, you choose who follows them next or leave them without a teachers' supervisor. A student enrolled in halaqat loses those enrolments after you confirm.",
       "submit": "Change role",
       "toSupervisorNote": "She keeps her halaqat and leaves the teachers' supervisor who followed her, if any.",
-      "toPlatformStaffNote": "With this role she runs the daily operations of the platform (users, halaqat, courses, support) and signs in with Google. A teacher with halaqat moves them first.",
+      "toPlatformStaffNote": "With this role she runs the daily operations of the platform (users, halaqat, courses, support) and signs in with Google. She keeps her halaqat and the teachers she follows.",
       "teachersTitle": "Her teachers",
-      "reassign": "Move them to another teachers' supervisor",
+      "reassign": "Move them to another teachers' supervisor or platform staff member",
       "unassign": "Leave them without a teachers' supervisor",
-      "reassignTo": "New teachers' supervisor",
-      "noOtherSupervisor": "There is no other teachers' supervisor; you can leave them without one."
+      "reassignTo": "Who follows them next",
+      "noOtherSupervisor": "There is no other teachers' supervisor or platform staff member; you can leave them without one."
     },
     "staffInvite": {
       "open": "Invite to the team",
@@ -648,7 +666,7 @@
       "changeRoleInstead": "Change her role to teacher",
       "errors": {
         "invalidEmail": "The e-mail address is not valid.",
-        "invalidSupervisor": "Choose a teachers' supervisor from the list."
+        "invalidSupervisor": "Choose a teachers' supervisor or a platform staff member from the list."
       },
       "roleTeacher": "Teacher",
       "roleSupervisor": "Teachers' supervisor",
@@ -671,7 +689,8 @@
       "dialogTitle": "Teachers' supervisor of {{name}}",
       "save": "Save",
       "saved": "Teachers' supervisor saved.",
-      "teachersLink": "Her teachers"
+      "teachersLink": "Her teachers",
+      "assignLink": "Assign on the Supervision page"
     },
     "universityEmail": {
       "title": "University e-mail",
@@ -754,6 +773,8 @@
       },
       "titleSupervisor": "Delete the account of the teachers' supervisor {{name}}",
       "introSupervisor": "This teachers' supervisor teaches {{count}} halaqat groups. Choose what happens to them before her account is deleted.",
+      "titlePlatformStaff": "Delete the account of the platform staff member {{name}}",
+      "introPlatformStaff": "This platform staff member teaches {{count}} halaqat groups. Choose what happens to them before her account is deleted.",
       "loadFailed": "Could not check this account's halaqat. Try again before deleting.",
       "retry": "Try again"
     }
@@ -2382,14 +2403,14 @@
   "supervision": {
     "board": {
       "title": "Supervision",
-      "intro": "Each column is a teachers' supervisor with her teachers. Move a teacher with “Move to”.",
+      "intro": "Each column is a teachers' supervisor or a platform staff member with her teachers. Move a teacher with “Move to”; platform staff may choose themselves.",
       "unassigned": "No teachers' supervisor",
       "moveTo": "Move to",
       "moveToAria": "Move {{name}} to…",
       "moved": "{{name}} moved to {{to}}.",
       "unassignedDone": "{{name}} now has no teachers' supervisor.",
       "emptyColumn": "No teachers yet.",
-      "noSupervisors": "There are no teachers' supervisors yet. Invite one from the users page, or change a teacher's role to teachers' supervisor.",
+      "noSupervisors": "There are no teachers' supervisors or platform staff yet. Invite a teachers' supervisor from the users page, or change a teacher's role to teachers' supervisor.",
       "teachersCount": "Teachers: {{count}}",
       "rooms": "Halaqat: {{count}}",
       "students": "Students: {{count}}",
@@ -3322,6 +3343,7 @@
       "hint": "{{name}}'s series in the course.",
       "addFor": "Add a series for {{name}}",
       "add": "Add series",
+      "addSelf": "Add halaqat for yourself",
       "none": "She has no series in this course.",
       "severalTitle": "{{name}}'s series in the open courses"
     },

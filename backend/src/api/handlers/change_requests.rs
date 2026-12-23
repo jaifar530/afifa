@@ -11,7 +11,9 @@
 //! - `POST /api/change-requests/{id}/withdraw`: hers, while pending.
 //! - `POST /api/change-requests/{id}/approve {note?}`,
 //!   `POST /api/change-requests/{id}/reject {note}`: her مشرفة (in scope),
-//!   the admin always; never on one's own request (`403 own_request`).
+//!   the admin always; never on one's own request (`403 own_request`),
+//!   whatever her role has become since (AF-065: an أميرة raised to مشرفة
+//!   المنصة leaves hers to a colleague or the admin).
 //! - `GET /api/me/change-requests`: her own, every state.
 //! - `GET /api/change-requests?status=pending|decided|all`: the ones the
 //!   caller decides (`ChangeRequestDecide`).
@@ -90,10 +92,20 @@ fn no_students(auth: &AuthenticatedUser) -> Result<(), CodedError> {
     }
 }
 
+/// Her own request: she asked for it, or it is on a series she teaches.
+fn is_own(actor: Actor, teacher_id: Uuid, requested_by: Option<Uuid>) -> bool {
+    teacher_id == actor.id || requested_by == Some(actor.id)
+}
+
 /// Who decides a request on a series, by the actor's relation to its أميرة:
 /// her مشرفة and the admin; never the one who asked (her own series, also a
-/// مشرفة who teaches: that goes to the admin, as D33 does).
-fn decide_right(rel: RoomRelation, actor: Actor) -> Result<(), CodedError> {
+/// مشرفة who teaches: that goes to the admin, as D33 does). `own`
+/// ([`is_own`]) comes before the relation: a مشرفة المنصة is `Admin` to her
+/// own series too (AF-065).
+fn decide_right(rel: RoomRelation, actor: Actor, own: bool) -> Result<(), CodedError> {
+    if own {
+        return Err(err(StatusCode::FORBIDDEN, "own_request"));
+    }
     match rel {
         RoomRelation::Admin | RoomRelation::Supervisor => Ok(rel.check(actor, Permission::ChangeRequestDecide)?),
         RoomRelation::Owner => Err(err(StatusCode::FORBIDDEN, "own_request")),
@@ -149,6 +161,10 @@ pub struct RequestRow {
 }
 
 impl RequestRow {
+    fn own(&self, actor: Actor) -> bool {
+        is_own(actor, self.teacher_id, self.requested_by)
+    }
+
     /// The مقرر is finished or archived (fix pass 2, finding 7).
     fn read_only(&self, now: DateTime<Utc>) -> bool {
         self.course_archived
@@ -204,14 +220,18 @@ fn decider_of(row: &RequestRow, switches: Switches) -> &'static str {
 
 fn view(row: RequestRow, rel: RoomRelation, actor: Actor, switches: Switches, now: DateTime<Utc>) -> RequestView {
     let pending = row.status == STATUS_PENDING;
-    let can_decide = pending && decide_right(rel, actor).is_ok();
+    let can_decide = pending && decide_right(rel, actor, row.own(actor)).is_ok();
     let can_approve =
         can_decide && !row.read_only(now) && (row.scope != SCOPE_SERIES || switches.series_time);
     RequestView {
         decider: decider_of(&row, switches),
         can_decide,
         can_approve,
-        can_withdraw: pending && rel == RoomRelation::Owner,
+        // As `withdraw` checks it (an أميرة raised to مشرفة المنصة no longer
+        // asks or withdraws).
+        can_withdraw: pending
+            && rel == RoomRelation::Owner
+            && rel.check(actor, Permission::ChangeRequestCreate).is_ok(),
         request: row,
     }
 }
@@ -556,6 +576,28 @@ async fn request_room(db: &sqlx::PgPool, id: Uuid) -> Result<Uuid, CodedError> {
         .ok_or(CodedError::from(StatusCode::NOT_FOUND))
 }
 
+/// The series of a request the actor is about to decide (its room locked),
+/// or the refusal: her own first, then by her relation to its أميرة.
+async fn locked_to_decide(
+    conn: &mut PgConnection,
+    state: &AppState,
+    actor: Actor,
+    id: Uuid,
+) -> Result<(SeriesFacts, Course), CodedError> {
+    let (room_id, requested_by): (Uuid, Option<Uuid>) =
+        sqlx::query_as("SELECT room_id, requested_by FROM session_change_requests WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?
+            .ok_or(CodedError::from(StatusCode::NOT_FOUND))?;
+    if requested_by == Some(actor.id) {
+        return Err(err(StatusCode::FORBIDDEN, "own_request"));
+    }
+    let (facts, course, rel) = locked_series(conn, state, actor, room_id).await?;
+    decide_right(rel, actor, is_own(actor, facts.teacher_id, requested_by))?;
+    Ok((facts, course))
+}
+
 #[derive(sqlx::FromRow)]
 struct Locked {
     session_id: Option<Uuid>,
@@ -677,10 +719,9 @@ async fn decide(
                 .map_err(|c| err(StatusCode::BAD_REQUEST, text_code(c, "note_too_long")))?,
         )
     };
-    let room_id = request_room(&state.db, id).await?;
     let mut tx = state.db.begin().await?;
-    let (facts, course, rel) = locked_series(&mut tx, state, actor, room_id).await?;
-    decide_right(rel, actor)?;
+    let (facts, course) = locked_to_decide(&mut tx, state, actor, id).await?;
+    let room_id = facts.room_id;
     let q = lock_request(&mut tx, id).await?;
     if q.status != STATUS_PENDING {
         return Err(not_pending(&q.status));
@@ -951,10 +992,9 @@ pub async fn preview(
     no_students(&auth)?;
     let actor = auth.actor();
     let now = Utc::now();
-    let room_id = request_room(&state.db, id).await?;
     let mut tx = state.db.begin().await?;
-    let (facts, course, rel) = locked_series(&mut tx, &state, actor, room_id).await?;
-    decide_right(rel, actor)?;
+    let (facts, course) = locked_to_decide(&mut tx, &state, actor, id).await?;
+    let room_id = facts.room_id;
     let q = lock_request(&mut tx, id).await?;
     let mut out = Preview {
         request_id: id,
@@ -1134,10 +1174,14 @@ pub async fn list_to_decide(
                 r
             }
         };
-        // Her own requests go to the admin: not in her list. With
-        // `supervisor_manage` off (fix pass 2, finding 4) her أميرات'
+        // Her own requests go to the admin: not in her list (she has
+        // `/api/me/change-requests`). AF-065: one she asked for before she
+        // became مشرفة المنصة stays listed, read-only, for another to decide.
+        // With `supervisor_manage` off (fix pass 2, finding 4) her أميرات'
         // requests stay listed, read-only (decided by the admins).
-        let listed = decide_right(rel, actor).is_ok()
+        let own = row.own(actor);
+        let listed = decide_right(rel, actor, own).is_ok()
+            || (own && rel != RoomRelation::Owner)
             || (rel == RoomRelation::Supervisor
                 && rel.check(actor, Permission::ChangeRequestDecide) == Err(Denial::Disabled));
         if !listed {
@@ -1161,21 +1205,29 @@ mod tests {
     /// مشرفة out of scope gets 404, a teacher 403.
     #[test]
     fn who_decides() {
-        assert!(decide_right(RoomRelation::Admin, actor(Role::Admin)).is_ok());
-        assert!(decide_right(RoomRelation::Supervisor, actor(Role::Supervisor)).is_ok());
-        let own = decide_right(RoomRelation::Owner, actor(Role::Supervisor)).unwrap_err();
+        assert!(decide_right(RoomRelation::Admin, actor(Role::Admin), false).is_ok());
+        assert!(decide_right(RoomRelation::Supervisor, actor(Role::Supervisor), false).is_ok());
+        let own = decide_right(RoomRelation::Owner, actor(Role::Supervisor), true).unwrap_err();
         assert_eq!(own.code, "own_request");
-        assert_eq!(decide_right(RoomRelation::Owner, actor(Role::Teacher)).unwrap_err().code, "own_request");
-        assert_eq!(decide_right(RoomRelation::None, actor(Role::Supervisor)).unwrap_err().status, StatusCode::NOT_FOUND);
-        assert_eq!(decide_right(RoomRelation::None, actor(Role::Teacher)).unwrap_err().status, StatusCode::FORBIDDEN);
+        assert_eq!(decide_right(RoomRelation::Owner, actor(Role::Teacher), true).unwrap_err().code, "own_request");
+        assert_eq!(decide_right(RoomRelation::None, actor(Role::Supervisor), false).unwrap_err().status, StatusCode::NOT_FOUND);
+        assert_eq!(decide_right(RoomRelation::None, actor(Role::Teacher), false).unwrap_err().status, StatusCode::FORBIDDEN);
+        // AF-065: her own is refused before any relation (a مشرفة المنصة is
+        // `Admin` to her own series), by the teacher or by who asked.
+        for role in [Role::PlatformStaff, Role::Admin] {
+            assert_eq!(decide_right(RoomRelation::Admin, actor(role), true).unwrap_err().code, "own_request");
+        }
+        let (me, other) = (actor(Role::PlatformStaff), Uuid::from_u128(2));
+        assert!(is_own(me, me.id, None) && is_own(me, other, Some(me.id)));
+        assert!(!is_own(me, other, Some(other)) && !is_own(me, other, None));
         // Fix pass 2 (finding 4): behind `supervisor_manage` (the admin is
         // not).
         let mut off = actor(Role::Supervisor);
         off.settings.supervisor_manage = false;
-        assert_eq!(decide_right(RoomRelation::Supervisor, off).unwrap_err().code, "permission_disabled");
+        assert_eq!(decide_right(RoomRelation::Supervisor, off, false).unwrap_err().code, "permission_disabled");
         let mut admin = actor(Role::Admin);
         admin.settings.supervisor_manage = false;
-        assert!(decide_right(RoomRelation::Admin, admin).is_ok());
+        assert!(decide_right(RoomRelation::Admin, admin, false).is_ok());
     }
 
     /// Fix pass 2 (finding 4): with `supervisor_manage` off her أميرات'

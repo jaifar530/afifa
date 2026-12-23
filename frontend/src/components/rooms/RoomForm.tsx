@@ -13,6 +13,7 @@ import { TimezoneSelect } from "../time/TimezoneSelect";
 import { useCreateRoom, useRoomTeachers, useUpdateRoom } from "../../data/rooms";
 import { useAuthStore } from "../../stores/authStore";
 import { can, roomCan } from "../../lib/permissions";
+import { roleTranslationKey } from "../../lib/roleLabels";
 
 export interface RoomFormProps {
   mode: "create" | "edit";
@@ -256,7 +257,12 @@ export function RoomForm({
                   ? [{ value: "", label: t("rooms.noTeachersOption") }]
                   : teachers.map((teach) => ({
                       value: teach.id,
-                      label: teach.name,
+                      // AF-065: the role beside a مشرفة who teaches (مشرفة
+                      // الأميرات, مشرفة المنصة); an أميرة shows her name only.
+                      label:
+                        teach.role && teach.role !== "teacher"
+                          ? `${teach.name} · ${t(roleTranslationKey(teach.role))}`
+                          : teach.name,
                     }))
               }
             />

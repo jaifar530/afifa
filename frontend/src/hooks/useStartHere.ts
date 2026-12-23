@@ -8,7 +8,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useGuidance } from "../data/guidance";
-import { buildSteps, type DateFormat, type FirstSteps } from "../lib/firstSteps";
+import { buildSteps, buildTeachingSteps, type DateFormat, type FirstSteps } from "../lib/firstSteps";
 import { DEFAULT_TIMEZONE, formatSessionTime } from "../lib/sessionTime";
 import { useAuthStore } from "../stores/authStore";
 import { useLocaleDate } from "./useLocaleDate";
@@ -44,14 +44,19 @@ export interface StartHereState {
   unfold: () => void;
 }
 
-export function useStartHere(): StartHereState {
+/**
+ * `teaching` (AF-065 phase 2): the أميرة's steps inside «حلقاتي» of a مشرفة
+ * المنصة, folded on its own.
+ */
+export function useStartHere(card: "own" | "teaching" = "own"): StartHereState {
   const user = useAuthStore((s) => s.user);
   const { i18n } = useTranslation();
   const dates = useLocaleDate();
   const guidance = useGuidance();
   const facts = guidance.data ?? null;
   const userId = user?.id ?? null;
-  const [foldKey, setFoldKey] = useState<string | null>(() => readFold(userId));
+  const foldId = userId && card === "teaching" ? `${userId}.teaching` : userId;
+  const [foldKey, setFoldKey] = useState<string | null>(() => readFold(foldId));
 
   const fmt = useMemo<DateFormat>(
     () => ({
@@ -62,20 +67,23 @@ export function useStartHere(): StartHereState {
     [dates, user?.timezone, i18n.language],
   );
 
-  const result = useMemo(() => buildSteps(user, facts, fmt), [user, facts, fmt]);
+  const result = useMemo(
+    () => (card === "teaching" ? buildTeachingSteps(facts, fmt) : buildSteps(user, facts, fmt)),
+    [card, user, facts, fmt],
+  );
   const visible = !!result && !result.allDone;
   const folded = visible && foldKey !== null && foldKey === result.yearKey;
 
   const fold = useCallback(() => {
-    if (!userId || !result) return;
-    writeFold(userId, result.yearKey);
+    if (!foldId || !result) return;
+    writeFold(foldId, result.yearKey);
     setFoldKey(result.yearKey);
-  }, [userId, result]);
+  }, [foldId, result]);
   const unfold = useCallback(() => {
-    if (!userId) return;
-    writeFold(userId, null);
+    if (!foldId) return;
+    writeFold(foldId, null);
     setFoldKey(null);
-  }, [userId]);
+  }, [foldId]);
 
   return { result, visible, shown: visible && !folded, folded, fold, unfold };
 }

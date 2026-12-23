@@ -29,6 +29,14 @@ interface DeleteConfirmModalProps {
 
 type RoomsChoice = "move" | "delete";
 
+/** The dialog names her by her role: a مشرفة الأميرات (AF-062) or a مشرفة
+ * المنصة (AF-065) who teaches has the same choices, her own wording. */
+const TEACHER_TEXTS = { title: "users.deleteTeacher.title", intro: "users.deleteTeacher.intro" };
+const ROLE_TEXTS: Record<string, typeof TEACHER_TEXTS> = {
+  supervisor: { title: "users.deleteTeacher.titleSupervisor", intro: "users.deleteTeacher.introSupervisor" },
+  platform_staff: { title: "users.deleteTeacher.titlePlatformStaff", intro: "users.deleteTeacher.introPlatformStaff" },
+};
+
 /** AF-062: refusals of `DELETE /api/users/{id}` about her rooms. */
 const ROOMS_ERROR_KEYS: Record<string, string> = {
   teacher_has_rooms: "errors.teacher_has_rooms",
@@ -57,8 +65,7 @@ export function DeleteConfirmModal({ open, userId, userName, onClose, onDeleted 
   const data: DeletePreview | undefined = preview.data;
   const rooms = data?.rooms ?? [];
   const hasRooms = rooms.length > 0;
-  /** A مشرفة الأميرات who teaches: the same choices, her own wording. */
-  const isSupervisor = data?.role === "supervisor";
+  const texts = ROLE_TEXTS[data?.role ?? ""] ?? TEACHER_TEXTS;
 
   const deleteMutation = useDeleteUser(
     () => {
@@ -130,13 +137,7 @@ export function DeleteConfirmModal({ open, userId, userName, onClose, onDeleted 
     <Modal
       open={open}
       onClose={onClose}
-      title={
-        hasRooms
-          ? t(isSupervisor ? "users.deleteTeacher.titleSupervisor" : "users.deleteTeacher.title", {
-              name: userName || "—",
-            })
-          : t("users.deleteTitle")
-      }
+      title={hasRooms ? t(texts.title, { name: userName || "—" }) : t("users.deleteTitle")}
       contentClassName={hasRooms ? "sm:max-w-xl" : undefined}
     >
       {preview.isLoading ? (
@@ -145,11 +146,7 @@ export function DeleteConfirmModal({ open, userId, userName, onClose, onDeleted 
         </p>
       ) : hasRooms && data ? (
         <div className="mb-4 space-y-4" data-testid="delete-teacher-rooms">
-          <p className="text-[var(--color-text)]">
-            {isSupervisor
-              ? t("users.deleteTeacher.introSupervisor", { count: rooms.length })
-              : t("users.deleteTeacher.intro", { count: rooms.length })}
-          </p>
+          <p className="text-[var(--color-text)]">{t(texts.intro, { count: rooms.length })}</p>
           <ul className="space-y-2" aria-label={t("users.deleteTeacher.roomsLabel")}>
             {rooms.map((room) => (
               <RoomLine key={room.id} room={room} />

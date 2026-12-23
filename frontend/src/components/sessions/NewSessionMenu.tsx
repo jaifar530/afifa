@@ -12,6 +12,7 @@ import { SessionFormModal } from "./SessionFormModal";
 import { useRoomsList } from "../../data/rooms";
 import { useCreateInstantSession } from "../../data/sessions";
 import { can } from "../../lib/permissions";
+import { isTeachingRole } from "../../lib/roleLabels";
 import { useAuthStore } from "../../stores/authStore";
 import { cn } from "@/lib/utils";
 
@@ -76,6 +77,9 @@ export function NewSessionMenu({
   // AF-019 phase 2: the admin's role switches for teachers.
   const maySchedule = can(user, "sessions_manage");
   const mayCreateRoom = can(user, "room_create");
+  // AF-065: «ابدئي حلقة الآن» is for who teaches; the super admin does not
+  // (the server refuses to make a group in her name).
+  const teaches = isTeachingRole(user?.role);
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -90,8 +94,27 @@ export function NewSessionMenu({
     onOpenChange?.(next);
   }
 
-  const roomsQuery = useRoomsList("new-session-menu", { active: true }, { staleTime: 60_000 });
-  const rooms = roomsQuery.data ?? [];
+  // AF-065: «ابدئي حلقة الآن» starts in a halaqah she teaches herself. A
+  // مشرفة المنصة (or the admin) sees every halaqah in the plain list, so a
+  // platform with one group started that group's حلقة without its teacher;
+  // a مشرفة الأميرات was offered her أميرات' groups, which the server refuses.
+  const roomsQuery = useRoomsList(
+    "new-session-menu-mine",
+    { active: true, mine: true },
+    { staleTime: 60_000, enabled: teaches },
+  );
+  const ownRooms = roomsQuery.data ?? [];
+  // A مقرر group's حلقات come from the مقرر: the server refuses an instant one
+  // there (`course_series_generated`), so only free groups are offered.
+  const rooms = ownRooms.filter((r) => !r.course_id);
+  // Only مقرر groups and no right to make a free one: nothing to start in.
+  const nothingToStart = rooms.length === 0 && ownRooms.length > 0 && !mayCreateRoom;
+
+  /** Said inside the menu, so the menu is open. */
+  function explainNothingToStart() {
+    setInstantError(t("courses.errors.course_series_generated"));
+    setOpen(true);
+  }
 
   const instantMutation = useCreateInstantSession(
     (data) => {
@@ -101,7 +124,9 @@ export function NewSessionMenu({
     },
     (message, code) => {
       if (code === "room_required") {
-        setPickerOpen(true);
+        // The picker only with something to pick or to create in it.
+        if (rooms.length > 0 || mayCreateRoom) setPickerOpen(true);
+        else explainNothingToStart();
         return;
       }
       setInstantError(message);
@@ -114,9 +139,15 @@ export function NewSessionMenu({
   }
 
   function handleInstantClick() {
+    if (nothingToStart) {
+      explainNothingToStart();
+      return;
+    }
     setOpen(false);
     setInstantError(null);
-    if (rooms.length >= 2) {
+    // Only مقرر groups: she sees the picker with «new group», rather than a
+    // free group made without asking.
+    if (rooms.length >= 2 || (rooms.length === 0 && ownRooms.length > 0 && mayCreateRoom)) {
       setPickerOpen(true);
       return;
     }
@@ -150,17 +181,22 @@ export function NewSessionMenu({
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setOpen(false);
+          setInstantError(null);
+        }}
         title={t("newSession.button")}
         contentClassName="max-w-md sm:max-w-md"
       >
         <div className="grid grid-cols-1 gap-4">
-          <IntentCard
-            icon={Radio}
-            title={t("newSession.now")}
-            description={t("newSession.nowDesc")}
-            onSelect={handleInstantClick}
-          />
+          {teaches ? (
+            <IntentCard
+              icon={Radio}
+              title={t("newSession.now")}
+              description={t("newSession.nowDesc")}
+              onSelect={handleInstantClick}
+            />
+          ) : null}
           {maySchedule ? (
             <>
               <IntentCard

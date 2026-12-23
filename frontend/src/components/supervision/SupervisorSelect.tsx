@@ -3,7 +3,9 @@
 // AF-019 phase 4: a native list of supervisors (phones get their own picker).
 // "" is «بلا مشرفة» when `noneLabel` is given.
 
+import { useTranslation } from "react-i18next";
 import type { SupervisorRef } from "../../types";
+import { supervisorLabel } from "../../lib/roleLabels";
 
 export const SUPERVISOR_SELECT_CLASS =
   "w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]";
@@ -13,7 +15,8 @@ interface SupervisorSelectProps {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  supervisors: SupervisorRef[];
+  /** `role`: AF-065 phase 2, shown beside the name of a مشرفة المنصة. */
+  supervisors: (SupervisorRef & { role?: string })[];
   /** Offered first, as the value "". */
   noneLabel?: string;
   /** Shown first as a disabled choice while nothing is picked. */
@@ -31,6 +34,7 @@ export function SupervisorSelect({
   placeholder,
   disabled,
 }: SupervisorSelectProps) {
+  const { t } = useTranslation();
   return (
     <div>
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-[var(--color-text)]">
@@ -51,7 +55,7 @@ export function SupervisorSelect({
         {noneLabel ? <option value="">{noneLabel}</option> : null}
         {supervisors.map((s) => (
           <option key={s.id} value={s.id}>
-            {s.name}
+            {supervisorLabel(t, s)}
           </option>
         ))}
       </select>

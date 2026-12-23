@@ -336,6 +336,12 @@
     }
   },
   "home": {
+    "myHalaqat": {
+      "title": "Mes halaqat",
+      "subtitle": "Les halaqat que vous enseignez vous-même : vous y lancez la halaqa, parlez et prenez les présences.",
+      "next": "Prochaine halaqa",
+      "noNext": "Aucune halaqa à venir dans votre agenda."
+    },
     "yearCourse": {
       "title": "Le cours de l'année",
       "none": "Le cours de cette année n'est pas encore préparé.",
@@ -355,6 +361,14 @@
     "welcome": "Bienvenue {{name}}",
     "welcomeSubtitle": "Bienvenue sur la plateforme d'apprentissage du Coran",
     "dashboardSubtitle": "Tableau de bord — aperçu de la plateforme",
+    "workAreas": {
+      "label": "Sections de l'accueil",
+      "platform": "Gestion de la plateforme",
+      "teaching": "Mes halaqat",
+      "supervising": "Mes enseignantes",
+      "openAttendance_one": "1 feuille de présence attend votre confirmation",
+      "openAttendance_other": "{{count}} feuilles de présence attendent votre confirmation"
+    },
     "totalUsers": "Total utilisateurs",
     "students": "Étudiants",
     "teachers": "Enseignants",
@@ -506,9 +520,9 @@
       "adminLocked": "Le rôle de super administrateur ne se change pas ici ; il se gère sur le serveur.",
       "staffManageRequired": "Seul le super administrateur ajoute des membres de l'équipe de la plateforme ou change leur rôle.",
       "invalidRole": "Ce rôle n'est pas disponible ici. Disponibles : étudiante, enseignante, superviseure des enseignantes, et équipe de la plateforme pour le super administrateur seulement.",
-      "supervisorHasTeachers": "Cette superviseure des enseignantes suit {{count}} enseignante(s). Choisissez une autre superviseure des enseignantes pour les reprendre, ou laissez-les sans superviseure.",
-      "invalidReassign": "Choisissez une autre superviseure des enseignantes dans la liste.",
-      "supervisorUseDialog": "Cette superviseure des enseignantes suit des enseignantes. Changez son rôle avec « Changer le rôle » pour choisir ce qu'elles deviennent."
+      "supervisorHasTeachers": "Ce compte suit {{count}} enseignante(s). Choisissez qui les suit ensuite, ou laissez-les sans superviseure.",
+      "invalidReassign": "Choisissez dans la liste qui les suit ensuite.",
+      "supervisorUseDialog": "Ce compte suit des enseignantes. Changez son rôle avec « Changer le rôle » pour choisir ce qu'elles deviennent."
     },
     "title": "Utilisateurs",
     "addUser": "Ajouter un utilisateur",
@@ -618,19 +632,23 @@
       }
     },
     "notSignedIn": "Pas encore connectée",
+    "work": {
+      "teaches": "Enseigne",
+      "supervises": "Supervise des enseignantes"
+    },
     "roleDialog": {
       "title": "Changer le rôle",
       "current": "{{name}} — rôle actuel : {{role}}",
       "newRole": "Nouveau rôle",
-      "rules": "Un compte a un seul rôle. Une enseignante qui a des halaqat ne peut devenir étudiante qu'après leur transfert ; les enseignantes d'une superviseure des enseignantes passent à une autre superviseure ou restent sans superviseure ; une étudiante inscrite perd ses inscriptions après confirmation.",
+      "rules": "Un compte a un seul rôle. Une enseignante qui a des halaqat ne peut devenir étudiante qu'après leur transfert. Celle qui suit des enseignantes les garde entre superviseure des enseignantes et équipe de la plateforme ; si elle devient enseignante ou étudiante, vous choisissez qui les suit ensuite ou les laissez sans superviseure. Une étudiante inscrite perd ses inscriptions après confirmation.",
       "submit": "Changer le rôle",
       "toSupervisorNote": "Elle garde ses halaqat et quitte la superviseure des enseignantes qui la suivait, s'il y en a une.",
-      "toPlatformStaffNote": "Avec ce rôle, elle gère les opérations quotidiennes de la plateforme (utilisateurs, halaqat, cours, assistance) et se connecte avec Google. Une enseignante qui a des halaqat doit d'abord les transférer.",
+      "toPlatformStaffNote": "Avec ce rôle, elle gère les opérations quotidiennes de la plateforme (utilisateurs, halaqat, cours, assistance) et se connecte avec Google. Elle garde ses halaqat et les enseignantes qu'elle suit.",
       "teachersTitle": "Ses enseignantes",
-      "reassign": "Les confier à une autre superviseure des enseignantes",
+      "reassign": "Les confier à une autre superviseure des enseignantes ou à l'équipe de la plateforme",
       "unassign": "Les laisser sans superviseure des enseignantes",
-      "reassignTo": "Nouvelle superviseure des enseignantes",
-      "noOtherSupervisor": "Il n'y a pas d'autre superviseure des enseignantes ; vous pouvez les laisser sans superviseure."
+      "reassignTo": "Qui les suit ensuite",
+      "noOtherSupervisor": "Il n'y a pas d'autre superviseure des enseignantes ni équipe de la plateforme ; vous pouvez les laisser sans superviseure."
     },
     "staffInvite": {
       "open": "Inviter dans l'équipe",
@@ -648,7 +666,7 @@
       "changeRoleInstead": "Passer son rôle à enseignante",
       "errors": {
         "invalidEmail": "L'adresse e-mail n'est pas valide.",
-        "invalidSupervisor": "Choisissez une superviseure des enseignantes dans la liste."
+        "invalidSupervisor": "Choisissez dans la liste une superviseure des enseignantes ou une membre de l'équipe de la plateforme."
       },
       "roleTeacher": "Enseignante",
       "roleSupervisor": "Superviseure des enseignantes",
@@ -671,7 +689,8 @@
       "dialogTitle": "Superviseure des enseignantes de {{name}}",
       "save": "Enregistrer",
       "saved": "Superviseure des enseignantes enregistrée.",
-      "teachersLink": "Ses enseignantes"
+      "teachersLink": "Ses enseignantes",
+      "assignLink": "Attribuer depuis la page Supervision"
     },
     "universityEmail": {
       "title": "E-mail universitaire",
@@ -754,6 +773,8 @@
       },
       "titleSupervisor": "Supprimer le compte de la superviseure {{name}}",
       "introSupervisor": "Cette superviseure enseigne {{count}} groupes de halaqat. Choisissez ce qu'ils deviennent avant de supprimer son compte.",
+      "titlePlatformStaff": "Supprimer le compte de {{name}}, membre de l'équipe de la plateforme",
+      "introPlatformStaff": "Cette membre de l'équipe de la plateforme enseigne {{count}} groupes de halaqat. Choisissez ce qu'ils deviennent avant de supprimer son compte.",
       "loadFailed": "Impossible de vérifier les halaqat de ce compte. Réessayez avant de supprimer.",
       "retry": "Réessayer"
     }
@@ -2382,14 +2403,14 @@
   "supervision": {
     "board": {
       "title": "Supervision",
-      "intro": "Chaque colonne est une superviseure des enseignantes avec ses enseignantes. Déplacez une enseignante avec « Déplacer vers ».",
+      "intro": "Chaque colonne est une superviseure des enseignantes ou une membre de l'équipe de la plateforme avec ses enseignantes. Déplacez une enseignante avec « Déplacer vers » ; l'équipe de la plateforme peut se choisir elle-même.",
       "unassigned": "Sans superviseure des enseignantes",
       "moveTo": "Déplacer vers",
       "moveToAria": "Déplacer {{name}} vers…",
       "moved": "{{name}} confiée à {{to}}.",
       "unassignedDone": "{{name}} n'a plus de superviseure des enseignantes.",
       "emptyColumn": "Pas encore d'enseignantes.",
-      "noSupervisors": "Aucune superviseure des enseignantes pour l'instant. Invitez-en une depuis la page des utilisateurs, ou passez une enseignante au rôle de superviseure des enseignantes.",
+      "noSupervisors": "Aucune superviseure des enseignantes ni équipe de la plateforme pour l'instant. Invitez une superviseure des enseignantes depuis la page des utilisateurs, ou passez une enseignante à ce rôle.",
       "teachersCount": "Enseignantes : {{count}}",
       "rooms": "Halaqat : {{count}}",
       "students": "Étudiantes : {{count}}",
@@ -3322,6 +3343,7 @@
       "hint": "Les séries de {{name}} dans le cursus.",
       "addFor": "Ajouter une série pour {{name}}",
       "add": "Ajouter une série",
+      "addSelf": "Ajoutez des halaqat pour vous-même",
       "none": "Aucune série pour elle dans ce cursus.",
       "severalTitle": "Les séries de {{name}} dans les cours ouverts"
     },

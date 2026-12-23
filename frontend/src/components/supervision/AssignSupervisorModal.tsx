@@ -38,7 +38,7 @@ export function AssignSupervisorModal({ open, teacher, current, onClose, onSaved
     setError(null);
   }, [open, current?.id]);
 
-  const supervisors: SupervisorRef[] = (board.data?.supervisors ?? []).map((s) => ({ id: s.id, name: s.name }));
+  const supervisors = (board.data?.supervisors ?? []).map((s) => ({ id: s.id, name: s.name, role: s.role }));
 
   return (
     <Modal open={open} onClose={onClose} title={t("users.supervisor.dialogTitle", { name: teacher.name })}>

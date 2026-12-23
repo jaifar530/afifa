@@ -17,6 +17,7 @@ import { PageCard } from "../../components/layout/PageCard";
 import { PageShell } from "../../components/layout/PageShell";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { UserFormModal } from "../../components/users/UserFormModal";
+import { WorkBadges } from "../../components/users/WorkBadges";
 import { DeleteConfirmModal } from "../../components/users/DeleteConfirmModal";
 import { StaffInviteModal, type ExistingAccount, type StaffRole } from "../../components/users/StaffInviteModal";
 import { RoleChangeModal, type RoleChangeTarget } from "../../components/users/RoleChangeModal";
@@ -170,7 +171,10 @@ export function UsersPage() {
         header: t("users.role"),
         sortable: true,
         render: (row) => (
-          <Badge variant={roleBadgeVariant(row.role)}>{t(roleTranslationKey(row.role))}</Badge>
+          <div className="flex flex-wrap items-center gap-1">
+            <Badge variant={roleBadgeVariant(row.role)}>{t(roleTranslationKey(row.role))}</Badge>
+            <WorkBadges user={row} />
+          </div>
         ),
       },
       {

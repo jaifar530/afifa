@@ -29,6 +29,7 @@ import type { User } from "../../types";
 import {
   birthYearOptions,
   effectiveGender,
+  mustNameQiraat,
   profileDetailsFromUser,
   profileDetailsPayload,
   toggleProfileListItem,
@@ -233,6 +234,12 @@ export function ProfileDetailsForm({
         <fieldset>
           <legend className="mb-2 block text-sm font-medium text-[var(--color-text)]">
             {t("profile.qiraat.title")}
+            {mustNameQiraat(user) ? null : (
+              <>
+                {" "}
+                <span className="font-normal text-[var(--color-text-muted)]">{t("profile.oman.optional")}</span>
+              </>
+            )}
           </legend>
           <div className="flex flex-wrap gap-2 rounded-xl border border-gray-100 p-3">
             {visibleQiraat.map(({ slug, ar }) => {
@@ -428,7 +435,7 @@ export function useProfileDetailsValidation(user: User | null, values: ProfileDe
   function validate(): Record<string, string> {
     if (!user) return { form: t("profile.errRequired") };
     if (!ready) return { form: t("institutions.form.loading") };
-    return validateProfileDetails(values, isTeacher ?? false, t, genderMode, offeredCodes);
+    return validateProfileDetails(values, mustNameQiraat(user), t, genderMode, offeredCodes);
   }
 
   /** The `PUT /api/profile` body (gender as the mode fixes it, Oman, offered languages only). */

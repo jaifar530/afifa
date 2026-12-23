@@ -441,9 +441,19 @@ pub async fn list_for_room(
     Ok(Json(rows))
 }
 
+/// `GET /api/sessions/upcoming` query.
+#[derive(Deserialize, Default)]
+pub struct UpcomingQuery {
+    /// AF-065: `true` = only the حلقات of the halaqat she teaches herself
+    /// (the «حلقاتي» block of a مشرفة المنصة, who otherwise sees every one).
+    #[serde(default)]
+    pub mine: Option<bool>,
+}
+
 pub async fn upcoming(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
+    Query(q): Query<UpcomingQuery>,
 ) -> Result<Json<Vec<SessionPublic>>, StatusCode> {
     let mut qb = QueryBuilder::new(
         "SELECT s.id, s.room_id, r.name AS room_name, r.teacher_id, s.title, s.scheduled_at, s.duration_minutes, \
@@ -452,10 +462,17 @@ pub async fn upcoming(
          FROM sessions s \
          INNER JOIN rooms r ON r.id = s.room_id \
          WHERE s.status::text = 'scheduled' \
-         AND s.scheduled_at > NOW() \
          AND r.is_active = true",
     );
     authz::push_room_scope(&mut qb, auth.actor(), "r");
+    if q.mine == Some(true) {
+        // Hers to start: a حلقة stays here until its scheduled end, so the
+        // start button does not vanish the minute it is due.
+        qb.push(" AND s.scheduled_at + make_interval(mins => s.duration_minutes) > NOW() AND r.teacher_id = ");
+        qb.push_bind(auth.id);
+    } else {
+        qb.push(" AND s.scheduled_at > NOW()");
+    }
     qb.push(" ORDER BY s.scheduled_at ASC LIMIT 5");
     let mut rows = qb
         .build_query_as::<SessionPublic>()
@@ -1600,8 +1617,30 @@ async fn instant_share_token(
     Ok(Some(share_token))
 }
 
-/// Start an in-progress session immediately (teacher/admin). Silently creates a
-/// private halaqah when the teacher has none.
+/// AF-065: an instant حلقة starts only in a halaqah the caller teaches
+/// herself; a مشرفة المنصة and the admin are refused in another أميرة's (she
+/// could be left with two running حلقات). Starting a scheduled حلقة of hers
+/// (`PUT /api/sessions/{id}`) is another matter and stays open to staff.
+/// Asked after `authz::check_room`: a supervisor gets 404 outside her scope.
+fn check_instant_own_room(auth: &AuthenticatedUser, owner_id: Uuid) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
+    if owner_id != auth.id {
+        return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
+    }
+    Ok(())
+}
+
+/// May an instant start make a halaqah in the caller's name? Her
+/// `teacher_create_rooms` switch (AF-019 phase 2); never for a role that does
+/// not teach (AF-065: the super admin).
+fn check_instant_new_room(auth: &AuthenticatedUser) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
+    if !authz::is_teaching_role(auth.role) {
+        return Err(json_err(StatusCode::FORBIDDEN, "forbidden"));
+    }
+    authz::check(auth.actor(), Permission::RoomCreate).map_err(denied)
+}
+
+/// Start an in-progress session immediately, in a halaqah the caller teaches.
+/// Silently creates a private halaqah when the teacher has none.
 pub async fn create_instant_session(
     State(state): State<AppState>,
     auth: AuthenticatedUser,
@@ -1629,6 +1668,7 @@ pub async fn create_instant_session(
         authz::check_room(&state.db, auth.actor(), Permission::SessionInstant, owner_id)
             .await
             .map_err(|r| json_err(r.status(), r.code()))?;
+        check_instant_own_room(&auth, owner_id)?;
         // AF-024: a course series has no hand-made (instant) حلقة.
         course_guard(&state, auth.actor(), rid, crate::courses::SessionChange::Create).await?;
     }
@@ -1701,10 +1741,10 @@ pub async fn create_instant_session(
         authz::check_room(&state.db, auth.actor(), Permission::SessionInstant, owner_id)
             .await
             .map_err(|r| json_err(r.status(), r.code()))?;
+        check_instant_own_room(&auth, owner_id)?;
         id
     } else if req.create_new {
-        // AF-019 phase 2: a new halaqah needs her `teacher_create_rooms` switch.
-        authz::check(auth.actor(), Permission::RoomCreate).map_err(denied)?;
+        check_instant_new_room(&auth)?;
         let room_name = format!("حلقات {}", auth.name.trim());
         let conn: &mut PgConnection = &mut *tx;
         let new_id = auto_create_private_halaqah(conn, teacher_id, &room_name)
@@ -1723,8 +1763,8 @@ pub async fn create_instant_session(
 
         match rooms.as_slice() {
             [] => {
-                // Her first halaqah is created here: the same switch.
-                authz::check(auth.actor(), Permission::RoomCreate).map_err(denied)?;
+                // Her first halaqah is created here: the same rule.
+                check_instant_new_room(&auth)?;
                 let room_name = format!("حلقات {}", auth.name.trim());
                 let conn: &mut PgConnection = &mut *tx;
                 let new_id = auto_create_private_halaqah(conn, teacher_id, &room_name)
@@ -1733,7 +1773,11 @@ pub async fn create_instant_session(
                 halaqah_created = true;
                 new_id
             }
-            [only] => *only,
+            [only] => {
+                // AF-065: as for a named halaqah, never inside a course series.
+                course_guard(&state, auth.actor(), *only, crate::courses::SessionChange::Create).await?;
+                *only
+            }
             _ => {
                 let _ = tx.rollback().await;
                 return Err(json_err(StatusCode::BAD_REQUEST, "room_required"));

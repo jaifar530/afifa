@@ -26,6 +26,8 @@ export interface BoardSupervisor {
   id: string;
   name: string;
   email: string;
+  /** AF-065 phase 2: a مشرفة الأميرات or a مشرفة المنصة; absent on older servers (the first). */
+  role?: "supervisor" | "platform_staff";
   never_signed_in: boolean;
   teachers: BoardTeacher[];
 }
@@ -137,6 +139,15 @@ export function teacherNeedsAttention(card: TeacherCard, now: Date = new Date())
   const last = card.last_session_at ? new Date(card.last_session_at).getTime() : null;
   const quiet = last === null || now.getTime() - last > QUIET_DAYS * 24 * 60 * 60 * 1000;
   return { quiet, pending: card.pending_count > 0 };
+}
+
+/** Teachers that need a look first, then by name. */
+export function sortForHome(cards: TeacherCard[], now: Date = new Date()): TeacherCard[] {
+  const weight = (c: TeacherCard) => {
+    const look = teacherNeedsAttention(c, now);
+    return look.quiet || look.pending ? 0 : 1;
+  };
+  return [...cards].sort((a, b) => weight(a) - weight(b) || a.name.localeCompare(b.name));
 }
 
 export function useSupervisionBoard(enabled = true) {

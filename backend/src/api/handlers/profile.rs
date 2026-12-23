@@ -10,7 +10,7 @@ use crate::api::handlers::auth::ApiMessage;
 use crate::api::profile_constants::is_valid_qiraat_slug;
 use crate::api::types::UserResponse;
 use crate::api::handlers::auth::StatusError;
-use crate::api::user_response::{load_user_response, save_name_parts};
+use crate::api::user_response::{load_user_response, qiraat_required, save_name_parts};
 use crate::name_parts::{validate_parts, NamePartsInput};
 use crate::profile_policy;
 use crate::api::AppState;
@@ -210,7 +210,12 @@ pub async fn complete_profile(
     }
 
     let qiraat_taught = if crate::authz::is_teaching_role(auth.role) {
-        if req.qiraat_taught.is_empty() {
+        // AF-065: optional for a مشرفة المنصة until she teaches a group.
+        if req.qiraat_taught.is_empty()
+            && qiraat_required(&state.db, Some(auth.role), auth.id)
+                .await
+                .map_err(|_| server_error())?
+        {
             return Err(profile_err("qiraat_required", "Select at least one qira'a"));
         }
         for slug in &req.qiraat_taught {

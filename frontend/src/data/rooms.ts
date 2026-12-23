@@ -45,6 +45,8 @@ interface RoomsListQueryParams {
   is_public?: boolean;
   my_status?: "" | "approved" | "pending" | "none";
   limit?: number;
+  /** AF-065: only the halaqat she teaches herself (server `mine=true`). */
+  mine?: boolean;
 }
 
 export function useRoomsList(

@@ -139,9 +139,18 @@ export function universityToSend(chosen: string, offered: readonly string[] | nu
   return offered.length === 1 ? offered[0]! : "";
 }
 
+/**
+ * AF-065: is an empty «القراءات» refused (server `user_response::qiraat_required`)?
+ * For a مشرفة المنصة the field is shown, and optional until she teaches a group.
+ */
+export function mustNameQiraat(user: Pick<User, "role" | "qiraat_required"> | null | undefined): boolean {
+  if (user?.role === "platform_staff") return user.qiraat_required === true;
+  return user?.role === "teacher" || user?.role === "supervisor";
+}
+
 export function validateProfileDetails(
   values: ProfileDetailsValues,
-  isTeacher: boolean,
+  qiraatRequired: boolean,
   t: (key: string) => string,
   genderMode: GenderMode = "fixedFemale",
   offeredUniversities: readonly string[] | null = null,
@@ -161,7 +170,7 @@ export function validateProfileDetails(
     next.phone = t("profile.oman.errPhone");
   }
   // AF-020: spoken languages are optional.
-  if (isTeacher && values.qiraatTaught.length === 0) next.qiraat = t("profile.errQiraat");
+  if (qiraatRequired && values.qiraatTaught.length === 0) next.qiraat = t("profile.errQiraat");
   // AF-023: several institutions offered and none chosen.
   if (!universityToSend(values.universityCode, offeredUniversities)) {
     next.university = t("institutions.form.errRequired");
