@@ -105,6 +105,7 @@ export function SupportButton() {
           ref={buttonRef}
           type="button"
           aria-label={open ? t("support.close") : t("support.open")}
+          title={open ? t("support.close") : t("support.open")}
           aria-expanded={open}
           aria-controls={open ? cardId : undefined}
           onClick={() => setOpen(!open)}
