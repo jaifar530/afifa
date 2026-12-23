@@ -1127,6 +1127,8 @@
     "calendar": "Calendrier",
     "calendarPrevMonth": "Mois précédent",
     "calendarNextMonth": "Mois suivant",
+    "calendarPrevWeek": "Semaine précédente",
+    "calendarNextWeek": "Semaine suivante",
     "addSession": "Ajouter une séance",
     "editSession": "Modifier la séance",
     "sessionTitle": "Titre de la séance",

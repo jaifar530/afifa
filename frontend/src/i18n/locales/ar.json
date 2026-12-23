@@ -1175,6 +1175,8 @@
     "calendar": "الجدول",
     "calendarPrevMonth": "الشهر السابق",
     "calendarNextMonth": "الشهر التالي",
+    "calendarPrevWeek": "الأسبوع السابق",
+    "calendarNextWeek": "الأسبوع التالي",
     "addSession": "إضافة حلقة",
     "editSession": "تعديل الحلقة",
     "sessionTitle": "عنوان الحلقة",

@@ -282,13 +282,13 @@ export function CalendarPage() {
       <PageCard padding="md">
         <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
-            <Button type="button" variant="secondary" className="!p-2" onClick={goPrev} aria-label="prev">
+            <Button type="button" variant="secondary" className="!p-2" onClick={goPrev} aria-label={t(view === "week" ? "sessions.calendarPrevWeek" : "sessions.calendarPrevMonth")}>
               <ChevronLeft className="h-5 w-5 rtl:rotate-180" />
             </Button>
             <span className="min-w-[10rem] text-center text-lg font-semibold text-[var(--color-text)]">
               {periodLabel}
             </span>
-            <Button type="button" variant="secondary" className="!p-2" onClick={goNext} aria-label="next">
+            <Button type="button" variant="secondary" className="!p-2" onClick={goNext} aria-label={t(view === "week" ? "sessions.calendarNextWeek" : "sessions.calendarNextMonth")}>
               <ChevronRight className="h-5 w-5 rtl:rotate-180" />
             </Button>
             <Button type="button" variant="secondary" onClick={goToday}>
