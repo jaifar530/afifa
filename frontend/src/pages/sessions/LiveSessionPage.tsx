@@ -426,8 +426,10 @@ function LiveSessionPageInner() {
   const sessionDetail = sessionDetailQuery.data ?? null;
   const detailErrorStatus =
     (sessionDetailQuery.error as { response?: { status?: number } } | null)?.response?.status;
+  // AF-069: only while there is nothing to show. One failed refetch in the
+  // middle of a running حلقة must not take the room away.
   const loadError =
-    sessionDetailQuery.error && detailErrorStatus !== 403
+    sessionDetailQuery.error && !sessionDetailQuery.data && detailErrorStatus !== 403
       ? userFacingApiError(sessionDetailQuery.error)
       : null;
 
@@ -439,8 +441,10 @@ function LiveSessionPageInner() {
     joinsRooms &&
     !!sessionDetail &&
     !inPersonSession &&
-    sessionDetail.status !== "in_progress" &&
+    sessionDetail.status === "scheduled" &&
     user.id !== sessionDetail.teacher_id;
+  const sessionOver =
+    !inPersonSession && (sessionDetail?.status === "completed" || sessionDetail?.status === "cancelled");
 
   /**
    * Room detail. Depends on the session's `room_id`. Doesn't change during a
@@ -460,9 +464,15 @@ function LiveSessionPageInner() {
     // Don't bounce on a stale `scheduled` cache while a refetch after start is in flight.
     if (sessionDetailQuery.isPending || sessionDetailQuery.isFetching) return;
     if (!sessionDetailQuery.data || sessionDetailQuery.data.status === "in_progress") return;
-    // Students wait on the live page; teacher (session owner) and other roles keep redirect.
+    // Students wait on the live page for a حلقة that has not started; teacher
+    // (session owner) and other roles keep redirect. AF-069: one that is over
+    // (her phone slept through the end) takes a طالبة to its page.
     if (joinsRooms && user?.id !== sessionDetailQuery.data.teacher_id) {
-      return;
+      if (!sessionOver) return;
+      if (sessionDetailQuery.data.status === "completed") {
+        leaveEndedSession();
+        return;
+      }
     }
     navigate(`/sessions/${id}`, {
       replace: true,
@@ -475,6 +485,8 @@ function LiveSessionPageInner() {
     sessionDetailQuery.data,
     sessionDetailQuery.isPending,
     sessionDetailQuery.isFetching,
+    sessionOver,
+    leaveEndedSession,
     navigate,
     t,
   ]);
@@ -541,6 +553,7 @@ function LiveSessionPageInner() {
     onConnectFailed: observeAccess.check,
     onJoinRejected: (message) => {
       if (message === "Room is full" || message === "Halaqah is full") {
+        leavingRef.current = true; // the server let her out already: nothing to ask
         navigate(`/sessions/${id}`, {
           replace: true,
           state: { liveSessionError: t("liveSession.roomFull") },
@@ -1789,7 +1802,7 @@ function LiveSessionPageInner() {
     );
   }
 
-  if (loading || waitingForTokenGate || waitingForAccessGate) return <LiveSessionLoading />;
+  if (loading || sessionOver || waitingForTokenGate || waitingForAccessGate) return <LiveSessionLoading />;
 
   if (isStudentWaitingNotStarted && sessionDetail) {
     return (

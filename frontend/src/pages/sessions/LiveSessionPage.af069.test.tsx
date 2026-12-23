@@ -62,10 +62,10 @@ void i18next.use(initReactI18next).init({
 });
 
 function Elsewhere({ name }: { name: string }) {
-  const state = useLocation().state as { sessionEndedMessage?: string } | null;
+  const state = useLocation().state as { sessionEndedMessage?: string; liveSessionError?: string } | null;
   return (
     <p data-testid={name}>
-      {name} {state?.sessionEndedMessage ?? ""}
+      {name} {state?.sessionEndedMessage ?? state?.liveSessionError ?? ""}
     </p>
   );
 }
@@ -483,5 +483,81 @@ describe("AF-069 review 3: a grade that fails halfway ends in one recitation", (
     await grade(ar.recitations.good);
     await waitFor(() => expect(screen.queryByText(ar.liveSession.gradeRecitation)).toBeNull());
     expect(recorded()).toEqual([["u1", 67, 27, 27, "completed", "good"]]);
+  });
+});
+
+describe("AF-069 review 5: a طالبة who missed the end of the حلقة", () => {
+  /** Her phone was locked when it ended: no message, only the next answer of the server. */
+  const wake = async (qc: QueryClient) => act(() => qc.invalidateQueries({ queryKey: ["sessions", "detail", "s1"] }));
+  const notStarted = () => screen.queryByText(ar.liveSession.notStarted.title);
+
+  it.each([
+    ["completed", ar.liveSession.sessionEndedMessage],
+    ["cancelled", ar.liveSession.sessionNotActive],
+  ] as const)("wakes up to a حلقة that is %s: its page, not «لم تبدأ الحلقة بعد»", async (status, message) => {
+    const { qc } = open(student);
+    await inRoom();
+    server.session.status = status;
+    await wake(qc);
+    expect(await screen.findByTestId("session-page")).toHaveTextContent(message);
+    expect(notStarted()).toBeNull();
+  });
+
+  it("opens the address of a حلقة that is over: its page too", async () => {
+    server.session.status = "completed";
+    open(student);
+    expect(await screen.findByTestId("session-page")).toBeInTheDocument();
+  });
+
+  it("before the start she waits, and enters by herself when it starts", async () => {
+    server.session.status = "scheduled";
+    const { qc } = open(student);
+    await waitFor(() => expect(notStarted()).toBeInTheDocument());
+    server.session.status = "in_progress";
+    await wake(qc);
+    await inRoom();
+    expect(notStarted()).toBeNull();
+  });
+});
+
+describe("AF-069 review 6: the server fails once in the middle of the حلقة", () => {
+  it.each([
+    ["the أميرة", undefined],
+    ["a طالبة", student],
+  ])("%s stays in the room", async (_who, user) => {
+    const { qc } = open(user);
+    await inRoom();
+    server.failOnce = "sessions/s1";
+    await act(() => qc.refetchQueries({ queryKey: ["sessions", "detail", "s1"] }));
+    expect(qc.getQueryState(["sessions", "detail", "s1"])?.error).toBeTruthy();
+    await inRoom();
+    expect(screen.queryByText("generic error")).toBeNull();
+    expect(last.audio!.autoConnect).toBe(true);
+  });
+
+  it("with nothing loaded yet, the error is said", async () => {
+    server.failOnce = "sessions/s1";
+    open();
+    expect(await screen.findByText("generic error")).toBeInTheDocument();
+  });
+});
+
+describe("AF-069: leaving the room", () => {
+  const closingTheTabAsks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+  it("closing the tab asks while the حلقة runs, and no more once it ended", async () => {
+    open(student);
+    await inRoom();
+    expect(closingTheTabAsks()).toBe(true);
+    act(() => last.ws!.onSessionEnded!());
+    await screen.findByTestId("session-page");
+    expect(closingTheTabAsks()).toBe(false);
+  });
+
+  it("a full room sends her to the page of the حلقة without a question", async () => {
+    open(student);
+    await inRoom();
+    act(() => last.ws!.onJoinRejected!("Room is full"));
+    expect(await screen.findByTestId("session-page")).toHaveTextContent(ar.liveSession.roomFull);
   });
 });
