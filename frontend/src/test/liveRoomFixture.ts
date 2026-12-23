@@ -166,6 +166,8 @@ export const server = {
   failOnce: null as string | null,
   /** The next request to an address ending in this is done, but its answer never arrives. */
   loseOnce: null as string | null,
+  /** A slow server: what is sent meanwhile is answered when this is over. */
+  hold: null as Promise<void> | null,
 };
 
 export function recitation(over: Partial<RecitationPublic> & { id: string }): RecitationPublic {
@@ -198,6 +200,7 @@ export function resetLiveRoom() {
   server.broadcast = true;
   server.failOnce = null;
   server.loseOnce = null;
+  server.hold = null;
   server.session = {
     id: "s1",
     room_id: "r1",
@@ -237,7 +240,10 @@ export async function answer(method: string, raw: string, body?: Record<string, 
 }
 
 async function handle(method: string, url: string, body?: Record<string, unknown>): Promise<{ data: unknown }> {
-  if (method !== "get") calls.posts.push(`${method} ${url}`);
+  if (method !== "get") {
+    calls.posts.push(`${method} ${url}`);
+    if (server.hold) await server.hold;
+  }
   // The reference audio is not set up, as on afifa.om.
   if (url.startsWith("quran/")) throw { isAxiosError: true, response: { status: 502, data: {} } };
   if (server.failOnce && url.endsWith(server.failOnce)) {

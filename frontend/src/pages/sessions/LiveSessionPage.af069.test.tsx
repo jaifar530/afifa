@@ -477,6 +477,44 @@ describe("AF-069 review 3: a grade that fails halfway ends in one recitation", (
     expect(server.recitations).toHaveLength(1);
   });
 
+  const mark = () => {
+    press("كلمة من المصحف");
+    press("أحسنت");
+  };
+
+  it("a mark whose recitation was recorded, but the answer never came: the next mark goes to that one", async () => {
+    open();
+    await inRoom();
+    await giveTurn();
+    closeList();
+    server.loseOnce = "recitations";
+    mark();
+    await waitFor(() => expect(server.recitations).toHaveLength(1));
+    await screen.findByText(ar.annotation.creationFailed);
+    mark();
+    await waitFor(() => expect(calls.marks).toEqual(["new1"]));
+    expect(server.recitations).toHaveLength(1);
+  });
+
+  it("a mark for أمل still on its way when هاجر gets the turn: the mark of هاجر goes to her own", async () => {
+    open();
+    await inRoom();
+    await giveTurn("أمل");
+    closeList();
+    let arrive = () => {};
+    server.hold = new Promise<void>((done) => (arrive = done));
+    mark();
+    await waitFor(() => expect(calls.posts).toHaveLength(1));
+    server.hold = null;
+    act(() => roomState.set({ activeReciterId: "u2" }));
+    mark();
+    await waitFor(() => expect(calls.marks).toHaveLength(1));
+    await act(async () => arrive());
+    await waitFor(() => expect(calls.marks).toHaveLength(2));
+    const whose = calls.marks.map((id) => server.recitations.find((r) => r.id === id)!.student_id);
+    expect(whose).toEqual(["u2", "u1"]);
+  });
+
   it("graded, but the answer never came, and the room says so: the panel closes by itself", async () => {
     await openPanel();
     server.loseOnce = "/complete";

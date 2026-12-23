@@ -290,25 +290,38 @@ export function useCompletePlanRecitation(
   });
 }
 
-type CreateAndGradeInput = RecitedRange & {
-  student_id: string;
-  room_id: string;
-  session_id: string;
-  grade: string;
-  teacher_notes?: string;
-  riwaya: string;
-};
+type CreateAndGradeInput = NewRecitation & { grade: string; teacher_notes?: string };
 
+type NewRecitation = RecitedRange & { student_id: string; room_id: string; session_id: string; riwaya: string };
 /**
  * AF-069: (حلقة:طالبة) pairs whose recitation was sent while the network or the
  * server broke off: it may be recorded although no answer said so. Outside the
  * panel, which she may close and open again before she presses once more.
  */
 const unanswered = new Set<string>();
-const brokeOff = (error: unknown) => {
+const pairOf = (input: NewRecitation) => `${input.session_id}:${input.student_id}`;
+function noteBrokenOff(input: NewRecitation, error: unknown) {
   const status = (error as { response?: { status?: number } } | null)?.response?.status;
-  return !status || status >= 500;
-};
+  if (!status || status >= 500) unanswered.add(pairOf(input));
+}
+/** Records what a طالبة recites in a حلقة; after a lost answer, finds what was recorded instead. */
+async function recordRecitation(input: NewRecitation): Promise<RecitationPublic> {
+  try {
+    if (unanswered.has(pairOf(input))) {
+      const { data } = await api.get<Paginated<RecitationPublic>>("recitations", {
+        params: { session_id: input.session_id, limit: 100 },
+      });
+      unanswered.delete(pairOf(input));
+      const found = openRecitationOf(data.items, input.student_id);
+      if (found) return found;
+    }
+    const { data } = await api.request<RecitationPublic>({ method: "post", url: "recitations", data: input });
+    return data;
+  } catch (error) {
+    noteBrokenOff(input, error);
+    throw error;
+  }
+}
 
 /**
  * Records and grades what a طالبة has just recited in a حلقة where she had no
@@ -329,20 +342,9 @@ export function useCreateAndGradeRecitation(
   const recorded = useRef<RecitationPublic | null>(null);
   return useApiMutation<RecitationPublic, CreateAndGradeInput>({
     mutationFn: async ({ grade, teacher_notes, ...input }) => {
-      const who = `${input.session_id}:${input.student_id}`;
       const { surah, ayah_start, ayah_end } = input;
       try {
-        if (!recorded.current && unanswered.has(who)) {
-          const { data } = await api.get<Paginated<RecitationPublic>>("recitations", {
-            params: { session_id: input.session_id, limit: 100 },
-          });
-          recorded.current = openRecitationOf(data.items, input.student_id);
-        }
-        if (!recorded.current) {
-          const { data } = await api.request<RecitationPublic>({ method: "post", url: "recitations", data: input });
-          recorded.current = data;
-        }
-        const row = recorded.current;
+        const row = (recorded.current ??= await recordRecitation(input));
         // On the page at once: closed and opened again, the panel finds it.
         patchSessionLists(qc, sessionId, withRow(row));
         onRecorded?.(row);
@@ -355,10 +357,10 @@ export function useCreateAndGradeRecitation(
           data: { grade, teacher_notes },
         });
         recorded.current = null;
-        unanswered.delete(who);
+        unanswered.delete(pairOf(input));
         return data;
       } catch (error) {
-        if (brokeOff(error)) unanswered.add(who);
+        noteBrokenOff(input, error);
         throw error;
       }
     },
@@ -378,26 +380,14 @@ export function useCreateAndGradeRecitation(
   });
 }
 
-type CreateRecitationInput = {
-  student_id: string;
-  room_id: string;
-  session_id: string;
-  surah: number;
-  ayah_start: number;
-  ayah_end: number;
-  riwaya: string;
-};
 export function useCreateRecitation(
   sessionId: string,
   onSuccess?: (data: RecitationPublic) => void,
   onError?: (m: string) => void,
 ) {
   const qc = useQueryClient();
-  return useApiMutation<RecitationPublic, CreateRecitationInput>({
-    mutationFn: async (input) => {
-      const { data } = await api.request<RecitationPublic>({ method: "post", url: "recitations", data: input });
-      return data;
-    },
+  return useApiMutation<RecitationPublic, NewRecitation>({
+    mutationFn: recordRecitation,
     invalidates: [recitationKeys.lists(), recitationKeys.stats()],
     onSuccess: (data) => {
       patchSessionLists(qc, sessionId, withRow(data));

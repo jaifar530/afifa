@@ -237,8 +237,11 @@ function LiveSessionPageInner() {
   const [currentRecitationId, setCurrentRecitation] = useState<string | null>(null);
   /** Bumped when grading creates a recitation; used as an invalidation signal in existing handlers. */
   const recitationFetchEpochRef = useRef(0);
-  /** Deduplicates concurrent `ensureRecitation` POSTs while the first is in flight. */
-  const ensureRecitationInFlightRef = useRef<Promise<string | null> | null>(null);
+  /**
+   * Deduplicates concurrent `ensureRecitation` POSTs while the first is in
+   * flight. AF-069: of one طالبة only; the next one's marks are not hers.
+   */
+  const ensureRecitationInFlightRef = useRef<{ studentId: string; made: Promise<string | null> } | null>(null);
   const [studentPopover, setStudentPopover] = useState<{
     annotations: ErrorAnnotation[];
     rect: DOMRect;
@@ -1511,13 +1514,14 @@ function LiveSessionPageInner() {
       setAnnounce(t("annotation.creationFailed"));
       return null;
     }
-    if (ensureRecitationInFlightRef.current) {
-      return ensureRecitationInFlightRef.current;
+    const studentId = activeReciterParticipant.userId;
+    if (ensureRecitationInFlightRef.current?.studentId === studentId) {
+      return ensureRecitationInFlightRef.current.made;
     }
     const p = (async () => {
       try {
         const data = await ensureRecitationMutation.mutateAsync({
-          student_id: activeReciterParticipant.userId,
+          student_id: studentId,
           room_id: sessionDetail.room_id,
           session_id: id!,
           surah: proposedRange.surah,
@@ -1537,9 +1541,9 @@ function LiveSessionPageInner() {
         return null;
       }
     })();
-    ensureRecitationInFlightRef.current = p;
+    ensureRecitationInFlightRef.current = { studentId, made: p };
     return p.finally(() => {
-      ensureRecitationInFlightRef.current = null;
+      if (ensureRecitationInFlightRef.current?.made === p) ensureRecitationInFlightRef.current = null;
     });
   }, [
     currentRecitationId,
