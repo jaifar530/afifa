@@ -475,6 +475,7 @@
     "liveNow": "Session live now",
     "resume": "Resume session",
     "startsIn": "Starts in {{time}}",
+    "dueNow": "It is time",
     "logRecitations": "Log the last session's recitations",
     "inviteTitle": "Invite your students",
     "scheduleNext": "Schedule your next session",

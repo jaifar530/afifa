@@ -10,6 +10,8 @@ import { Button } from "../ui/Button";
 import { SessionTimeDisplay } from "../time/SessionTimeDisplay";
 import { WhatsAppReminderButton } from "../reminder/WhatsAppReminderButton";
 import { useAuthStore } from "../../stores/authStore";
+import { useNowTick } from "../../data/google";
+import { isInPerson } from "../courses/InPersonPlace";
 import { intlLocaleForAppLanguage } from "../../lib/intlLocale";
 import { formatSessionTime } from "../../lib/sessionTime";
 import { liveSessionPath, sessionNavigatePath } from "../../lib/sessionNav";
@@ -54,6 +56,7 @@ export function TeacherActionCard({
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const locale = intlLocaleForAppLanguage(i18n.language);
+  const now = useNowTick();
 
   function roomForSession(session: SessionPublic): Room | null {
     return rooms.find((r) => r.id === session.room_id) ?? null;
@@ -61,8 +64,8 @@ export function TeacherActionCard({
 
   const countdown = useMemo(() => {
     if (state.kind !== "starting_soon" && state.kind !== "next_session") return "";
-    return formatCountdownCompact(state.session.scheduled_at, locale);
-  }, [state, locale]);
+    return formatCountdownCompact(state.session.scheduled_at, locale, new Date(now));
+  }, [state, locale, now]);
 
   if (state.kind === "live") {
     return (
@@ -89,6 +92,8 @@ export function TeacherActionCard({
   }
 
   if (state.kind === "starting_soon") {
+    // AF-069: a حلقة whose time has come stays on the card until its planned end.
+    const due = new Date(state.session.scheduled_at).getTime() <= now;
     return (
       <CardShell>
         <p className="text-sm font-semibold text-[var(--color-primary)]">{t("home.todaySession")}</p>
@@ -104,7 +109,7 @@ export function TeacherActionCard({
         </p>
         {countdown ? (
           <p className="mt-2 text-base font-semibold" style={{ color: "var(--color-gold-text)" }}>
-            {t("cockpit.startsIn", { time: countdown })}
+            {due ? t("cockpit.dueNow") : t("cockpit.startsIn", { time: countdown })}
           </p>
         ) : null}
         <div className="mt-5 flex flex-wrap gap-2">
@@ -114,7 +119,8 @@ export function TeacherActionCard({
             size="lg"
             onClick={() => void navigate(sessionNavigatePath(state.session))}
           >
-            {t("sessions.start")}
+            {/* AF-024: a حضوري حلقة is held at its place; nothing to start here. */}
+            {isInPerson(state.session) ? t("courses.inPerson.toSession") : t("sessions.start")}
           </Button>
           <WhatsAppReminderButton
             session={state.session}

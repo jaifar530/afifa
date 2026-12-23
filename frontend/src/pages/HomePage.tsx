@@ -64,6 +64,7 @@ import {
   useCreateInstantSession,
   useSessionStats,
   useSessionsList,
+  useMyUpcomingSessions,
   useUpcomingSessions,
 } from "../data/sessions";
 
@@ -213,7 +214,9 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
   const roomStatsQuery = useRoomsStats(true);
   const recStatsQuery = useRecitationsStats();
   const recentRecsQuery = useRecitationsFeed("teacher-home-recent", { limit: 5, staleTime: 30_000 });
-  const upcomingQuery = useUpcomingSessions(true);
+  // AF-069: her own list, which keeps a حلقة until its planned end. The plain
+  // one drops it the minute it is due, and the card then offered next week's.
+  const upcomingQuery = useMyUpcomingSessions(true);
   const sessionStatsQuery = useSessionStats(true);
 
   const fortyEightHoursAgo = useMemo(
