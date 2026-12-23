@@ -13,6 +13,7 @@ import type {
   ErrorAnnotation,
   ErrorCategory,
   ErrorSeverity,
+  SessionDetail,
 } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
 import { can, roomCan } from "../../lib/permissions";
@@ -207,6 +208,8 @@ function LiveSessionPageInner() {
     teacherSeededFromServer.current = false;
     lastBroadcastPageRef.current = null;
     teacherPageChosenRef.current = false;
+    leavingRef.current = false;
+    setEnded(false);
   }, [id]);
   const [anotherTab, setAnotherTab] = useState(false);
   const [authExpired, setAuthExpired] = useState(false);
@@ -216,8 +219,13 @@ function LiveSessionPageInner() {
   /** AF-030: the server refused the room because the حلقة is on Meet. */
   const [venueIsMeet, setVenueIsMeet] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
-  /** Leaving for Meet: the "leave the session?" guard stands aside. */
-  const leavingForMeetRef = useRef(false);
+  /**
+   * She is already leaving (the حلقة ended, it moved to Meet, or she confirmed
+   * «مغادرة»): the "leave the session?" guard stands aside.
+   */
+  const leavingRef = useRef(false);
+  /** AF-069: the حلقة is over and its page is opening: no reconnecting, no room on screen. */
+  const [ended, setEnded] = useState(false);
   const [announce, setAnnounce] = useState("");
   const [reconnectedToast, setReconnectedToast] = useState(false);
   const [annotationTarget, setAnnotationTarget] = useState<AnnotationTarget | null>(null);
@@ -328,12 +336,28 @@ function LiveSessionPageInner() {
 
   const loc = i18n.language === "ar" ? "ar" : i18n.language === "fr" ? "fr" : "en";
 
-  const onSessionEndedNav = useCallback(() => {
+  const queryClient = useQueryClient();
+  /**
+   * The حلقة is over: to its page, once. The room's `session-ended` and the
+   * answer to her own «إنهاء الحلقة» both come here; the later of the two must
+   * not pull her back from wherever she went next.
+   */
+  const leaveEndedSession = useCallback(() => {
+    if (!id || leavingRef.current) return;
+    leavingRef.current = true;
+    setEnded(true);
+    // The page she lands on must not read "running" from the cache.
+    queryClient.setQueryData<SessionDetail>(sessionKeys.detail(id), (prev) =>
+      prev ? { ...prev, status: "completed" } : prev,
+    );
+    void queryClient.invalidateQueries({ queryKey: sessionKeys.detail(id) });
+    // Nor may the banner there still offer to join it (it is polled every 30 s).
+    void queryClient.invalidateQueries({ queryKey: sessionKeys.live(user?.id ?? null) });
     navigate(`/sessions/${id}`, {
       replace: true,
       state: { sessionEndedMessage: t("liveSession.sessionEndedMessage") },
     });
-  }, [id, navigate, t]);
+  }, [id, navigate, queryClient, t, user?.id]);
 
   /**
    * Session plans. Source of truth for the plans list.
@@ -421,7 +445,7 @@ function LiveSessionPageInner() {
   const loading = sessionDetailQuery.isPending || (!!sessionDetail?.room_id && roomQuery.isPending);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id || leavingRef.current) return;
     // Don't bounce on a stale `scheduled` cache while a refetch after start is in flight.
     if (sessionDetailQuery.isPending || sessionDetailQuery.isFetching) return;
     if (!sessionDetailQuery.data || sessionDetailQuery.data.status === "in_progress") return;
@@ -458,7 +482,6 @@ function LiveSessionPageInner() {
   // refused attempt, ask whether she may still listen; if not, stop
   // reconnecting and say why. A session that ended meanwhile goes into the
   // cache, and the redirect above takes her to the session page.
-  const queryClient = useQueryClient();
   const isObserverRef = useRef(false);
   const observeAccess = useObserveAccessCheck({
     sessionId: id ?? "",
@@ -471,8 +494,8 @@ function LiveSessionPageInner() {
     token: token ?? "",
     myUserId: user?.id ?? "",
     teacherId: sessionDetail?.teacher_id ?? "",
-    enabled: sessionReady && !anotherTab && !authExpired && !observeAccess.lost,
-    onSessionEnded: onSessionEndedNav,
+    enabled: sessionReady && !anotherTab && !authExpired && !observeAccess.lost && !ended,
+    onSessionEnded: leaveEndedSession,
     onGradeNotification,
     onAnnotationAdded: (annotation) => {
       receiveAnnotationFromWs(annotation);
@@ -538,25 +561,6 @@ function LiveSessionPageInner() {
   const planOps = usePlanTransitions(id ?? "");
 
   const browserSupported = typeof RTCPeerConnection !== "undefined";
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      !leavingForMeetRef.current &&
-      sessionReady &&
-      !anotherTab &&
-      !observeAccess.lost &&
-      currentLocation.pathname !== nextLocation.pathname,
-  );
-
-  useEffect(() => {
-    if (!sessionReady || anotherTab || observeAccess.lost) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [sessionReady, anotherTab, observeAccess.lost]);
-
   useEffect(() => {
     if (!announce) return;
     const tm = window.setTimeout(() => setAnnounce(""), 4000);
@@ -605,9 +609,40 @@ function LiveSessionPageInner() {
     sessionId: id ?? "",
     canPublish: canPublishAudio,
     autoConnect:
+      !ended &&
       !inPersonSession &&
       (!listensFirst || (sessionState.hasRoomState && sessionState.wsStatus === "connected")),
   });
+
+  // Leaving asks first only while the room itself is on screen. AF-069: every
+  // full-screen notice drawn instead of it (ended, another tab, signed out, no
+  // access, load error) has its own way out and no question box, so the guard
+  // must not hold her there. Read through a ref: a redirect in the same commit
+  // already sees it.
+  const roomOnScreen =
+    sessionReady &&
+    !ended &&
+    !anotherTab &&
+    !authExpired &&
+    !observeAccess.lost &&
+    !livekit.accessBlock &&
+    !loadError;
+  const roomOnScreenRef = useRef(false);
+  roomOnScreenRef.current = roomOnScreen;
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      !leavingRef.current && roomOnScreenRef.current && currentLocation.pathname !== nextLocation.pathname,
+  );
+
+  useEffect(() => {
+    if (!roomOnScreen) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [roomOnScreen]);
 
   // --- AF-007: recording (teacher starts and stops; everyone sees the bar) ---
   const publicConfig = usePublicConfig();
@@ -1611,7 +1646,7 @@ function LiveSessionPageInner() {
   /** AF-030: leave the room for the join link (it records the move and opens Meet). */
   const goToJoinLink = useCallback(
     (code: string | null | undefined) => {
-      leavingForMeetRef.current = true;
+      leavingRef.current = true;
       disconnectWebrtc();
       sessionState.disconnect();
       const target = code || sessionDetail?.join_code;
@@ -1633,6 +1668,8 @@ function LiveSessionPageInner() {
     roomCan(user, "sessions_manage", sessionDetail);
 
   const confirmLeave = useCallback(() => {
+    // AF-069: she has just answered the question; do not ask it again.
+    leavingRef.current = true;
     disconnectWebrtc();
     sessionState.disconnect();
     setLeaveOpen(false);
@@ -1642,15 +1679,7 @@ function LiveSessionPageInner() {
   const endSessionMutation = usePatchSessionStatus(
     id ?? "",
     user?.id ?? null,
-    () => {
-      disconnectWebrtc();
-      sessionState.disconnect();
-      setEndSessionOpen(false);
-      navigate(`/sessions/${id}`, {
-        replace: true,
-        state: { sessionEndedMessage: t("liveSession.sessionEndedMessage") },
-      });
-    },
+    leaveEndedSession,
     (message) => setEndError(message),
   );
 
@@ -1721,6 +1750,8 @@ function LiveSessionPageInner() {
   // AF-019 phase 5: before the load error, which a refetch of the session
   // (404 now) would otherwise show without saying why.
   if (observeAccess.lost) return <LiveSessionObserveLost />;
+
+  if (ended) return <LiveSessionLoading />;
 
   if (sessionDetail && inPersonSession) {
     return (
