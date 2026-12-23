@@ -2950,6 +2950,7 @@
         "pending": "N'a pas encore complété son nom en quatre parties"
       },
       "publishDone": "Modèle publié ; il peut servir à délivrer des certificats.",
+      "pdfDownloaded": "Le fichier a été téléchargé. Vous le trouverez dans vos téléchargements.",
       "previewErrors": "Remarques sur la conception"
     },
     "verify": {

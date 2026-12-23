@@ -2950,6 +2950,7 @@
         "pending": "Has not completed her four-part name yet"
       },
       "publishDone": "Template published; certificates can be issued from it now.",
+      "pdfDownloaded": "The file was downloaded. You will find it in your downloads.",
       "previewErrors": "Notes on the design"
     },
     "verify": {
