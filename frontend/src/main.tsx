@@ -7,6 +7,9 @@ import "webrtc-adapter";
 import "./i18n";
 import "./index.css";
 import App from './App.tsx'
+import { acceptArabicDigits } from './lib/arabicDigits'
+
+acceptArabicDigits()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
