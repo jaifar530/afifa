@@ -23,9 +23,12 @@ const LEFT = [
 
 /** Without the vowel signs, and without passives («أُوقف», «استُخدم»), which are no orders. */
 const strip = (s: string) => s.replace(/(أُ|استُ)[\u0621-\u0652]*/g, "").replace(/[\u064b-\u0652]/g, "");
-const word = (list: string) => new RegExp(`(^|[^\\u0621-\\u064a])[وف]?(${list})(?![\\u0621-\\u064a])`);
-const TO_HIM = word("حاول|اختر|أدخل|اكتب|ابحث|اضغط|افتح|انتظر|استخدم|أكمل|ابدأ|جرب|شارك|تأكد|أعد|أوقف|راجع|متأكد");
+const word = (list: string) => new RegExp(`(^|[^\\u0621-\\u0652])[وف]?(${list})(?![\\u0621-\\u0652])`);
+const TO_HIM = word("حاول|اختر|أدخل|اكتب|ابحث|اضغط|افتح|انتظر|استخدم|أكمل|ابدأ|جرب|شارك|تأكد|أعد|أوقف|راجع|متأكد|اتركه|اتركها|اكتبه|اكتبها");
 const THE_BOYS = word("طلاب|الطلاب|للطلاب|طلابي|طلابك|طالب|الطالب|طالبا|سأدعوهم");
+
+/** Orders told from a noun only by their shadda, so read before it is stripped. */
+const TO_HIM_SHADDA = word("فعّل|سجّل|حدّد|حدّث|غيّر|ذكّر|عبّئ|بدّل|صحّح|تحقّق من");
 
 describe("Arabic texts are feminine (AF-069)", () => {
   it("«سأدعوهن لاحقًا»", () => {
@@ -34,7 +37,7 @@ describe("Arabic texts are feminine (AF-069)", () => {
 
   it("no masculine order, and no «طلاب»", () => {
     const wrong = entries(ar)
-      .filter(([key, text]) => !LEFT.includes(key) && (TO_HIM.test(strip(text)) || THE_BOYS.test(strip(text))))
+      .filter(([key, text]) => !LEFT.includes(key) && (TO_HIM_SHADDA.test(text) || TO_HIM.test(strip(text)) || THE_BOYS.test(strip(text))))
       .map(([key, text]) => `${key}: ${text}`);
     expect(wrong).toEqual([]);
   });
