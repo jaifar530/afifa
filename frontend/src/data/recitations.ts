@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import {
   keepPreviousData,
   useQueries,
@@ -292,20 +292,39 @@ type CreateAndGradeInput = {
   teacher_notes?: string;
   riwaya: string;
 };
+/**
+ * Records and grades what a طالبة has just recited in a حلقة where she had no
+ * recitation yet. AF-069: the server files a new recitation of a حلقة as
+ * planned, even with a grade on it, so it is graded as any other is: by
+ * completing it, which also ends her turn.
+ */
 export function useCreateAndGradeRecitation(
   sessionId: string,
   onSuccess?: (data: RecitationPublic) => void,
   onError?: (m: string) => void,
 ) {
   const qc = useQueryClient();
+  /** Recorded, but the grade did not go through: the next press grades this one. */
+  const recorded = useRef<{ what: string; id: string } | null>(null);
   return useApiMutation<RecitationPublic, CreateAndGradeInput>({
-    mutationFn: async (input) => {
-      const { data } = await api.request<RecitationPublic>({ method: "post", url: "recitations", data: input });
+    mutationFn: async ({ grade, teacher_notes, ...input }) => {
+      const what = JSON.stringify(input);
+      if (recorded.current?.what !== what) {
+        const { data } = await api.request<RecitationPublic>({ method: "post", url: "recitations", data: input });
+        recorded.current = { what, id: data.id };
+      }
+      const { data } = await api.request<RecitationPublic>({
+        method: "post",
+        url: `recitations/${recorded.current.id}/complete`,
+        data: { grade, teacher_notes },
+      });
+      recorded.current = null;
       return data;
     },
-    invalidates: [recitationKeys.lists(), recitationKeys.stats()],
+    invalidates: [recitationKeys.stats()],
     onSuccess: async (data) => {
       patchSessionLists(qc, sessionId, withRow(data));
+      void qc.invalidateQueries({ queryKey: recitationKeys.lists() });
       if (data.student_id) {
         await Promise.all([
           qc.invalidateQueries({ queryKey: userKeys.studentRecitations(data.student_id) }),

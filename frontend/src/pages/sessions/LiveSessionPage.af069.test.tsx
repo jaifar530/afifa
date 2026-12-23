@@ -205,3 +205,87 @@ describe("AF-069 fault 2: «المشاركون» follows what she does, without 
     expect(zone(list, ar.liveSession.zoneNow)).toBeNull();
   });
 });
+
+describe("AF-069 fault 3: whoever has the turn can be graded", () => {
+  const reciting = (list: HTMLElement) => zone(list, ar.liveSession.drawer.recitingGroup)!;
+  const giveTurn = async () => {
+    const list = await drawer();
+    press("إعطاء الدور", zone(list, ar.liveSession.drawer.othersGroup)!);
+    await waitFor(() => expect(reciting(list)).toHaveTextContent("أمل"));
+    return list;
+  };
+  const grade = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
+
+  it("after «إعطاء الدور» alone: «إنهاء وتقييم» records what she recited and grades it, once", async () => {
+    open();
+    await inRoom();
+    press("إنهاء وتقييم", reciting(await giveTurn()));
+    server.failOnce = "/complete"; // the grade is lost on the way: she presses again
+    await grade(ar.recitations.good);
+    await screen.findByText("generic error");
+    await grade(ar.recitations.good);
+    await waitFor(() => expect(server.recitations.map((r) => [r.student_id, r.plan_status, r.grade])).toEqual([["u1", "completed", "good"]]));
+    await waitFor(() => expect(screen.queryByText(ar.liveSession.gradeRecitation)).toBeNull());
+    const list = await drawer();
+    await waitFor(() => expect(zone(list, ar.liveSession.zoneDone)).toHaveTextContent("أمل"));
+    expect(zone(list, ar.liveSession.zoneNext)).toBeNull();
+  });
+
+  it("with a recitation prepared for her: that one is graded, and the turn itself changed nothing else", async () => {
+    server.recitations = [recitation({ id: "p1", student_id: "u1" })];
+    open();
+    await inRoom();
+    const list = await giveTurn();
+    expect(calls).toMatchObject({ reciter: ["u1"], posts: [] });
+    press("إنهاء وتقييم", reciting(list));
+    await grade(ar.recitations.excellent);
+    await waitFor(() => expect(server.recitations.map((r) => [r.id, r.plan_status, r.grade])).toEqual([["p1", "completed", "excellent"]]));
+  });
+
+  it("marking a word of hers: she is under «يتلو الآن», not under «التالية» with «ابدئي»", async () => {
+    open();
+    await inRoom();
+    const list = await giveTurn();
+    press("إغلاق", list);
+    press("كلمة من المصحف");
+    press("أحسنت");
+    await waitFor(() => expect(server.recitations[0]?.plan_status).toBe("in_progress"));
+    const again = await drawer();
+    await waitFor(() => expect(zone(again, ar.liveSession.zoneNow)).toHaveTextContent("أمل"));
+    expect(zone(again, ar.liveSession.zoneNext)).toBeNull();
+    expect(within(again).getAllByRole("button", { name: "إنهاء وتقييم" })).toHaveLength(1);
+  });
+
+  it("no reference audio on the site: nothing in the list says that a recitation failed", async () => {
+    server.recitations = [recitation({ id: "p1", student_id: "u1" })];
+    open();
+    await inRoom();
+    const list = await drawer();
+    await waitFor(() => expect(zone(list, ar.liveSession.zoneNext)).toHaveTextContent("أمل"));
+    await waitFor(() => expect(within(list).queryByRole("button", { name: /تلاوة|استم/ })).toBeNull());
+    expect(within(list).queryByTitle(ar.recitations.audio.failed)).toBeNull();
+  });
+});
+
+describe("AF-069 fault 4: «إنهاء التسميع» on a phone", () => {
+  it("stands beside the name of the طالبة who has the turn, and grades her", async () => {
+    open();
+    await inRoom();
+    act(() => roomState.set({ activeReciterId: "u2" }));
+    // The computer's chip is inside «hidden md:block».
+    const onPhone = (await screen.findAllByRole("button", { name: "إنهاء التسميع" })).filter((b) => !b.closest(".hidden"));
+    expect(onPhone).toHaveLength(1);
+    fireEvent.click(onPhone[0]!);
+    expect(await screen.findByText(ar.liveSession.gradeRecitation)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: ar.recitations.weak }));
+    await waitFor(() => expect(server.recitations.map((r) => [r.student_id, r.grade])).toEqual([["u2", "weak"]]));
+  });
+});
+
+describe("AF-069 fault 7: «إعطاء الدور» is always visible", () => {
+  it("is not hidden until the mouse is over the row", async () => {
+    open();
+    await inRoom();
+    for (const b of within(await drawer()).getAllByRole("button", { name: "إعطاء الدور" })) expect(b.className).not.toMatch(/opacity-0/);
+  });
+});

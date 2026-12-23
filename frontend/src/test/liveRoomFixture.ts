@@ -157,6 +157,8 @@ export const server = {
   recitations: [] as RecitationPublic[],
   /** What the room is told when a recitation changes (the server's broadcast). */
   broadcast: true,
+  /** The next request to an address ending in this fails, once. */
+  failOnce: null as string | null,
 };
 
 export function recitation(over: Partial<RecitationPublic> & { id: string }): RecitationPublic {
@@ -187,6 +189,7 @@ export function resetLiveRoom() {
   Object.assign(last, { ws: null, audio: null });
   server.recitations = [];
   server.broadcast = true;
+  server.failOnce = null;
   server.session = {
     id: "s1",
     room_id: "r1",
@@ -219,6 +222,12 @@ const changed = (r: RecitationPublic, active: string | null) => {
 export async function answer(method: string, raw: string, body?: Record<string, unknown>): Promise<{ data: unknown }> {
   const url = raw.replace(/^\//, "");
   if (method !== "get") calls.posts.push(`${method} ${url}`);
+  // The reference audio is not set up, as on afifa.om.
+  if (url.startsWith("quran/")) throw { isAxiosError: true, response: { status: 502, data: {} } };
+  if (server.failOnce && url.endsWith(server.failOnce)) {
+    server.failOnce = null;
+    throw { isAxiosError: true, response: { status: 500, data: {} } };
+  }
   if (method === "get") {
     if (url === "sessions/s1") return { data: { ...server.session } };
     if (url === "rooms/r1")

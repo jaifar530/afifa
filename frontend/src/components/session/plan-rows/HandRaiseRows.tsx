@@ -62,12 +62,15 @@ export function HalaqahParticipantRow({
   isSelf,
   isReciting,
   onGiveTurn,
+  onEndGrade,
 }: {
   participant: SessionParticipant;
   isTeacher: boolean;
   isSelf?: boolean;
   isReciting?: boolean;
   onGiveTurn?: () => void;
+  /** AF-069: she has the turn and no card of hers below offers «إنهاء وتقييم». */
+  onEndGrade?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -102,7 +105,7 @@ export function HalaqahParticipantRow({
               </span>
             ) : null}
             {isReciting ? (
-              <span className="rounded-md bg-primary/12 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+              <span className="whitespace-nowrap rounded-md bg-primary/12 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                 {t("liveSession.turn.recitingNow")}
               </span>
             ) : null}
@@ -123,6 +126,11 @@ export function HalaqahParticipantRow({
           onClick={onGiveTurn}
         >
           {t("liveSession.turn.giveTurn")}
+        </Button>
+      ) : null}
+      {isTeacher && isReciting && onEndGrade ? (
+        <Button type="button" size="sm" className="shrink-0" onClick={onEndGrade}>
+          {t("liveSession.actionEndGrade")}
         </Button>
       ) : null}
     </div>

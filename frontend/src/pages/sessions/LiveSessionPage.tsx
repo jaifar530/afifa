@@ -119,6 +119,7 @@ import {
 import { usePatchSessionStatus, useSessionDetail, useLivePublicSessions, useLiveSessionsPolling } from "../../data/sessions";
 import { useAnnotations } from "../../data/annotations";
 import { sessionTitle } from "../../lib/sessionTitle";
+import { openRecitationOf } from "../../lib/openRecitation";
 import { pickCourseSurah } from "../../lib/courseSurah";
 import { liveFirstPage, pageShowsSurah, teacherSeed } from "../../lib/liveFirstPage";
 function formatElapsed(ms: number): string {
@@ -257,6 +258,12 @@ function LiveSessionPageInner() {
   const [adHocStudentId, setAdHocStudentId] = useState<string | null>(null);
   const [planEndGradeDialogOpen, setPlanEndGradeDialogOpen] = useState(false);
   const [planEndGradePlanId, setPlanEndGradePlanId] = useState<string | null>(null);
+  /**
+   * AF-069: ending the turn of a طالبة with no recitation in this حلقة yet: the
+   * grading panel records what she recited too. Kept whole, so she can still be
+   * graded when her phone drops out of the room.
+   */
+  const [gradeReciter, setGradeReciter] = useState<SessionParticipant | null>(null);
   const [micPermissionOpen, setMicPermissionOpen] = useState(false);
   const [resumeDismissedStudentId, setResumeDismissedStudentId] = useState<string | null>(null);
 
@@ -1324,12 +1331,14 @@ function LiveSessionPageInner() {
     setResumeDismissedStudentId(null);
   }, [activeReciterParticipant?.userId]);
 
-  const planEndGradePlan = useMemo(
-    () => (planEndGradePlanId ? sessionPlans.find((x) => x.id === planEndGradePlanId) ?? null : null),
-    [planEndGradePlanId, sessionPlans],
-  );
+  const planEndGradePlan = useMemo(() => {
+    if (planEndGradePlanId) return sessionPlans.find((x) => x.id === planEndGradePlanId) ?? null;
+    // Marking a word of hers meanwhile records one: then that is the one to grade.
+    return openRecitationOf(sessionPlans, gradeReciter?.userId);
+  }, [planEndGradePlanId, sessionPlans, gradeReciter]);
 
   const planEndGradeParticipant = useMemo((): SessionParticipant | null => {
+    if (gradeReciter) return gradeReciter;
     const plan = planEndGradePlan;
     if (!plan?.student_id) return null;
     const part = sessionState.state.participants.find((x) => x.userId === plan.student_id);
@@ -1341,7 +1350,7 @@ function LiveSessionPageInner() {
       isMuted: true,
       joinedAt: "",
     };
-  }, [planEndGradePlan, sessionState.state.participants]);
+  }, [gradeReciter, planEndGradePlan, sessionState.state.participants]);
 
   /** Student-only: show a fixed notice when this user's plan row is paused or skipped by the teacher. */
   const studentPlanNoticeKind = useMemo((): StudentPlanNoticeKind | null => {
@@ -1357,15 +1366,16 @@ function LiveSessionPageInner() {
     if (!isTeacher || !sessionDetail?.teacher_id) return null;
     const tid = sessionDetail.teacher_id;
     const plan = sessionPlans.find((p) => p.plan_status === "in_progress") ?? null;
+    // AF-069: the one who has the turn, even when another's recitation is still open.
+    const rid = sessionState.state.activeReciterId;
+    if (rid && rid !== tid && plan?.student_id !== rid) {
+      const part = sessionState.state.participants.find((p) => p.userId === rid);
+      if (part) return { kind: "mic", studentName: part.name };
+    }
     if (plan?.student_id) {
       const part = sessionState.state.participants.find((p) => p.userId === plan.student_id);
       const name = part?.name ?? plan.student_name ?? "—";
       return { kind: "plan", plan, studentName: name };
-    }
-    const rid = sessionState.state.activeReciterId;
-    if (rid && rid !== tid) {
-      const part = sessionState.state.participants.find((p) => p.userId === rid);
-      if (part) return { kind: "mic", studentName: part.name };
     }
     return null;
   }, [
@@ -1379,11 +1389,44 @@ function LiveSessionPageInner() {
   useEffect(() => {
     if (!planEndGradeDialogOpen || !planEndGradePlanId) return;
     const p = sessionPlans.find((x) => x.id === planEndGradePlanId);
-    if (!p || (p.plan_status !== "in_progress" && p.plan_status !== "paused")) {
+    if (!p || p.plan_status === "completed" || p.plan_status === "skipped") {
       setPlanEndGradeDialogOpen(false);
       setPlanEndGradePlanId(null);
     }
   }, [planEndGradeDialogOpen, planEndGradePlanId, sessionPlans]);
+
+  const openGradeForPlan = useCallback((planId: string) => {
+    setGradeReciter(null);
+    setPlanEndGradePlanId(planId);
+    setPlanEndGradeDialogOpen(true);
+    setDrawerOpen(false);
+  }, []);
+  const closeGrade = useCallback(() => {
+    setGradeReciter(null);
+    setPlanEndGradePlanId(null);
+    setPlanEndGradeDialogOpen(false);
+  }, []);
+  /**
+   * AF-069: «إنهاء التسميع», and «إنهاء وتقييم» beside the طالبة who has the
+   * turn. «إعطاء الدور» only passes the microphone and records nothing, so her
+   * recitation may still be planned, or not exist: she can be graded either way.
+   */
+  const endReciterTurn = useCallback(() => {
+    const reciter = activeReciterParticipant?.role === "student" ? activeReciterParticipant : null;
+    const plan = reciter
+      ? openRecitationOf(sessionPlans, reciter.userId)
+      : sessionPlans.find((p) => p.plan_status === "in_progress");
+    if (plan) {
+      openGradeForPlan(plan.id);
+    } else if (reciter) {
+      setPlanEndGradePlanId(null);
+      setGradeReciter(reciter);
+      setPlanEndGradeDialogOpen(true);
+      setDrawerOpen(false);
+    } else {
+      setDrawerOpen(true);
+    }
+  }, [activeReciterParticipant, sessionPlans, openGradeForPlan]);
 
   const offlineSessionStudents = useMemo(() => {
     const att = sessionDetail?.attendance;
@@ -1403,6 +1446,9 @@ function LiveSessionPageInner() {
     return out;
   }, [sessionDetail?.attendance, sessionDetail?.teacher_id, sessionState.state.participants, sessionPlans]);
 
+  const { start: startPlan } = planOps;
+  const activeReciterIdRef = useRef<string | null>(null);
+  activeReciterIdRef.current = sessionState.state.activeReciterId;
   const ensureRecitationMutation = useCreateRecitation(
     id ?? "",
     () => {},
@@ -1449,6 +1495,10 @@ function LiveSessionPageInner() {
         });
         recitationFetchEpochRef.current++;
         setAnnounce(t("annotation.recitationCreated"));
+        // AF-069: she is reciting it now, so it does not wait under «التالية».
+        // The mark never waits for this, and the turn is not taken back from
+        // another طالبة who got it meanwhile.
+        if (activeReciterIdRef.current === data.student_id) void startPlan(data.id).catch(() => {});
         return data.id;
       } catch {
         setAnnounce(t("annotation.creationFailed"));
@@ -1467,6 +1517,7 @@ function LiveSessionPageInner() {
     interaction.highlightRange,
     page,
     riwaya,
+    startPlan,
     t,
   ]);
 
@@ -2008,15 +2059,7 @@ function LiveSessionPageInner() {
                 locale={loc}
                 storageKey={`miqraa.reciterChip.${user?.id ?? "anon"}`}
                 onGiveTurn={() => setDrawerOpen(true)}
-                onEndRecitation={() => {
-                  const plan = sessionPlans.find((p) => p.plan_status === "in_progress");
-                  if (!plan) {
-                    setDrawerOpen(true);
-                    return;
-                  }
-                  setPlanEndGradePlanId(plan.id);
-                  setPlanEndGradeDialogOpen(true);
-                }}
+                onEndRecitation={endReciterTurn}
               />
             </div>
 
@@ -2074,6 +2117,7 @@ function LiveSessionPageInner() {
                   locale={loc}
                   drawerOpen={drawerOpen}
                   onOpenDrawer={() => setDrawerOpen(true)}
+                  onEndRecitation={endReciterTurn}
                 />
               </div>
             ) : null}
@@ -2219,10 +2263,9 @@ function LiveSessionPageInner() {
         onAdHocStart={(studentId) => setAdHocStudentId(studentId)}
         onEndGradeForPlan={(planId) => {
           if (!sessionPlans.some((p) => p.id === planId)) return;
-          setPlanEndGradePlanId(planId);
-          setPlanEndGradeDialogOpen(true);
-          setDrawerOpen(false);
+          openGradeForPlan(planId);
         }}
+        onEndGradeForReciter={endReciterTurn}
         onPlanTransitionError={(msg) => setAnnounce(msg)}
       />
 
@@ -2275,7 +2318,7 @@ function LiveSessionPageInner() {
       id &&
       sessionDetail &&
       planEndGradeDialogOpen &&
-      planEndGradePlan &&
+      (planEndGradePlan || gradeReciter) &&
       planEndGradeParticipant ? (
         <div
           className="pointer-events-none fixed inset-x-0 bottom-[5.5rem] z-40 flex justify-center px-3 md:bottom-[6.5rem]"
@@ -2283,37 +2326,42 @@ function LiveSessionPageInner() {
         >
           <div className="pointer-events-auto w-full max-w-[460px] animate-in fade-in slide-in-from-bottom-3 duration-300">
             <GradingPanel
-              key={`plan-end-grade-${planEndGradePlan.id}`}
+              key={`plan-end-grade-${gradeReciter?.userId ?? planEndGradePlan?.id}`}
               variant="dock"
               openAnnotationsCount={
-                planEndGradePlan.id === currentRecitationId
+                planEndGradePlan && planEndGradePlan.id === currentRecitationId
                   ? recitationAnnotations.filter((a) => a.status === "open").length
                   : 0
               }
-              onDismiss={() => {
-                setPlanEndGradeDialogOpen(false);
-                setPlanEndGradePlanId(null);
-              }}
+              onDismiss={closeGrade}
               sessionId={id}
               roomId={sessionDetail.room_id}
               activeReciter={planEndGradeParticipant}
-              currentAyah={{ surah: planEndGradePlan.surah, ayah: planEndGradePlan.ayah_start }}
-              highlightRange={{
-                surah: planEndGradePlan.surah,
-                ayahStart: planEndGradePlan.ayah_start,
-                ayahEnd: planEndGradePlan.ayah_end,
-              }}
+              currentAyah={
+                planEndGradePlan
+                  ? { surah: planEndGradePlan.surah, ayah: planEndGradePlan.ayah_start }
+                  : sessionState.state.currentAyah
+              }
+              highlightRange={
+                planEndGradePlan
+                  ? {
+                      surah: planEndGradePlan.surah,
+                      ayahStart: planEndGradePlan.ayah_start,
+                      ayahEnd: planEndGradePlan.ayah_end,
+                    }
+                  : interaction.highlightRange
+              }
               riwaya={riwaya}
               locale={loc}
               courseSurah={courseSurah}
-              gradingMode="completePlan"
+              gradingMode={planEndGradePlan ? "completePlan" : "create"}
               planToComplete={planEndGradePlan}
               onPlanCompleted={(rec) => {
                 patchSessionRecitations((prev = []) => prev.map((p) => (p.id === rec.id ? rec : p)));
-                setPlanEndGradeDialogOpen(false);
-                setPlanEndGradePlanId(null);
+                closeGrade();
                 recitationFetchEpochRef.current++;
               }}
+              onRecitationCreated={closeGrade}
               onGradeSubmitted={(studentId, grade, notes) => {
                 sessionState.sendGradeNotification(studentId, grade, notes);
               }}
