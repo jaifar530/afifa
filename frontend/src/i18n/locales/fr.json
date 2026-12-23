@@ -1128,6 +1128,8 @@
     "calendar": "Calendrier",
     "calendarPrevMonth": "Mois précédent",
     "calendarNextMonth": "Mois suivant",
+    "calendarPrevWeek": "Semaine précédente",
+    "calendarNextWeek": "Semaine suivante",
     "addSession": "Ajouter une séance",
     "editSession": "Modifier la séance",
     "sessionTitle": "Titre de la séance",
@@ -2952,6 +2954,7 @@
         "pending": "N'a pas encore complété son nom en quatre parties"
       },
       "publishDone": "Modèle publié ; il peut servir à délivrer des certificats.",
+      "pdfDownloaded": "Le fichier a été téléchargé. Vous le trouverez dans vos téléchargements.",
       "previewErrors": "Remarques sur la conception"
     },
     "verify": {
@@ -3711,6 +3714,7 @@
       "subtitle": "Les séries des enseignantes pour l'année universitaire : cours, horaire, places et état d'approbation.",
       "year": "Année universitaire {{name}}",
       "yearLabel": "Année universitaire",
+      "oneYearShown": "Cette page montre une seule année. Pour une autre année, choisissez-la dans la liste « Année universitaire ».",
       "noYear": "Le cursus de cette année n'est pas encore ouvert.",
       "filterLabel": "Filtrer les séries des enseignantes",
       "allCourses": "Tous les cours",

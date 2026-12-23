@@ -45,6 +45,7 @@ describe("SupportButton", () => {
     renderAt("/");
     const button = await screen.findByTestId("support-button");
     expect(button).toHaveAttribute("aria-label", "support.open");
+    expect(button).toHaveAttribute("title", "support.open"); // AF-069: a tooltip, the button is an icon only
     expect(button).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");

@@ -104,6 +104,10 @@ describe("CertificatesPage", () => {
     expect(within(card).getByRole("button", { name: /certificates\.actions\.downloadPdf/ })).toBeEnabled();
     expect(within(card).getByRole("button", { name: /certificates\.actions\.downloadPng/ })).toBeEnabled();
     expect(within(card).getByRole("button", { name: /certificates\.actions\.copyLinkAria/ })).toBeEnabled();
+    // AF-069: the verification page opens from the card, in a new tab.
+    const verify = within(card).getByRole("link", { name: "certificates.actions.openVerify" });
+    expect(verify).toHaveAttribute("href", expect.stringMatching(/\/c\/AF-/));
+    expect(verify).toHaveAttribute("target", "_blank");
     await waitFor(() => expect(post).toHaveBeenCalledWith("certificates/mine/seen", undefined));
     // The thumbnail is a blob URL fetched with the token, never a URL carrying it.
     await waitFor(() => expect(within(card).getByRole("img")).toHaveAttribute("src", "blob:thumb"));

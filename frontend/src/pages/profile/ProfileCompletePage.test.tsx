@@ -95,6 +95,8 @@ describe("ProfileCompletePage (AF-023)", () => {
     institutions = {};
     renderPage();
     const save = screen.getByRole("button", { name: "profile.submit" });
+    // AF-069: room for the support button on a phone.
+    expect(save.parentElement).toHaveClass("max-sm:px-11");
     expect(save).toBeDisabled();
     fireEvent.submit(save.closest("form")!);
     expect(request).not.toHaveBeenCalled();

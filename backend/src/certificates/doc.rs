@@ -552,7 +552,7 @@ pub const LONG_SAMPLE_NAME: &str =
 /// without scheme, e.g. `afifa.om`.
 pub fn sample_values(today: chrono::NaiveDate, public_host: &str, long_name: bool) -> Values {
     use chrono::Datelike;
-    let (hy, hm, hd) = super::hijri::gregorian_to_hijri(today);
+    let (hy, hm, hd) = super::hijri::umm_al_qura(today);
     let serial = "AF-SAMPL-E0000";
     Values::new()
         .with(

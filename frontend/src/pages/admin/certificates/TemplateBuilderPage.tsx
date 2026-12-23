@@ -293,10 +293,13 @@ function Builder({ id }: { id: string }) {
   async function previewPdf() {
     setBusy("pdf");
     setActionError(null);
+    setMessage(null);
     try {
       const ok = await autosave.flush();
       if (!ok) throw autosave.error ?? new Error("save failed");
       await downloadTemplatePreviewPdf({ id, name: name || "certificate" });
+      // AF-069: the browser saves the file without a word on the page.
+      setMessage(t("certificates.builder.pdfDownloaded"));
     } catch (err) {
       setActionError(certificateErrorMessage(t, err));
     } finally {

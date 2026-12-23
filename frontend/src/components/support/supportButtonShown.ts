@@ -36,3 +36,12 @@ export const SUPPORT_BUTTON_CLEARANCE = "pe-[4.5rem] xl:pe-1";
 export function supportClearanceClass(shown: boolean): string {
   return shown ? SUPPORT_BUTTON_CLEARANCE : "";
 }
+
+/**
+ * AF-069: padding on both sides of a full-width button in the card of a
+ * set-up page (the four-part name, the profile details). On a phone the card's content
+ * starts 2.5rem from the screen's edge and the support button reaches 4.75rem, so it
+ * covered part of «حفظ ومتابعة»; 2.75rem more clears it at any scroll position.
+ * From `sm` the card is narrower than the screen and needs nothing.
+ */
+export const SUPPORT_CARD_CLEARANCE = "max-sm:px-11";

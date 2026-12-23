@@ -17,6 +17,7 @@ import { useAuthStore } from "../../stores/authStore";
 import type { User } from "../../types";
 import { Button } from "../../components/ui/Button";
 import { LanguageSwitcher } from "../../components/ui/LanguageSwitcher";
+import { SUPPORT_CARD_CLEARANCE } from "../../components/support/supportButtonShown";
 import {
   ProfileDetailsForm,
   useProfileDetailsState,
@@ -152,9 +153,11 @@ export function ProfileCompletePage() {
             </p>
           ) : null}
 
-          <Button type="submit" variant="primary" fullWidth loading={loading} disabled={!ready}>
-            {t("profile.submit")}
-          </Button>
+          <div className={SUPPORT_CARD_CLEARANCE}>
+            <Button type="submit" variant="primary" fullWidth loading={loading} disabled={!ready}>
+              {t("profile.submit")}
+            </Button>
+          </div>
 
           {canDefer ? (
             <Button type="button" variant="ghost" fullWidth onClick={handleCompleteLater}>

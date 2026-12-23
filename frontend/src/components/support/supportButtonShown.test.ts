@@ -4,7 +4,7 @@
 // to the bottom of the screen leaves for it on its inline-end side.
 
 import { describe, expect, it } from "vitest";
-import { SUPPORT_BUTTON_CLEARANCE, supportButtonShownOn, supportClearanceClass } from "./supportButtonShown";
+import { SUPPORT_BUTTON_CLEARANCE, SUPPORT_CARD_CLEARANCE, supportButtonShownOn, supportClearanceClass } from "./supportButtonShown";
 
 describe("supportButtonShownOn", () => {
   it("shows with a WhatsApp number or an e-mail, on an ordinary page", () => {
@@ -47,5 +47,13 @@ describe("supportClearanceClass", () => {
     // Button: 1rem from the edge, 3.5rem wide, 4px (0.25rem) ring.
     const buttonFarSide = 1 + 3.5 + 0.25;
     expect(barEdge + 4.5).toBeGreaterThan(buttonFarSide);
+  });
+});
+
+describe("SUPPORT_CARD_CLEARANCE (AF-069)", () => {
+  it("clears the button beside «حفظ ومتابعة» in the card of a set-up page", () => {
+    const rem = Number(/^max-sm:px-(\d+)$/.exec(SUPPORT_CARD_CLEARANCE)![1]) / 4;
+    // px-4 of the page and p-6 of the card; the button's far side with its ring.
+    expect(1 + 1.5 + rem).toBeGreaterThan(1 + 3.5 + 0.25);
   });
 });

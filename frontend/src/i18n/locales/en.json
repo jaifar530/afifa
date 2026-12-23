@@ -1128,6 +1128,8 @@
     "calendar": "Calendar",
     "calendarPrevMonth": "Previous month",
     "calendarNextMonth": "Next month",
+    "calendarPrevWeek": "Previous week",
+    "calendarNextWeek": "Next week",
     "addSession": "Add session",
     "editSession": "Edit session",
     "sessionTitle": "Session title",
@@ -2952,6 +2954,7 @@
         "pending": "Has not completed her four-part name yet"
       },
       "publishDone": "Template published; certificates can be issued from it now.",
+      "pdfDownloaded": "The file was downloaded. You will find it in your downloads.",
       "previewErrors": "Notes on the design"
     },
     "verify": {
@@ -3711,6 +3714,7 @@
       "subtitle": "The teachers' series in the academic year: course, time, seats and approval state.",
       "year": "Academic year {{name}}",
       "yearLabel": "Academic year",
+      "oneYearShown": "This page shows one year. For another year's halaqat, choose it in the “Academic year” list.",
       "noYear": "This year's course is not open yet.",
       "filterLabel": "Filter the teachers' series",
       "allCourses": "All courses",

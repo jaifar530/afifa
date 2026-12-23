@@ -22,7 +22,7 @@
 // W6 (A4): with a سورة and seated students, «أتممن السورة» and «متوسط التقدّم
 // في السورة» from the totals.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { PageShell } from "../../components/layout/PageShell";
@@ -382,6 +382,14 @@ function Teachers({ course }: { course: Course }) {
     (Pick<TeacherProgress, "teacher_id" | "name" | "institution_code"> & { self?: boolean }) | null
   >(null);
   const [message, setMessage] = useState<Message | null>(null);
+  // AF-069: the form opens above the list, far from the button of an أميرة low
+  // in it: bring it into view and start in its first field.
+  const addPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!addingFor || !addPanel.current) return;
+    addPanel.current.scrollIntoView?.({ block: "start" });
+    addPanel.current.querySelector<HTMLElement>("select, input")?.focus({ preventScroll: true });
+  }, [addingFor]);
   const published = Boolean(course.published_at);
   const readOnly = course.state === "finished" || course.state === "archived";
   // AF-065 phase 1 (AF-064 1.6 point 8): a مشرفة المنصة teaches too, but the
@@ -501,8 +509,14 @@ function Teachers({ course }: { course: Course }) {
       ) : null}
 
       {addingFor ? (
-        <div className="mt-4 rounded-xl border border-gray-100 p-3" data-testid="add-for-teacher">
-          <h3 className="mb-2 text-sm font-semibold text-[var(--color-text)]">
+        <div
+          ref={addPanel}
+          role="group"
+          aria-labelledby="add-for-teacher-title"
+          className="mt-4 scroll-mt-20 rounded-xl border border-gray-100 p-3"
+          data-testid="add-for-teacher"
+        >
+          <h3 id="add-for-teacher-title" className="mb-2 text-sm font-semibold text-[var(--color-text)]">
             {addingFor.self
               ? t("courses.teacherSeries.addSelf")
               : t("courses.teacherSeries.addFor", { name: addingFor.name })}
