@@ -180,6 +180,18 @@ describe("TemplateBuilderPage", () => {
     expect(screen.queryByTestId("element-warning-q1-overflow")).toBeNull();
   });
 
+  // AF-069: the browser saves the sample without a word; the page says so.
+  it("says that the PDF was downloaded", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:pdf");
+    URL.revokeObjectURL = vi.fn();
+    renderBuilder();
+    await screen.findByTestId("builder-box-t1");
+    expect(screen.queryByText("certificates.builder.pdfDownloaded")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "certificates.builder.toolbar.previewPdf" }));
+    expect(await screen.findByText("certificates.builder.pdfDownloaded")).toHaveAttribute("role", "status");
+    expect(get).toHaveBeenCalledWith("certificate-templates/tpl-1/preview.pdf");
+  });
+
   it("adds a text block centred and moves the selected element with the arrow keys", async () => {
     renderBuilder();
     await screen.findByTestId("builder-box-t1");

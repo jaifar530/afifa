@@ -53,6 +53,8 @@ interface ParticipantDrawerProps {
   onReopenPlan: (planId: string, clearGrade: boolean) => Promise<void>;
   onAdHocStart: (studentId: string) => void;
   onEndGradeForPlan: (planId: string) => void;
+  /** AF-069: ends and grades the turn of the active reciter, recorded or not. */
+  onEndGradeForReciter?: () => void;
   onPlanTransitionError: (message: string) => void;
 }
 
@@ -77,6 +79,7 @@ export function ParticipantDrawer({
   onReopenPlan,
   onAdHocStart,
   onEndGradeForPlan,
+  onEndGradeForReciter,
   onPlanTransitionError,
 }: ParticipantDrawerProps) {
   const { t, i18n } = useTranslation();
@@ -228,6 +231,11 @@ export function ParticipantDrawer({
                   isTeacher={isTeacher}
                   isSelf={activeReciterParticipant.userId === myUserId}
                   isReciting
+                  onEndGrade={
+                    activeReciterParticipant.role === "student" && activePlan?.student_id !== activeReciterId
+                      ? onEndGradeForReciter
+                      : undefined
+                  }
                 />
               </ZoneSection>
             ) : null}

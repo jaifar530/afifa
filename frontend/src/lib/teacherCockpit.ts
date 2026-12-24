@@ -87,17 +87,19 @@ export function selectTeacherCockpitState(input: TeacherCockpitInput): TeacherCo
   );
   if (myLive) return { kind: "live", session: myLive };
 
+  // AF-069: a حلقة whose planned end has passed is no longer one to start (the
+  // page may have been open since before it).
+  const plannedEnd = (s: SessionPublic) => new Date(s.scheduled_at).getTime() + s.duration_minutes * 60_000;
   const scheduled = input.upcomingScheduled
-    .filter((s) => s.status === "scheduled" && s.teacher_id === input.teacherId)
+    .filter((s) => s.status === "scheduled" && s.teacher_id === input.teacherId && plannedEnd(s) > now.getTime())
     .slice()
     .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime());
 
   const startingSoon = scheduled.find((s) => {
     const at = new Date(s.scheduled_at).getTime();
     const untilStart = at - now.getTime();
-    // Within the next hour, or scheduled earlier today and still not started.
-    if (untilStart >= 0 && untilStart <= HOUR_MS) return true;
-    if (untilStart < 0 && isSameLocalDay(s.scheduled_at, now)) return true;
+    // Within the next hour, or due and still not started (also after midnight).
+    if (untilStart <= HOUR_MS) return true;
     // Later today (even if >60 min) — still the actionable "today" session.
     if (untilStart > HOUR_MS && isSameLocalDay(s.scheduled_at, now)) return true;
     return false;

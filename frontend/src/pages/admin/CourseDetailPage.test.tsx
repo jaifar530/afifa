@@ -272,6 +272,29 @@ describe("CourseDetailPage", () => {
     );
   });
 
+  // AF-069: the button of an أميرة low in the list opens the form above the list.
+  it("brings the form for an أميرة into view, puts the focus in it and names it", async () => {
+    const seen: Element[] = [];
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this);
+    };
+    try {
+      renderPage();
+      const box = await screen.findByTestId("course-teachers");
+      const rows = await within(box).findAllByTestId("teacher-row");
+      for (const row of [rows[0]!, rows[rows.length - 1]!]) {
+        seen.length = 0;
+        fireEvent.click(within(row).getByRole("button", { name: "courses.teacherSeries.add" }));
+        const panel = screen.getByRole("group", { name: /courses\.teacherSeries\.addFor/ });
+        expect(seen).toEqual([panel]);
+        expect(within(panel).getByLabelText("courses.series.weekday")).toHaveFocus();
+      }
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
+  });
+
   it("a finished course is read-only: no schedule change, no invitations, no add", async () => {
     course = { ...base, state: "finished" };
     renderPage();
@@ -356,5 +379,71 @@ describe("CourseDetailPage", () => {
     expect(within(result).getByTestId("clone-institution-changed")).toHaveTextContent("Huda");
     expect(within(result).getByRole("link", { name: "courses.clone.open" })).toHaveAttribute("href", "/admin/courses/c2");
     expect(screen.queryByTestId("clone-form")).toBeNull();
+  });
+});
+
+// AF-065 phase 1 (AF-064 1.6 point 8): a مشرفة المنصة teaches too; she adds
+// her own groups in a مقرر from «أضيفي حلقات لنفسكِ». The admin does not teach.
+describe("CourseDetailPage: «أضيفي حلقات لنفسكِ»", () => {
+  beforeEach(() => {
+    course = { ...base };
+    get.mockClear();
+    post.mockClear();
+  });
+
+  it("a مشرفة المنصة adds a series with herself as the teacher", async () => {
+    useAuthStore.setState({
+      user: {
+        id: "ps1",
+        name: "Mariam",
+        role: "platform_staff",
+        university_code: "X",
+        permissions: ["courses_manage", "series_add_for_teacher", "series_manage"],
+      } as User,
+    });
+    renderPage();
+    const box = await screen.findByTestId("course-teachers");
+    fireEvent.click(within(box).getByTestId("add-for-self"));
+    const panel = screen.getByTestId("add-for-teacher");
+    expect(panel).toHaveTextContent("courses.teacherSeries.addSelf");
+    expect(within(box).queryByTestId("add-for-self")).toBeNull();
+    // Her own halaqat: the button does not say "for her".
+    expect(within(panel).queryByRole("button", { name: "courses.series.addForHer" })).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "courses.series.add" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("courses/c1/series", expect.objectContaining({ teacher_id: "ps1", draft: false })),
+    );
+  });
+
+  it("her own row in the list opens the same form for herself", async () => {
+    useAuthStore.setState({
+      user: { id: "t1", name: "Amal", role: "platform_staff", permissions: ["courses_manage", "series_add_for_teacher"] } as User,
+    });
+    renderPage();
+    const box = await screen.findByTestId("course-teachers");
+    const rows = await within(box).findAllByTestId("teacher-row");
+    fireEvent.click(within(rows[0]!).getByRole("button", { name: "courses.teacherSeries.add" }));
+    expect(screen.getByTestId("add-for-teacher")).toHaveTextContent("courses.teacherSeries.addSelf");
+    fireEvent.click(within(rows[1]!).getByRole("button", { name: "courses.teacherSeries.add" }));
+    expect(screen.getByTestId("add-for-teacher")).toHaveTextContent("courses.teacherSeries.addFor Huda");
+  });
+
+  it("the super admin has no such button; nor has anyone on a finished course", async () => {
+    useAuthStore.setState({
+      user: { id: "a1", name: "Admin", role: "admin", permissions: ["courses_manage", "series_add_for_teacher", "series_manage"] } as User,
+    });
+    renderPage();
+    const box = await screen.findByTestId("course-teachers");
+    await within(box).findAllByTestId("teacher-row");
+    expect(within(box).queryByTestId("add-for-self")).toBeNull();
+    cleanup();
+
+    course = { ...base, state: "finished" };
+    useAuthStore.setState({
+      user: { id: "ps1", name: "Mariam", role: "platform_staff", permissions: ["courses_manage"] } as User,
+    });
+    renderPage();
+    await screen.findByTestId("course-teachers");
+    expect(screen.queryByTestId("add-for-self")).toBeNull();
   });
 });

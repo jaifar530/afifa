@@ -336,6 +336,12 @@
     }
   },
   "home": {
+    "myHalaqat": {
+      "title": "Mes halaqat",
+      "subtitle": "Les halaqat que vous enseignez vous-même : vous y lancez la halaqa, parlez et prenez les présences.",
+      "next": "Prochaine halaqa",
+      "noNext": "Aucune halaqa à venir dans votre agenda."
+    },
     "yearCourse": {
       "title": "Le cours de l'année",
       "none": "Le cours de cette année n'est pas encore préparé.",
@@ -355,6 +361,14 @@
     "welcome": "Bienvenue {{name}}",
     "welcomeSubtitle": "Bienvenue sur la plateforme d'apprentissage du Coran",
     "dashboardSubtitle": "Tableau de bord — aperçu de la plateforme",
+    "workAreas": {
+      "label": "Sections de l'accueil",
+      "platform": "Gestion de la plateforme",
+      "teaching": "Mes halaqat",
+      "supervising": "Mes enseignantes",
+      "openAttendance_one": "1 feuille de présence attend votre confirmation",
+      "openAttendance_other": "{{count}} feuilles de présence attendent votre confirmation"
+    },
     "totalUsers": "Total utilisateurs",
     "students": "Étudiants",
     "teachers": "Enseignants",
@@ -461,6 +475,7 @@
     "liveNow": "حصة en cours",
     "resume": "Reprendre la حصة",
     "startsIn": "Commence dans {{time}}",
+    "dueNow": "C’est l’heure",
     "logRecitations": "Enregistrez les récitations de la dernière حصة",
     "inviteTitle": "Invitez vos étudiants",
     "scheduleNext": "Planifiez la prochaine حصة",
@@ -506,9 +521,9 @@
       "adminLocked": "Le rôle de super administrateur ne se change pas ici ; il se gère sur le serveur.",
       "staffManageRequired": "Seul le super administrateur ajoute des membres de l'équipe de la plateforme ou change leur rôle.",
       "invalidRole": "Ce rôle n'est pas disponible ici. Disponibles : étudiante, enseignante, superviseure des enseignantes, et équipe de la plateforme pour le super administrateur seulement.",
-      "supervisorHasTeachers": "Cette superviseure des enseignantes suit {{count}} enseignante(s). Choisissez une autre superviseure des enseignantes pour les reprendre, ou laissez-les sans superviseure.",
-      "invalidReassign": "Choisissez une autre superviseure des enseignantes dans la liste.",
-      "supervisorUseDialog": "Cette superviseure des enseignantes suit des enseignantes. Changez son rôle avec « Changer le rôle » pour choisir ce qu'elles deviennent."
+      "supervisorHasTeachers": "Ce compte suit {{count}} enseignante(s). Choisissez qui les suit ensuite, ou laissez-les sans superviseure.",
+      "invalidReassign": "Choisissez dans la liste qui les suit ensuite.",
+      "supervisorUseDialog": "Ce compte suit des enseignantes. Changez son rôle avec « Changer le rôle » pour choisir ce qu'elles deviennent."
     },
     "title": "Utilisateurs",
     "addUser": "Ajouter un utilisateur",
@@ -618,19 +633,23 @@
       }
     },
     "notSignedIn": "Pas encore connectée",
+    "work": {
+      "teaches": "Enseigne",
+      "supervises": "Supervise des enseignantes"
+    },
     "roleDialog": {
       "title": "Changer le rôle",
       "current": "{{name}} — rôle actuel : {{role}}",
       "newRole": "Nouveau rôle",
-      "rules": "Un compte a un seul rôle. Une enseignante qui a des halaqat ne peut devenir étudiante qu'après leur transfert ; les enseignantes d'une superviseure des enseignantes passent à une autre superviseure ou restent sans superviseure ; une étudiante inscrite perd ses inscriptions après confirmation.",
+      "rules": "Un compte a un seul rôle. Une enseignante qui a des halaqat ne peut devenir étudiante qu'après leur transfert. Celle qui suit des enseignantes les garde entre superviseure des enseignantes et équipe de la plateforme ; si elle devient enseignante ou étudiante, vous choisissez qui les suit ensuite ou les laissez sans superviseure. Une étudiante inscrite perd ses inscriptions après confirmation.",
       "submit": "Changer le rôle",
       "toSupervisorNote": "Elle garde ses halaqat et quitte la superviseure des enseignantes qui la suivait, s'il y en a une.",
-      "toPlatformStaffNote": "Avec ce rôle, elle gère les opérations quotidiennes de la plateforme (utilisateurs, halaqat, cours, assistance) et se connecte avec Google. Une enseignante qui a des halaqat doit d'abord les transférer.",
+      "toPlatformStaffNote": "Avec ce rôle, elle gère les opérations quotidiennes de la plateforme (utilisateurs, halaqat, cours, assistance) et se connecte avec Google. Elle garde ses halaqat et les enseignantes qu'elle suit.",
       "teachersTitle": "Ses enseignantes",
-      "reassign": "Les confier à une autre superviseure des enseignantes",
+      "reassign": "Les confier à une autre superviseure des enseignantes ou à l'équipe de la plateforme",
       "unassign": "Les laisser sans superviseure des enseignantes",
-      "reassignTo": "Nouvelle superviseure des enseignantes",
-      "noOtherSupervisor": "Il n'y a pas d'autre superviseure des enseignantes ; vous pouvez les laisser sans superviseure."
+      "reassignTo": "Qui les suit ensuite",
+      "noOtherSupervisor": "Il n'y a pas d'autre superviseure des enseignantes ni équipe de la plateforme ; vous pouvez les laisser sans superviseure."
     },
     "staffInvite": {
       "open": "Inviter dans l'équipe",
@@ -648,7 +667,7 @@
       "changeRoleInstead": "Passer son rôle à enseignante",
       "errors": {
         "invalidEmail": "L'adresse e-mail n'est pas valide.",
-        "invalidSupervisor": "Choisissez une superviseure des enseignantes dans la liste."
+        "invalidSupervisor": "Choisissez dans la liste une superviseure des enseignantes ou une membre de l'équipe de la plateforme."
       },
       "roleTeacher": "Enseignante",
       "roleSupervisor": "Superviseure des enseignantes",
@@ -671,7 +690,8 @@
       "dialogTitle": "Superviseure des enseignantes de {{name}}",
       "save": "Enregistrer",
       "saved": "Superviseure des enseignantes enregistrée.",
-      "teachersLink": "Ses enseignantes"
+      "teachersLink": "Ses enseignantes",
+      "assignLink": "Attribuer depuis la page Supervision"
     },
     "universityEmail": {
       "title": "E-mail universitaire",
@@ -705,6 +725,59 @@
     "accountErrors": {
       "accountLocked": "Ce compte dépasse vos droits ; le super administrateur le gère.",
       "userHasHistory": "Ce compte a un historique sur la plateforme (inscriptions, présences, récitations, certificats ou halaqat) et seul le super administrateur peut le supprimer. Gardez-le tel quel, ou archivez ses halaqat à la place."
+    },
+    "deleteTeacher": {
+      "title": "Supprimer le compte de {{name}}",
+      "loading": "Vérification des halaqat de ce compte…",
+      "intro_one": "Cette enseignante a 1 groupe de halaqat. Choisissez ce qu'il devient avant de supprimer son compte.",
+      "intro_other": "Cette enseignante a {{count}} groupes de halaqat. Choisissez ce qu'ils deviennent avant de supprimer son compte.",
+      "roomsLabel": "Les halaqat de l'enseignante",
+      "archived": "Archivée",
+      "live": "En cours",
+      "roomStats": "Élèves : {{students}} · Demandes en attente : {{pending}} · Halaqas à venir : {{upcoming}} · Halaqas tenues : {{held}}",
+      "roomRecords": "Récitations : {{recitations}} · Présences : {{attendance}} · Certificats : {{certificates}}",
+      "choose": "Que deviennent ses halaqat ?",
+      "move": "Transférer toutes ses halaqat à une autre enseignante (recommandé)",
+      "moveHint": "Les halaqat restent telles quelles : élèves, halaqas à venir et passées, récitations et notes, présences et certificats. L'enseignante choisie en devient responsable.",
+      "moveTo": "Enseignante qui reprend les halaqat",
+      "movePlaceholder": "Choisissez une enseignante",
+      "candidate": "{{name}} ({{email}}) · halaqat actuelles : {{count}}",
+      "noCandidates": "Aucune autre enseignante ne peut reprendre les halaqat. Ajoutez d'abord une enseignante, ou supprimez-les si c'est possible.",
+      "delete": "Supprimer ses halaqat avec le compte",
+      "blocked": "Indisponible : ses halaqat contiennent un historique à conserver ({{reasons}}). Transférez-les à une autre enseignante.",
+      "blockers": {
+        "held_sessions": "halaqas tenues",
+        "recitations": "récitations et notes",
+        "attendance": "présences",
+        "certificates": "certificats",
+        "recordings": "enregistrements"
+      },
+      "loses": "Supprimé définitivement, sans retour possible :",
+      "loseRooms": "Les groupes de halaqat : {{count}}",
+      "loseUpcoming": "Leurs halaqas à venir : {{count}}",
+      "loseEnrolments": "Inscriptions des élèves (acceptées et en attente) : {{count}}",
+      "loseLinks": "Leurs liens d'invitation et d'accès",
+      "loseNote": "Les comptes des élèves restent ; seule leur inscription à ces halaqat disparaît.",
+      "typeToConfirm": "Pour confirmer, tapez le mot «{{word}}» :",
+      "confirmWord": "supprimer",
+      "needsSuperAdmin": "Cette enseignante a un historique sur la plateforme en dehors de ses halaqat (récitations notées, présences ou certificats), seul le super administrateur peut supprimer son compte.",
+      "google": "Cette enseignante a connecté Google Agenda. Les événements créés par Afifa dans son agenda et dans les invitations des élèves y restent ; Afifa ne peut plus les supprimer après la suppression du compte. Si la nouvelle enseignante a connecté son agenda, les événements y sont créés.",
+      "submitMove": "Transférer et supprimer le compte",
+      "submitDelete": "Supprimer halaqat et compte",
+      "errors": {
+        "invalid_move_target": "Choisissez une autre enseignante dans la liste.",
+        "rooms_have_history": "Les halaqat de cette enseignante contiennent un historique à conserver ; transférez-les.",
+        "delete_rooms_forbidden": "Seul le super administrateur peut supprimer des halaqat avec le compte ; transférez-les.",
+        "teacher_session_live": "Une de ses halaqas est en cours. Supprimez le compte après la fin.",
+        "teacher_time_clash": "Les halaqat «{{moving}}» ont lieu en même temps que les halaqat «{{series}}» de l'enseignante choisie. Choisissez-en une autre.",
+        "room_options_conflict": "Choisissez de transférer ou de supprimer les halaqat, pas les deux."
+      },
+      "titleSupervisor": "Supprimer le compte de la superviseure {{name}}",
+      "introSupervisor": "Cette superviseure enseigne {{count}} groupes de halaqat. Choisissez ce qu'ils deviennent avant de supprimer son compte.",
+      "titlePlatformStaff": "Supprimer le compte de {{name}}, membre de l'équipe de la plateforme",
+      "introPlatformStaff": "Cette membre de l'équipe de la plateforme enseigne {{count}} groupes de halaqat. Choisissez ce qu'ils deviennent avant de supprimer son compte.",
+      "loadFailed": "Impossible de vérifier les halaqat de ce compte. Réessayez avant de supprimer.",
+      "retry": "Réessayer"
     }
   },
   "rooms": {
@@ -991,7 +1064,7 @@
     "session_past": "Impossible de planifier dans le passé.",
     "session_completed": "Impossible de modifier une séance terminée.",
     "session_delete_forbidden": "Impossible de supprimer une séance en cours ou terminée.",
-    "teacher_has_rooms": "Supprimez ou réassignez vos halaqat avant de supprimer votre compte.",
+    "teacher_has_rooms": "Cette enseignante a encore des halaqat : transférez-les ou supprimez-les avec le compte.",
     "user_has_data": "Ce compte ne peut pas être supprimé car des données y sont encore liées.",
     "delete_self_account": "Vous ne pouvez pas supprimer votre propre compte.",
     "no_sessions_generated": "Aucune séance n’a pu être créée. Essayez d’autres dates ou vérifiez les conflits.",
@@ -1055,6 +1128,8 @@
     "calendar": "Calendrier",
     "calendarPrevMonth": "Mois précédent",
     "calendarNextMonth": "Mois suivant",
+    "calendarPrevWeek": "Semaine précédente",
+    "calendarNextWeek": "Semaine suivante",
     "addSession": "Ajouter une séance",
     "editSession": "Modifier la séance",
     "sessionTitle": "Titre de la séance",
@@ -1214,7 +1289,8 @@
     "primaryLiveHelperObserverCanEnd": "La séance est en cours. Vous pouvez l’écouter sans y participer (votre nom apparaît dans la liste des participants), ou la terminer lorsqu’elle est finie.",
     "recitationsEmptyObserver": "Les récitations des élèves apparaîtront ici une fois évaluées par l’enseignante.",
     "primaryRunningJustStarted": "En cours · moins d’une minute depuis l’heure prévue",
-    "primaryRunningFor": "~{{count}} min depuis l’heure prévue",
+    "primaryRunningFor_one": "~{{count}} min depuis l’heure prévue",
+    "primaryRunningFor_other": "~{{count}} min depuis l’heure prévue",
     "sessionEndedAt": "Séance terminée à {{time}}",
     "sessionEndedSummary": "Cette séance est terminée. Vous pouvez encore mettre à jour la présence ou ajouter des récitations si besoin.",
     "cancelledSessionBanner": "Cette séance a été annulée.",
@@ -1537,7 +1613,9 @@
     "banner": {
       "title": "Une séance est en direct",
       "join": "Rejoindre",
-      "startedAgo": "Commencée il y a {{minutes}} min",
+      "startedAgo_zero": "Commencée à l’instant",
+      "startedAgo_one": "Commencée il y a {{count}} min",
+      "startedAgo_other": "Commencée il y a {{count}} min",
       "dismiss": "Masquer"
     },
     "errors": {
@@ -2331,14 +2409,14 @@
   "supervision": {
     "board": {
       "title": "Supervision",
-      "intro": "Chaque colonne est une superviseure des enseignantes avec ses enseignantes. Déplacez une enseignante avec « Déplacer vers ».",
+      "intro": "Chaque colonne est une superviseure des enseignantes ou une membre de l'équipe de la plateforme avec ses enseignantes. Déplacez une enseignante avec « Déplacer vers » ; l'équipe de la plateforme peut se choisir elle-même.",
       "unassigned": "Sans superviseure des enseignantes",
       "moveTo": "Déplacer vers",
       "moveToAria": "Déplacer {{name}} vers…",
       "moved": "{{name}} confiée à {{to}}.",
       "unassignedDone": "{{name}} n'a plus de superviseure des enseignantes.",
       "emptyColumn": "Pas encore d'enseignantes.",
-      "noSupervisors": "Aucune superviseure des enseignantes pour l'instant. Invitez-en une depuis la page des utilisateurs, ou passez une enseignante au rôle de superviseure des enseignantes.",
+      "noSupervisors": "Aucune superviseure des enseignantes ni équipe de la plateforme pour l'instant. Invitez une superviseure des enseignantes depuis la page des utilisateurs, ou passez une enseignante à ce rôle.",
       "teachersCount": "Enseignantes : {{count}}",
       "rooms": "Halaqat : {{count}}",
       "students": "Étudiantes : {{count}}",
@@ -2876,6 +2954,7 @@
         "pending": "N'a pas encore complété son nom en quatre parties"
       },
       "publishDone": "Modèle publié ; il peut servir à délivrer des certificats.",
+      "pdfDownloaded": "Le fichier a été téléchargé. Vous le trouverez dans vos téléchargements.",
       "previewErrors": "Remarques sur la conception"
     },
     "verify": {
@@ -3271,6 +3350,7 @@
       "hint": "Les séries de {{name}} dans le cursus.",
       "addFor": "Ajouter une série pour {{name}}",
       "add": "Ajouter une série",
+      "addSelf": "Ajoutez des halaqat pour vous-même",
       "none": "Aucune série pour elle dans ce cursus.",
       "severalTitle": "Les séries de {{name}} dans les cours ouverts"
     },
@@ -3634,6 +3714,7 @@
       "subtitle": "Les séries des enseignantes pour l'année universitaire : cours, horaire, places et état d'approbation.",
       "year": "Année universitaire {{name}}",
       "yearLabel": "Année universitaire",
+      "oneYearShown": "Cette page montre une seule année. Pour une autre année, choisissez-la dans la liste « Année universitaire ».",
       "noYear": "Le cursus de cette année n'est pas encore ouvert.",
       "filterLabel": "Filtrer les séries des enseignantes",
       "allCourses": "Tous les cours",
@@ -4263,7 +4344,6 @@
     "explainDisconnect": "Vous pouvez vous déconnecter à tout moment depuis votre profil.",
     "unverifiedTitle": "Avant d'aller chez Google",
     "unverifiedBody": "L'examen d'Afifa par Google est en cours. D'ici là, Google affiche une page d'avertissement avant la page d'autorisation. Appuyez sur « Paramètres avancés », puis « Accéder à Afifa ». Une seule fois suffit.",
-    "screenshotPlaceholder": "Capture de la page d'avertissement de Google ici (ajoutée après le test réel T2).",
     "preferPaste": "Je préfère coller mon lien maintenant",
     "continue": "Continuer",
     "goToGoogle": "Aller chez Google",
@@ -4518,6 +4598,10 @@
       "aria": "Vidéo sur cette page : {{title}}",
       "ariaMany": "Vidéo sur cette page : {{title}} ({{count}} vidéos)"
     },
+    "link": {
+      "some": "Certaines vidéos de ce lien ne sont pas disponibles ; les autres sont affichées.",
+      "none": "La vidéo de ce lien n’est pas disponible."
+    },
     "player": {
       "frameTitle": "Help video: {{title}}",
       "unavailable": "Cette vidéo n'est pas disponible pour le moment.",
@@ -4534,7 +4618,8 @@
       "moreForScreen": "Vidéos sur cette page",
       "failed": "La vidéo n'a pas pu être lue. Vérifiez la connexion et réessayez.",
       "loading": "Chargement de la vidéo…",
-      "tapToPlay": "Lire la vidéo"
+      "tapToPlay": "Lire la vidéo",
+      "batchList": "Vidéos de ce lot"
     },
     "admin": {
       "nav": "Vidéos d'aide",
@@ -4550,7 +4635,8 @@
       "confirmDelete": "Delete video {{code}} from the list? Its watched marks go with it.",
       "tabs": {
         "videos": "Vidéos",
-        "coverage": "Couverture des pages"
+        "coverage": "Couverture des pages",
+        "watchers": "Qui a vu quoi"
       },
       "status": {
         "published": "Publiée",
@@ -4628,6 +4714,35 @@
         "invalid_file_key": "File name: the folder in capital letters, then /, then the name in letters, digits, - and _ (like ST/AF-033-ST05-join).",
         "published_requires_file": "A video without a file cannot be published.",
         "preview_needs_file": "Save the video with a file that is on the server first, then preview it."
+      },
+      "links": {
+        "copy": "Copier le lien",
+        "copyOne": "Copier le lien de la vidéo {{code}}",
+        "copied": "Lien copié",
+        "copyFailed": "Copie impossible. Copiez le lien ici :",
+        "pick": "Ajouter la vidéo {{code}} au lien",
+        "notLinkable": "Seule une vidéo publiée dont le fichier est sur le serveur peut être liée.",
+        "picked": "Sélection : {{count}}",
+        "order": "Le lien suit l’ordre de sélection :",
+        "full": "{{max}} vidéos au plus par lien. Ordre :",
+        "copyPicked": "Copier le lien de la sélection ({{count}})",
+        "clear": "Effacer"
+      },
+      "watchers": {
+        "hint": "Une vidéo compte comme vue lorsqu’elle est lue jusqu’à la fin, ou quand elle coche « Je l'ai vue » elle-même.",
+        "name": "Nom",
+        "role": "Rôle",
+        "total": "Total",
+        "last": "Dernière vidéo",
+        "totalOf": "{{watched}} sur {{total}}",
+        "never": "Aucune",
+        "notHers": "Pas parmi ses vidéos",
+        "empty": "Personne à afficher pour l’instant.",
+        "loadError": "Impossible de charger la liste.",
+        "personTitle": "Ce que {{name}} a vu",
+        "watchedOn": "Vue le {{date}}",
+        "notYet": "Pas encore",
+        "noVideos": "Aucune vidéo publiée pour son rôle."
       }
     }
   },

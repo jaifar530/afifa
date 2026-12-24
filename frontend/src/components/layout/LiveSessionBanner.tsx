@@ -14,10 +14,7 @@ import { sessionTitle } from "../../lib/sessionTitle";
 import { useMeetDeliveryEnabled } from "../../data/google";
 import { joinPath, meetInEffect } from "../../lib/joinLink";
 import { can } from "../../lib/permissions";
-
-function minutesSinceScheduled(iso: string): number {
-  return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
-}
+import { minutesSinceStart } from "../../lib/startedAgo";
 
 export function LiveSessionBanner() {
   const { t } = useTranslation();
@@ -36,7 +33,7 @@ export function LiveSessionBanner() {
   if (!hasLiveSession || !primaryLiveSession || dismissed) return null;
 
   const title = sessionTitle(t, primaryLiveSession);
-  const minutes = minutesSinceScheduled(primaryLiveSession.scheduled_at);
+  const minutes = minutesSinceStart(primaryLiveSession);
   // AF-019 phase 5: «استماع» where she would only listen, «انضم» otherwise.
   const entryLabel = t(liveEntryLabelKey(primaryLiveSession, user));
   // AF-030: a student always goes through the join link (it records her); staff
@@ -57,8 +54,8 @@ export function LiveSessionBanner() {
             {t("liveSession.banner.title")}
           </p>
           <p className="text-xs leading-relaxed text-[var(--color-text-muted)]">
-            {title} · {primaryLiveSession.room_name} ·{" "}
-            {t("liveSession.banner.startedAgo", { minutes })}
+            {title} · {primaryLiveSession.room_name}
+            {minutes != null ? ` · ${t("liveSession.banner.startedAgo", { count: minutes })}` : null}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2 self-stretch sm:self-auto">

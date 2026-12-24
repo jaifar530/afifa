@@ -13,6 +13,7 @@ import {
 } from "../../lib/personName";
 import type { User } from "../../types";
 import { Button } from "../ui/Button";
+import { SUPPORT_CARD_CLEARANCE } from "../support/supportButtonShown";
 import {
   NamePartsFields,
   namePartApiError,
@@ -103,9 +104,11 @@ export function NamePartsForm({
           {successMessage}
         </p>
       ) : null}
-      <Button type="submit" variant="primary" fullWidth={fullWidthSubmit} loading={loading}>
-        {submitLabel}
-      </Button>
+      <div className={fullWidthSubmit ? SUPPORT_CARD_CLEARANCE : undefined}>
+        <Button type="submit" variant="primary" fullWidth={fullWidthSubmit} loading={loading}>
+          {submitLabel}
+        </Button>
+      </div>
     </form>
   );
 }

@@ -153,12 +153,15 @@ pub async fn invite_staff(
     if let Some(conflict) = email_exists(&mut tx, &email).await? {
         return Err(conflict);
     }
-    // AF-019 phase 4: only a teacher has a supervisor, and it must be one
-    // (her row locked until the assignment is written).
+    // AF-019 phase 4: only a teacher has a supervisor, and it must be one who
+    // may supervise (AF-065 phase 2: a مشرفة المنصة too; her row locked until
+    // the assignment is written).
     if let Some(sup) = req.supervisor_id {
         let is_supervisor = match role {
             Role::Teacher => {
-                crate::api::handlers::supervision::lock_role(&mut tx, sup).await? == Some(Role::Supervisor)
+                crate::api::handlers::supervision::lock_role(&mut tx, sup)
+                    .await?
+                    .is_some_and(authz::is_supervising_role)
             }
             Role::Admin | Role::PlatformStaff | Role::Supervisor | Role::Student => false,
         };

@@ -46,6 +46,11 @@ pub struct Guidance {
     pub course: Option<GuidanceCourse>,
     pub student: Option<StudentFacts>,
     pub teaching: Option<TeachingFacts>,
+    /// AF-065 phase 2: the مقرر the `teaching` steps speak about, when it is
+    /// not `course`: a مشرفة المنصة keeps the staff focus there, and her own
+    /// groups may be in another open مقرر. Null for everyone else, and
+    /// while she has no active group in an open one.
+    pub teaching_course: Option<GuidanceCourse>,
     pub scope: Option<ScopeFacts>,
     pub platform: Option<PlatformFacts>,
 }
@@ -129,6 +134,9 @@ pub struct ScopeFacts {
     pub course_sessions_held: i64,
     pub ever_series: bool,
     pub teachers: i64,
+    /// AF-065 phase 2: the أميرات assigned to her, whatever her role (for a
+    /// مشرفة الأميرات the same as `teachers`; 0 for the admin). Her «أميراتي».
+    pub assigned_teachers: i64,
     pub rooms: i64,
     pub students: i64,
     pub sessions: i64,
@@ -182,13 +190,20 @@ pub async fn my_guidance(
 
     // The مقرر in focus (4.2): a student's seat, else the first open one in
     // registration; a teaching role's series, else the first in preparing;
-    // anyone else the first open one (`courses::current_course`).
+    // anyone else the first open one (`courses::current_course`). AF-065
+    // phase 1: a مشرفة المنصة who teaches keeps the staff focus, so her
+    // «ابدئي من هنا» card does not change (the platform facts are hers).
     let focus = if student.is_some() {
         focus_course(&open, now, seat_course, Some(CourseState::Registration))
-    } else if teaching.is_some() {
+    } else if teaching.is_some() && platform.is_none() {
         focus_course(&open, now, series_course, Some(CourseState::Preparing))
     } else {
         focus_course(&open, now, None, None)
+    };
+
+    let teaching_course = match (&platform, series_course) {
+        (Some(_), Some(id)) => open.iter().find(|c| c.id == id),
+        _ => None,
     };
 
     let help_videos = hv::list_for_rank(
@@ -210,6 +225,7 @@ pub async fn my_guidance(
         course: focus.map(|c| GuidanceCourse::of(c, now)),
         student,
         teaching,
+        teaching_course: teaching_course.map(|c| GuidanceCourse::of(c, now)),
         scope,
         platform,
     }))
@@ -430,6 +446,7 @@ async fn scope_facts(
                     AND {in_scope}) AS ever_series, \
             (CASE WHEN $1::uuid IS NULL THEN (SELECT COUNT(*) FROM users WHERE role = 'teacher') \
                   ELSE (SELECT COUNT(*) FROM teacher_supervision WHERE supervisor_id = $1) END) AS teachers, \
+            (SELECT COUNT(*) FROM teacher_supervision WHERE supervisor_id = $5) AS assigned_teachers, \
             (SELECT COUNT(*) FROM rooms r WHERE r.is_active AND {in_scope}) AS rooms, \
             (SELECT COUNT(DISTINCT e.student_id) FROM enrollments e JOIN rooms r ON r.id = e.room_id \
              WHERE r.is_active AND e.status = 'approved' AND {in_scope}) AS students, \
@@ -449,6 +466,7 @@ async fn scope_facts(
     .bind(open_ids)
     .bind(auth.can(Permission::ChangeRequestDecide))
     .bind(now)
+    .bind(auth.id)
     .fetch_one(&mut *conn)
     .await
     .map_err(failed)?;

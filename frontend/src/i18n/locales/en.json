@@ -336,6 +336,12 @@
     }
   },
   "home": {
+    "myHalaqat": {
+      "title": "My halaqat",
+      "subtitle": "The halaqat you teach yourself: there you start the halaqah, speak and take attendance.",
+      "next": "Next halaqah",
+      "noNext": "No upcoming halaqah in your schedule."
+    },
     "yearCourse": {
       "title": "The year's course",
       "none": "This year's course has not been set up yet.",
@@ -355,6 +361,14 @@
     "welcome": "Welcome, {{name}}",
     "welcomeSubtitle": "Welcome to the Quran learning platform",
     "dashboardSubtitle": "Dashboard — platform overview",
+    "workAreas": {
+      "label": "Home sections",
+      "platform": "Platform management",
+      "teaching": "My halaqat",
+      "supervising": "My teachers",
+      "openAttendance_one": "1 attendance sheet waits for your confirmation",
+      "openAttendance_other": "{{count}} attendance sheets wait for your confirmation"
+    },
     "totalUsers": "Total users",
     "students": "Students",
     "teachers": "Teachers",
@@ -461,6 +475,7 @@
     "liveNow": "Session live now",
     "resume": "Resume session",
     "startsIn": "Starts in {{time}}",
+    "dueNow": "It is time",
     "logRecitations": "Log the last session's recitations",
     "inviteTitle": "Invite your students",
     "scheduleNext": "Schedule your next session",
@@ -506,9 +521,9 @@
       "adminLocked": "The super admin role is not changed here; it is managed on the server.",
       "staffManageRequired": "Only the super admin adds platform staff or changes their role.",
       "invalidRole": "This role is not available here. Available: student, teacher, teachers' supervisor, and platform staff for the super admin only.",
-      "supervisorHasTeachers": "This teachers' supervisor follows {{count}} teacher(s). Choose another teachers' supervisor to move them to, or leave them without one.",
-      "invalidReassign": "Choose another teachers' supervisor from the list.",
-      "supervisorUseDialog": "This teachers' supervisor follows teachers. Change her role with “Change role” to choose what happens to them."
+      "supervisorHasTeachers": "This account follows {{count}} teacher(s). Choose who follows them next, or leave them without a teachers' supervisor.",
+      "invalidReassign": "Choose from the list who follows them next.",
+      "supervisorUseDialog": "This account follows teachers. Change her role with “Change role” to choose what happens to them."
     },
     "title": "Users",
     "addUser": "Add user",
@@ -618,19 +633,23 @@
       }
     },
     "notSignedIn": "Not signed in yet",
+    "work": {
+      "teaches": "Teaches",
+      "supervises": "Supervises teachers"
+    },
     "roleDialog": {
       "title": "Change role",
       "current": "{{name}} — current role: {{role}}",
       "newRole": "New role",
-      "rules": "An account has one role. A teacher with halaqat cannot become a student until her halaqat are moved; a teachers' supervisor's teachers go to another teachers' supervisor or are left without one; a student enrolled in halaqat loses those enrolments after you confirm.",
+      "rules": "An account has one role. A teacher with halaqat cannot become a student until her halaqat are moved. Someone who follows teachers keeps them between teachers' supervisor and platform staff; if she becomes a teacher or a student, you choose who follows them next or leave them without a teachers' supervisor. A student enrolled in halaqat loses those enrolments after you confirm.",
       "submit": "Change role",
       "toSupervisorNote": "She keeps her halaqat and leaves the teachers' supervisor who followed her, if any.",
-      "toPlatformStaffNote": "With this role she runs the daily operations of the platform (users, halaqat, courses, support) and signs in with Google. A teacher with halaqat moves them first.",
+      "toPlatformStaffNote": "With this role she runs the daily operations of the platform (users, halaqat, courses, support) and signs in with Google. She keeps her halaqat and the teachers she follows.",
       "teachersTitle": "Her teachers",
-      "reassign": "Move them to another teachers' supervisor",
+      "reassign": "Move them to another teachers' supervisor or platform staff member",
       "unassign": "Leave them without a teachers' supervisor",
-      "reassignTo": "New teachers' supervisor",
-      "noOtherSupervisor": "There is no other teachers' supervisor; you can leave them without one."
+      "reassignTo": "Who follows them next",
+      "noOtherSupervisor": "There is no other teachers' supervisor or platform staff member; you can leave them without one."
     },
     "staffInvite": {
       "open": "Invite to the team",
@@ -648,7 +667,7 @@
       "changeRoleInstead": "Change her role to teacher",
       "errors": {
         "invalidEmail": "The e-mail address is not valid.",
-        "invalidSupervisor": "Choose a teachers' supervisor from the list."
+        "invalidSupervisor": "Choose a teachers' supervisor or a platform staff member from the list."
       },
       "roleTeacher": "Teacher",
       "roleSupervisor": "Teachers' supervisor",
@@ -671,7 +690,8 @@
       "dialogTitle": "Teachers' supervisor of {{name}}",
       "save": "Save",
       "saved": "Teachers' supervisor saved.",
-      "teachersLink": "Her teachers"
+      "teachersLink": "Her teachers",
+      "assignLink": "Assign on the Supervision page"
     },
     "universityEmail": {
       "title": "University e-mail",
@@ -705,6 +725,59 @@
     "accountErrors": {
       "accountLocked": "This account is outside your rights; the super admin manages it.",
       "userHasHistory": "This account has a history on the platform (enrolments, attendance, recitations, certificates or halaqat), and only the super admin can delete it. Keep it as it is, or archive its halaqat instead."
+    },
+    "deleteTeacher": {
+      "title": "Delete the account of {{name}}",
+      "loading": "Checking this account's halaqat…",
+      "intro_one": "This teacher has 1 halaqat group. Choose what happens to it before her account is deleted.",
+      "intro_other": "This teacher has {{count}} halaqat groups. Choose what happens to them before her account is deleted.",
+      "roomsLabel": "The teacher's halaqat",
+      "archived": "Archived",
+      "live": "Running now",
+      "roomStats": "Students: {{students}} · Pending requests: {{pending}} · Upcoming halaqas: {{upcoming}} · Held halaqas: {{held}}",
+      "roomRecords": "Recitations: {{recitations}} · Attendance records: {{attendance}} · Certificates: {{certificates}}",
+      "choose": "What happens to her halaqat?",
+      "move": "Move all her halaqat to another teacher (recommended)",
+      "moveHint": "The halaqat stay as they are: students, upcoming and past halaqas, recitations and grades, attendance and certificates. The chosen teacher owns them from now on.",
+      "moveTo": "Teacher who takes the halaqat",
+      "movePlaceholder": "Choose a teacher",
+      "candidate": "{{name}} ({{email}}) · halaqat now: {{count}}",
+      "noCandidates": "There is no other teacher to take the halaqat. Add a teacher first, or delete them if that is available.",
+      "delete": "Delete her halaqat with the account",
+      "blocked": "Not available: her halaqat hold records that must be kept ({{reasons}}). Move them to another teacher.",
+      "blockers": {
+        "held_sessions": "held halaqas",
+        "recitations": "recitations and grades",
+        "attendance": "attendance",
+        "certificates": "certificates",
+        "recordings": "recordings"
+      },
+      "loses": "Deleted for good, this cannot be undone:",
+      "loseRooms": "The halaqat groups: {{count}}",
+      "loseUpcoming": "Their upcoming halaqas: {{count}}",
+      "loseEnrolments": "Student enrolments in them (approved and pending): {{count}}",
+      "loseLinks": "Their invitation and join links",
+      "loseNote": "The student accounts stay; only their enrolment in these halaqat goes.",
+      "typeToConfirm": "To confirm, type the word «{{word}}»:",
+      "confirmWord": "delete",
+      "needsSuperAdmin": "This teacher has a record on the platform beyond her halaqat (recitations she graded, attendance she marked or certificates she issued), so only the super admin can delete her account.",
+      "google": "This teacher connected Google Calendar. The Google events Afifa made in her calendar and in the students' invitations stay there; Afifa cannot remove them once the account is deleted. If the new teacher has connected her calendar, the events are made in her calendar.",
+      "submitMove": "Move halaqat and delete account",
+      "submitDelete": "Delete halaqat and account",
+      "errors": {
+        "invalid_move_target": "Choose another teacher from the list.",
+        "rooms_have_history": "This teacher's halaqat hold records that must be kept, so they cannot be deleted. Move them to another teacher.",
+        "delete_rooms_forbidden": "Only the super admin can delete halaqat with the account; move them to another teacher.",
+        "teacher_session_live": "One of her halaqas is running now. Delete the account after it ends.",
+        "teacher_time_clash": "The halaqat «{{moving}}» meet at the same time as the chosen teacher's halaqat «{{series}}». Choose another teacher.",
+        "room_options_conflict": "Choose to move the halaqat or to delete them, not both."
+      },
+      "titleSupervisor": "Delete the account of the teachers' supervisor {{name}}",
+      "introSupervisor": "This teachers' supervisor teaches {{count}} halaqat groups. Choose what happens to them before her account is deleted.",
+      "titlePlatformStaff": "Delete the account of the platform staff member {{name}}",
+      "introPlatformStaff": "This platform staff member teaches {{count}} halaqat groups. Choose what happens to them before her account is deleted.",
+      "loadFailed": "Could not check this account's halaqat. Try again before deleting.",
+      "retry": "Try again"
     }
   },
   "rooms": {
@@ -991,7 +1064,7 @@
     "session_past": "Cannot schedule a session in the past.",
     "session_completed": "Cannot edit a completed session.",
     "session_delete_forbidden": "Cannot delete a session that is in progress or completed.",
-    "teacher_has_rooms": "Remove or reassign your halaqat before deleting your account.",
+    "teacher_has_rooms": "This teacher still has halaqat: move them to another teacher or delete them with the account.",
     "user_has_data": "This account cannot be deleted because it still has related data.",
     "delete_self_account": "You cannot delete your own account.",
     "no_sessions_generated": "No sessions could be created. Try different dates or check for conflicts.",
@@ -1055,6 +1128,8 @@
     "calendar": "Calendar",
     "calendarPrevMonth": "Previous month",
     "calendarNextMonth": "Next month",
+    "calendarPrevWeek": "Previous week",
+    "calendarNextWeek": "Next week",
     "addSession": "Add session",
     "editSession": "Edit session",
     "sessionTitle": "Session title",
@@ -1214,7 +1289,8 @@
     "primaryLiveHelperObserverCanEnd": "This session is in progress. You can listen without taking part (your name shows in the participant list), or end the session when it is over.",
     "recitationsEmptyObserver": "The students' recitations will appear here once the teacher grades them.",
     "primaryRunningJustStarted": "In progress · less than a minute since the scheduled start",
-    "primaryRunningFor": "~{{count}} min since the scheduled start",
+    "primaryRunningFor_one": "~{{count}} min since the scheduled start",
+    "primaryRunningFor_other": "~{{count}} min since the scheduled start",
     "sessionEndedAt": "Session ended at {{time}}",
     "sessionEndedSummary": "This session is complete. You can still update attendance or add recitations if needed.",
     "cancelledSessionBanner": "This session was cancelled.",
@@ -1537,7 +1613,9 @@
     "banner": {
       "title": "A session is live now",
       "join": "Join",
-      "startedAgo": "Started {{minutes}} min ago",
+      "startedAgo_zero": "Started just now",
+      "startedAgo_one": "Started {{count}} min ago",
+      "startedAgo_other": "Started {{count}} min ago",
       "dismiss": "Dismiss"
     },
     "errors": {
@@ -2331,14 +2409,14 @@
   "supervision": {
     "board": {
       "title": "Supervision",
-      "intro": "Each column is a teachers' supervisor with her teachers. Move a teacher with “Move to”.",
+      "intro": "Each column is a teachers' supervisor or a platform staff member with her teachers. Move a teacher with “Move to”; platform staff may choose themselves.",
       "unassigned": "No teachers' supervisor",
       "moveTo": "Move to",
       "moveToAria": "Move {{name}} to…",
       "moved": "{{name}} moved to {{to}}.",
       "unassignedDone": "{{name}} now has no teachers' supervisor.",
       "emptyColumn": "No teachers yet.",
-      "noSupervisors": "There are no teachers' supervisors yet. Invite one from the users page, or change a teacher's role to teachers' supervisor.",
+      "noSupervisors": "There are no teachers' supervisors or platform staff yet. Invite a teachers' supervisor from the users page, or change a teacher's role to teachers' supervisor.",
       "teachersCount": "Teachers: {{count}}",
       "rooms": "Halaqat: {{count}}",
       "students": "Students: {{count}}",
@@ -2876,6 +2954,7 @@
         "pending": "Has not completed her four-part name yet"
       },
       "publishDone": "Template published; certificates can be issued from it now.",
+      "pdfDownloaded": "The file was downloaded. You will find it in your downloads.",
       "previewErrors": "Notes on the design"
     },
     "verify": {
@@ -3271,6 +3350,7 @@
       "hint": "{{name}}'s series in the course.",
       "addFor": "Add a series for {{name}}",
       "add": "Add series",
+      "addSelf": "Add halaqat for yourself",
       "none": "She has no series in this course.",
       "severalTitle": "{{name}}'s series in the open courses"
     },
@@ -3634,6 +3714,7 @@
       "subtitle": "The teachers' series in the academic year: course, time, seats and approval state.",
       "year": "Academic year {{name}}",
       "yearLabel": "Academic year",
+      "oneYearShown": "This page shows one year. For another year's halaqat, choose it in the “Academic year” list.",
       "noYear": "This year's course is not open yet.",
       "filterLabel": "Filter the teachers' series",
       "allCourses": "All courses",
@@ -4263,7 +4344,6 @@
     "explainDisconnect": "You can disconnect at any time from your profile.",
     "unverifiedTitle": "Before you go to Google",
     "unverifiedBody": "Google's review of Afifa is in progress. Until it ends, Google shows a warning page before the permission page. Press \"Advanced\", then \"Go to Afifa\". You do this once only.",
-    "screenshotPlaceholder": "Screenshot of Google's warning page goes here (added after live test T2).",
     "preferPaste": "I'd rather paste my own link now",
     "continue": "Continue",
     "goToGoogle": "Go to Google",
@@ -4518,6 +4598,10 @@
       "aria": "Video about this page: {{title}}",
       "ariaMany": "Video about this page: {{title}} ({{count}} videos)"
     },
+    "link": {
+      "some": "Some videos in this link are not available; the others are shown.",
+      "none": "The video in this link is not available."
+    },
     "player": {
       "frameTitle": "Help video: {{title}}",
       "unavailable": "This video is not available right now.",
@@ -4534,7 +4618,8 @@
       "moreForScreen": "Videos about this page",
       "failed": "The video could not play. Check the connection and try again.",
       "loading": "Loading the video…",
-      "tapToPlay": "Play the video"
+      "tapToPlay": "Play the video",
+      "batchList": "Videos in this batch"
     },
     "admin": {
       "nav": "Help videos",
@@ -4550,7 +4635,8 @@
       "confirmDelete": "Delete video {{code}} from the list? Its watched marks go with it.",
       "tabs": {
         "videos": "Videos",
-        "coverage": "Page coverage"
+        "coverage": "Page coverage",
+        "watchers": "Who watched what"
       },
       "status": {
         "published": "Published",
@@ -4628,6 +4714,35 @@
         "invalid_file_key": "File name: the folder in capital letters, then /, then the name in letters, digits, - and _ (like ST/AF-033-ST05-join).",
         "published_requires_file": "A video without a file cannot be published.",
         "preview_needs_file": "Save the video with a file that is on the server first, then preview it."
+      },
+      "links": {
+        "copy": "Copy link",
+        "copyOne": "Copy the link to video {{code}}",
+        "copied": "Link copied",
+        "copyFailed": "Could not copy. Copy the link from here:",
+        "pick": "Add video {{code}} to the link",
+        "notLinkable": "Only a published video whose file is on the server can be linked.",
+        "picked": "Selected: {{count}}",
+        "order": "The link follows the order you ticked them:",
+        "full": "At most {{max}} videos in one link. Order:",
+        "copyPicked": "Copy link to selected ({{count}})",
+        "clear": "Clear"
+      },
+      "watchers": {
+        "hint": "A video counts as watched when it plays to its end, or when she ticks “I watched it” herself.",
+        "name": "Name",
+        "role": "Role",
+        "total": "Total",
+        "last": "Last video",
+        "totalOf": "{{watched}} of {{total}}",
+        "never": "None yet",
+        "notHers": "Not among her videos",
+        "empty": "No one to show yet.",
+        "loadError": "Could not load the list.",
+        "personTitle": "What {{name}} watched",
+        "watchedOn": "Watched on {{date}}",
+        "notYet": "Not yet",
+        "noVideos": "No published videos for her role."
       }
     }
   },

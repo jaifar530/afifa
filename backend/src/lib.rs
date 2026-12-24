@@ -56,6 +56,7 @@ pub mod session_life;
 pub mod text_policy;
 pub mod storage;
 pub mod support_contact;
+pub mod teacher_handover;
 pub mod timezone;
 pub mod university_email;
 

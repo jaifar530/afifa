@@ -74,6 +74,8 @@ export const userKeys = {
   studentRecitations: (id: string) => ["users", id, "recitations"] as const,
   studentProgress: (id: string) => ["users", id, "progress"] as const,
   notifications: (id: string) => ["users", id, "notifications"] as const,
+  /** AF-062: what the delete dialog shows (her rooms, the choices). */
+  deletePreview: (id: string) => ["users", id, "delete-preview"] as const,
 };
 
 // ─── Sessions ────────────────────────────────────────────────────────────
@@ -81,6 +83,8 @@ export const userKeys = {
 export const sessionKeys = {
   all: ["sessions"] as const,
   upcoming: () => ["sessions", "upcoming"] as const,
+  /** AF-065: her own upcoming حلقات (under `upcoming`, so its invalidations reach it). */
+  upcomingMine: () => ["sessions", "upcoming", "mine"] as const,
   stats: () => ["sessions", "stats"] as const,
   live: (userId: string | null) => ["sessions", "live", userId] as const,
   calendars: () => ["sessions", "calendar"] as const,
@@ -219,6 +223,8 @@ export const helpVideoKeys = {
   /** Signed out: the `public` ones only. */
   publicList: () => ["help-videos", "public"] as const,
   admin: () => ["help-videos", "admin"] as const,
+  /** AF-066: «من شاهدت ماذا» (the catalogue admin). */
+  watchers: () => ["help-videos", "watchers"] as const,
 };
 
 // ─── Support contact (AF-026) ───────────────────────────────────────────

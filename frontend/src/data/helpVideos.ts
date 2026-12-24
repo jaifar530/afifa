@@ -210,6 +210,51 @@ export function nextVideo<T extends HelpVideo>(videos: readonly T[], current: T)
   return i >= 0 && i + 1 < same.length ? same[i + 1]! : null;
 }
 
+/** AF-066: at most this many codes in one link (`/help?v=…`). */
+export const MAX_LINK_CODES = 60;
+
+const LINK_CODE_RE = /^[A-Z]{1,3}\d{2,3}$/;
+
+/**
+ * AF-066: the codes of a direct link's `v` (`P16-P17-P18`), upper-cased, in
+ * the order given. Blanks, repeats and malformed parts are dropped; at most
+ * {@link MAX_LINK_CODES}. Nothing else of the address is kept.
+ */
+export function parseVideoLink(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  const out: string[] = [];
+  for (const part of raw.split("-")) {
+    if (out.length >= MAX_LINK_CODES) break;
+    const code = part.trim().toUpperCase();
+    if (LINK_CODE_RE.test(code) && !out.includes(code)) out.push(code);
+  }
+  return out;
+}
+
+/**
+ * AF-066: the videos of a link she may see, in the link's order (her list
+ * from the server holds nothing above her rank, nothing hidden), and
+ * whether some code was not among them. Which case it was is not said.
+ */
+export function linkedVideos<T extends HelpVideo>(videos: readonly T[], codes: readonly string[]): { found: T[]; missing: boolean } {
+  const found: T[] = [];
+  for (const code of codes) {
+    const v = videos.find((x) => x.code.toUpperCase() === code);
+    if (v) found.push(v);
+  }
+  return { found, missing: found.length < codes.length };
+}
+
+/** AF-066: the direct link to these videos on this site, in this order. */
+export function helpVideoLink(origin: string, codes: readonly string[]): string {
+  return `${origin.replace(/\/+$/, "")}/help?v=${codes.join("-")}`;
+}
+
+/** AF-066: whether a link to this row works for anyone (published, its file on the server). */
+export function isLinkable(v: Pick<AdminHelpVideo, "status" | "file_key" | "file_present">): boolean {
+  return v.status === "published" && Boolean(v.file_key) && v.file_present;
+}
+
 export interface ScreenMatch<T extends HelpVideo = HelpVideo> {
   video: T;
   start: number;
@@ -282,6 +327,47 @@ export function useAdminHelpVideos() {
     queryFn: async ({ signal }) => {
       const { data } = await api.get<AdminHelpVideo[]>("admin/help-videos", { signal });
       return Array.isArray(data) ? data : [];
+    },
+  });
+}
+
+/** AF-066: a video of «من شاهدت ماذا» (published, its file on the server). */
+export interface WatchVideo {
+  id: string;
+  code: string;
+  audience: HelpAudience;
+  group_key: string;
+  sort_order: number;
+  title_ar: string;
+  title_en: string | null;
+  /** Its audience's rank (`public` 0 … `staff` 4). */
+  rank: number;
+}
+
+/** AF-066: one person: she may see the videos of `rank` and below; `watched` holds only those. */
+export interface Watcher {
+  id: string;
+  name: string;
+  role: Role;
+  rank: number;
+  watched: { video_id: string; watched_at: string }[];
+}
+
+export interface Watchers {
+  videos: WatchVideo[];
+  people: Watcher[];
+}
+
+/** AF-066: `GET /api/admin/help-videos/watchers`; fetched when the tab opens. */
+export function useHelpVideoWatchers() {
+  return useQuery({
+    queryKey: helpVideoKeys.watchers(),
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<Watchers>("admin/help-videos/watchers", { signal });
+      return {
+        videos: Array.isArray(data?.videos) ? data.videos : [],
+        people: Array.isArray(data?.people) ? data.people : [],
+      } satisfies Watchers;
     },
   });
 }

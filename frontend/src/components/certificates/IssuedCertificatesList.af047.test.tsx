@@ -160,6 +160,11 @@ describe("IssuedCertificatesList: hand-over (AF-047)", () => {
     const email = within(dialog).getByTestId("release-email") as HTMLInputElement;
     expect(email.checked).toBe(true);
     expect(email.disabled).toBe(false);
+    // AF-069: the box starts ticked, so the window says how many e-mails go out.
+    expect(within(dialog).getByTestId("release-email-count")).toHaveTextContent("certificates.issue.emailCount 2");
+    fireEvent.click(email);
+    expect(within(dialog).getByTestId("release-email-count")).toHaveTextContent("certificates.issue.emailCount 0");
+    fireEvent.click(email);
     fireEvent.click(within(dialog).getByTestId("release-confirm"));
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith(
@@ -191,6 +196,19 @@ describe("IssuedCertificatesList: hand-over (AF-047)", () => {
         expect.anything(),
       ),
     );
+  });
+
+  // AF-069: on a phone the row is a block: no sideways table, and each line has its column's name.
+  it("names each cell by its column, for the narrow list without a header", async () => {
+    renderAs(ADMIN);
+    const row = await screen.findByTestId("issued-row-held1");
+    const table = row.closest("table")!;
+    expect(table.parentElement!.parentElement).toHaveClass("@container"); // the width the block layout goes by
+    expect(table).toHaveClass("@max-4xl:block", "@max-4xl:min-w-0");
+    const heads = within(table).getAllByRole("columnheader").map((h) => h.textContent);
+    const labels = [...row.querySelectorAll("td[data-label]")].map((c) => c.getAttribute("data-label"));
+    expect(labels).toEqual(["kind", "room", "date", "serial", "status", "issuer"].map((k) => `certificates.issued.${k}`));
+    expect(heads).toEqual(expect.arrayContaining(labels));
   });
 
   it("hands over one row from its own button", async () => {

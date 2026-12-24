@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // AF-019 phase 4: «الإشراف» (`/admin/supervision`, admins only). One column
-// per supervisor with her teachers, and a column «بلا مشرفة». A teacher moves
+// per supervisor with her teachers, and a column «بلا مشرفة». AF-065 phase 2:
+// the مشرفات المنصة have a column too, so a مشرفة المنصة may take أميرات (she
+// may choose herself). A teacher moves
 // with her «نقل إلى» list (a native select: the accessible path, and the one
 // that works on phones). `PUT /api/admin/supervision/{teacher_id}`.
 
@@ -11,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { PageShell } from "../../components/layout/PageShell";
 import { Badge } from "../../components/ui/Badge";
 import { SUPERVISOR_SELECT_CLASS } from "../../components/supervision/SupervisorSelect";
+import { supervisorLabel } from "../../lib/roleLabels";
 import {
   useAssignSupervisor,
   useSupervisionBoard,
@@ -80,7 +83,7 @@ function TeacherItem({
             </option>
             {targets.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name}
+                {supervisorLabel(t, s)}
               </option>
             ))}
             {currentId ? <option value={NONE}>{t("supervision.board.unassigned")}</option> : null}
@@ -94,6 +97,7 @@ function TeacherItem({
 function Column({
   title,
   subtitle,
+  platformStaff = false,
   testId,
   teachers,
   currentId,
@@ -103,6 +107,8 @@ function Column({
 }: {
   title: string;
   subtitle?: string;
+  /** AF-065 phase 2: her role is مشرفة المنصة. */
+  platformStaff?: boolean;
   testId: string;
   teachers: BoardTeacher[];
   currentId: string | null;
@@ -118,7 +124,10 @@ function Column({
       aria-label={title}
     >
       <header className="min-w-0">
-        <h2 className="truncate text-base font-semibold text-[var(--color-text)]">{title}</h2>
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <h2 className="min-w-0 truncate text-base font-semibold text-[var(--color-text)]">{title}</h2>
+          {platformStaff ? <Badge variant="navy">{t("auth.platformStaff")}</Badge> : null}
+        </div>
         {subtitle ? (
           <p className="truncate text-xs text-[var(--color-text-muted)]" dir="ltr">
             {subtitle}
@@ -217,6 +226,7 @@ export function SupervisionBoardPage() {
                 key={s.id}
                 title={s.name}
                 subtitle={s.email}
+                platformStaff={s.role === "platform_staff"}
                 testId={`board-column-${s.id}`}
                 teachers={s.teachers}
                 currentId={s.id}

@@ -14,7 +14,7 @@
 //   4. the first page of the مقرر's سورة, in the حلقة's رواية;
 //   5. page 1.
 
-import { getPageForAyah, getPageForSurahStart, getSurahRangeOnPage, getTotalPages } from "./quranService";
+import { getPageForAyah, getPageForSurahStart, getSurahAyahAtPageStart, getSurahRangeOnPage, getTotalPages } from "./quranService";
 import type { Riwaya } from "./quranService";
 import { courseSurahOf } from "./courseSurah";
 
@@ -109,4 +109,16 @@ export function teacherSeed({
 export function pageShowsSurah(page: number, surah: number, riwaya: Riwaya): boolean {
   const { startSurah, endSurah } = getSurahRangeOnPage(page, riwaya);
   return surah >= startSurah && surah <= endSurah;
+}
+
+/**
+ * AF-069: the آية to propose for a turn in which nothing was tapped: the first
+ * on the page on screen, or the start of the مقرر's سورة when that سورة begins
+ * lower down on the same page.
+ */
+export function firstAyahOnScreen(page: number, courseSurah: number | null | undefined, riwaya: Riwaya): { surah: number; ayah: number } {
+  const [surah, ayah] = getSurahAyahAtPageStart(page, riwaya);
+  const course = courseSurahOf(courseSurah);
+  if (course != null && course !== surah && pageShowsSurah(page, course, riwaya)) return { surah: course, ayah: 1 };
+  return { surah, ayah };
 }

@@ -3,7 +3,7 @@
 
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import { supervisionKeys, userKeys } from "../lib/queryKeys";
+import { roomKeys, sessionKeys, supervisionKeys, userKeys } from "../lib/queryKeys";
 import { normalizeUserFromApi, normalizeUserPublic } from "../lib/profileDetails";
 import { useApiMutation } from "../lib/useApiMutation";
 import type { Paginated, RecitationPublic, Role, StudentProgress, User, UserNotificationItem, UserPublic, UserStats } from "../types";
@@ -284,15 +284,95 @@ export function useInviteStaff(
   });
 }
 
+/** AF-062: one room of the أميرة being deleted, with what it holds. */
+export interface DeletePreviewRoom {
+  id: string;
+  name: string;
+  is_active: boolean;
+  /** Approved enrolments. */
+  students: number;
+  /** Pending enrolment requests. */
+  pending: number;
+  sessions_upcoming: number;
+  /** Held, running, or whose time has come. */
+  sessions_held: number;
+  recitations: number;
+  attendance: number;
+  certificates: number;
+  recordings: number;
+  google_events: number;
+  live: boolean;
+}
+
+/** Why her rooms may not be deleted with her (they hold a record). */
+export type DeleteRoomsBlocker = "held_sessions" | "recitations" | "attendance" | "certificates" | "recordings";
+
+/** AF-062: a teaching account the rooms can move to. */
+export interface MoveCandidate {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  /** Active rooms she teaches now. */
+  rooms: number;
+}
+
+/** `GET /api/users/{id}/delete-preview` (AF-062). */
+export interface DeletePreview {
+  id: string;
+  name: string;
+  role: Role;
+  rooms: DeletePreviewRoom[];
+  totals: DeletePreviewRoom;
+  /** The viewer may delete rooms with the account (super admin). */
+  may_delete_rooms: boolean;
+  delete_rooms_blockers: DeleteRoomsBlocker[];
+  /** The account keeps a record of her own: only the super admin deletes it. */
+  needs_super_admin: boolean;
+  google_connected: boolean;
+  candidates: MoveCandidate[];
+}
+
+export function useDeletePreview(id: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: userKeys.deletePreview(id ?? ""),
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<DeletePreview>(`users/${id}/delete-preview`, { signal });
+      return data;
+    },
+    enabled: enabled && !!id,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** What becomes of the rooms of a أميرة who still has some (AF-062). */
+export interface DeleteUserInput {
+  id: string;
+  /** Move every room of hers to this teaching account. */
+  moveRoomsTo?: string;
+  /** Delete her rooms with her (no record only; super admin). */
+  deleteRooms?: boolean;
+}
+
 /**
- * `DELETE /api/users/{id}`. AF-031 refusals: `403 account_locked` (rank rule)
- * and `409 user_has_history` (only the super admin deletes an account with
- * history).
+ * `DELETE /api/users/{id}[?move_rooms_to=…|?delete_rooms=true]`. AF-031
+ * refusals: `403 account_locked` (rank rule) and `409 user_has_history`
+ * (only the super admin deletes an account with history). AF-062: `409
+ * teacher_has_rooms` (neither choice), `400 invalid_move_target`, `409
+ * rooms_have_history`, `403 delete_rooms_forbidden`, `409
+ * teacher_session_live`, `409 teacher_time_clash`.
  */
 export function useDeleteUser(onSuccess?: () => void, onError?: (message: string, error: unknown) => void) {
-  return useApiMutation<unknown, string>({
-    mutationFn: (id) => api.request({ method: "delete", url: `users/${id}` }),
-    invalidates: [userKeys.lists(), userKeys.stats()],
+  return useApiMutation<unknown, string | DeleteUserInput>({
+    mutationFn: (input) => {
+      const { id, moveRoomsTo, deleteRooms } = typeof input === "string" ? { id: input } : input;
+      const params: Record<string, string> = {};
+      if (moveRoomsTo) params.move_rooms_to = moveRoomsTo;
+      else if (deleteRooms) params.delete_rooms = "true";
+      return api.request({ method: "delete", url: `users/${id}`, params });
+    },
+    invalidates: [userKeys.lists(), userKeys.stats(), roomKeys.all, sessionKeys.all, supervisionKeys.all],
     onSuccess: () => onSuccess?.(),
     onError: (message, error) => onError?.(message, error),
   });

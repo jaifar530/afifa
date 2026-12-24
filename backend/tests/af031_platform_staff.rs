@@ -692,10 +692,9 @@ async fn t_invitation_and_sign_in() {
 }
 
 /// The super admin moves accounts with attachments into platform staff: the
-/// guards of every role change hold (a حلقة taught, teachers supervised,
-/// active enrolments: 409 until handled; a supervised أميرة leaves her
-/// supervision row), so a مشرفة منصة never keeps teaching or learning
-/// records. A taken address is a 409 on invitation and creation; the account
+/// guards of every role change hold (active enrolments: 409 until handled; a
+/// supervised أميرة leaves her supervision row). What she teaches and the
+/// أميرات assigned to her stay hers (AF-065 phases 1 and 2). A taken address is a 409 on invitation and creation; the account
 /// behind it is neither changed nor mailed.
 #[tokio::test]
 async fn t_role_change_into_platform_staff() {
@@ -725,19 +724,35 @@ async fn t_role_change_into_platform_staff() {
     for id in [teaching, teaching_sup] {
         let (uri, body) = to_staff(id, json!({}));
         let r = f.put(a, &uri, body).await;
-        assert_eq!((r.status, code(&r)), (StatusCode::CONFLICT, "teacher_has_rooms"), "{}", r.text);
-        assert_ne!(f.role_of(id).await, "platform_staff");
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+        assert_eq!(f.role_of(id).await, "platform_staff");
+        let rooms: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM rooms WHERE teacher_id = $1")
+            .bind(id)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+        assert_eq!(rooms, 1, "she keeps her halaqah");
     }
 
     let sup = f.user("supervisor").await;
     let her_teacher = f.user("teacher").await;
     supervise(her_teacher, sup).await;
-    let (uri, body) = to_staff(sup, json!({}));
-    let r = f.put(a, &uri, body).await;
-    assert_eq!((r.status, code(&r)), (StatusCode::CONFLICT, "supervisor_has_teachers"), "{}", r.text);
     let (uri, body) = to_staff(sup, json!({ "unassign": true }));
     let r = f.put(a, &uri, body).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    // AF-065 phase 2: with no option she keeps the أميرات assigned to her.
+    let keeps = f.user("supervisor").await;
+    supervise(her_teacher, keeps).await;
+    let (uri, body) = to_staff(keeps, json!({}));
+    let r = f.put(a, &uri, body).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let kept: Option<Uuid> =
+        sqlx::query_scalar("SELECT supervisor_id FROM teacher_supervision WHERE teacher_id = $1")
+            .bind(her_teacher)
+            .fetch_optional(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(kept, Some(keeps));
 
     let supervised = f.user("teacher").await;
     supervise(supervised, f.user("supervisor").await).await;
@@ -1101,6 +1116,8 @@ fn matrix() -> Vec<Row> {
         ("GET", "/api/admin/help-videos", "/api/admin/help-videos".into(), None, wants("yynnn")),
         ("POST", "/api/admin/help-videos", "/api/admin/help-videos".into(), Some(json!({})), wants("yynnn")),
         ("POST", "/api/admin/help-videos/import", "/api/admin/help-videos/import".into(), Some(json!({})), wants("yynnn")),
+        // AF-066: «من شاهدت ماذا».
+        ("GET", "/api/admin/help-videos/watchers", "/api/admin/help-videos/watchers".into(), None, wants("yynnn")),
         ("PUT", "/api/admin/help-videos/{id}", format!("/api/admin/help-videos/{}", id()), Some(json!({})), wants("yynnn")),
         ("DELETE", "/api/admin/help-videos/{id}", format!("/api/admin/help-videos/{}", id()), None, wants("yynnn")),
         ("GET", "/api/admin/help-videos/{id}/media", format!("/api/admin/help-videos/{}/media", id()), None, wants("yynnn")),

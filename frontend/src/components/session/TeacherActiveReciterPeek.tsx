@@ -23,17 +23,21 @@ interface TeacherActiveReciterPeekProps {
   locale: string;
   drawerOpen: boolean;
   onOpenDrawer: () => void;
+  /** AF-069: «إنهاء التسميع», as on the computer's chip. */
+  onEndRecitation: () => void;
   className?: string;
 }
 
 /**
- * Compact teacher-only control: who has the mic / active plan, tap to reopen the participant drawer.
+ * Compact teacher-only control: who has the mic / active plan, tap to reopen the participant drawer,
+ * and the button that ends her recitation.
  */
 export function TeacherActiveReciterPeek({
   peek,
   locale,
   drawerOpen,
   onOpenDrawer,
+  onEndRecitation,
   className,
 }: TeacherActiveReciterPeekProps) {
   const { t } = useTranslation();
@@ -43,42 +47,54 @@ export function TeacherActiveReciterPeek({
       : t("liveSession.activeReciterMicOnly");
 
   return (
-    <button
-      type="button"
-      onClick={onOpenDrawer}
-      aria-expanded={drawerOpen}
-      title={t("liveSession.activeReciterOpenDrawerHint")}
-      aria-label={t("liveSession.activeReciterOpenDrawerHint")}
+    <div
       className={cn(
-        "pointer-events-auto flex max-w-[min(20rem,calc(100vw-5rem))] items-center gap-2 rounded-xl border-2 border-emerald-600/55 bg-emerald-50/95 px-2 py-1.5 text-start shadow-md backdrop-blur-sm transition-colors hover:bg-emerald-100/95 dark:border-emerald-500/50 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50",
+        "pointer-events-auto flex max-w-[min(22rem,calc(100vw-1.5rem))] items-center gap-1 rounded-xl border-2 border-emerald-600/55 bg-emerald-50/95 pe-1.5 shadow-md backdrop-blur-sm dark:border-emerald-500/50 dark:bg-emerald-950/40",
         className,
       )}
     >
-      <span
-        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-700/15 text-xs font-semibold text-emerald-900 dark:text-emerald-100"
-        aria-hidden
+      <button
+        type="button"
+        onClick={onOpenDrawer}
+        aria-expanded={drawerOpen}
+        title={t("liveSession.activeReciterOpenDrawerHint")}
+        aria-label={t("liveSession.activeReciterOpenDrawerHint")}
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-start transition-colors hover:bg-emerald-100/95 dark:hover:bg-emerald-900/50"
       >
-        {initials(peek.studentName)}
-      </span>
-      <span className="min-w-0 flex-1">
         <span
-          className="flex items-center gap-1 truncate text-sm font-semibold text-foreground"
-          style={{ fontFamily: "var(--font-ui)" }}
+          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-700/15 text-xs font-semibold text-emerald-900 dark:text-emerald-100"
+          aria-hidden
         >
-          <Users className="size-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden />
-          <span className="truncate">{peek.studentName}</span>
+          {initials(peek.studentName)}
         </span>
-        <span
-          className="mt-0.5 block truncate text-xs text-muted-foreground"
-          style={{ fontFamily: peek.kind === "plan" ? "var(--font-quran)" : "var(--font-ui)" }}
-        >
-          {subline}
+        <span className="min-w-0 flex-1">
+          <span
+            className="flex items-center gap-1 truncate text-sm font-semibold text-foreground"
+            style={{ fontFamily: "var(--font-ui)" }}
+          >
+            <Users className="size-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden />
+            <span className="truncate">{peek.studentName}</span>
+          </span>
+          <span
+            className="mt-0.5 block truncate text-xs text-muted-foreground"
+            style={{ fontFamily: peek.kind === "plan" ? "var(--font-quran)" : "var(--font-ui)" }}
+          >
+            {subline}
+          </span>
         </span>
-      </span>
-      <ChevronRight
-        className="size-4 shrink-0 text-emerald-800/70 rtl:rotate-180 dark:text-emerald-300/80"
-        aria-hidden
-      />
-    </button>
+        <ChevronRight
+          className="size-4 shrink-0 text-emerald-800/70 rtl:rotate-180 dark:text-emerald-300/80"
+          aria-hidden
+        />
+      </button>
+      <button
+        type="button"
+        onClick={onEndRecitation}
+        className="min-h-9 shrink-0 rounded-lg border border-primary/30 bg-white px-2.5 text-xs font-semibold text-primary hover:bg-primary/8"
+        style={{ fontFamily: "var(--font-ui)" }}
+      >
+        {t("liveSession.turn.endRecitation")}
+      </button>
+    </div>
   );
 }

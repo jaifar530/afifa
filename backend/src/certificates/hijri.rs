@@ -96,6 +96,38 @@ pub fn gregorian_to_hijri(date: NaiveDate) -> (i32, u32, u32) {
     (year, month, day)
 }
 
+/// First year of [`UMM_AL_QURA_MONTHS`]; its 1 Muharram is 2023-07-19 (JDN 2_460_145).
+const UMM_AL_QURA_FIRST_YEAR: i32 = 1445;
+const UMM_AL_QURA_START_JDN: i64 = 2_460_145;
+
+/// Month lengths of 1445 to 1500 AH (to 2077-11-16) in the Umm al-Qura calendar, from ICU's
+/// `islamic-umalqura`, which the browser uses: bit 0 is Muharram, a set bit a month of 30 days.
+#[rustfmt::skip]
+const UMM_AL_QURA_MONTHS: [u16; 56] = [
+    0x92e, 0x26e, 0x55d, 0xada, 0x6d4, 0x6a5, 0xb27, 0xa4d, 0x4ad, 0x56d, 0xb5a, 0x754, 0xf49, 0xe92,
+    0xd26, 0xa56, 0x356, 0x6b5, 0xbaa, 0xb92, 0xb25, 0x68b, 0xa9b, 0x55a, 0xada, 0x5b4, 0xda9, 0xb52,
+    0xa9a, 0x536, 0x276, 0x575, 0xaf2, 0x6d4, 0x6a9, 0x555, 0x2ad, 0x4bd, 0x9ba, 0x574, 0xb69, 0xb52,
+    0xa95, 0x52d, 0xa5d, 0x4da, 0xad9, 0x6b2, 0xe95, 0xe2a, 0xc96, 0x92e, 0xaad, 0x56a, 0xd65, 0xd4a,
+];
+
+/// Umm al-Qura date of a Gregorian date, as the browser computes it (AF-069: the samples of the
+/// designer showed the arithmetic calendar, a day behind). Outside the table: the arithmetic one.
+pub fn umm_al_qura(date: NaiveDate) -> (i32, u32, u32) {
+    let mut days = jdn_from_gregorian(date) - UMM_AL_QURA_START_JDN;
+    if days >= 0 {
+        for (year, months) in (UMM_AL_QURA_FIRST_YEAR..).zip(UMM_AL_QURA_MONTHS) {
+            for month in 0..12u32 {
+                let length = 29 + i64::from((months >> month) & 1);
+                if days < length {
+                    return (year, month + 1, days as u32 + 1);
+                }
+                days -= length;
+            }
+        }
+    }
+    gregorian_to_hijri(date)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HijriError {
     /// Year, month or day out of range; the field name is given.
@@ -188,6 +220,23 @@ mod tests {
                 (ay, am) == (y, m) || ad <= 2 || ad >= 29,
                 "{g}: arithmetic {ad}/{am}/{ay} vs {dd}/{m}/{y}"
             );
+        }
+    }
+
+    #[test]
+    fn umm_al_qura_is_the_browsers_date() {
+        for (g, y, m, dd) in KNOWN {
+            if d(g) >= d("2023-07-19") {
+                assert_eq!(umm_al_qura(d(g)), (y, m, dd), "{g}");
+            }
+        }
+        // AF-069: 23 December 2026 is 14 Rajab, not 13.
+        assert_eq!(umm_al_qura(d("2026-12-23")), (1448, 7, 14));
+        assert_eq!(umm_al_qura(d("2030-01-05")), (1451, 9, 1));
+        // The table's last day, and the arithmetic calendar on both sides of it.
+        assert_eq!(umm_al_qura(d("2077-11-16")), (1500, 12, 30));
+        for g in ["2077-11-17", "2023-07-18", "1999-04-17"] {
+            assert_eq!(umm_al_qura(d(g)), gregorian_to_hijri(d(g)), "{g}");
         }
     }
 

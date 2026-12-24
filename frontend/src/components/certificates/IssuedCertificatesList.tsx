@@ -11,6 +11,8 @@
 // AF-049 W2 (SM6, M28): the «مقرر» filter names each مقرر with its year
 // («مقرر سورة الملك · 1448»). It stays with a single مقرر: it is the way to
 // hand over a whole مقرر.
+// AF-069: where the table does not fit (a phone), each certificate is a block
+// with its buttons under it, not a row that hides them to the side.
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -34,6 +36,12 @@ import { isHandedOver, isHeld, RELEASE_MAX_IDS, type Certificate, type TemplateL
 
 const SELECT_CLASS =
   "h-10 rounded-xl border border-input bg-[var(--color-surface)] px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50";
+
+/** A cell; in a narrow list a line of the block, led by its column's name (`data-label`). */
+const CELL =
+  "px-3 py-2 @max-4xl:flex @max-4xl:basis-full @max-4xl:gap-2 @max-4xl:px-0 @max-4xl:py-0.5 " +
+  "@max-4xl:before:w-20 @max-4xl:before:shrink-0 @max-4xl:before:text-[var(--color-text-muted)] @max-4xl:before:content-[attr(data-label)]";
+const HEAD = "px-3 py-2 text-start font-medium @max-4xl:hidden";
 
 export function IssuedCertificatesList({
   mode,
@@ -177,7 +185,7 @@ export function IssuedCertificatesList({
   );
 
   return (
-    <div className="space-y-4">
+    <div className="@container space-y-4">
       {mode === "all" ? (
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex min-w-[14rem] flex-1 flex-col gap-1 text-sm">
@@ -318,39 +326,42 @@ export function IssuedCertificatesList({
         />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-[var(--color-surface)] shadow-sm">
-          <table className="w-full min-w-[56rem] text-sm">
-            <thead className="bg-[var(--color-bg)] text-start text-xs text-[var(--color-text-muted)]">
-              <tr>
+          <table className="w-full min-w-[56rem] text-sm @max-4xl:block @max-4xl:min-w-0">
+            <thead className="bg-[var(--color-bg)] text-start text-xs text-[var(--color-text-muted)] @max-4xl:block">
+              <tr className="@max-4xl:block">
                 {canRelease ? (
-                  <th className="w-10 px-3 py-2 text-start font-medium">
-                    <input
-                      type="checkbox"
-                      className="size-4 accent-[var(--color-primary)]"
-                      aria-label={t("certificates.release.selectPage")}
-                      checked={allSelected}
-                      disabled={selectableIds.length === 0}
-                      onChange={() =>
-                        setSelected(allSelected ? [] : selectableIds)
-                      }
-                      data-testid="release-select-page"
-                    />
+                  <th className="w-10 px-3 py-2 text-start font-medium @max-4xl:block @max-4xl:w-auto">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-[var(--color-primary)]"
+                        aria-label={t("certificates.release.selectPage")}
+                        checked={allSelected}
+                        disabled={selectableIds.length === 0}
+                        onChange={() =>
+                          setSelected(allSelected ? [] : selectableIds)
+                        }
+                        data-testid="release-select-page"
+                      />
+                      <span className="@4xl:hidden" aria-hidden>{t("certificates.release.selectPage")}</span>
+                    </label>
                   </th>
                 ) : null}
-                <th className="px-3 py-2 text-start font-medium">{t("certificates.issued.student")}</th>
-                <th className="px-3 py-2 text-start font-medium">{t("certificates.issued.kind")}</th>
-                <th className="px-3 py-2 text-start font-medium">{t("certificates.issued.room")}</th>
-                <th className="px-3 py-2 text-start font-medium">{t("certificates.issued.date")}</th>
-                <th className="px-3 py-2 text-start font-medium">{t("certificates.issued.serial")}</th>
-                <th className="px-3 py-2 text-start font-medium">{t("certificates.issued.status")}</th>
-                <th className="px-3 py-2 text-start font-medium">{t("certificates.issued.issuer")}</th>
-                <th className="px-3 py-2 text-start font-medium">{t("certificates.issued.actions")}</th>
+                <th className={HEAD}>{t("certificates.issued.student")}</th>
+                <th className={HEAD}>{t("certificates.issued.kind")}</th>
+                <th className={HEAD}>{t("certificates.issued.room")}</th>
+                <th className={HEAD}>{t("certificates.issued.date")}</th>
+                <th className={HEAD}>{t("certificates.issued.serial")}</th>
+                <th className={HEAD}>{t("certificates.issued.status")}</th>
+                <th className={HEAD}>{t("certificates.issued.issuer")}</th>
+                <th className={HEAD}>{t("certificates.issued.actions")}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="@max-4xl:block">
               {items.map((c) => (
-                <tr key={c.id} className="border-t border-gray-100 align-top" data-testid={`issued-row-${c.id}`}>
+                <tr key={c.id} className="border-t border-gray-100 align-top @max-4xl:flex @max-4xl:flex-wrap @max-4xl:gap-x-2 @max-4xl:p-3" data-testid={`issued-row-${c.id}`}>
                   {canRelease ? (
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2 @max-4xl:p-0 @max-4xl:pt-0.5 @max-4xl:empty:hidden">
                       {isHeld(c) ? (
                         <input
                           type="checkbox"
@@ -363,7 +374,7 @@ export function IssuedCertificatesList({
                       ) : null}
                     </td>
                   ) : null}
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2 @max-4xl:min-w-0 @max-4xl:flex-1 @max-4xl:p-0">
                     <div className="font-medium text-[var(--color-text)]">{c.printed_name}</div>
                     {c.name_changed ? (
                       <span
@@ -374,30 +385,36 @@ export function IssuedCertificatesList({
                       </span>
                     ) : null}
                   </td>
-                  <td className="px-3 py-2">
-                    <div>{kindLabel(t, c.kind)}</div>
-                    {c.template_name ? (
-                      <div className="text-xs text-[var(--color-text-muted)]">{c.template_name}</div>
-                    ) : null}
-                  </td>
-                  <td className="px-3 py-2">{c.room_name ?? t("certificates.issued.noRoom")}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{formatIssuedOn(c.issued_on, i18n.language)}</td>
-                  <td className="px-3 py-2 font-mono text-xs whitespace-nowrap" dir="ltr">
-                    {c.serial}
-                  </td>
-                  <td className="px-3 py-2">
-                    <div className="flex flex-wrap gap-1">
-                      <CertificateStatusBadge status={c.status} />
-                      <CertificateReleaseBadge status={c.status} released={isHandedOver(c)} />
+                  <td className={CELL} data-label={t("certificates.issued.kind")}>
+                    <div>
+                      <div>{kindLabel(t, c.kind)}</div>
+                      {c.template_name ? (
+                        <div className="text-xs text-[var(--color-text-muted)]">{c.template_name}</div>
+                      ) : null}
                     </div>
-                    {c.status === "replaced" && c.replaced_by_serial ? (
-                      <div className="mt-1 text-xs text-[var(--color-text-muted)]">
-                        {t("certificates.issued.replacedBy", { serial: ltr(c.replaced_by_serial) })}
-                      </div>
-                    ) : null}
                   </td>
-                  <td className="px-3 py-2">{c.issued_by_name ?? ""}</td>
-                  <td className="px-3 py-2">
+                  <td className={CELL} data-label={t("certificates.issued.room")}>{c.room_name ?? t("certificates.issued.noRoom")}</td>
+                  <td className={`${CELL} whitespace-nowrap`} data-label={t("certificates.issued.date")}>{formatIssuedOn(c.issued_on, i18n.language)}</td>
+                  <td className={`${CELL} whitespace-nowrap`} data-label={t("certificates.issued.serial")}>
+                    <span className="font-mono text-xs" dir="ltr">
+                      {c.serial}
+                    </span>
+                  </td>
+                  <td className={CELL} data-label={t("certificates.issued.status")}>
+                    <div>
+                      <div className="flex flex-wrap gap-1">
+                        <CertificateStatusBadge status={c.status} />
+                        <CertificateReleaseBadge status={c.status} released={isHandedOver(c)} />
+                      </div>
+                      {c.status === "replaced" && c.replaced_by_serial ? (
+                        <div className="mt-1 text-xs text-[var(--color-text-muted)]">
+                          {t("certificates.issued.replacedBy", { serial: ltr(c.replaced_by_serial) })}
+                        </div>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className={CELL} data-label={t("certificates.issued.issuer")}>{c.issued_by_name ?? ""}</td>
+                  <td className="px-3 py-2 @max-4xl:basis-full @max-4xl:px-0 @max-4xl:pb-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <CertificateFileButtons cert={c} size="xs" showCopy={false} onError={setRowError} />
                       {canRelease && isHeld(c) ? (

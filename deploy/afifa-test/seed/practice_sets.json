@@ -1,0 +1,14 @@
+{
+ "note": "AF-040 / AF-065 section 2.2: one fixed set of accounts per مشرفة المنصة. P1, P2, P3 are three Afifa-room groups of three different أميرات; each set has its أميرة of one group and one طالبة in each group, so her browser and her phone meet in the same حلقات. Keys are the data set's people (dataset.json, kept out of git). Passwords: one per set, made on the host by afifa-test.sh init, written only to accounts.tsv (mode 600).",
+ "groups": {"P1": "s01", "P2": "s07", "P3": "s04"},
+ "sets": [
+  {"set": 1, "label": "المجموعة ١", "platform_staff": "staff1", "supervisor": "sup1", "teacher": "amira1", "group": "P1",
+   "students": {"P1": "hajar.balushi", "P2": "noora.battashi", "P3": "shamsa.siyabi2"}},
+  {"set": 2, "label": "المجموعة ٢", "platform_staff": "staff2", "supervisor": "sup2", "teacher": "amira5", "group": "P2",
+   "students": {"P1": "amal.jabri", "P2": "zuwaina.mahrouqi", "P3": "badriya.abri"}},
+  {"set": 3, "label": "المجموعة ٣", "platform_staff": "staff3", "supervisor": "sup3", "teacher": "amira3", "group": "P3",
+   "students": {"P1": "zainab.kindi", "P2": "nawal.mahrouqi", "P3": "nawal.wahaibi"}},
+  {"set": 4, "label": "احتياط", "platform_staff": "staff4", "supervisor": null, "teacher": null, "group": null,
+   "students": {"P1": "shamsa.siyabi", "P2": "sumaya.maqbali", "P3": "salma.hinai"}}
+ ]
+}

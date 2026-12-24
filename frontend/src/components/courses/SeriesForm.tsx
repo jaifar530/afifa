@@ -41,13 +41,15 @@ export interface SeriesFormProps {
   course: SeriesFormCourse;
   /** Adding for this أميرة (supervisor, admin); absent: her own. */
   teacherId?: string;
+  /** AF-065: `teacherId` is the signed-in person herself: the button does not say "for her". */
+  forSelf?: boolean;
   /** Her institution, for the places of a حضوري series (null: unknown). */
   institutionCode?: string | null;
   onDone?: () => void;
   onCancel?: () => void;
 }
 
-export function SeriesForm({ course, teacherId, institutionCode, onDone, onCancel }: SeriesFormProps) {
+export function SeriesForm({ course, teacherId, forSelf = false, institutionCode, onDone, onCancel }: SeriesFormProps) {
   const { t, i18n } = useTranslation();
   const [weekday, setWeekday] = useState<number>(6);
   const [time, setTime] = useState("20:00");
@@ -273,7 +275,7 @@ export function SeriesForm({ course, teacherId, institutionCode, onDone, onCance
           {t("courses.series.preview")}
         </Button>
         <Button type="submit" disabled={!valid || create.isPending}>
-          {forTeacher ? t("courses.series.addForHer") : draft ? t("courses.series.saveDraft") : t("courses.series.add")}
+          {forTeacher && !forSelf ? t("courses.series.addForHer") : draft ? t("courses.series.saveDraft") : t("courses.series.add")}
         </Button>
         {onCancel ? (
           <Button type="button" variant="ghost" onClick={onCancel}>

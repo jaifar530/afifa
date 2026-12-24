@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BookMarked, TrendingUp, Users } from "lucide-react";
 import { useAuthStore } from "../stores/authStore";
+import { useNowTick } from "../data/google";
 import type {
   Room,
   User,
@@ -28,11 +29,14 @@ import { WhatsNewStrip } from "../components/home/WhatsNewStrip";
 import { SupervisorHome } from "./supervision/SupervisorHome";
 import { CombinedStreakCard } from "../components/home/CombinedStreakCard";
 import { StartHereCard } from "../components/home/StartHereCard";
+import { MyHalaqatSection } from "../components/home/MyHalaqatSection";
+import { StaffWorkAreas } from "../components/home/StaffWorkAreas";
 import { StudentCourseCard } from "../components/home/StudentCourseCard";
 import { courseRowsOf, focusOf, focusReplacesChooseCard, surahFocus } from "../lib/courseFocus";
 import { formatLocaleNumber } from "../lib/formatLocaleNumber";
 import { useStartHere } from "../hooks/useStartHere";
 import { useGuidance } from "../data/guidance";
+import { workAreasOf } from "../lib/workAreas";
 import { TodayAgenda } from "../components/home/TodayAgenda";
 import { DemoEntry } from "../components/home/DemoEntry";
 import { StudentEmptyHero } from "../components/home/StudentEmptyHero";
@@ -61,6 +65,7 @@ import {
   useCreateInstantSession,
   useSessionStats,
   useSessionsList,
+  useMyUpcomingSessions,
   useUpcomingSessions,
 } from "../data/sessions";
 
@@ -97,14 +102,39 @@ export function HomePage() {
     return null;
   }
   // AF-031: platform staff run the daily operations: the admin dashboard home.
-  if (user.role === "admin" || user.role === "platform_staff") return <AdminDashboard homeGreeting={homeGreeting} />;
+  if (user.role === "admin" || user.role === "platform_staff")
+    return <AdminDashboard user={user} homeGreeting={homeGreeting} />;
   if (user.role === "teacher") return <TeacherDashboard user={user} homeGreeting={homeGreeting} />;
   // AF-019 phase 4: her teachers first; her own halaqat follow on the same page.
   if (user.role === "supervisor") return <SupervisorHome user={user} homeGreeting={homeGreeting} />;
   return <StudentDashboard user={user} homeGreeting={homeGreeting} />;
 }
 
-function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
+function AdminDashboard({ user, homeGreeting }: { user: User; homeGreeting: string }) {
+  const { t } = useTranslation();
+  const guidance = useGuidance();
+  // AF-065 phase 2: «إدارة المنصة», «حلقاتي», «أميراتي» for a مشرفة المنصة who
+  // teaches or has أميرات assigned to her; the dashboard alone otherwise.
+  const areas = workAreasOf(user, guidance.data);
+  // Without the facts «حلقاتي» stays a block of the dashboard (phase 1), so a
+  // failed count never hides her own groups. (Never for the admin.)
+  const platform = <PlatformArea block={guidance.data ? null : <MyHalaqatSection user={user} />} />;
+
+  return (
+    <PageShell
+      helpScreen="home"
+      title={t("common.appName")}
+      description={homeGreeting}
+      meta={t("home.dashboardSubtitle")}
+      contentClassName="space-y-8"
+    >
+      {areas.length > 1 ? <StaffWorkAreas user={user} areas={areas} platform={platform} /> : platform}
+    </PageShell>
+  );
+}
+
+/** «إدارة المنصة»: the staff dashboard (all of the admin's home). */
+function PlatformArea({ block }: { block: ReactNode }) {
   const { t } = useTranslation();
   const statsQuery = useUsersStats();
   // AF-050 (plan 4.4): «ابدئي من هنا» first; while it is shown, no zero tiles
@@ -117,16 +147,11 @@ function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
   const loading = statsQuery.isPending;
 
   return (
-    <PageShell
-      helpScreen="home"
-      title={t("common.appName")}
-      description={homeGreeting}
-      meta={t("home.dashboardSubtitle")}
-      contentClassName="space-y-8"
-    >
+    <>
       <StartHereCard state={startHere} />
       <WhatsNewStrip role="admin" />
       <LiveNowDashboardCard />
+      {block}
       {/* AF-049 WZ3: «مقرر العام». Its set-up states wait while «ابدئي من هنا» is shown (AF-050). */}
       <YearCourseCard hideSetup={startHere.shown || guidance.isPending === true} />
       <div>
@@ -164,7 +189,7 @@ function AdminDashboard({ homeGreeting }: { homeGreeting: string }) {
       </div>
 
       {startHere.shown && noSessionsYet ? null : <UpcomingSessionsWidget />}
-    </PageShell>
+    </>
   );
 }
 
@@ -190,7 +215,9 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
   const roomStatsQuery = useRoomsStats(true);
   const recStatsQuery = useRecitationsStats();
   const recentRecsQuery = useRecitationsFeed("teacher-home-recent", { limit: 5, staleTime: 30_000 });
-  const upcomingQuery = useUpcomingSessions(true);
+  // AF-069: her own list, which keeps a حلقة until its planned end. The plain
+  // one drops it the minute it is due, and the card then offered next week's.
+  const upcomingQuery = useMyUpcomingSessions(true);
   const sessionStatsQuery = useSessionStats(true);
 
   const fortyEightHoursAgo = useMemo(
@@ -282,9 +309,12 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
     return liveSessions.filter((s) => ids.has(s.room_id));
   }, [liveSessions, rooms]);
 
+  // AF-069: with the clock, so a page left open changes its card on time.
+  const now = useNowTick();
   const cockpitState = useMemo(
     () =>
       selectTeacherCockpitState({
+        now: new Date(now),
         teacherId: user.id,
         rooms,
         liveSessions: liveForActiveRooms,
@@ -292,7 +322,7 @@ function TeacherDashboard({ user, homeGreeting }: { user: User; homeGreeting: st
         recentCompleted,
         recentCompletedHasZeroRecitations,
       }),
-    [user.id, rooms, liveForActiveRooms, upcoming, recentCompleted, recentCompletedHasZeroRecitations],
+    [now, user.id, rooms, liveForActiveRooms, upcoming, recentCompleted, recentCompletedHasZeroRecitations],
   );
 
   const hideLiveNowCard = cockpitState.kind === "live";

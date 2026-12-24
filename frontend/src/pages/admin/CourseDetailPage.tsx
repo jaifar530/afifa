@@ -22,7 +22,7 @@
 // W6 (A4): with a سورة and seated students, «أتممن السورة» and «متوسط التقدّم
 // في السورة» from the totals.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { PageShell } from "../../components/layout/PageShell";
@@ -60,6 +60,8 @@ import {
   type TeacherProgress,
 } from "../../data/courses";
 import { useLocaleDate } from "../../hooks/useLocaleDate";
+import { useAuthStore } from "../../stores/authStore";
+import { isTeachingRole } from "../../lib/roleLabels";
 import { tzCityLabel } from "../../lib/sessionTime";
 import { groupByYear, setupFromOf, setupNextHref } from "../../lib/yearCourse";
 
@@ -376,10 +378,25 @@ function Teachers({ course }: { course: Course }) {
   const { mediumTime } = useLocaleDate();
   const teachers = useCourseTeachers(course.id);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
-  const [addingFor, setAddingFor] = useState<TeacherProgress | null>(null);
+  const [addingFor, setAddingFor] = useState<
+    (Pick<TeacherProgress, "teacher_id" | "name" | "institution_code"> & { self?: boolean }) | null
+  >(null);
   const [message, setMessage] = useState<Message | null>(null);
+  // AF-069: the form opens above the list, far from the button of an أميرة low
+  // in it: bring it into view and start in its first field.
+  const addPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!addingFor || !addPanel.current) return;
+    addPanel.current.scrollIntoView?.({ block: "start" });
+    addPanel.current.querySelector<HTMLElement>("select, input")?.focus({ preventScroll: true });
+  }, [addingFor]);
   const published = Boolean(course.published_at);
   const readOnly = course.state === "finished" || course.state === "archived";
+  // AF-065 phase 1 (AF-064 1.6 point 8): a مشرفة المنصة teaches too, but the
+  // list below holds أميرات (and whoever already has a group here), so she
+  // adds her own groups from this button. Not the admin, who does not teach.
+  const me = useAuthStore((s) => s.user);
+  const mayAddSelf = !!me && isTeachingRole(me.role) && !readOnly;
   // AF-046: several open مقررات → the panel starts on "choose".
   const several = severalOpen(useOpenCourses()) !== null;
   const invite = useSendInvitations(
@@ -471,14 +488,43 @@ function Teachers({ course }: { course: Course }) {
         <Notice message={message} />
       </div>
 
+      {mayAddSelf && !addingFor?.self ? (
+        <div className="mt-3">
+          <Button
+            type="button"
+            variant="outline"
+            data-testid="add-for-self"
+            onClick={() =>
+              setAddingFor({
+                teacher_id: me.id,
+                name: me.name,
+                institution_code: me.university_code ?? null,
+                self: true,
+              })
+            }
+          >
+            {t("courses.teacherSeries.addSelf")}
+          </Button>
+        </div>
+      ) : null}
+
       {addingFor ? (
-        <div className="mt-4 rounded-xl border border-gray-100 p-3" data-testid="add-for-teacher">
-          <h3 className="mb-2 text-sm font-semibold text-[var(--color-text)]">
-            {t("courses.teacherSeries.addFor", { name: addingFor.name })}
+        <div
+          ref={addPanel}
+          role="group"
+          aria-labelledby="add-for-teacher-title"
+          className="mt-4 scroll-mt-20 rounded-xl border border-gray-100 p-3"
+          data-testid="add-for-teacher"
+        >
+          <h3 id="add-for-teacher-title" className="mb-2 text-sm font-semibold text-[var(--color-text)]">
+            {addingFor.self
+              ? t("courses.teacherSeries.addSelf")
+              : t("courses.teacherSeries.addFor", { name: addingFor.name })}
           </h3>
           <SeriesForm
             course={course}
             teacherId={addingFor.teacher_id}
+            forSelf={addingFor.self}
             institutionCode={addingFor.institution_code}
             onDone={() => setAddingFor(null)}
             onCancel={() => setAddingFor(null)}
@@ -521,7 +567,7 @@ function Teachers({ course }: { course: Course }) {
                   {t("courses.invite.seriesCounts", { confirmed: tp.confirmed_series, draft: tp.draft_series })}
                 </span>
                 {!readOnly ? (
-                  <Button type="button" size="sm" variant="outline" onClick={() => setAddingFor(tp)}>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setAddingFor({ ...tp, self: mayAddSelf && tp.teacher_id === me.id })}>
                     {t("courses.teacherSeries.add")}
                   </Button>
                 ) : null}

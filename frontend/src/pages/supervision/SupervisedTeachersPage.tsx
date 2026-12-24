@@ -2,7 +2,8 @@
 
 // AF-019 phase 4: «أميراتي» (`/supervision/teachers`). A supervisor sees the
 // teachers assigned to her; the admin sees every teacher, or one supervisor's
-// with `?supervisor_id=`.
+// with `?supervisor_id=`. AF-065 phase 2: with her own id it is «أميراتي» of a
+// مشرفة المنصة.
 
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -11,10 +12,9 @@ import { UserRoundSearch } from "lucide-react";
 import { PageShell } from "../../components/layout/PageShell";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { TeacherCardView } from "../../components/supervision/TeacherCardView";
-import { useSupervisedTeachers } from "../../data/supervision";
+import { sortForHome, useSupervisedTeachers } from "../../data/supervision";
 import { can } from "../../lib/permissions";
 import { useAuthStore } from "../../stores/authStore";
-import { sortForHome } from "./SupervisorHome";
 
 export function SupervisedTeachersPage() {
   const { t } = useTranslation();
@@ -24,7 +24,8 @@ export function SupervisedTeachersPage() {
   const supervisorId = isAdmin ? params.get("supervisor_id") ?? undefined : undefined;
   const query = useSupervisedTeachers(supervisorId);
   const cards = useMemo(() => sortForHome(query.data?.teachers ?? []), [query.data]);
-  const title = isAdmin ? t("supervision.teachers.adminTitle") : t("supervision.teachers.title");
+  const hers = !isAdmin || (!!supervisorId && supervisorId === user?.id);
+  const title = hers ? t("supervision.teachers.title") : t("supervision.teachers.adminTitle");
 
   return (
     <PageShell

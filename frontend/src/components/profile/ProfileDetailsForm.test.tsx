@@ -360,3 +360,41 @@ describe("ProfileDetailsForm institutions (AF-023)", () => {
     expect(kept.payload().university_code).toBe("inst_5a5a5a5a");
   });
 });
+
+describe("ProfileDetailsForm qiraat (AF-065)", () => {
+  beforeEach(() => {
+    maleOpen = false;
+    institutions = { data: [SHARQIYAH] };
+  });
+  const filled = (user: User): ProfileDetailsValues => ({ ...profileDetailsFromUser(user), phoneLocal: "91234567" });
+
+  it("a مشرفة المنصة who teaches no group sees the field, optional, and what she chooses is sent", () => {
+    const user = makeUser({ role: "platform_staff", qiraat_required: false });
+    render(<Harness user={user} />);
+    const legend = screen.getByText(/profile\.qiraat\.title/);
+    expect(legend).toHaveTextContent("profile.oman.optional");
+    const v = validation(user, filled(user));
+    expect(v.validate()).toEqual({});
+    expect(v.payload().qiraat_taught).toEqual([]);
+    const chosen = validation(user, { ...filled(user), qiraatTaught: ["hafs_asim"] });
+    expect(chosen.payload().qiraat_taught).toEqual(["hafs_asim"]);
+  });
+
+  it("is required of her once she teaches a group", () => {
+    const user = makeUser({ role: "platform_staff", qiraat_required: true });
+    render(<Harness user={user} />);
+    expect(screen.getByText(/profile\.qiraat\.title/)).not.toHaveTextContent("profile.oman.optional");
+    expect(validation(user, filled(user)).validate()).toEqual({ qiraat: "profile.errQiraat" });
+  });
+
+  it("stays required of an أميرة and a مشرفة الأميرات; the admin is not asked", () => {
+    for (const role of ["teacher", "supervisor"] as const) {
+      const user = makeUser({ role });
+      expect(validation(user, filled(user)).validate()).toEqual({ qiraat: "profile.errQiraat" });
+    }
+    const admin = makeUser({ role: "admin", gender: "female" });
+    render(<Harness user={admin} />);
+    expect(screen.queryByText(/profile\.qiraat\.title/)).toBeNull();
+    expect(validation(admin, filled(admin)).validate()).toEqual({});
+  });
+});

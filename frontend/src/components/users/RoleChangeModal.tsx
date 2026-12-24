@@ -10,6 +10,9 @@
 // AF-031: the rank rule. A super admin's role never changes here; a مشرفة
 // المنصة's only with `staff_manage`, which also offers «مشرفة المنصة» as a
 // new role.
+// AF-065 phase 2: أميرات may be assigned to a مشرفة المنصة too. Between مشرفة
+// الأميرات and مشرفة المنصة they stay hers; the question is asked only when the
+// new role supervises nobody, and either role may take them.
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,7 +24,7 @@ import { useChangeUserRole, type ChangeableRole } from "../../data/users";
 import { useSupervisionBoard } from "../../data/supervision";
 import { userFacingApiError } from "../../lib/api";
 import { registerErrorCode } from "../../lib/registerErrors";
-import { roleTranslationKey } from "../../lib/roleLabels";
+import { isSupervisingRole, roleTranslationKey } from "../../lib/roleLabels";
 import { accountLockReason, assignableRoles } from "../../lib/permissions";
 import { useAuthStore } from "../../stores/authStore";
 import type { Role } from "../../types";
@@ -62,19 +65,20 @@ export function RoleChangeModal({ open, target, suggestedRole, onClose, onChange
   const [refusedCount, setRefusedCount] = useState<number | null>(null);
   const [plan, setPlan] = useState<TeachersPlan>("reassign");
   const [reassignTo, setReassignTo] = useState("");
-  const isSupervisor = target?.role === "supervisor";
-  const board = useSupervisionBoard(open && isSupervisor);
+  const supervises = isSupervisingRole(target?.role);
+  const board = useSupervisionBoard(open && supervises);
 
   const otherSupervisors = useMemo(
     () =>
       (board.data?.supervisors ?? [])
         .filter((s) => s.id !== target?.id)
-        .map((s) => ({ id: s.id, name: s.name })),
+        .map((s) => ({ id: s.id, name: s.name, role: s.role })),
     [board.data, target?.id],
   );
   const boardCount = board.data?.supervisors.find((s) => s.id === target?.id)?.teachers.length ?? null;
   const teachersCount = refusedCount ?? boardCount ?? 0;
-  const leavingSupervisor = isSupervisor && role !== "supervisor";
+  // AF-065 phase 2: from one supervising role to the other she keeps them.
+  const leavingSupervisor = supervises && !isSupervisingRole(role);
   const askTeachers = leavingSupervisor && teachersCount > 0;
 
   const change = useChangeUserRole(

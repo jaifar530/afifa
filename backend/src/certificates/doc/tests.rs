@@ -515,9 +515,8 @@ fn sample_values_cover_every_placeholder() {
     for p in PLACEHOLDERS {
         assert!(!v.get(p.key).is_empty(), "{}", p.key);
     }
-    // Previews use the arithmetic calendar (one day before Umm al-Qura's 3 Rajab here); the
-    // date printed on an issued certificate comes from the issue form.
-    assert_eq!(v.get("date_hijri"), "2 رجب 1448 هـ");
+    // AF-069: Umm al-Qura, the date the issue form proposes for the same day.
+    assert_eq!(v.get("date_hijri"), "3 رجب 1448 هـ");
     assert_eq!(v.get("date_gregorian"), "12 ديسمبر 2026 م");
     assert_eq!(v.get("date_gregorian_numeric"), "2026-12-12");
     assert_eq!(v.get("verify_url"), "afifa.om/c/AF-SAMPL-E0000");

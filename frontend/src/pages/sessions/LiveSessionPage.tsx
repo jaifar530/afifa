@@ -13,6 +13,7 @@ import type {
   ErrorAnnotation,
   ErrorCategory,
   ErrorSeverity,
+  SessionDetail,
 } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
 import { can, roomCan } from "../../lib/permissions";
@@ -21,7 +22,7 @@ import { useMeetDeliveryEnabled } from "../../data/google";
 import { SwitchToMeetDialog, VenueChangedNotice } from "../../components/delivery/SwitchToMeetDialog";
 import { recordVenueSwitch } from "../../lib/startNotices";
 import { afterBroadcast, afterOwnSwitch, type MovedToMeet } from "../../lib/movedToMeet";
-import { useMushafInteraction, type MushafWordClickData } from "../../hooks/useMushafInteraction";
+import { useMushafInteraction, type MushafHighlightRange, type MushafWordClickData } from "../../hooks/useMushafInteraction";
 import { useSessionState, type SessionParticipant } from "../../hooks/useSessionState";
 import { useObserveAccessCheck } from "../../hooks/useObserveAccessCheck";
 import { MushafCanvas } from "../../components/mushaf/MushafCanvas";
@@ -118,8 +119,9 @@ import {
 import { usePatchSessionStatus, useSessionDetail, useLivePublicSessions, useLiveSessionsPolling } from "../../data/sessions";
 import { useAnnotations } from "../../data/annotations";
 import { sessionTitle } from "../../lib/sessionTitle";
+import { openRecitationOf } from "../../lib/openRecitation";
 import { pickCourseSurah } from "../../lib/courseSurah";
-import { liveFirstPage, pageShowsSurah, teacherSeed } from "../../lib/liveFirstPage";
+import { firstAyahOnScreen, liveFirstPage, pageShowsSurah, teacherSeed } from "../../lib/liveFirstPage";
 function formatElapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
   const m = Math.floor(s / 60);
@@ -207,6 +209,8 @@ function LiveSessionPageInner() {
     teacherSeededFromServer.current = false;
     lastBroadcastPageRef.current = null;
     teacherPageChosenRef.current = false;
+    leavingRef.current = false;
+    setEnded(false);
   }, [id]);
   const [anotherTab, setAnotherTab] = useState(false);
   const [authExpired, setAuthExpired] = useState(false);
@@ -216,8 +220,13 @@ function LiveSessionPageInner() {
   /** AF-030: the server refused the room because the حلقة is on Meet. */
   const [venueIsMeet, setVenueIsMeet] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
-  /** Leaving for Meet: the "leave the session?" guard stands aside. */
-  const leavingForMeetRef = useRef(false);
+  /**
+   * She is already leaving (the حلقة ended, it moved to Meet, or she confirmed
+   * «مغادرة»): the "leave the session?" guard stands aside.
+   */
+  const leavingRef = useRef(false);
+  /** AF-069: the حلقة is over and its page is opening: no reconnecting, no room on screen. */
+  const [ended, setEnded] = useState(false);
   const [announce, setAnnounce] = useState("");
   const [reconnectedToast, setReconnectedToast] = useState(false);
   const [annotationTarget, setAnnotationTarget] = useState<AnnotationTarget | null>(null);
@@ -228,8 +237,11 @@ function LiveSessionPageInner() {
   const [currentRecitationId, setCurrentRecitation] = useState<string | null>(null);
   /** Bumped when grading creates a recitation; used as an invalidation signal in existing handlers. */
   const recitationFetchEpochRef = useRef(0);
-  /** Deduplicates concurrent `ensureRecitation` POSTs while the first is in flight. */
-  const ensureRecitationInFlightRef = useRef<Promise<string | null> | null>(null);
+  /**
+   * Deduplicates concurrent `ensureRecitation` POSTs while the first is in
+   * flight. AF-069: of one طالبة only; the next one's marks are not hers.
+   */
+  const ensureRecitationInFlightRef = useRef<{ studentId: string; made: Promise<string | null> } | null>(null);
   const [studentPopover, setStudentPopover] = useState<{
     annotations: ErrorAnnotation[];
     rect: DOMRect;
@@ -249,6 +261,16 @@ function LiveSessionPageInner() {
   const [adHocStudentId, setAdHocStudentId] = useState<string | null>(null);
   const [planEndGradeDialogOpen, setPlanEndGradeDialogOpen] = useState(false);
   const [planEndGradePlanId, setPlanEndGradePlanId] = useState<string | null>(null);
+  /**
+   * AF-069: ending the turn of a طالبة with no recitation in this حلقة yet: the
+   * grading panel records what she recited too. Kept whole, so she can still be
+   * graded when her phone drops out of the room.
+   */
+  const [gradeReciter, setGradeReciter] = useState<SessionParticipant | null>(null);
+  /** AF-069: the آية tapped in the turn that runs now; never one from the turn before. */
+  const [turnRange, setTurnRange] = useState<MushafHighlightRange | null>(null);
+  /** What the panel proposes for `gradeReciter`; another طالبة's turn does not change it. */
+  const [gradeRange, setGradeRange] = useState<MushafHighlightRange | null>(null);
   const [micPermissionOpen, setMicPermissionOpen] = useState(false);
   const [resumeDismissedStudentId, setResumeDismissedStudentId] = useState<string | null>(null);
 
@@ -328,12 +350,28 @@ function LiveSessionPageInner() {
 
   const loc = i18n.language === "ar" ? "ar" : i18n.language === "fr" ? "fr" : "en";
 
-  const onSessionEndedNav = useCallback(() => {
+  const queryClient = useQueryClient();
+  /**
+   * The حلقة is over: to its page, once. The room's `session-ended` and the
+   * answer to her own «إنهاء الحلقة» both come here; the later of the two must
+   * not pull her back from wherever she went next.
+   */
+  const leaveEndedSession = useCallback(() => {
+    if (!id || leavingRef.current) return;
+    leavingRef.current = true;
+    setEnded(true);
+    // The page she lands on must not read "running" from the cache.
+    queryClient.setQueryData<SessionDetail>(sessionKeys.detail(id), (prev) =>
+      prev ? { ...prev, status: "completed" } : prev,
+    );
+    void queryClient.invalidateQueries({ queryKey: sessionKeys.detail(id) });
+    // Nor may the banner there still offer to join it (it is polled every 30 s).
+    void queryClient.invalidateQueries({ queryKey: sessionKeys.live(user?.id ?? null) });
     navigate(`/sessions/${id}`, {
       replace: true,
       state: { sessionEndedMessage: t("liveSession.sessionEndedMessage") },
     });
-  }, [id, navigate, t]);
+  }, [id, navigate, queryClient, t, user?.id]);
 
   /**
    * Session plans. Source of truth for the plans list.
@@ -391,8 +429,10 @@ function LiveSessionPageInner() {
   const sessionDetail = sessionDetailQuery.data ?? null;
   const detailErrorStatus =
     (sessionDetailQuery.error as { response?: { status?: number } } | null)?.response?.status;
+  // AF-069: only while there is nothing to show. One failed refetch in the
+  // middle of a running حلقة must not take the room away.
   const loadError =
-    sessionDetailQuery.error && detailErrorStatus !== 403
+    sessionDetailQuery.error && !sessionDetailQuery.data && detailErrorStatus !== 403
       ? userFacingApiError(sessionDetailQuery.error)
       : null;
 
@@ -404,8 +444,10 @@ function LiveSessionPageInner() {
     joinsRooms &&
     !!sessionDetail &&
     !inPersonSession &&
-    sessionDetail.status !== "in_progress" &&
+    sessionDetail.status === "scheduled" &&
     user.id !== sessionDetail.teacher_id;
+  const sessionOver =
+    !inPersonSession && (sessionDetail?.status === "completed" || sessionDetail?.status === "cancelled");
 
   /**
    * Room detail. Depends on the session's `room_id`. Doesn't change during a
@@ -421,13 +463,19 @@ function LiveSessionPageInner() {
   const loading = sessionDetailQuery.isPending || (!!sessionDetail?.room_id && roomQuery.isPending);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id || leavingRef.current) return;
     // Don't bounce on a stale `scheduled` cache while a refetch after start is in flight.
     if (sessionDetailQuery.isPending || sessionDetailQuery.isFetching) return;
     if (!sessionDetailQuery.data || sessionDetailQuery.data.status === "in_progress") return;
-    // Students wait on the live page; teacher (session owner) and other roles keep redirect.
+    // Students wait on the live page for a حلقة that has not started; teacher
+    // (session owner) and other roles keep redirect. AF-069: one that is over
+    // (her phone slept through the end) takes a طالبة to its page.
     if (joinsRooms && user?.id !== sessionDetailQuery.data.teacher_id) {
-      return;
+      if (!sessionOver) return;
+      if (sessionDetailQuery.data.status === "completed") {
+        leaveEndedSession();
+        return;
+      }
     }
     navigate(`/sessions/${id}`, {
       replace: true,
@@ -440,6 +488,8 @@ function LiveSessionPageInner() {
     sessionDetailQuery.data,
     sessionDetailQuery.isPending,
     sessionDetailQuery.isFetching,
+    sessionOver,
+    leaveEndedSession,
     navigate,
     t,
   ]);
@@ -458,7 +508,6 @@ function LiveSessionPageInner() {
   // refused attempt, ask whether she may still listen; if not, stop
   // reconnecting and say why. A session that ended meanwhile goes into the
   // cache, and the redirect above takes her to the session page.
-  const queryClient = useQueryClient();
   const isObserverRef = useRef(false);
   const observeAccess = useObserveAccessCheck({
     sessionId: id ?? "",
@@ -471,8 +520,8 @@ function LiveSessionPageInner() {
     token: token ?? "",
     myUserId: user?.id ?? "",
     teacherId: sessionDetail?.teacher_id ?? "",
-    enabled: sessionReady && !anotherTab && !authExpired && !observeAccess.lost,
-    onSessionEnded: onSessionEndedNav,
+    enabled: sessionReady && !anotherTab && !authExpired && !observeAccess.lost && !ended,
+    onSessionEnded: leaveEndedSession,
     onGradeNotification,
     onAnnotationAdded: (annotation) => {
       receiveAnnotationFromWs(annotation);
@@ -507,6 +556,7 @@ function LiveSessionPageInner() {
     onConnectFailed: observeAccess.check,
     onJoinRejected: (message) => {
       if (message === "Room is full" || message === "Halaqah is full") {
+        leavingRef.current = true; // the server let her out already: nothing to ask
         navigate(`/sessions/${id}`, {
           replace: true,
           state: { liveSessionError: t("liveSession.roomFull") },
@@ -538,25 +588,6 @@ function LiveSessionPageInner() {
   const planOps = usePlanTransitions(id ?? "");
 
   const browserSupported = typeof RTCPeerConnection !== "undefined";
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      !leavingForMeetRef.current &&
-      sessionReady &&
-      !anotherTab &&
-      !observeAccess.lost &&
-      currentLocation.pathname !== nextLocation.pathname,
-  );
-
-  useEffect(() => {
-    if (!sessionReady || anotherTab || observeAccess.lost) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [sessionReady, anotherTab, observeAccess.lost]);
-
   useEffect(() => {
     if (!announce) return;
     const tm = window.setTimeout(() => setAnnounce(""), 4000);
@@ -605,9 +636,40 @@ function LiveSessionPageInner() {
     sessionId: id ?? "",
     canPublish: canPublishAudio,
     autoConnect:
+      !ended &&
       !inPersonSession &&
       (!listensFirst || (sessionState.hasRoomState && sessionState.wsStatus === "connected")),
   });
+
+  // Leaving asks first only while the room itself is on screen. AF-069: every
+  // full-screen notice drawn instead of it (ended, another tab, signed out, no
+  // access, load error) has its own way out and no question box, so the guard
+  // must not hold her there. Read through a ref: a redirect in the same commit
+  // already sees it.
+  const roomOnScreen =
+    sessionReady &&
+    !ended &&
+    !anotherTab &&
+    !authExpired &&
+    !observeAccess.lost &&
+    !livekit.accessBlock &&
+    !loadError;
+  const roomOnScreenRef = useRef(false);
+  roomOnScreenRef.current = roomOnScreen;
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      !leavingRef.current && roomOnScreenRef.current && currentLocation.pathname !== nextLocation.pathname,
+  );
+
+  useEffect(() => {
+    if (!roomOnScreen) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [roomOnScreen]);
 
   // --- AF-007: recording (teacher starts and stops; everyone sees the bar) ---
   const publicConfig = usePublicConfig();
@@ -1073,11 +1135,23 @@ function LiveSessionPageInner() {
     riwaya,
   ]);
 
+  const activeReciterId = sessionState.state.activeReciterId;
+  const activeReciterIdRef = useRef<string | null>(null);
+  activeReciterIdRef.current = activeReciterId;
+  useEffect(() => {
+    if (activeReciterId) setTurnRange(null);
+  }, [activeReciterId]);
+
   const broadcastAyahToRoom = useCallback(
     (data: { surah: number; ayah: number }) => {
       setCurrentAyah(data.surah, data.ayah);
+      const reciter = activeReciterIdRef.current;
+      if (!reciter) return;
+      const range = { surah: data.surah, ayahStart: data.ayah, ayahEnd: data.ayah };
+      setTurnRange(range);
+      if (gradeReciter?.userId === reciter) setGradeRange(range);
     },
-    [setCurrentAyah],
+    [setCurrentAyah, gradeReciter?.userId],
   );
 
   const interaction = useMushafInteraction({
@@ -1258,14 +1332,16 @@ function LiveSessionPageInner() {
     return { label };
   }, [courseSurah, page, riwaya, loc, isTeacher, mushafNavigate, goPage, t]);
 
+  // AF-069: the clock counts from the real start, not from the planned time.
+  const clockFrom = sessionDetail?.started_at ?? sessionDetail?.scheduled_at;
   useEffect(() => {
-    if (!sessionDetail?.scheduled_at) return;
-    const start = new Date(sessionDetail.scheduled_at).getTime();
+    if (!clockFrom) return;
+    const start = new Date(clockFrom).getTime();
     const tick = () => setElapsedMs(Math.max(0, Date.now() - start));
     tick();
     const idTimer = window.setInterval(tick, 1000);
     return () => clearInterval(idTimer);
-  }, [sessionDetail?.scheduled_at]);
+  }, [clockFrom]);
 
   const activeReciterParticipant = useMemo(() => {
     const rid = sessionState.state.activeReciterId;
@@ -1289,12 +1365,21 @@ function LiveSessionPageInner() {
     setResumeDismissedStudentId(null);
   }, [activeReciterParticipant?.userId]);
 
-  const planEndGradePlan = useMemo(
-    () => (planEndGradePlanId ? sessionPlans.find((x) => x.id === planEndGradePlanId) ?? null : null),
-    [planEndGradePlanId, sessionPlans],
-  );
+  const planEndGradePlan = useMemo(() => {
+    if (planEndGradePlanId) return sessionPlans.find((x) => x.id === planEndGradePlanId) ?? null;
+    // Marking a word of hers meanwhile records one: then that is the one to grade.
+    return openRecitationOf(sessionPlans, gradeReciter?.userId);
+  }, [planEndGradePlanId, sessionPlans, gradeReciter]);
+
+  // AF-069: once it exists the panel stays with that recitation. When it turns
+  // out to be graded already (the answer was lost on the way), the panel closes
+  // below instead of recording another.
+  useEffect(() => {
+    if (gradeReciter && !planEndGradePlanId && planEndGradePlan) setPlanEndGradePlanId(planEndGradePlan.id);
+  }, [gradeReciter, planEndGradePlanId, planEndGradePlan]);
 
   const planEndGradeParticipant = useMemo((): SessionParticipant | null => {
+    if (gradeReciter) return gradeReciter;
     const plan = planEndGradePlan;
     if (!plan?.student_id) return null;
     const part = sessionState.state.participants.find((x) => x.userId === plan.student_id);
@@ -1306,7 +1391,7 @@ function LiveSessionPageInner() {
       isMuted: true,
       joinedAt: "",
     };
-  }, [planEndGradePlan, sessionState.state.participants]);
+  }, [gradeReciter, planEndGradePlan, sessionState.state.participants]);
 
   /** Student-only: show a fixed notice when this user's plan row is paused or skipped by the teacher. */
   const studentPlanNoticeKind = useMemo((): StudentPlanNoticeKind | null => {
@@ -1322,15 +1407,16 @@ function LiveSessionPageInner() {
     if (!isTeacher || !sessionDetail?.teacher_id) return null;
     const tid = sessionDetail.teacher_id;
     const plan = sessionPlans.find((p) => p.plan_status === "in_progress") ?? null;
+    // AF-069: the one who has the turn, even when another's recitation is still open.
+    const rid = sessionState.state.activeReciterId;
+    if (rid && rid !== tid && plan?.student_id !== rid) {
+      const part = sessionState.state.participants.find((p) => p.userId === rid);
+      if (part) return { kind: "mic", studentName: part.name };
+    }
     if (plan?.student_id) {
       const part = sessionState.state.participants.find((p) => p.userId === plan.student_id);
       const name = part?.name ?? plan.student_name ?? "—";
       return { kind: "plan", plan, studentName: name };
-    }
-    const rid = sessionState.state.activeReciterId;
-    if (rid && rid !== tid) {
-      const part = sessionState.state.participants.find((p) => p.userId === rid);
-      if (part) return { kind: "mic", studentName: part.name };
     }
     return null;
   }, [
@@ -1344,11 +1430,54 @@ function LiveSessionPageInner() {
   useEffect(() => {
     if (!planEndGradeDialogOpen || !planEndGradePlanId) return;
     const p = sessionPlans.find((x) => x.id === planEndGradePlanId);
-    if (!p || (p.plan_status !== "in_progress" && p.plan_status !== "paused")) {
+    if (!p || p.plan_status === "completed" || p.plan_status === "skipped") {
       setPlanEndGradeDialogOpen(false);
       setPlanEndGradePlanId(null);
+      setGradeReciter(null);
+      setGradeRange(null);
     }
   }, [planEndGradeDialogOpen, planEndGradePlanId, sessionPlans]);
+
+  const openGradeForPlan = useCallback((planId: string) => {
+    setGradeReciter(null);
+    setPlanEndGradePlanId(planId);
+    setPlanEndGradeDialogOpen(true);
+    setDrawerOpen(false);
+  }, []);
+  const closeGrade = useCallback(() => {
+    setGradeReciter(null);
+    setGradeRange(null);
+    setPlanEndGradePlanId(null);
+    setPlanEndGradeDialogOpen(false);
+  }, []);
+  /** AF-069: what to record for a turn with no recitation yet; she can change it in the panel. */
+  const proposedRange = useMemo((): MushafHighlightRange => {
+    if (turnRange) return turnRange;
+    const { surah, ayah } = firstAyahOnScreen(page, courseSurah, riwaya);
+    return { surah, ayahStart: ayah, ayahEnd: ayah };
+  }, [turnRange, page, courseSurah, riwaya]);
+  /**
+   * AF-069: «إنهاء التسميع», and «إنهاء وتقييم» beside the طالبة who has the
+   * turn. «إعطاء الدور» only passes the microphone and records nothing, so her
+   * recitation may still be planned, or not exist: she can be graded either way.
+   */
+  const endReciterTurn = useCallback(() => {
+    const reciter = activeReciterParticipant?.role === "student" ? activeReciterParticipant : null;
+    const plan = reciter
+      ? openRecitationOf(sessionPlans, reciter.userId)
+      : sessionPlans.find((p) => p.plan_status === "in_progress");
+    if (plan) {
+      openGradeForPlan(plan.id);
+    } else if (reciter) {
+      setPlanEndGradePlanId(null);
+      setGradeReciter(reciter);
+      setGradeRange(proposedRange);
+      setPlanEndGradeDialogOpen(true);
+      setDrawerOpen(false);
+    } else {
+      setDrawerOpen(true);
+    }
+  }, [activeReciterParticipant, sessionPlans, openGradeForPlan, proposedRange]);
 
   const offlineSessionStudents = useMemo(() => {
     const att = sessionDetail?.attendance;
@@ -1368,6 +1497,7 @@ function LiveSessionPageInner() {
     return out;
   }, [sessionDetail?.attendance, sessionDetail?.teacher_id, sessionState.state.participants, sessionPlans]);
 
+  const { start: startPlan } = planOps;
   const ensureRecitationMutation = useCreateRecitation(
     id ?? "",
     () => {},
@@ -1384,54 +1514,45 @@ function LiveSessionPageInner() {
       setAnnounce(t("annotation.creationFailed"));
       return null;
     }
-    if (ensureRecitationInFlightRef.current) {
-      return ensureRecitationInFlightRef.current;
+    const studentId = activeReciterParticipant.userId;
+    if (ensureRecitationInFlightRef.current?.studentId === studentId) {
+      return ensureRecitationInFlightRef.current.made;
     }
     const p = (async () => {
       try {
-        const hr = interaction.highlightRange;
-        let surah: number;
-        let ayah_start: number;
-        let ayah_end: number;
-        if (hr) {
-          surah = hr.surah;
-          ayah_start = hr.ayahStart;
-          ayah_end = Math.max(hr.ayahStart, hr.ayahEnd);
-        } else {
-          const [s, a] = getSurahAyahAtPageStart(page, riwaya);
-          surah = s;
-          ayah_start = a;
-          ayah_end = a;
-        }
         const data = await ensureRecitationMutation.mutateAsync({
-          student_id: activeReciterParticipant.userId,
+          student_id: studentId,
           room_id: sessionDetail.room_id,
           session_id: id!,
-          surah,
-          ayah_start,
-          ayah_end,
+          surah: proposedRange.surah,
+          ayah_start: proposedRange.ayahStart,
+          ayah_end: proposedRange.ayahEnd,
           riwaya,
         });
         recitationFetchEpochRef.current++;
         setAnnounce(t("annotation.recitationCreated"));
+        // AF-069: she is reciting it now, so it does not wait under «التالية».
+        // The mark never waits for this, and the turn is not taken back from
+        // another طالبة who got it meanwhile.
+        if (activeReciterIdRef.current === data.student_id) void startPlan(data.id).catch(() => {});
         return data.id;
       } catch {
         setAnnounce(t("annotation.creationFailed"));
         return null;
       }
     })();
-    ensureRecitationInFlightRef.current = p;
+    ensureRecitationInFlightRef.current = { studentId, made: p };
     return p.finally(() => {
-      ensureRecitationInFlightRef.current = null;
+      if (ensureRecitationInFlightRef.current?.made === p) ensureRecitationInFlightRef.current = null;
     });
   }, [
     currentRecitationId,
     activeReciterParticipant?.userId,
     id,
     sessionDetail?.room_id,
-    interaction.highlightRange,
-    page,
+    proposedRange,
     riwaya,
+    startPlan,
     t,
   ]);
 
@@ -1546,54 +1667,11 @@ function LiveSessionPageInner() {
     void loadAnnotations(currentRecitationId);
   }, [currentRecitationId, loadAnnotations]);
 
-  /**
-   * Recitations for this session, used to derive the current active recitation
-   * (the active reciter's latest in_progress or most-recent row).
-   *
-   * WebSocket events that change recitation rows (`plan_added`,
-   * `plan_status_changed`, `plan_reordered`) currently mutate the mirrored
-   * `sessionPlans` state; Prompt 11 will move those writes to query cache.
-   */
-  const sessionRecitationsForActiveQuery = useSessionRecitations(
-    id,
-    50,
-    !!id && !!activeReciterParticipant?.userId,
-  );
-
+  // AF-069: her marks go to the recitation «إنهاء وتقييم» will grade: the same
+  // rule on the same list.
   useEffect(() => {
-    if (!activeReciterParticipant?.userId) {
-      setCurrentRecitation(null);
-      return;
-    }
-    const items = sessionRecitationsForActiveQuery.data ?? [];
-    const forActiveStudent = items.filter(
-      (r) => r.student_id === activeReciterParticipant.userId,
-    );
-    const forSessionAndStudent = forActiveStudent.filter((r) => r.session_id === id);
-    forSessionAndStudent.sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    );
-    const inProg = forSessionAndStudent.find((r) => r.plan_status === "in_progress");
-    setCurrentRecitation(inProg?.id ?? forSessionAndStudent[0]?.id ?? null);
-  }, [sessionRecitationsForActiveQuery.data, activeReciterParticipant?.userId, id]);
-
-  useEffect(() => {
-    if (!activeReciterParticipant?.userId || !isTeacher) return;
-    const items = sessionRecitationsForActiveQuery.data ?? [];
-    const forActiveStudent = items.filter(
-      (r) => r.student_id === activeReciterParticipant.userId,
-    );
-    const forSessionAndStudent = forActiveStudent.filter((r) => r.session_id === id);
-    if (forSessionAndStudent.length === 0 && forActiveStudent.length > 0) {
-      setAnnounce(t("annotation.noRecitation"));
-    }
-  }, [
-    sessionRecitationsForActiveQuery.data,
-    activeReciterParticipant?.userId,
-    id,
-    isTeacher,
-    t,
-  ]);
+    setCurrentRecitation(openRecitationOf(sessionPlansQuery.data ?? [], activeReciterParticipant?.userId)?.id ?? null);
+  }, [sessionPlansQuery.data, activeReciterParticipant?.userId]);
 
   useEffect(() => {
     setAnnotationTarget(null);
@@ -1611,7 +1689,7 @@ function LiveSessionPageInner() {
   /** AF-030: leave the room for the join link (it records the move and opens Meet). */
   const goToJoinLink = useCallback(
     (code: string | null | undefined) => {
-      leavingForMeetRef.current = true;
+      leavingRef.current = true;
       disconnectWebrtc();
       sessionState.disconnect();
       const target = code || sessionDetail?.join_code;
@@ -1633,6 +1711,8 @@ function LiveSessionPageInner() {
     roomCan(user, "sessions_manage", sessionDetail);
 
   const confirmLeave = useCallback(() => {
+    // AF-069: she has just answered the question; do not ask it again.
+    leavingRef.current = true;
     disconnectWebrtc();
     sessionState.disconnect();
     setLeaveOpen(false);
@@ -1642,15 +1722,7 @@ function LiveSessionPageInner() {
   const endSessionMutation = usePatchSessionStatus(
     id ?? "",
     user?.id ?? null,
-    () => {
-      disconnectWebrtc();
-      sessionState.disconnect();
-      setEndSessionOpen(false);
-      navigate(`/sessions/${id}`, {
-        replace: true,
-        state: { sessionEndedMessage: t("liveSession.sessionEndedMessage") },
-      });
-    },
+    leaveEndedSession,
     (message) => setEndError(message),
   );
 
@@ -1674,11 +1746,11 @@ function LiveSessionPageInner() {
           ? getNextAyah(surah, ayah, riwaya)
           : getPrevAyah(surah, ayah, riwaya);
       if (next) {
-        setCurrentAyah(next.surah, next.ayah);
+        broadcastAyahToRoom(next);
         interaction.goToAyah(next.surah, next.ayah);
       }
     },
-    [isTeacher, currentAyahForNav, riwaya, setCurrentAyah, interaction.goToAyah],
+    [isTeacher, currentAyahForNav, riwaya, broadcastAyahToRoom, interaction.goToAyah],
   );
 
   useEffect(() => {
@@ -1722,6 +1794,8 @@ function LiveSessionPageInner() {
   // (404 now) would otherwise show without saying why.
   if (observeAccess.lost) return <LiveSessionObserveLost />;
 
+  if (ended) return <LiveSessionLoading />;
+
   if (sessionDetail && inPersonSession) {
     return (
       <LiveSessionInPerson
@@ -1732,7 +1806,7 @@ function LiveSessionPageInner() {
     );
   }
 
-  if (loading || waitingForTokenGate || waitingForAccessGate) return <LiveSessionLoading />;
+  if (loading || sessionOver || waitingForTokenGate || waitingForAccessGate) return <LiveSessionLoading />;
 
   if (isStudentWaitingNotStarted && sessionDetail) {
     return (
@@ -1977,15 +2051,7 @@ function LiveSessionPageInner() {
                 locale={loc}
                 storageKey={`miqraa.reciterChip.${user?.id ?? "anon"}`}
                 onGiveTurn={() => setDrawerOpen(true)}
-                onEndRecitation={() => {
-                  const plan = sessionPlans.find((p) => p.plan_status === "in_progress");
-                  if (!plan) {
-                    setDrawerOpen(true);
-                    return;
-                  }
-                  setPlanEndGradePlanId(plan.id);
-                  setPlanEndGradeDialogOpen(true);
-                }}
+                onEndRecitation={endReciterTurn}
               />
             </div>
 
@@ -2035,14 +2101,16 @@ function LiveSessionPageInner() {
               </div>
             )}
 
-            {/* Mobile: keep compact peek until mobile chrome redesign. */}
+            {/* Mobile: keep compact peek until mobile chrome redesign.
+                AF-069: low enough to leave the first line of a page free. */}
             {isTeacher && teacherReciterPeek ? (
-              <div className="pointer-events-auto absolute start-2 top-2 z-10 max-w-[min(20rem,calc(100%-1rem))] md:hidden">
+              <div className="pointer-events-auto absolute start-2 top-1 z-10 max-w-[min(20rem,calc(100%-1rem))] md:hidden">
                 <TeacherActiveReciterPeek
                   peek={teacherReciterPeek}
                   locale={loc}
                   drawerOpen={drawerOpen}
                   onOpenDrawer={() => setDrawerOpen(true)}
+                  onEndRecitation={endReciterTurn}
                 />
               </div>
             ) : null}
@@ -2188,10 +2256,9 @@ function LiveSessionPageInner() {
         onAdHocStart={(studentId) => setAdHocStudentId(studentId)}
         onEndGradeForPlan={(planId) => {
           if (!sessionPlans.some((p) => p.id === planId)) return;
-          setPlanEndGradePlanId(planId);
-          setPlanEndGradeDialogOpen(true);
-          setDrawerOpen(false);
+          openGradeForPlan(planId);
         }}
+        onEndGradeForReciter={endReciterTurn}
         onPlanTransitionError={(msg) => setAnnounce(msg)}
       />
 
@@ -2244,7 +2311,7 @@ function LiveSessionPageInner() {
       id &&
       sessionDetail &&
       planEndGradeDialogOpen &&
-      planEndGradePlan &&
+      (planEndGradePlan || gradeReciter) &&
       planEndGradeParticipant ? (
         <div
           className="pointer-events-none fixed inset-x-0 bottom-[5.5rem] z-40 flex justify-center px-3 md:bottom-[6.5rem]"
@@ -2252,36 +2319,39 @@ function LiveSessionPageInner() {
         >
           <div className="pointer-events-auto w-full max-w-[460px] animate-in fade-in slide-in-from-bottom-3 duration-300">
             <GradingPanel
-              key={`plan-end-grade-${planEndGradePlan.id}`}
+              key={`plan-end-grade-${gradeReciter?.userId ?? planEndGradePlan?.id}`}
               variant="dock"
               openAnnotationsCount={
-                planEndGradePlan.id === currentRecitationId
+                planEndGradePlan && planEndGradePlan.id === currentRecitationId
                   ? recitationAnnotations.filter((a) => a.status === "open").length
                   : 0
               }
-              onDismiss={() => {
-                setPlanEndGradeDialogOpen(false);
-                setPlanEndGradePlanId(null);
-              }}
+              onDismiss={closeGrade}
               sessionId={id}
               roomId={sessionDetail.room_id}
               activeReciter={planEndGradeParticipant}
-              currentAyah={{ surah: planEndGradePlan.surah, ayah: planEndGradePlan.ayah_start }}
-              highlightRange={{
-                surah: planEndGradePlan.surah,
-                ayahStart: planEndGradePlan.ayah_start,
-                ayahEnd: planEndGradePlan.ayah_end,
-              }}
+              currentAyah={planEndGradePlan ? { surah: planEndGradePlan.surah, ayah: planEndGradePlan.ayah_start } : null}
+              highlightRange={
+                planEndGradePlan
+                  ? {
+                      surah: planEndGradePlan.surah,
+                      ayahStart: planEndGradePlan.ayah_start,
+                      ayahEnd: planEndGradePlan.ayah_end,
+                    }
+                  : gradeRange
+              }
               riwaya={riwaya}
               locale={loc}
               courseSurah={courseSurah}
-              gradingMode="completePlan"
+              gradingMode={planEndGradePlan ? "completePlan" : "create"}
               planToComplete={planEndGradePlan}
               onPlanCompleted={(rec) => {
                 patchSessionRecitations((prev = []) => prev.map((p) => (p.id === rec.id ? rec : p)));
-                setPlanEndGradeDialogOpen(false);
-                setPlanEndGradePlanId(null);
+                closeGrade();
                 recitationFetchEpochRef.current++;
+              }}
+              onRecitationCreated={(rec) => {
+                if (sessionPlansQuery.data) setPlanEndGradePlanId(rec.id);
               }}
               onGradeSubmitted={(studentId, grade, notes) => {
                 sessionState.sendGradeNotification(studentId, grade, notes);

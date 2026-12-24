@@ -29,6 +29,7 @@ import {
   Clapperboard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { myTeachersHref, staffAssignedTeachers } from "../../lib/workAreas";
 import { can, showsMyCertificates, type Permission } from "../../lib/permissions";
 import { menuState, type MenuEntryId } from "../../lib/menuGuidance";
 import type { GuidanceFacts } from "../../data/guidance";
@@ -184,9 +185,22 @@ export function AppSidebar({
   }, [location.pathname]);
 
   // AF-019 phase 4: a supervisor gets «أميراتي» after the home link. The admin
-  // reaches the same pages from «الإشراف».
-  const myTeachersItem: NavItem[] =
-    user?.role === "supervisor" && can(user, "supervision_view")
+  // reaches the same pages from «الإشراف». AF-065 phase 2: a مشرفة المنصة gets
+  // it too once أميرات are assigned to her, narrowed to hers.
+  const staffTeachers = staffAssignedTeachers(user, guidance) > 0;
+  const myTeachersItem: NavItem[] = user && staffTeachers
+    ? [
+        {
+          id: "myTeachers",
+          to: myTeachersHref(user.id),
+          label: t("nav.myTeachers"),
+          icon: UserRoundSearch,
+          active:
+            location.pathname === "/supervision/teachers" &&
+            new URLSearchParams(location.search).get("supervisor_id") === user.id,
+        },
+      ]
+    : user?.role === "supervisor" && can(user, "supervision_view")
       ? [
           {
             id: "myTeachers",

@@ -118,7 +118,15 @@ export function ReleaseCertificatesDialog({
               onChange={(e) => setSendEmail(e.target.checked)}
               data-testid="release-email"
             />
-            <span>{t("certificates.release.email")}</span>
+            <span>
+              {t("certificates.release.email")}
+              {/* AF-069: the box starts ticked, so the window says that e-mails go out, and how many. */}
+              {!tooMany && count > 0 ? (
+                <span className="mt-0.5 block text-xs text-[var(--color-text-muted)]" aria-live="polite" data-testid="release-email-count">
+                  {t("certificates.issue.emailCount", { count: sendEmail ? count : 0 })}
+                </span>
+              ) : null}
+            </span>
           </label>
           {tooMany ? (
             <p

@@ -56,6 +56,7 @@ export interface GradingPanelProps {
   /** When set with `gradingMode: "completePlan"`, submit uses POST /recitations/:id/complete. */
   gradingMode?: "create" | "completePlan";
   planToComplete?: RecitationPublic | null;
+  /** Graded, in either mode. */
   onPlanCompleted?: (rec: RecitationPublic) => void;
   /** When the title is shown elsewhere (e.g. Dialog header). */
   hideTitle?: boolean;
@@ -240,16 +241,17 @@ export function GradingPanel({
   const [targetAyahEnd, setTargetAyahEnd] = useState(1);
   const [targetOk, setTargetOk] = useState(false);
   const [lastGradedStudentId, setLastGradedStudentId] = useState<string | null>(null);
-  /** AF-049: she chose the سورة herself. */
-  const surahTouchedRef = useRef(false);
+  /** She changed the سورة or the آيات herself: nothing changes them for her any more. */
+  const rangeTouchedRef = useRef(false);
 
   // AF-049: a مقرر سورة that arrives after mount replaces only the plain fallback.
   useEffect(() => {
-    if (surahTouchedRef.current || highlightRange || currentAyah || gradingMode === "completePlan") return;
+    if (rangeTouchedRef.current || highlightRange || currentAyah || gradingMode === "completePlan") return;
     setSurah(defaultSurahFor(pinnedSurah));
   }, [pinnedSurah]);
 
   useEffect(() => {
+    if (rangeTouchedRef.current) return;
     if (gradingMode === "completePlan" && planToComplete) {
       setSurah(planToComplete.surah);
       setAyahStart(planToComplete.ayah_start);
@@ -302,6 +304,13 @@ export function GradingPanel({
   const surahSelectStyle = { fontFamily: "var(--font-ui)", color: "var(--color-text)" } as const;
 
   const isCompletePlan = gradingMode === "completePlan" && planToComplete != null;
+  /**
+   * AF-069: opened to record a new recitation. The panel then completes that
+   * recitation as soon as it exists (a grade that failed halfway, a word marked
+   * meanwhile), and she can still correct its آيات.
+   */
+  const [openedAsNew] = useState(gradingMode === "create");
+  const rangeEditable = !isCompletePlan || openedAsNew;
 
   const changeSurah = (n: number) => {
     if (n < 1 || n > 114) return;
@@ -350,7 +359,7 @@ export function GradingPanel({
       setNotes("");
       setOkFlash(true);
       window.setTimeout(() => setOkFlash(false), 1800);
-      onRecitationCreated?.(data);
+      onPlanCompleted?.(data);
       if (data.student_id) {
         setLastGradedStudentId(data.student_id);
         onGradeSubmitted(data.student_id, data.grade ?? "good", notes.trim() || undefined);
@@ -363,6 +372,7 @@ export function GradingPanel({
       setTargetOk(false);
     },
     (message) => setError(message),
+    onRecitationCreated,
   );
 
   const createTargetMutation = useCreatePlannedTarget(
@@ -381,10 +391,17 @@ export function GradingPanel({
     if (isCompletePlan) {
       if (!planToComplete) return;
       setError(null);
+      const range = { surah, ayah_start: ayahStart, ayah_end: Math.max(ayahStart, ayahEnd) };
+      const corrected =
+        rangeEditable &&
+        (range.surah !== planToComplete.surah ||
+          range.ayah_start !== planToComplete.ayah_start ||
+          range.ayah_end !== planToComplete.ayah_end);
       completePlanMutation.mutate({
         planId: planToComplete.id,
         grade,
         notes,
+        ...(corrected ? { range } : {}),
       });
       return;
     }
@@ -451,14 +468,14 @@ export function GradingPanel({
               {t("liveSession.grading.openAnnotationsNote", { count: openAnnotationsCount })}
             </p>
           ) : null}
-          {!isCompletePlan ? (
+          {rangeEditable ? (
             <div className="mb-3 grid grid-cols-3 gap-2 text-xs items-end">
               <label className="col-span-1 flex min-w-0 flex-col gap-1.5">
                 <span className="leading-tight text-[var(--color-text-muted)]">{t("recitations.surah")}</span>
                 <GradingSurahSelect
                   value={surah}
                   onChange={(n) => {
-                    surahTouchedRef.current = true;
+                    rangeTouchedRef.current = true;
                     changeSurah(n);
                   }}
                   pinned={pinnedSurah}
@@ -476,7 +493,10 @@ export function GradingPanel({
                   min={1}
                   className={cn(rangeFieldClass, "tabular-nums")}
                   value={ayahStart}
-                  onChange={(e) => setAyahStart(Number(e.target.value))}
+                  onChange={(e) => {
+                    rangeTouchedRef.current = true;
+                    setAyahStart(Number(e.target.value));
+                  }}
                 />
               </label>
               <label className="flex min-w-0 flex-col gap-1.5">
@@ -486,17 +506,21 @@ export function GradingPanel({
                   min={1}
                   className={cn(rangeFieldClass, "tabular-nums")}
                   value={ayahEnd}
-                  onChange={(e) => setAyahEnd(Number(e.target.value))}
+                  onChange={(e) => {
+                    rangeTouchedRef.current = true;
+                    setAyahEnd(Number(e.target.value));
+                  }}
                 />
               </label>
             </div>
           ) : null}
-          {!isCompletePlan ? (
+          {rangeEditable ? (
             <OutsideCourseLine
               surah={surah}
               pinned={pinnedSurah}
               locale={locale}
               onBack={() => {
+                rangeTouchedRef.current = true;
                 if (pinnedSurah != null) changeSurah(pinnedSurah);
               }}
             />

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Pause, Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useChapterAudio } from "../../data/quran";
 
@@ -23,6 +23,10 @@ let activeAudio: HTMLAudioElement | null = null;
 
 /**
  * Plays a qari recitation sequentially over an ayah range.
+ *
+ * AF-069: nothing at all while there is no reference audio to play (it is an
+ * optional service, not set up on every site). A greyed «تعذّر تحميل التلاوة»
+ * beside a طالبة's name read as a fault in her own recitation.
  */
 export function AyahRangeAudioButton({
   surah,
@@ -33,7 +37,7 @@ export function AyahRangeAudioButton({
   onPlaybackStateChange,
 }: Props) {
   const { t } = useTranslation();
-  const { data, loading, error } = useChapterAudio(surah, recitationId);
+  const { data } = useChapterAudio(surah, recitationId);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentAyah, setCurrentAyah] = useState<number | null>(null);
@@ -116,28 +120,26 @@ export function AyahRangeAudioButton({
     playFrom(ayahStart);
   }
 
-  const disabled = loading || !!error || !data;
-  const Icon = playing ? Pause : loading ? Loader2 : Play;
+  if (!data) return null;
+
+  const Icon = playing ? Pause : Play;
   const label = playing ? t("recitations.audio.stop") : t("recitations.audio.listen");
-  const title = error
-    ? t("recitations.audio.failed")
-    : `${label} ${surah}:${ayahStart}${ayahStart !== ayahEnd ? `-${ayahEnd}` : ""}`;
+  const title = `${label} ${surah}:${ayahStart}${ayahStart !== ayahEnd ? `-${ayahEnd}` : ""}`;
 
   if (variant === "icon") {
     return (
       <button
         type="button"
         onClick={toggle}
-        disabled={disabled}
         title={title}
         aria-label={title}
         className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition ${
           playing
             ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
             : "border-gray-300 bg-white text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
-        } disabled:cursor-not-allowed disabled:opacity-50`}
+        }`}
       >
-        <Icon size={14} className={loading ? "animate-spin" : ""} />
+        <Icon size={14} />
       </button>
     );
   }
@@ -146,14 +148,13 @@ export function AyahRangeAudioButton({
     <button
       type="button"
       onClick={toggle}
-      disabled={disabled}
       className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition ${
         playing
           ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
           : "border-gray-300 bg-white text-[var(--color-text)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
-      } disabled:cursor-not-allowed disabled:opacity-50`}
+      }`}
     >
-      <Icon size={14} className={loading ? "animate-spin" : ""} />
+      <Icon size={14} />
       <span>
         {label}
         {/* AF-052 (fix 3): LTR isolate, the current آية first in RTL. */}

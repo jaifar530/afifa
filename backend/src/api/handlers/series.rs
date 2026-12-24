@@ -190,8 +190,12 @@ pub struct SeriesView {
 
 /// AF-046: the decision right (build notes 1.6): the admin, مشرفة المنصة
 /// (relation Admin) or her مشرفة in scope (relation Supervisor), with
-/// `SeriesManage`; never the أميرة herself.
-fn approval_right(rel: RoomRelation, actor: Actor) -> Result<(), CodedError> {
+/// `SeriesManage`; never the أميرة herself, also once she is مشرفة المنصة
+/// (AF-065: `Admin` to her own series too; another decides it).
+fn approval_right(rel: RoomRelation, actor: Actor, teacher_id: Uuid) -> Result<(), CodedError> {
+    if actor.id == teacher_id {
+        return Err(CodedError::from(StatusCode::FORBIDDEN));
+    }
     match rel {
         RoomRelation::Admin | RoomRelation::Supervisor => Ok(rel.check(actor, Permission::SeriesManage)?),
         RoomRelation::Owner
@@ -220,7 +224,9 @@ fn flags(rel: RoomRelation, actor: Actor, row: SeriesRow, course: &Course, now: 
     let can_edit = series_right(rel, actor, row.teacher_id, course, now).is_ok();
     let has_students = row.enrolled_count + row.pending_count > 0;
     let can_approve = is_staff(actor).then(|| {
-        !read_only && row.approval.as_deref() == Some(approval::PENDING) && approval_right(rel, actor).is_ok()
+        !read_only
+            && row.approval.as_deref() == Some(approval::PENDING)
+            && approval_right(rel, actor, row.teacher_id).is_ok()
     });
     SeriesView {
         can_approve,
@@ -1237,7 +1243,7 @@ pub async fn decide_approval(
     let now = Utc::now();
     let mut tx = state.db.begin().await?;
     let (facts, course, rel) = locked_series(&mut tx, &state, actor, room_id).await?;
-    approval_right(rel, actor)?;
+    approval_right(rel, actor, facts.teacher_id)?;
     if courses::read_only(&course, now) {
         return Err(err(StatusCode::CONFLICT, CODE_COURSE_READ_ONLY));
     }

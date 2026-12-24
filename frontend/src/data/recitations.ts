@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Hamza Ghandouri <hamza.ghandouri@gmail.com> - https://miqraa.org
 
-import { useCallback, useMemo } from "react";
-import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useRef } from "react";
+import {
+  keepPreviousData,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { recitationKeys, sessionKeys, userKeys, roomKeys } from "../lib/queryKeys";
+import { openRecitationOf } from "../lib/openRecitation";
 import { useApiMutation } from "../lib/useApiMutation";
 import type { Paginated, RecitationPublic, RecitationStats } from "../types";
 
@@ -17,6 +25,9 @@ interface RecitationsListParams {
   session?: string;
   room?: string;
   riwaya?: string;
+  /** Max rows (the server accepts 1–100), newest first. AF-057: a real
+   * `limit`; `from` is a date and "limit:N" there was a 400. */
+  limit?: number;
 }
 
 export function useRecitationsFeed(
@@ -97,6 +108,7 @@ export function useRecitationsList(
       if (params.session) query.session_id = params.session;
       if (params.room) query.room_id = params.room;
       if (params.riwaya) query.riwaya = params.riwaya;
+      if (params.limit != null) query.limit = String(params.limit);
       const { data } = await api.get<Paginated<RecitationPublic>>("recitations", { signal, params: query });
       return data.items;
     },
@@ -133,6 +145,26 @@ export function useDeleteRecitation(onSuccess?: () => void) {
   });
 }
 
+/**
+ * AF-069: changes a حلقة's recitations in every list already loaded. Each
+ * reader has its own key (its limit and purpose are part of it), all of them
+ * under `list({ session })`; written to that key alone, a change reached no
+ * screen. A list still loading is left to its own answer.
+ */
+function patchSessionLists(
+  qc: QueryClient,
+  sessionId: string | undefined,
+  patch: (prev: RecitationPublic[]) => RecitationPublic[] | undefined,
+) {
+  if (!sessionId) return;
+  qc.setQueriesData<RecitationPublic[]>({ queryKey: recitationKeys.list({ session: sessionId }) }, (prev) =>
+    prev ? patch(prev) : undefined,
+  );
+}
+
+const withRow = (row: RecitationPublic) => (prev: RecitationPublic[]) =>
+  prev.some((p) => p.id === row.id) ? prev.map((p) => (p.id === row.id ? row : p)) : [row, ...prev];
+
 type PlanAction = "start" | "pause" | "skip" | "reopen";
 interface TransitionInput {
   planId: string;
@@ -140,7 +172,7 @@ interface TransitionInput {
   body?: object;
 }
 interface TransitionContext {
-  previous: RecitationPublic[] | undefined;
+  previous: [QueryKey, RecitationPublic[] | undefined][];
 }
 
 export function usePlanTransitions(sessionId: string) {
@@ -157,19 +189,22 @@ export function usePlanTransitions(sessionId: string) {
     },
     onMutate: async ({ planId, action }) => {
       await qc.cancelQueries({ queryKey: key });
-      const previous = qc.getQueryData<RecitationPublic[]>(key);
+      const previous = qc.getQueriesData<RecitationPublic[]>({ queryKey: key });
       const optimisticStatus: RecitationPublic["plan_status"] | null =
         action === "start" ? "in_progress" : action === "pause" ? "paused" : action === "skip" ? "skipped" : "planned";
-      qc.setQueryData<RecitationPublic[]>(key, (prev = []) =>
+      patchSessionLists(qc, sessionId, (prev) =>
         prev.map((p) => (p.id === planId ? { ...p, plan_status: optimisticStatus } : p)),
       );
       return { previous };
     },
     onSuccess: (data) => {
-      qc.setQueryData<RecitationPublic[]>(key, (prev = []) => prev.map((p) => (p.id === data.id ? data : p)));
+      patchSessionLists(qc, sessionId, (prev) => prev.map((p) => (p.id === data.id ? data : p)));
+      // The server's own list has the last word (a start also pauses another turn).
+      void qc.invalidateQueries({ queryKey: key });
     },
     onError: (_message, _err, _vars, context) => {
-      if (context?.previous !== undefined) qc.setQueryData(key, context.previous);
+      for (const [k, rows] of context?.previous ?? []) qc.setQueryData(k, rows);
+      void qc.invalidateQueries({ queryKey: key });
     },
   });
 
@@ -215,7 +250,14 @@ export function useSaveRecitationTurn(sessionId: string, studentId: string, onSu
   });
 }
 
-type CompletePlanInput = { planId: string; grade: string; notes: string };
+type RecitedRange = { surah: number; ayah_start: number; ayah_end: number };
+type CompletePlanInput = {
+  planId: string;
+  grade: string;
+  notes: string;
+  /** AF-069: the آيات as she corrected them in the panel, when they differ from the recitation's. */
+  range?: RecitedRange;
+};
 export function useCompletePlanRecitation(
   sessionId: string,
   onSuccess?: (data: RecitationPublic) => void,
@@ -223,7 +265,8 @@ export function useCompletePlanRecitation(
 ) {
   const qc = useQueryClient();
   return useApiMutation<RecitationPublic, CompletePlanInput>({
-    mutationFn: async ({ planId, grade, notes }) => {
+    mutationFn: async ({ planId, grade, notes, range }) => {
+      if (range) await api.request({ method: "put", url: `recitations/${planId}`, data: range });
       const { data } = await api.request<RecitationPublic>({
         method: "post",
         url: `recitations/${planId}/complete`,
@@ -233,10 +276,8 @@ export function useCompletePlanRecitation(
     },
     invalidates: [recitationKeys.stats()],
     onSuccess: async (data) => {
-      qc.setQueryData<RecitationPublic[]>(recitationKeys.list({ session: sessionId }), (prev = []) => {
-        const rest = prev.filter((r) => r.id !== data.id);
-        return [data, ...rest];
-      });
+      patchSessionLists(qc, sessionId, withRow(data));
+      void qc.invalidateQueries({ queryKey: recitationKeys.list({ session: sessionId }) });
       if (data.student_id) {
         await Promise.all([
           qc.invalidateQueries({ queryKey: userKeys.studentRecitations(data.student_id) }),
@@ -249,31 +290,84 @@ export function useCompletePlanRecitation(
   });
 }
 
-type CreateAndGradeInput = {
-  student_id: string;
-  room_id: string;
-  session_id: string;
-  surah: number;
-  ayah_start: number;
-  ayah_end: number;
-  grade: string;
-  teacher_notes?: string;
-  riwaya: string;
-};
+type CreateAndGradeInput = NewRecitation & { grade: string; teacher_notes?: string };
+
+type NewRecitation = RecitedRange & { student_id: string; room_id: string; session_id: string; riwaya: string };
+/**
+ * AF-069: (حلقة:طالبة) pairs whose recitation was sent while the network or the
+ * server broke off: it may be recorded although no answer said so. Outside the
+ * panel, which she may close and open again before she presses once more.
+ */
+const unanswered = new Set<string>();
+const pairOf = (input: NewRecitation) => `${input.session_id}:${input.student_id}`;
+function noteBrokenOff(input: NewRecitation, error: unknown) {
+  const status = (error as { response?: { status?: number } } | null)?.response?.status;
+  if (!status || status >= 500) unanswered.add(pairOf(input));
+}
+/** Records what a طالبة recites in a حلقة; after a lost answer, finds what was recorded instead. */
+async function recordRecitation(input: NewRecitation): Promise<RecitationPublic> {
+  try {
+    if (unanswered.has(pairOf(input))) {
+      const { data } = await api.get<Paginated<RecitationPublic>>("recitations", {
+        params: { session_id: input.session_id, limit: 100 },
+      });
+      unanswered.delete(pairOf(input));
+      const found = openRecitationOf(data.items, input.student_id);
+      if (found) return found;
+    }
+    const { data } = await api.request<RecitationPublic>({ method: "post", url: "recitations", data: input });
+    return data;
+  } catch (error) {
+    noteBrokenOff(input, error);
+    throw error;
+  }
+}
+
+/**
+ * Records and grades what a طالبة has just recited in a حلقة where she had no
+ * recitation yet. AF-069: the server files a new recitation of a حلقة as
+ * planned, even with a grade on it, so it is graded as any other is: by
+ * completing it, which also ends her turn. However often a press breaks off
+ * halfway, there is one recitation in the end.
+ */
 export function useCreateAndGradeRecitation(
   sessionId: string,
   onSuccess?: (data: RecitationPublic) => void,
   onError?: (m: string) => void,
+  /** It is recorded; its grade is on the way. */
+  onRecorded?: (row: RecitationPublic) => void,
 ) {
   const qc = useQueryClient();
+  /** Recorded, but the grade did not go through: the next press grades this one. */
+  const recorded = useRef<RecitationPublic | null>(null);
   return useApiMutation<RecitationPublic, CreateAndGradeInput>({
-    mutationFn: async (input) => {
-      const { data } = await api.request<RecitationPublic>({ method: "post", url: "recitations", data: input });
-      return data;
+    mutationFn: async ({ grade, teacher_notes, ...input }) => {
+      const { surah, ayah_start, ayah_end } = input;
+      try {
+        const row = (recorded.current ??= await recordRecitation(input));
+        // On the page at once: closed and opened again, the panel finds it.
+        patchSessionLists(qc, sessionId, withRow(row));
+        onRecorded?.(row);
+        if (row.surah !== surah || row.ayah_start !== ayah_start || row.ayah_end !== ayah_end) {
+          await api.request({ method: "put", url: `recitations/${row.id}`, data: { surah, ayah_start, ayah_end } });
+        }
+        const { data } = await api.request<RecitationPublic>({
+          method: "post",
+          url: `recitations/${row.id}/complete`,
+          data: { grade, teacher_notes },
+        });
+        recorded.current = null;
+        unanswered.delete(pairOf(input));
+        return data;
+      } catch (error) {
+        noteBrokenOff(input, error);
+        throw error;
+      }
     },
-    invalidates: [recitationKeys.lists(), recitationKeys.stats()],
+    invalidates: [recitationKeys.stats()],
     onSuccess: async (data) => {
-      qc.setQueryData<RecitationPublic[]>(recitationKeys.list({ session: sessionId }), (prev = []) => [data, ...prev]);
+      patchSessionLists(qc, sessionId, withRow(data));
+      void qc.invalidateQueries({ queryKey: recitationKeys.lists() });
       if (data.student_id) {
         await Promise.all([
           qc.invalidateQueries({ queryKey: userKeys.studentRecitations(data.student_id) }),
@@ -286,29 +380,17 @@ export function useCreateAndGradeRecitation(
   });
 }
 
-type CreateRecitationInput = {
-  student_id: string;
-  room_id: string;
-  session_id: string;
-  surah: number;
-  ayah_start: number;
-  ayah_end: number;
-  riwaya: string;
-};
 export function useCreateRecitation(
   sessionId: string,
   onSuccess?: (data: RecitationPublic) => void,
   onError?: (m: string) => void,
 ) {
   const qc = useQueryClient();
-  return useApiMutation<RecitationPublic, CreateRecitationInput>({
-    mutationFn: async (input) => {
-      const { data } = await api.request<RecitationPublic>({ method: "post", url: "recitations", data: input });
-      return data;
-    },
+  return useApiMutation<RecitationPublic, NewRecitation>({
+    mutationFn: recordRecitation,
     invalidates: [recitationKeys.lists(), recitationKeys.stats()],
     onSuccess: (data) => {
-      qc.setQueryData<RecitationPublic[]>(recitationKeys.list({ session: sessionId }), (prev = []) => [data, ...prev]);
+      patchSessionLists(qc, sessionId, withRow(data));
       onSuccess?.(data);
     },
     onError: (m) => onError?.(m),
@@ -317,9 +399,8 @@ export function useCreateRecitation(
 
 export function usePatchSessionRecitationsCache(sessionId: string | undefined) {
   const qc = useQueryClient();
-  const key = recitationKeys.list({ session: sessionId });
-  return (patch: (prev: RecitationPublic[] | undefined) => RecitationPublic[] | undefined) =>
-    qc.setQueryData<RecitationPublic[] | undefined>(key, patch);
+  return (patch: (prev: RecitationPublic[]) => RecitationPublic[] | undefined) =>
+    patchSessionLists(qc, sessionId, patch);
 }
 
 type CreateAndStartInput = {
@@ -415,10 +496,7 @@ export function useCreatePlannedTarget(
     invalidates: [recitationKeys.lists(), recitationKeys.stats()],
     onSuccess: async (data) => {
       if (sessionId) {
-        qc.setQueryData<RecitationPublic[]>(recitationKeys.list({ session: sessionId }), (prev = []) => [
-          data,
-          ...prev,
-        ]);
+        patchSessionLists(qc, sessionId, withRow(data));
         await qc.invalidateQueries({ queryKey: sessionKeys.plans(sessionId) });
       }
       if (data.room_id) {

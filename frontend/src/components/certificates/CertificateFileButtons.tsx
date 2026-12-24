@@ -2,39 +2,16 @@
 
 // AF-018: «PDF», «صورة» and «رابط التحقق» for one certificate. Files come
 // as blobs with the bearer token; the link is the public verification page.
+// AF-069: «صفحة التحقق» opens that page, without pasting the link in a new window.
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, FileDown, ImageDown, Link2 } from "lucide-react";
+import { Check, ExternalLink, FileDown, ImageDown, Link2 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { downloadCertificateFile } from "../../data/certificates";
 import { certificateErrorMessage } from "../../lib/certificateErrors";
 import { verifyUrl, type Certificate } from "../../lib/certificates";
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    /* fall back below */
-  }
-  try {
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    return ok;
-  } catch {
-    return false;
-  }
-}
+import { copyText } from "../../lib/clipboard";
 
 export function CertificateFileButtons({
   cert,
@@ -115,6 +92,14 @@ export function CertificateFileButtons({
           <span role={copied ? "status" : undefined}>
             {copied ? t("certificates.actions.copied") : t("certificates.actions.copyLink")}
           </span>
+        </Button>
+      ) : null}
+      {showCopy && usable ? (
+        <Button asChild variant="ghost" size={size}>
+          <a href={verifyUrl(cert.serial)} target="_blank" rel="noopener noreferrer">
+            <ExternalLink aria-hidden />
+            {t("certificates.actions.openVerify")}
+          </a>
         </Button>
       ) : null}
     </div>

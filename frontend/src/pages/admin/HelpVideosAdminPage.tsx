@@ -7,10 +7,15 @@
 // A video without a key («بلا ملف») or whose file is not on the server
 // («الملف غير موجود») is hidden from users.
 // Setting a video `public` is the super admin's (`app_settings`).
+// AF-066: «نسخ الرابط» on each row and tick boxes for one link to several
+// (`/help?v=P16-P17`, in the order ticked, numbered); only a published
+// video whose file is on the server can be linked. A third tab,
+// «من شاهدت ماذا».
 
 import { useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Pencil, Play, Plus, Trash2, Upload } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Pencil, Play, Plus, Trash2, Upload, X } from "lucide-react";
 import { PageShell } from "../../components/layout/PageShell";
 import { Button } from "../../components/ui/Button";
 import { Modal } from "../../components/ui/Modal";
@@ -22,6 +27,9 @@ import {
   HELP_AUDIENCES,
   HELP_GROUPS,
   helpVideoError,
+  helpVideoLink,
+  isLinkable,
+  MAX_LINK_CODES,
   parseDuration,
   parseFileKey,
   useAdminHelpVideos,
@@ -37,6 +45,8 @@ import {
 import { can } from "../../lib/permissions";
 import { useAuthStore } from "../../stores/authStore";
 import { HelpCoverageTab } from "./HelpCoverageTab";
+import { CopyLinkButton } from "./CopyLinkButton";
+import { WhoWatchedTab } from "./WhoWatchedTab";
 
 const field =
   "h-11 w-full rounded-lg border border-[var(--input)] bg-[var(--color-surface)] px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
@@ -486,6 +496,17 @@ export function HelpVideosAdminPage() {
   const noFile = videos.filter((v) => !v.file_key).length;
   const missing = videos.filter((v) => v.file_key && !v.file_present).length;
   const published = videos.filter((v) => v.status === "published" && v.file_key && v.file_present).length;
+  // AF-066: the ticked rows, in the order she ticked them.
+  const [picked, setPicked] = useState<string[]>([]);
+  const pickedVideos = useMemo(
+    () => picked.map((id) => videos.find((v) => v.id === id)).filter((v): v is AdminHelpVideo => Boolean(v && isLinkable(v))),
+    [picked, videos],
+  );
+  const origin = window.location.origin;
+  const full = pickedVideos.length >= MAX_LINK_CODES;
+  function toggle(id: string) {
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  }
 
   return (
     <PageShell
@@ -512,6 +533,7 @@ export function HelpVideosAdminPage() {
         <TabsList>
           <TabsTrigger value="videos">{t("help.admin.tabs.videos")}</TabsTrigger>
           <TabsTrigger value="coverage">{t("help.admin.tabs.coverage")}</TabsTrigger>
+          <TabsTrigger value="watchers">{t("help.admin.tabs.watchers")}</TabsTrigger>
         </TabsList>
         <TabsContent value="videos" className="mt-4">
           {isLoading ? (
@@ -519,37 +541,111 @@ export function HelpVideosAdminPage() {
           ) : videos.length === 0 ? (
             <p className="text-sm text-[var(--color-text-muted)]">{t("help.admin.emptyList")}</p>
           ) : (
-            <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--color-surface)]" data-testid="help-admin-list">
-              {videos.map((v) => (
-                <li key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm">
-                  <code className="w-12 shrink-0 font-semibold" dir="ltr">
-                    {v.code}
-                  </code>
+            <>
+              {pickedVideos.length > 0 ? (
+                // Fixed at the bottom (the app's <main> scrolls nothing, so `sticky` would not
+                // hold): always in reach while she ticks; on a computer beside the menu, not over it.
+                <div
+                  className="fixed bottom-3 end-3 start-3 z-30 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--color-primary-light)] bg-[var(--color-surface)] px-3 py-2 text-sm shadow-lg md:start-auto md:end-6 md:w-[min(44rem,calc(100vw-19rem))]"
+                  data-testid="help-admin-picked"
+                >
                   <span className="min-w-0 flex-1 basis-48">
-                    <span className="block font-medium">{videoTitle(v, lang)}</span>
+                    <span className="block font-medium">{t("help.admin.links.picked", { count: pickedVideos.length })}</span>
                     <span className="block text-xs text-[var(--color-text-muted)]">
-                      {t(`help.audience.${v.audience}`)} · {i18n.exists(`help.groups.${v.group_key}`) ? t(`help.groups.${v.group_key}`) : v.group_key} ·{" "}
-                      {formatDuration(v.duration_seconds, lang)} · {t("help.admin.screensCount", { count: v.screens.length })} ·{" "}
-                      {t("help.admin.watchedCount", { count: v.watched_count })}
-                    </span>
-                    <span className="block text-xs text-[var(--color-text-muted)]">
-                      {t("help.admin.changed", {
-                        date: new Date(v.updated_at).toLocaleDateString(lang.startsWith("ar") ? "ar-OM" : "en-GB"),
-                        name: v.updated_by_name ?? "—",
-                      })}
+                      {full ? t("help.admin.links.full", { max: MAX_LINK_CODES }) : t("help.admin.links.order")}{" "}
+                      <span dir="ltr" className="font-mono">
+                        {pickedVideos.map((v) => v.code).join("-")}
+                      </span>
                     </span>
                   </span>
-                  <StatusBadge v={v} />
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={t("help.admin.edit", { code: v.code })} onClick={() => setEditing(v)}>
-                    <Pencil className="h-4 w-4" aria-hidden />
+                  <CopyLinkButton
+                    link={helpVideoLink(origin, pickedVideos.map((v) => v.code))}
+                    label={t("help.admin.links.copyPicked", { count: pickedVideos.length })}
+                    variant="primary"
+                    testId="help-copy-picked"
+                  />
+                  <Button type="button" size="xs" variant="ghost" onClick={() => setPicked([])}>
+                    <X aria-hidden />
+                    {t("help.admin.links.clear")}
                   </Button>
-                </li>
-              ))}
-            </ul>
+                </div>
+              ) : null}
+              <ul
+                className={cn(
+                  "divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--color-surface)]",
+                  pickedVideos.length > 0 && "mb-28",
+                )}
+                data-testid="help-admin-list"
+              >
+                {videos.map((v) => {
+                  const linkable = isLinkable(v);
+                  const order = pickedVideos.findIndex((p) => p.id === v.id) + 1;
+                  return (
+                    <li key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm">
+                      <label
+                        className="relative inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center has-[:disabled]:cursor-not-allowed"
+                        title={linkable ? undefined : t("help.admin.links.notLinkable")}
+                      >
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-[var(--color-primary)] disabled:opacity-40"
+                          checked={order > 0}
+                          disabled={!linkable || (order === 0 && full)}
+                          onChange={() => toggle(v.id)}
+                          aria-label={t("help.admin.links.pick", { code: v.code })}
+                          data-testid={`help-pick-${v.code}`}
+                        />
+                        {order > 0 ? (
+                          <span
+                            className="pointer-events-none absolute -end-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--color-primary)] px-1 text-[10px] font-bold leading-none text-white tabular-nums"
+                            data-testid={`help-pick-order-${v.code}`}
+                          >
+                            {order}
+                          </span>
+                        ) : null}
+                      </label>
+                      <code className="w-12 shrink-0 font-semibold" dir="ltr">
+                        {v.code}
+                      </code>
+                      <span className="min-w-0 flex-1 basis-48">
+                        <span className="block font-medium">{videoTitle(v, lang)}</span>
+                        <span className="block text-xs text-[var(--color-text-muted)]">
+                          {t(`help.audience.${v.audience}`)} · {i18n.exists(`help.groups.${v.group_key}`) ? t(`help.groups.${v.group_key}`) : v.group_key} ·{" "}
+                          {formatDuration(v.duration_seconds, lang)} · {t("help.admin.screensCount", { count: v.screens.length })} ·{" "}
+                          {t("help.admin.watchedCount", { count: v.watched_count })}
+                        </span>
+                        <span className="block text-xs text-[var(--color-text-muted)]">
+                          {t("help.admin.changed", {
+                            date: new Date(v.updated_at).toLocaleDateString(lang.startsWith("ar") ? "ar-OM" : "en-GB"),
+                            name: v.updated_by_name ?? "—",
+                          })}
+                        </span>
+                      </span>
+                      <StatusBadge v={v} />
+                      {linkable ? (
+                        <CopyLinkButton
+                          link={helpVideoLink(origin, [v.code])}
+                          label={t("help.admin.links.copy")}
+                          ariaLabel={t("help.admin.links.copyOne", { code: v.code })}
+                          variant="ghost"
+                          testId={`help-copy-${v.code}`}
+                        />
+                      ) : null}
+                      <Button type="button" variant="ghost" size="icon-sm" aria-label={t("help.admin.edit", { code: v.code })} onClick={() => setEditing(v)}>
+                        <Pencil className="h-4 w-4" aria-hidden />
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
         </TabsContent>
         <TabsContent value="coverage" className="mt-4">
           <HelpCoverageTab videos={videos} onEdit={(v) => setEditing(v)} />
+        </TabsContent>
+        <TabsContent value="watchers" className="mt-4">
+          <WhoWatchedTab />
         </TabsContent>
       </Tabs>
 

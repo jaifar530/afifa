@@ -401,7 +401,10 @@ describe("deleting an account", () => {
       throw { isAxiosError: true, response: { status: 409, data: { error: "user_has_history" } } };
     });
     renderDelete();
-    fireEvent.click(screen.getByRole("button", { name: "common.delete" }));
+    // AF-062: the dialog first asks what the account holds.
+    const button = screen.getByRole("button", { name: "common.delete" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
     expect(await screen.findByText("users.accountErrors.userHasHistory")).toBeInTheDocument();
   });
 
@@ -411,7 +414,10 @@ describe("deleting an account", () => {
       throw { isAxiosError: true, response: { status: 403, data: { error: "account_locked" } } };
     });
     renderDelete();
-    fireEvent.click(screen.getByRole("button", { name: "common.delete" }));
+    // AF-062: the dialog first asks what the account holds.
+    const button = screen.getByRole("button", { name: "common.delete" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
     expect(await screen.findByText("users.accountErrors.accountLocked")).toBeInTheDocument();
   });
 });
