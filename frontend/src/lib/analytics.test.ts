@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter } from "react-router-dom";
 import { SUPPORT_HIDDEN_ON } from "../components/support/supportButtonShown";
+import consentJs from "../../../deploy/afifa/landing/site/landing/consent.js?raw";
 import ar from "../i18n/locales/ar.json";
 import en from "../i18n/locales/en.json";
 import fr from "../i18n/locales/fr.json";
@@ -14,6 +15,7 @@ import {
   GA_MEASUREMENT_ID,
   UNMATCHED_TEMPLATE,
   analyticsAllowedHere,
+  isAnalyticsHost,
   isLiveRoute,
   resetAnalyticsForTests,
   LIVE_ROUTES,
@@ -271,5 +273,26 @@ describe("consent strings", () => {
       const block = (dict as unknown as { consent: Record<string, string> }).consent;
       for (const k of keys) expect(typeof block[k] === "string" && block[k].length > 0, `${lang}: consent.${k}`).toBe(true);
     }
+  });
+});
+
+describe("which addresses may count visits", () => {
+  const hosts: [string, boolean][] = [
+    ["afifa.om", true],
+    ["www.afifa.om", true],
+    ["test.afifa.om", false],
+    ["notafifa.om", false],
+    ["afifa.om.example.com", false],
+    ["localhost", false],
+  ];
+
+  it.each(hosts)("%s: %s", (host, expected) => {
+    expect(isAnalyticsHost(host)).toBe(expected);
+  });
+
+  it("the static pages follow the same rule", () => {
+    const rule = /var allowed = \/(.+)\/\.test\(location\.hostname\)/.exec(consentJs);
+    expect(rule).not.toBeNull();
+    for (const [host, expected] of hosts) expect(new RegExp(rule![1]).test(host)).toBe(expected);
   });
 });

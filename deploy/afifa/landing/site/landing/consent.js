@@ -17,7 +17,7 @@
   var d = document;
   // Only on afifa.om (local stacks, the recording clone and copies stay silent and show no banner).
   // A tester on another host sets localStorage afifa_analytics_test = "1" first.
-  var allowed = /(^|\.)afifa\.om$/.test(location.hostname);
+  var allowed = /^(www\.)?afifa\.om$/.test(location.hostname);
   try {
     allowed = allowed || w.localStorage.getItem("afifa_analytics_test") === "1";
   } catch (_) {}

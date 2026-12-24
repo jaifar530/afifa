@@ -40,9 +40,14 @@ function gtag(..._args: unknown[]): void {
   w.dataLayer.push(arguments);
 }
 
+/** The live site only. Not `*.afifa.om`: the practice site test.afifa.om runs this same build. */
+export function isAnalyticsHost(hostname: string): boolean {
+  return /^(www\.)?afifa\.om$/.test(hostname);
+}
+
 /** True where analytics may run at all: afifa.om, or a tester's browser that opted in. */
 export function analyticsAllowedHere(): boolean {
-  if (/(^|\.)afifa\.om$/.test(window.location.hostname)) return true;
+  if (isAnalyticsHost(window.location.hostname)) return true;
   try {
     return window.localStorage.getItem(ANALYTICS_TEST_KEY) === "1";
   } catch {
